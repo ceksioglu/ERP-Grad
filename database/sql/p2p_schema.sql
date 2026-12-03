@@ -644,9 +644,9 @@ BEGIN
     INSERT INTO purchasing.purchase_requisition_line (requisition_id, line_no, item_id, quantity, estimated_unit_cost, notes)
     VALUES
         (pr_id4, 1, item_screws, 100.000, 95.00, 'Ahşap vidası 4x40mm (200lük paket)'),
-        (pr_id4, 2, item_varnish, 30.000, 210.00, 'Su bazlı mat vernik')
-    RETURNING requisition_line_id INTO prl_id4;
-    SELECT requisition_line_id INTO prl_id5 FROM purchasing.purchase_requisition_line WHERE requisition_id = pr_id4 AND line_no = 2;
+        (pr_id4, 2, item_varnish, 30.000, 210.00, 'Su bazlı mat vernik');
+    SELECT requisition_line_id INTO STRICT prl_id4 FROM purchasing.purchase_requisition_line WHERE requisition_id = pr_id4 AND line_no = 1;
+    SELECT requisition_line_id INTO STRICT prl_id5 FROM purchasing.purchase_requisition_line WHERE requisition_id = pr_id4 AND line_no = 2;
 
     -- PR 5: Warehouse requesting chair seats
     INSERT INTO purchasing.purchase_requisition
@@ -706,9 +706,9 @@ BEGIN
     INSERT INTO purchasing.purchase_order_line (order_id, line_no, requisition_line_id, item_id, ordered_quantity, unit_price, notes)
     VALUES
         (po_id4, 1, prl_id4, item_screws, 100.000, 90.00, 'Paket başı 90.00 TRY'),
-        (po_id4, 2, prl_id5, item_varnish, 30.000, 200.00, 'Litre başı 200.00 TRY')
-    RETURNING order_line_id INTO pol_id4;
-    SELECT order_line_id INTO pol_id5 FROM purchasing.purchase_order_line WHERE order_id = po_id4 AND line_no = 2;
+        (po_id4, 2, prl_id5, item_varnish, 30.000, 200.00, 'Litre başı 200.00 TRY');
+    SELECT order_line_id INTO STRICT pol_id4 FROM purchasing.purchase_order_line WHERE order_id = po_id4 AND line_no = 1;
+    SELECT order_line_id INTO STRICT pol_id5 FROM purchasing.purchase_order_line WHERE order_id = po_id4 AND line_no = 2;
 
     -- PO 5: Chair seats to Bursa Döşemelik (T-0005)
     INSERT INTO purchasing.purchase_order
@@ -768,9 +768,9 @@ BEGIN
     INSERT INTO purchasing.goods_receipt_line (receipt_id, line_no, order_line_id, item_id, received_quantity, accepted_quantity, rejected_quantity, rejection_reason, notes)
     VALUES
         (gr_id4, 1, pol_id4, item_screws, 100.000, 100.000, 0.000, NULL, '100 paket tam'),
-        (gr_id4, 2, pol_id5, item_varnish, 30.000, 30.000, 0.000, NULL, 'Tenekeler sağlam, sızdırma yok')
-    RETURNING receipt_line_id INTO grl_id4;
-    SELECT receipt_line_id INTO grl_id5 FROM purchasing.goods_receipt_line WHERE receipt_id = gr_id4 AND line_no = 2;
+        (gr_id4, 2, pol_id5, item_varnish, 30.000, 30.000, 0.000, NULL, 'Tenekeler sağlam, sızdırma yok');
+    SELECT receipt_line_id INTO STRICT grl_id4 FROM purchasing.goods_receipt_line WHERE receipt_id = gr_id4 AND line_no = 1;
+    SELECT receipt_line_id INTO STRICT grl_id5 FROM purchasing.goods_receipt_line WHERE receipt_id = gr_id4 AND line_no = 2;
 
     -- GR 5: First partial delivery of chair seats (60 units: 58 accepted, 2 rejected)
     INSERT INTO purchasing.goods_receipt
@@ -780,7 +780,7 @@ BEGIN
     RETURNING receipt_id INTO gr_id5;
 
     INSERT INTO purchasing.goods_receipt_line (receipt_id, line_no, order_line_id, item_id, received_quantity, accepted_quantity, rejected_quantity, rejection_reason, notes)
-    VALUES (gr_id5, 1, pol_id5, item_seats, 60.000, 58.000, 2.000, 'Kumaş dikişinde sökük ve leke tespit edildi', '58 adet montaja sevk edildi, 2 adet iade tutanağı tutuldu')
+    VALUES (gr_id5, 1, pol_id6, item_seats, 60.000, 58.000, 2.000, 'Kumaş dikişinde sökük ve leke tespit edildi', '58 adet montaja sevk edildi, 2 adet iade tutanağı tutuldu')
     RETURNING receipt_line_id INTO grl_id6;
 
 
@@ -830,9 +830,9 @@ BEGIN
     INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_line_id, receipt_line_id, item_id, billed_quantity, unit_price, tax_rate, notes)
     VALUES
         (inv_id4, 1, pol_id4, grl_id4, item_screws, 100.000, 90.00, 20.00, '100 paket vida'),
-        (inv_id4, 2, pol_id5, grl_id5, item_varnish, 30.000, 200.00, 20.00, '30 lt mat vernik')
-    RETURNING invoice_line_id INTO invl_id4;
-    SELECT invoice_line_id INTO invl_id5 FROM purchasing.supplier_invoice_line WHERE invoice_id = inv_id4 AND line_no = 2;
+        (inv_id4, 2, pol_id5, grl_id5, item_varnish, 30.000, 200.00, 20.00, '30 lt mat vernik');
+    SELECT invoice_line_id INTO STRICT invl_id4 FROM purchasing.supplier_invoice_line WHERE invoice_id = inv_id4 AND line_no = 1;
+    SELECT invoice_line_id INTO STRICT invl_id5 FROM purchasing.supplier_invoice_line WHERE invoice_id = inv_id4 AND line_no = 2;
 
     -- Inv 5: Bursa Döşemelik for partial delivery (58 accepted seats @ 115 = 6,670 + 1,334 VAT = 8,004 TRY)
     INSERT INTO purchasing.supplier_invoice
