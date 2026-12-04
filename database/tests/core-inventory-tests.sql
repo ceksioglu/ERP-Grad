@@ -61,12 +61,12 @@ BEGIN
     VALUES (item, 2, depot, store, sent, arrived);
 
     -- Adjustments and reversals
-    PERFORM pg_temp.must_fail('adjustment_has_reason', format('SELECT pg_temp.move(''ADJUSTMENT_IN'', %s, %s, 1)', depot, item));
+    PERFORM pg_temp.must_fail('correction_has_reason', format('SELECT pg_temp.move(''ADJUSTMENT_IN'', %s, %s, 1)', depot, item));
     PERFORM pg_temp.move('ADJUSTMENT_IN', depot, item, 6, 'Count');
-    PERFORM pg_temp.must_fail('reversal_has_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 10)', depot, item));
-    PERFORM pg_temp.must_fail('reversal_matches_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 9, NULL, %s)', depot, item, received));
-    PERFORM pg_temp.move('REVERSAL_OUT', depot, item, 10, NULL, received);
-    PERFORM pg_temp.must_fail('stock_movement_reverses_movement_id_key', format('SELECT pg_temp.move(''REVERSAL_IN'', %s, %s, 10, NULL, %s)', depot, item, received));
+    PERFORM pg_temp.must_fail('reversal_has_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 10, ''Mistake'')', depot, item));
+    PERFORM pg_temp.must_fail('reversal_matches_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 9, ''Mistake'', %s)', depot, item, received));
+    PERFORM pg_temp.move('REVERSAL_OUT', depot, item, 10, 'Mistake', received);
+    PERFORM pg_temp.must_fail('stock_movement_reverses_movement_id_key', format('SELECT pg_temp.move(''REVERSAL_IN'', %s, %s, 10, ''Mistake'', %s)', depot, item, received));
 
     IF (SELECT array_agg(quantity_on_hand ORDER BY location_id) FROM inventory.stock_balance WHERE item_id = item) IS DISTINCT FROM ARRAY[2, 0]::NUMERIC[] THEN
         RAISE EXCEPTION 'Wrong balances after all movements';

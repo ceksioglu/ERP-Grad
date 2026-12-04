@@ -7,7 +7,7 @@ A PostgreSQL database for a furniture company. All four business cycles share th
 | Order to Cash (O2C) | Customer orders, shipments, returns, invoices, payments | `sales` |
 | Plan to Manufacture (P2M) | Recipes, production plans, production orders | `engineering`, `planning`, `production` |
 | Purchase to Pay (P2P) | Requisitions, purchase orders, deliveries, supplier invoices, payments | `purchasing` |
-| Hire to Retire (H2R) | Employment, departments, salaries | `hr` |
+| Hire to Retire (H2R) | Employment, positions, supervisors, salaries | `hr` |
 
 Shared data is in `core` (items, customers, suppliers, employees) and `inventory` (stock).
 
@@ -58,7 +58,7 @@ The first command tests the database's rules and saves nothing. The second has 2
 | `database/tests` | Tests |
 | `database/docs/data-dictionary.md` | Every table, column and rule, with diagrams |
 | `database/docs/backend-rules.md` | Rules the backend must enforce. Read this before writing backend code. |
-| `database/archive` | Activity Set 1 scripts. They aren't part of this database. |
+| `database/archive` | Older scripts kept for reference. They don't run on this database. |
 
 ## Changing the Database
 

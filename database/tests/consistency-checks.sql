@@ -68,6 +68,11 @@ SELECT 'Assignment outside the employment period', assignment_id, NULL, NULL
 FROM hr.assignment a JOIN hr.employment e USING (employment_id)
 WHERE a.starts_on < e.hired_on OR COALESCE(a.ends_on, 'infinity') > COALESCE(e.left_on, 'infinity')
 
+UNION ALL
+SELECT 'Employee is active but their employment is not, or the reverse', employee_id, NULL, NULL
+FROM core.employee e JOIN hr.employment USING (employee_id)
+GROUP BY employee_id, e.is_active HAVING e.is_active <> bool_or(status = 'ACTIVE')
+
 -- Sales
 UNION ALL
 SELECT 'Sales line planned quantity', order_line_id, planned_quantity, actual FROM (

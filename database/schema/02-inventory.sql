@@ -49,8 +49,8 @@ CREATE TABLE inventory.stock_movement (
         REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity),
     CONSTRAINT reversal_has_original
         CHECK ((movement_type IN ('REVERSAL_IN', 'REVERSAL_OUT')) = (reverses_movement_id IS NOT NULL)),
-    CONSTRAINT adjustment_has_reason
-        CHECK (movement_type NOT IN ('ADJUSTMENT_IN', 'ADJUSTMENT_OUT') OR reason IS NOT NULL)
+    CONSTRAINT correction_has_reason
+        CHECK (movement_type NOT IN ('ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'REVERSAL_IN', 'REVERSAL_OUT') OR reason IS NOT NULL)
 );
 
 CREATE INDEX ix_stock_movement_stock ON inventory.stock_movement (location_id, item_id, moved_on);

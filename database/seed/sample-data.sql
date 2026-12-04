@@ -22,6 +22,9 @@ INSERT INTO core.department (department_code, department_name, description, loca
 ('DEP', 'Depo ve Sevkiyat','Hammadde, yarı mamul ve mamul stoklarının yönetimi ve sevkiyat.',            'Depo Binası'),
 ('YON', 'Yönetim',         'Şirketin genel yönetimi.',                                                    'İdari Bina');
 
+UPDATE core.department SET parent_department_id = (SELECT department_id FROM core.department WHERE department_code = 'YON')
+WHERE department_code <> 'YON';
+
 INSERT INTO core.customer (customer_code, customer_name, customer_type, tax_office, tax_number, contact_person, email, phone, address, city, created_on) VALUES
 ('M-0001', 'Güneş Otel İşletmeleri A.Ş.',      'CORPORATE', 'Muratpaşa',    '1234567890', 'Serkan Arslan',  'satinalma@gunesotel.com.tr',   '0242 311 40 50', 'Lara Caddesi No: 45',            'Antalya',  '2023-02-10'),
 ('M-0002', 'Boğaziçi Kafe ve Restoran Ltd. Şti.','CORPORATE','Beşiktaş',     '2345678901', 'Elif Koç',       'info@bogazicikafe.com.tr',     '0212 258 61 72', 'Çırağan Caddesi No: 12',         'İstanbul', '2023-05-22'),
@@ -92,16 +95,16 @@ INSERT INTO inventory.stock_location (location_code, location_name, location_typ
 
 -- Employees (H2R) -----------------------------------------------------------------------
 
-CREATE TEMP TABLE staff (employee_no, first_name, last_name, job_title, department_code, email, phone, hired_on, salary) ON COMMIT DROP AS VALUES
-('E-0001', 'Mehmet', 'Yılmaz', 'Genel Müdür', 'YON', 'mehmet.yilmaz@anadolumobilya.com.tr', '0532 111 22 33', '2012-03-01', 95000.00),
-('E-0002', 'Ayşe', 'Demir', 'Satış Müdürü', 'SAT', 'ayse.demir@anadolumobilya.com.tr', '0533 222 33 44', '2016-09-15', 62000.00),
-('E-0003', 'Mustafa', 'Çelik', 'Üretim Şefi', 'URT', 'mustafa.celik@anadolumobilya.com.tr', '0535 333 44 55', '2014-05-20', 58000.00),
-('E-0004', 'Fatma', 'Şahin', 'Satın Alma Uzmanı', 'STN', 'fatma.sahin@anadolumobilya.com.tr', '0536 444 55 66', '2019-02-11', 45000.00),
-('E-0005', 'Hasan', 'Öztürk', 'Marangoz Ustası', 'URT', 'hasan.ozturk@anadolumobilya.com.tr', '0537 555 66 77', '2015-11-02', 40000.00),
-('E-0006', 'Zeynep', 'Kaya', 'Muhasebe Uzmanı', 'MUH', 'zeynep.kaya@anadolumobilya.com.tr', '0538 666 77 88', '2020-06-08', 43000.00),
-('E-0007', 'İbrahim', 'Aydın', 'Kalite Kontrol Uzmanı', 'KKT', 'ibrahim.aydin@anadolumobilya.com.tr', '0539 777 88 99', '2021-01-18', 41000.00),
-('E-0008', 'Burcu', 'Kılıç', 'Üretim Planlama Uzmanı', 'URT', 'burcu.kilic@anadolumobilya.com.tr', '0530 888 99 00', '2022-04-04', 47000.00),
-('E-0009', 'Osman', 'Taş', 'Depo Sorumlusu', 'DEP', 'osman.tas@anadolumobilya.com.tr', '0531 999 00 11', '2018-08-13', 39000.00);
+CREATE TEMP TABLE staff (employee_no, first_name, last_name, job_title, department_code, email, phone, hired_on, salary, supervisor_no) ON COMMIT DROP AS VALUES
+('E-0001', 'Mehmet', 'Yılmaz', 'Genel Müdür', 'YON', 'mehmet.yilmaz@anadolumobilya.com.tr', '0532 111 22 33', '2012-03-01', 95000.00, NULL),
+('E-0002', 'Ayşe', 'Demir', 'Satış Müdürü', 'SAT', 'ayse.demir@anadolumobilya.com.tr', '0533 222 33 44', '2016-09-15', 62000.00, 'E-0001'),
+('E-0003', 'Mustafa', 'Çelik', 'Üretim Şefi', 'URT', 'mustafa.celik@anadolumobilya.com.tr', '0535 333 44 55', '2014-05-20', 58000.00, 'E-0001'),
+('E-0004', 'Fatma', 'Şahin', 'Satın Alma Uzmanı', 'STN', 'fatma.sahin@anadolumobilya.com.tr', '0536 444 55 66', '2019-02-11', 45000.00, 'E-0001'),
+('E-0005', 'Hasan', 'Öztürk', 'Marangoz Ustası', 'URT', 'hasan.ozturk@anadolumobilya.com.tr', '0537 555 66 77', '2015-11-02', 40000.00, 'E-0003'),
+('E-0006', 'Zeynep', 'Kaya', 'Muhasebe Uzmanı', 'MUH', 'zeynep.kaya@anadolumobilya.com.tr', '0538 666 77 88', '2020-06-08', 43000.00, 'E-0001'),
+('E-0007', 'İbrahim', 'Aydın', 'Kalite Kontrol Uzmanı', 'KKT', 'ibrahim.aydin@anadolumobilya.com.tr', '0539 777 88 99', '2021-01-18', 41000.00, 'E-0001'),
+('E-0008', 'Burcu', 'Kılıç', 'Üretim Planlama Uzmanı', 'URT', 'burcu.kilic@anadolumobilya.com.tr', '0530 888 99 00', '2022-04-04', 47000.00, 'E-0003'),
+('E-0009', 'Osman', 'Taş', 'Depo Sorumlusu', 'DEP', 'osman.tas@anadolumobilya.com.tr', '0531 999 00 11', '2018-08-13', 39000.00, 'E-0001');
 
 INSERT INTO core.employee (employee_no, first_name, last_name, email, phone)
 SELECT employee_no, first_name, last_name, email, phone FROM staff ORDER BY employee_no;
@@ -109,9 +112,20 @@ SELECT employee_no, first_name, last_name, email, phone FROM staff ORDER BY empl
 INSERT INTO hr.employment (employee_id, hired_on)
 SELECT employee_id, hired_on::date FROM staff JOIN core.employee USING (employee_no) ORDER BY employee_no;
 
-INSERT INTO hr.assignment (employment_id, department_id, job_title, starts_on)
-SELECT employment_id, department_id, job_title, staff.hired_on::date
-FROM staff JOIN core.employee USING (employee_no) JOIN hr.employment USING (employee_id) JOIN core.department USING (department_code);
+INSERT INTO hr.position (position_code, position_title)
+SELECT 'POS-' || right(employee_no, 2), job_title FROM staff ORDER BY employee_no;
+
+INSERT INTO hr.assignment (employment_id, department_id, position_id, starts_on)
+SELECT employment_id, department_id, position_id, staff.hired_on::date
+FROM staff JOIN core.employee USING (employee_no) JOIN hr.employment USING (employee_id) JOIN core.department USING (department_code)
+JOIN hr.position ON position_title = job_title;
+
+UPDATE hr.assignment a SET supervisor_assignment_id = boss.assignment_id
+FROM staff
+JOIN core.employee e USING (employee_no) JOIN hr.employment j USING (employee_id)
+JOIN core.employee b ON b.employee_no = staff.supervisor_no JOIN hr.employment bj ON bj.employee_id = b.employee_id
+JOIN hr.assignment boss ON boss.employment_id = bj.employment_id
+WHERE a.employment_id = j.employment_id;
 
 INSERT INTO hr.salary (employment_id, starts_on, monthly_salary)
 SELECT employment_id, staff.hired_on::date, salary

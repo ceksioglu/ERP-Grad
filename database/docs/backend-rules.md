@@ -141,11 +141,13 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | HR-1 | An employee has one open department assignment, and periods can't overlap. | Unique index. Overlap is missing. | Constraint | |
 | HR-2 | Assigning needs an active employee and department, on a date inside the employment period and not in the future. | `hr.assign_employee` | Backend | |
 | HR-3 | A transfer ends the current assignment the day before the new one starts, so the new start must be later than the current one. | `hr.assign_employee` | Backend | `h2r-tests.sql`: same-day transfer |
-| HR-4 | Leaving ends the employment period and the assignment, and deactivates the employee, in one step, on a date that isn't in the future. Documents they created keep their name. | `hr.separate_employee` | Backend. Foreign keys keep the documents. | |
+| HR-4 | Leaving ends the employment period and the assignment, sets its status to `TERMINATED` or `RETIRED`, and deactivates the employee, in one step, on a date that isn't in the future. Documents they created keep their name. | `hr.separate_employee` | Backend. Foreign keys keep the documents. | |
 | HR-5 | Employees can leave on the day they started or transferred, and with no open assignment. The leaving date can't be before their last recorded transaction. | Missing | Backend | |
 | HR-6 | Former employees can be assigned again only after being rehired, which starts a new employment period. | `hr.assign_employee` blocks them permanently | Constraint for the periods. Backend for rehiring. | `h2r-tests.sql`: assigning a separated employee |
 | HR-7 | Open work, such as production orders, is handed over before an employee leaves. | Missing | Backend | |
-| HR-8 | Employees are deactivated only through HR-4, and a department with staff can't be closed. | Missing | Backend | |
+| HR-8 | Employees are deactivated only through HR-4 or HR-9, and a department with staff can't be closed. | Missing | Backend | |
+| HR-9 | Employees on leave or suspended keep their assignment but are inactive, so they can't create documents. | `hr.sync_employee_activity` (main, PR #5) | Backend | |
+| HR-10 | A supervisor is a different employee whose assignment covers the start date. No one can be their own supervisor, directly or through others. The same goes for parent departments. | `hr.assign_position` (main, PR #5), for direct cases | Constraint for direct cases. Backend for the rest. | |
 
 ## Calculations Currently in SQL
 

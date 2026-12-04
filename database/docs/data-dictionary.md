@@ -15,6 +15,7 @@ erDiagram
     }
     department {
         integer department_id PK
+        integer parent_department_id FK
     }
     employee {
         integer employee_id PK
@@ -33,6 +34,7 @@ erDiagram
     unit_of_measure {
         varchar unit_code PK
     }
+    department |o--o{ department : ""
     item_category ||--o{ item : ""
     unit_of_measure ||--o{ item : ""
 ```
@@ -74,10 +76,12 @@ A department of the company.
 | `department_name` | `character varying(100)` | Yes |  | Department name |
 | `description` | `text` |  |  | Description |
 | `location` | `character varying(100)` |  |  | Building |
+| `parent_department_id` | `integer` |  | FK → `core.department` | Department it belongs to |
 | `is_active` | `boolean` | Yes |  | Whether it can still be used |
 
 Rules:
 
+- `department_not_own_parent`: `CHECK ((parent_department_id <> department_id))`
 - `department_department_code_key`: `UNIQUE (department_code)`
 - `department_department_name_key`: `UNIQUE (department_name)`
 
@@ -273,12 +277,12 @@ The stock ledger. Every change in stock is one row, and rows never change.
 | `moved_on` | `date` | Yes |  | Date the stock moved |
 | `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded it |
 | `recorded_at` | `timestamp with time zone` | Yes |  | When the row was saved |
-| `reason` | `text` |  |  | Reason. Required for adjustments. |
+| `reason` | `text` |  |  | Reason. Required for adjustments and reversals. |
 | `reverses_movement_id` | `integer` |  | FK → `inventory.stock_movement` | Movement this one cancels |
 
 Rules:
 
-- `adjustment_has_reason`: `CHECK ((((movement_type)::text <> ALL ((ARRAY['ADJUSTMENT_IN'::character varying, 'ADJUSTMENT_OUT'::character varying])::text[])) OR (reason IS NOT NULL)))`
+- `correction_has_reason`: `CHECK ((((movement_type)::text <> ALL ((ARRAY['ADJUSTMENT_IN'::character varying, 'ADJUSTMENT_OUT'::character varying, 'REVERSAL_IN'::character varying, 'REVERSAL_OUT'::character varying])::text[])) OR (reason IS NOT NULL)))`
 - `reversal_has_original`: `CHECK ((((movement_type)::text = ANY ((ARRAY['REVERSAL_IN'::character varying, 'REVERSAL_OUT'::character varying])::text[])) = (reverses_movement_id IS NOT NULL)))`
 - `stock_movement_quantity_check`: `CHECK (((quantity > (0)::numeric) AND (quantity <> 'NaN'::numeric)))`
 - `stock_movement_movement_id_location_id_item_id_quantity_key`: `UNIQUE (movement_id, location_id, item_id, quantity)`
@@ -310,10 +314,15 @@ Hire to Retire: employment, department assignments and salaries.
 
 ```mermaid
 erDiagram
+    position {
+        integer position_id PK
+    }
     assignment {
         integer assignment_id PK
         integer employment_id FK
         integer department_id FK
+        integer position_id FK
+        integer supervisor_assignment_id FK
     }
     employment {
         integer employment_id PK
@@ -324,26 +333,46 @@ erDiagram
         date starts_on PK
     }
     department ||--o{ assignment : ""
+    assignment |o--o{ assignment : ""
     employment ||--o{ assignment : ""
+    position ||--o{ assignment : ""
     employment ||--o{ salary : ""
 ```
 
+### `hr.position`
+
+Positions employees can hold.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `position_id` | `integer` | Yes | PK | Generated identifier |
+| `position_code` | `character varying(20)` | Yes |  | Position code |
+| `position_title` | `character varying(150)` | Yes |  | Job title |
+| `description` | `text` |  |  | Description |
+| `is_active` | `boolean` | Yes |  | Whether it can still be used |
+
+Rules:
+
+- `position_position_code_key`: `UNIQUE (position_code)`
+
 ### `hr.assignment`
 
-An employee's department and job title over a period.
+An employee's department, position and supervisor over a period.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `assignment_id` | `integer` | Yes | PK | Generated identifier |
 | `employment_id` | `integer` | Yes | FK → `hr.employment` | Employment period |
 | `department_id` | `integer` | Yes | FK → `core.department` | Department |
-| `job_title` | `character varying(100)` | Yes |  | Job title |
+| `position_id` | `integer` | Yes | FK → `hr.position` | Position |
+| `supervisor_assignment_id` | `integer` |  | FK → `hr.assignment` | Supervisor's assignment |
 | `starts_on` | `date` | Yes |  | First day |
 | `ends_on` | `date` |  |  | Last day. Empty while it continues. |
 
 Rules:
 
 - `assignment_dates`: `CHECK ((ends_on >= starts_on))`
+- `assignment_not_own_supervisor`: `CHECK ((supervisor_assignment_id <> assignment_id))`
 - `assignment_no_overlap`: `EXCLUDE USING gist (employment_id WITH =, daterange(starts_on, ends_on, '[]'::text) WITH &&)`
 
 ### `hr.employment`
@@ -356,13 +385,17 @@ One period of employment. A rehire adds a row.
 | `employee_id` | `integer` | Yes | FK → `core.employee` | Employee |
 | `hired_on` | `date` | Yes |  | First working day |
 | `left_on` | `date` |  |  | Last working day. Empty while employed. |
+| `status` | `character varying(12)` | Yes |  | `ACTIVE`, `ON_LEAVE`, `SUSPENDED`, `TERMINATED` or `RETIRED` |
 | `leaving_reason` | `character varying(12)` |  |  | `RESIGNED`, `RETIRED`, `TERMINATED` or `OTHER` |
 
 Rules:
 
 - `employment_dates`: `CHECK ((left_on >= hired_on))`
 - `employment_leaving_reason_check`: `CHECK (((leaving_reason)::text = ANY ((ARRAY['RESIGNED'::character varying, 'RETIRED'::character varying, 'TERMINATED'::character varying, 'OTHER'::character varying])::text[])))`
+- `employment_status_check`: `CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'ON_LEAVE'::character varying, 'SUSPENDED'::character varying, 'TERMINATED'::character varying, 'RETIRED'::character varying])::text[])))`
 - `leaving_has_reason`: `CHECK (((left_on IS NULL) = (leaving_reason IS NULL)))`
+- `leaving_has_status`: `CHECK (((left_on IS NOT NULL) = ((status)::text = ANY ((ARRAY['TERMINATED'::character varying, 'RETIRED'::character varying])::text[]))))`
+- `retired_has_reason`: `CHECK ((((status)::text = 'RETIRED'::text) = (NOT ((leaving_reason)::text IS DISTINCT FROM 'RETIRED'::text))))`
 - `employment_no_overlap`: `EXCLUDE USING gist (employee_id WITH =, daterange(hired_on, left_on, '[]'::text) WITH &&)`
 
 ### `hr.salary`

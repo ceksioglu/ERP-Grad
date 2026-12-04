@@ -14,10 +14,12 @@ CREATE FUNCTION pg_temp.hire(code TEXT, title TEXT, department INTEGER) RETURNS 
 DECLARE
     person INTEGER;
     job INTEGER;
+    post INTEGER;
 BEGIN
     INSERT INTO core.employee (employee_no, first_name, last_name) VALUES (code, 'Test', title) RETURNING employee_id INTO person;
     INSERT INTO hr.employment (employee_id, hired_on) VALUES (person, '2026-09-01') RETURNING employment_id INTO job;
-    INSERT INTO hr.assignment (employment_id, department_id, job_title, starts_on) VALUES (job, department, title, '2026-09-01');
+    INSERT INTO hr.position (position_code, position_title) VALUES (code, title) RETURNING position_id INTO post;
+    INSERT INTO hr.assignment (employment_id, department_id, position_id, starts_on) VALUES (job, department, post, '2026-09-01');
     INSERT INTO hr.salary (employment_id, starts_on, monthly_salary) VALUES (job, '2026-09-01', 40000);
     RETURN person;
 END;
@@ -107,8 +109,8 @@ BEGIN
     -- O2C: ship it to the wrong address, reverse that, then ship it properly
     moved := pg_temp.move('SALE_ISSUE', depot, dining_table, 1, '2026-10-21', keeper);
     INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (sale_line, dining_table, depot, 1, moved);
-    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by, reverses_movement_id)
-    VALUES ('REVERSAL_IN', depot, dining_table, 1, '2026-10-21', keeper, moved);
+    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by, reason, reverses_movement_id)
+    VALUES ('REVERSAL_IN', depot, dining_table, 1, '2026-10-21', keeper, 'Wrong address', moved);
     INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id)
     VALUES (sale_line, dining_table, depot, 1, pg_temp.move('SALE_ISSUE', depot, dining_table, 1, '2026-10-22', keeper)) RETURNING shipment_id INTO sent;
     UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 1 WHERE order_line_id = sale_line;
@@ -136,7 +138,7 @@ BEGIN
     UPDATE sales.customer_invoice SET paid_amount = paid_amount + 12000 WHERE invoice_id = invoice;
 
     -- H2R: the seller leaves, and their order keeps their name
-    UPDATE hr.employment SET left_on = '2026-11-30', leaving_reason = 'RESIGNED' WHERE employee_id = seller;
+    UPDATE hr.employment SET left_on = '2026-11-30', leaving_reason = 'RESIGNED', status = 'TERMINATED' WHERE employee_id = seller;
     UPDATE hr.assignment SET ends_on = '2026-11-30' WHERE employment_id = (SELECT employment_id FROM hr.employment WHERE employee_id = seller);
     UPDATE core.employee SET is_active = FALSE WHERE employee_id = seller;
 

@@ -41,13 +41,17 @@ INSERT INTO core.item_category (category_code, category_name) VALUES
     ('FINISHED_GOOD', 'Mamul');
 
 CREATE TABLE core.department (
-    department_id   INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    department_code VARCHAR(10)  NOT NULL UNIQUE,
-    department_name VARCHAR(100) NOT NULL UNIQUE,
-    description     TEXT,
-    location        VARCHAR(100),
-    is_active       BOOLEAN      NOT NULL DEFAULT TRUE
+    department_id        INTEGER      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    department_code      VARCHAR(10)  NOT NULL UNIQUE,
+    department_name      VARCHAR(100) NOT NULL UNIQUE,
+    description          TEXT,
+    location             VARCHAR(100),
+    parent_department_id INTEGER      REFERENCES core.department,
+    is_active            BOOLEAN      NOT NULL DEFAULT TRUE,
+    CONSTRAINT department_not_own_parent CHECK (parent_department_id <> department_id)
 );
+
+CREATE INDEX ix_department_parent ON core.department (parent_department_id);
 
 -- Who the person is. Employment dates, job titles, departments and salaries belong to hr.
 CREATE TABLE core.employee (
