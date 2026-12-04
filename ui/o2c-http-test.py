@@ -8,6 +8,7 @@ import re
 import subprocess
 from threading import Barrier
 from time import monotonic, sleep
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
@@ -26,7 +27,7 @@ def sql(statement):
     return subprocess.check_output(PSQL + ["-c", statement], text=True, timeout=4).strip()
 
 
-def request(url, payload=None):
+def request(url, payload=None, *, expected_status=200):
     root = urlsplit(url)
     headers = {
         "Content-Type": "application/json",
@@ -34,8 +35,12 @@ def request(url, payload=None):
         "Origin": f"http://{root.netloc}",
     }
     data = None if payload is None else json.dumps(payload).encode()
-    with OPENER.open(Request(url, data=data, headers=headers), timeout=7) as response:
-        check(response.status == 200, "unexpected HTTP response", response.status)
+    try:
+        response = OPENER.open(Request(url, data=data, headers=headers), timeout=7)
+    except HTTPError as error:
+        response = error
+    with response:
+        check(response.status == expected_status, f"expected HTTP {expected_status}", response.status)
         return json.load(response)
 
 
@@ -110,8 +115,8 @@ def main():
             )
         """))
 
-    def post(payload):
-        return request(base + "/api/o2c/ship", payload)
+    def post(payload, *, expected_status=200):
+        return request(base + "/api/o2c/ship", payload, expected_status=expected_status)
 
     def verify_post(result, token, quantity, previous):
         check(result["result"] == "shipped", "first request not posted", result)
@@ -135,6 +140,15 @@ def main():
     sequential = {"token": str(uuid4()), "line": line, "warehouse": location, "quantity": "2"}
     first = post(sequential)
     after_first = verify_post(first, sequential["token"], 2, initial)
+
+    # One unit would fit both remaining stock (3) and the order line (2).
+    # This request must be rejected because the existing token already shipped two.
+    conflict = post(dict(sequential, quantity="1"), expected_status=409)
+    check(conflict == {"result": "token_conflict"}, "new payload did not conflict with used token", conflict)
+    after_conflict = snapshot()
+    check(after_conflict == after_first, "conflict changed stock or shipment records", after_conflict)
+    print("PASS: same token with a different valid quantity returned HTTP 409 and changed no shipment state")
+
     replay = post(sequential)
     check(replay == {"result": "already_shipped", "reference": first["reference"]},
           "sequential replay returned a different outcome/reference", replay)

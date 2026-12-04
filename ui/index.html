@@ -8,7 +8,7 @@
 .shell{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}aside{padding:32px 18px;background:#101b2a;border-right:1px solid var(--line)}
 .brand{padding:0 12px 24px;font-size:21px;font-weight:800}.mark{display:inline-grid;place-items:center;width:38px;height:38px;margin-right:8px;border-radius:11px;background:var(--accent);color:#102336;font-weight:900}
 .caption,small{color:var(--muted)}.caption{font-size:12px;text-transform:uppercase;letter-spacing:.12em;margin:22px 12px 8px}
-button{cursor:pointer;font:inherit}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button{cursor:pointer;font:inherit}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 nav{display:grid;gap:6px}nav button{padding:11px 12px;text-align:left;border:1px solid transparent;background:none;color:var(--muted);border-radius:9px}nav button[aria-current=page]{border-color:#316052;color:var(--accent);background:#19332f}
 main{padding:32px clamp(16px,4vw,58px);max-width:1500px;width:100%}
 .top{display:flex;justify-content:space-between;gap:14px;align-items:center}.tag{padding:7px 12px;border:1px solid var(--line);border-radius:99px;font-size:12px;color:var(--accent)}
@@ -16,8 +16,8 @@ main{padding:32px clamp(16px,4vw,58px);max-width:1500px;width:100%}
 header{margin:28px 0 24px;padding:26px 30px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,#122b3d,#142437 75%)}
 h1{font-size:clamp(28px,4vw,45px);line-height:1.08;margin:10px 0 8px;letter-spacing:-.035em}h2{margin:0 0 6px;font-size:19px}p{line-height:1.6;color:var(--muted);margin:0}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px}.card strong{display:block;font-size:30px;margin-top:5px}.panel{margin-top:15px}
-.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:13px}input{background:#0e1b2b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:200px}
-.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:12px 13px;border-bottom:1px solid var(--line)}th{background:#0f1a28;color:var(--muted);font-size:12px}td{font-variant-numeric:tabular-nums}.pass{color:var(--accent);font-weight:700}.warning{color:#ffca83}.note{margin-top:14px}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:13px}input,select{font:inherit;background:#0e1b2b;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-width:200px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:12px 13px;border-bottom:1px solid var(--line)}th{background:#0f1a28;color:var(--muted);font-size:12px}td{font-variant-numeric:tabular-nums}.production-metrics{margin-top:13px}.production-metrics strong{font-size:clamp(19px,3vw,28px)}#work-order-picker{max-width:100%}.pass{color:var(--accent);font-weight:700}.warning{color:#ffca83}.note{margin-top:14px}
 @media(max-width:800px){.shell{grid-template-columns:1fr}aside{padding:12px 16px;border-right:0}.brand{padding:0 0 10px}.caption{display:none}nav{display:flex;overflow:auto;white-space:nowrap}main{padding-top:16px}}
 @media(max-width:525px){.cards{grid-template-columns:repeat(2,1fr)}header{padding:20px}th,td{padding:10px}}
 </style>
@@ -28,21 +28,95 @@ h1{font-size:clamp(28px,4vw,45px);line-height:1.08;margin:10px 0 8px;letter-spac
 <div id="view" aria-live="polite"></div></main></div>
 <script>
 const dict = {
-tr:{side:"Çalışma alanı",read:"Salt okunur • PostgreSQL",error:"PostgreSQL bağlantısı yok",loading:"Veriler okunuyor…",eyebrow:"ANADOLU MOBİLYA · BİTİRME PROJESİ",search:"Tabloda ara",empty:"Gösterilecek kayıt yok.",notfound:"Aramanıza uyan kayıt yok.",dash:"Genel bakış",people:"İnsan kaynakları",history:"Atama geçmişi",stock:"Ortak stok",audit:"Kabul mutabakatı",overviewText:"Satış, satın alma, üretim ve insan kaynakları için tek PostgreSQL veri tabanı.",peopleText:"Çalışan sicili, pozisyon, departman ve güncel yönetici görünümü.",historyText:"Geçmiş atamalar kapanış tarihleriyle birlikte korunur. Ana veri setinde atama yoksa bu ekran boş kalır.",stockText:"Depo ve ürün bazında ortak hareket defterinden hesaplanan mevcut stok.",auditText:"Eski kabul satırları belge ve satır numarasından stok hareketine bağlanır. Birden fazla veya uyumsuz hareket inceleme gerektirir.",nums:["Çalışan","Depo / mağaza","Satış siparişi","Eski kabul hareketi","Satın alma kabulü","Üretim emri"],next:"Bu sürüm veri okur. Mal kabulü, satış/sevkiyat ve personel işlemleri henüz ekrandan yapılamaz.",yes:"Bir kez işlendi",warn:"İncele",statuses:{active:"Aktif",on_leave:"İzinde",suspended:"Askıda",retired:"Emekli",terminated:"Ayrıldı",inactive:"Pasif"},fields:{code:"Kod",name:"Çalışan",title:"Pozisyon",status:"Durum",department:"Departman",supervisor:"Yönetici",history:"Atama sayısı",starts:"Başlangıç",ends:"Bitiş",location:"Konum",item:"Ürün",warehouse:"Depo kodu",quantity:"Miktar",unit:"Birim",document:"Kabul belgesi",line:"Satır",movements:"Hareket",reference:"Stok referansı"}},
-en:{side:"Workspace",read:"Read-only • PostgreSQL",error:"PostgreSQL is unavailable",loading:"Reading data…",eyebrow:"ANADOLU MOBILYA · CAPSTONE PROJECT",search:"Search table",empty:"No records to display.",notfound:"No records match your search.",dash:"Overview",people:"Employees",history:"Assignment history",stock:"Shared inventory",audit:"Receipt reconciliation",overviewText:"One PostgreSQL database for sales, purchasing, manufacturing and HR.",peopleText:"Employee directory, role, department and current supervisor.",historyText:"Past assignments retain their end dates. The starter dataset may not contain any assignments yet.",stockText:"On-hand stock by item and location, calculated from the shared ledger.",auditText:"Historical receipt lines link to their ledger movements. Duplicates and mismatches are flagged.",nums:["Employees","Stock locations","Sales orders","Legacy receipts","Purchase receipts","Production orders"],next:"This version reads data only. Receiving, shipping and HR forms are not yet available.",yes:"Posted once",warn:"Review",statuses:{active:"Active",on_leave:"On leave",suspended:"Suspended",retired:"Retired",terminated:"Separated",inactive:"Inactive"},fields:{code:"Code",name:"Employee",title:"Position",status:"Status",department:"Department",supervisor:"Supervisor",history:"Assignments",starts:"Start",ends:"End",location:"Location",item:"Item",warehouse:"Location code",quantity:"Quantity",unit:"Unit",document:"Receipt",line:"Line",movements:"Movements",reference:"Ledger ref"}}
+tr:{side:"Çalışma alanı",read:"Salt okunur • PostgreSQL",error:"PostgreSQL bağlantısı yok",loading:"Veriler okunuyor…",eyebrow:"ANADOLU MOBİLYA · BİTİRME PROJESİ",search:"Tabloda ara",empty:"Gösterilecek kayıt yok.",notfound:"Aramanıza uyan kayıt yok.",dash:"Genel bakış",people:"İnsan kaynakları",history:"Atama geçmişi",stock:"Ortak stok",audit:"Kabul mutabakatı",overviewText:"Satış, satın alma, üretim ve insan kaynakları için tek PostgreSQL veri tabanı.",peopleText:"Çalışan sicili, pozisyon, departman ve güncel yönetici görünümü.",historyText:"Geçmiş atamalar kapanış tarihleriyle birlikte korunur. Ana veri setinde atama yoksa bu ekran boş kalır.",stockText:"Depo ve ürün bazında ortak hareket defterinden hesaplanan mevcut stok.",auditText:"Eski kabul satırları belge ve satır numarasından stok hareketine bağlanır. Birden fazla veya uyumsuz hareket inceleme gerektirir.",nums:["Çalışan","Depo / mağaza","Satış siparişi","Eski kabul hareketi","Satın alma kabulü","Üretim emri"],next:"Bu genel bakış salt okunur. Demo işlem ekranlarına yukarıdaki bağlantılardan ulaşabilirsin.",yes:"Bir kez işlendi",warn:"İncele",statuses:{active:"Aktif",on_leave:"İzinde",suspended:"Askıda",retired:"Emekli",terminated:"Ayrıldı",inactive:"Pasif"},fields:{code:"Kod",name:"Çalışan",title:"Pozisyon",status:"Durum",department:"Departman",supervisor:"Yönetici",history:"Atama sayısı",starts:"Başlangıç",ends:"Bitiş",location:"Konum",item:"Ürün",warehouse:"Depo kodu",quantity:"Miktar",unit:"Birim",document:"Kabul belgesi",line:"Satır",movements:"Hareket",reference:"Stok referansı"}},
+en:{side:"Workspace",read:"Read-only • PostgreSQL",error:"PostgreSQL is unavailable",loading:"Reading data…",eyebrow:"ANADOLU MOBILYA · CAPSTONE PROJECT",search:"Search table",empty:"No records to display.",notfound:"No records match your search.",dash:"Overview",people:"Employees",history:"Assignment history",stock:"Shared inventory",audit:"Receipt reconciliation",overviewText:"One PostgreSQL database for sales, purchasing, manufacturing and HR.",peopleText:"Employee directory, role, department and current supervisor.",historyText:"Past assignments retain their end dates. The starter dataset may not contain any assignments yet.",stockText:"On-hand stock by item and location, calculated from the shared ledger.",auditText:"Historical receipt lines link to their ledger movements. Duplicates and mismatches are flagged.",nums:["Employees","Stock locations","Sales orders","Legacy receipts","Purchase receipts","Production orders"],next:"The overview is read-only. Use the workflow links above to open the separate transaction demos.",yes:"Posted once",warn:"Review",statuses:{active:"Active",on_leave:"On leave",suspended:"Suspended",retired:"Retired",terminated:"Separated",inactive:"Inactive"},fields:{code:"Code",name:"Employee",title:"Position",status:"Status",department:"Department",supervisor:"Supervisor",history:"Assignments",starts:"Start",ends:"End",location:"Location",item:"Item",warehouse:"Location code",quantity:"Quantity",unit:"Unit",document:"Receipt",line:"Line",movements:"Movements",reference:"Ledger ref"}}
 };
+Object.assign(dict.en,{
+ production:"Work orders",productionText:"Review recorded production activity and trace serialized items to their shipments.",
+ productionNote:"Read-only demonstration. The shipment section shows verified serial-number links only; it does not infer links for non-serialized products.",
+ pickOrder:"Select a work order",planned:"Planned quantity",completed:"Finished goods received",shippedSerials:"Linked shipped units",
+ schedule:"Planned schedule",actualFinish:"Actual completion",requiredMaterials:"Material requirements",materialMovements:"Material ledger movements",
+ finishedGoods:"Finished-goods receipts",downstream:"Linked sales shipments",itemCode:"Item code",required:"Required",issued:"Net issued",
+ movement:"Movement type",issue:"Issued to production",materialReturn:"Returned from production",date:"Posted on",location:"Location",
+ ledgerReference:"Ledger reference",serial:"Serial number",salesOrder:"Sales order",shipment:"Shipment reference",emptyComponents:"No components recorded.",
+ emptyMaterial:"No material ledger movements recorded.",emptyReceipts:"No finished-goods receipts recorded.",
+ emptyShipments:"No linked serialized shipments recorded.",workStatus:{PLANNED:"Planned",RELEASED:"Released",IN_PROGRESS:"In progress",COMPLETED:"Completed",CANCELLED:"Cancelled"}
+});
+Object.assign(dict.tr,{
+ production:"İş emirleri",productionText:"Kayıtlı üretim hareketlerini görüntüle ve seri numaralı mamullerin sevkiyatını izle.",
+ productionNote:"Salt okunur gösterim. Yalnızca seri numarasıyla doğrulanmış sevkiyat bağlantıları gösterilir; seri numarasız ürünler için bağlantı varsayılmaz.",
+ pickOrder:"İş emrini seç",planned:"Planlanan miktar",completed:"Stoğa giren mamul",shippedSerials:"Bağlantılı sevk edilen birimler",
+ schedule:"Planlanan tarihler",actualFinish:"Gerçek bitiş",requiredMaterials:"Malzeme ihtiyaçları",materialMovements:"Malzeme stok hareketleri",
+ finishedGoods:"Mamul stok girişleri",downstream:"Bağlantılı satış sevkiyatları",itemCode:"Ürün kodu",required:"Gereken",issued:"Net verilen",
+ movement:"Hareket türü",issue:"Üretime çıkış",materialReturn:"Üretimden iade",date:"Hareket tarihi",location:"Konum",
+ ledgerReference:"Stok hareketi",serial:"Seri numarası",salesOrder:"Satış siparişi",shipment:"Sevkiyat referansı",emptyComponents:"Kayıtlı bileşen yok.",
+ emptyMaterial:"Kayıtlı malzeme hareketi yok.",emptyReceipts:"Kayıtlı mamul girişi yok.",
+ emptyShipments:"Bağlantılı seri numaralı sevkiyat yok.",workStatus:{PLANNED:"Planlandı",RELEASED:"Serbest bırakıldı",IN_PROGRESS:"Sürüyor",COMPLETED:"Tamamlandı",CANCELLED:"İptal"}
+});
 const panes={
 overview:["dash","overviewText",[]],
 people:["people","peopleText",["code","name","title","department","supervisor","status","history"]],
 history:["history","historyText",["code","title","department","supervisor","starts","ends"]],
 stock:["stock","stockText",["warehouse","location","code","item","quantity","unit"]],
+production:["production","productionText",[]],
 "receipt-audit":["audit","auditText",["document","line","code","quantity","movements","reference","status"]]};
 const el=id=>document.getElementById(id);
 const node=(tag,text,klass)=>{const x=document.createElement(tag); if(text!==undefined)x.textContent=text;if(klass)x.className=klass;return x};
-let language="tr", current="overview", token=0;
+let language="tr", current="overview", token=0, selectedWorkOrder=null;
 function readable(k,v,t){return k==="status" ? (v==="verified"?t.yes:v==="review"?t.warn:t.statuses[v]||v): v??""}
+function renderProduction(rows,t){
+ const picker=node("section",undefined,"panel tools"), pickerLabel=node("label",t.pickOrder), select=node("select"), disclaimer=node("p",t.productionNote,"note");
+ if(!rows.length){el("view").replaceChildren(node("p",t.empty,"panel"));return}
+ select.id="work-order-picker";pickerLabel.htmlFor=select.id;
+ for(const order of rows){const option=node("option",order.order_no+" · "+order.product_code);option.value=order.order_no;select.append(option)}
+ if(!rows.some(o=>o.order_no===selectedWorkOrder))selectedWorkOrder=rows.find(o=>o.linked_shipments.length)?.order_no??rows[0].order_no;
+ select.value=selectedWorkOrder;
+ picker.append(pickerLabel,select);
+ const details=node("div");el("view").replaceChildren(picker,details,disclaimer);
+ function format(q){return new Intl.NumberFormat(language,{maximumFractionDigits:3}).format(q)}
+ const qty=(q,u)=>format(q)+" "+u;
+ function table(title,columns,data,empty){
+  const panel=node("section",undefined,"panel");panel.append(node("h2",title));
+  if(!data.length){panel.append(node("p",empty));return panel}
+  const scroll=node("div",undefined,"scroll"), tab=node("table"), head=node("thead"), hr=node("tr"), body=node("tbody");
+  for(const label of columns){const th=node("th",label);th.scope="col";hr.append(th)}
+  head.append(hr);tab.append(head,body);scroll.append(tab);panel.append(scroll);
+  for(const values of data){const row=node("tr");for(const value of values)row.append(node("td",value??"—"));body.append(row)}
+  return panel;
+ }
+ const statusText=s=>t.workStatus[s]??s;
+ function draw(){
+  const o=rows.find(r=>r.order_no===select.value);if(!o)return;
+  selectedWorkOrder=o.order_no;
+  const heading=node("section",undefined,"panel"), top=node("div",undefined,"top");
+  top.append(node("h2",o.order_no),node("span",statusText(o.status),"tag"));
+  heading.append(top,node("p",o.product_code+" · "+o.product_name));
+  const cards=node("div",undefined,"cards production-metrics");
+  for(const [key,val] of [
+   [t.planned,qty(o.planned_quantity,o.unit)],[t.completed,qty(o.received_quantity,o.unit)],
+   [t.shippedSerials,format(o.linked_shipments.length)]]){
+   const card=node("div",undefined,"card");card.append(node("small",key),node("strong",val));cards.append(card);
+  }
+  const timeline=node("p",t.schedule+": "+o.planned_start_date+" → "+o.planned_finish_date+
+    " · "+t.actualFinish+": "+(o.actual_finish_date??"—"),"note");
+  const labelMovement=k=>({PROD_ISSUE:t.issue,PROD_RETURN:t.materialReturn})[k]??k;
+  const ledger=[t.date,t.location,t.ledgerReference];
+  details.replaceChildren(heading,cards,timeline,
+   table(t.requiredMaterials,[t.itemCode,t.fields.item,t.required,t.issued],
+    o.components.map(c=>[c.code,c.item,qty(c.required,c.unit),qty(c.issued,c.unit)]),t.emptyComponents),
+   table(t.materialMovements,[t.itemCode,t.movement,t.fields.quantity,...ledger],
+    o.material_moves.map(m=>[m.code,labelMovement(m.kind),qty(m.quantity,m.unit),m.day,m.warehouse,m.reference]),t.emptyMaterial),
+   table(t.finishedGoods,[t.fields.quantity,...ledger],
+    o.finished_receipts.map(r=>[qty(r.quantity,o.unit),r.day,r.warehouse,r.reference]),t.emptyReceipts),
+   table(t.downstream,[t.serial,t.salesOrder,t.shipment,...ledger],
+    o.linked_shipments.map(s=>[s.serial,s.sales_order,s.shipment,s.day,s.warehouse,s.reference]),t.emptyShipments));
+ }
+ select.addEventListener("change",draw);draw();
+}
 async function render(next){
  current=next; const stamp=++token, t=dict[language], [label,summary,fields]=panes[next];
+ const path=next==="production"?"/production":"/";
+ history.replaceState(null,"",path+(language==="tr"?"?lang=tr":""));
  document.documentElement.lang=language;el("lang").textContent=language==="tr"?"EN":"TR";
  el("side-label").textContent=t.side;el("eyebrow").textContent=t.eyebrow;el("title").textContent=t[label];el("subtitle").textContent=t[summary];
  el("nav").replaceChildren(...Object.entries(panes).map(([key,[name]])=>{const b=node("button",t[name]);b.type="button";if(key===next)b.setAttribute("aria-current","page");b.onclick=()=>render(key);return b}));
@@ -50,6 +124,7 @@ async function render(next){
  try{
   const resp=await fetch("/api/"+next); if(!resp.ok)throw new Error(); const {rows}=await resp.json();
   if(stamp!==token)return;el("signal").textContent=t.read;
+  if(next==="production"){renderProduction(rows,t);return}
   if(next==="overview"){
    const cards=node("div",undefined,"cards");
    for(const [i,k] of ["employees","locations","sales","receipts","p2p","production"].entries()){const c=node("div",undefined,"card");c.append(node("small",t.nums[i]),node("strong",rows[0][k]));cards.append(c)}

@@ -18,6 +18,60 @@ QUERIES = {
           (SELECT count(*) FROM purchasing.goods_receipt) AS p2p,
           (SELECT count(*) FROM production.production_order) AS production
     """,
+    "production": """
+        SELECT po.order_no, item.item_code AS product_code, item.item_name AS product_name,
+               item.unit_code AS unit, po.status, po.planned_quantity, po.received_quantity,
+               po.planned_start_date, po.planned_finish_date, po.actual_finish_date,
+               coalesce((
+                   SELECT jsonb_agg(jsonb_build_object(
+                       'code', ci.item_code, 'item', ci.item_name, 'unit', ci.unit_code,
+                       'required', c.required_quantity, 'issued', c.issued_quantity
+                   ) ORDER BY ci.item_code)
+                   FROM production.production_order_component c
+                   JOIN core.item ci ON ci.item_id=c.component_item_id
+                   WHERE c.production_order_id=po.production_order_id
+               ), '[]'::jsonb) AS components,
+               coalesce((
+                   SELECT jsonb_agg(jsonb_build_object(
+                       'code', ci.item_code, 'unit', ci.unit_code, 'quantity', m.quantity,
+                       'kind', m.movement_type, 'day', m.moved_on, 'warehouse', loc.location_code,
+                       'reference', 'MOV-' || m.movement_id
+                   ) ORDER BY m.moved_on,m.movement_id)
+                   FROM production.material_movement mm
+                   JOIN inventory.stock_movement m USING(movement_id)
+                   JOIN inventory.stock_location loc ON loc.location_id=m.location_id
+                   JOIN core.item ci ON ci.item_id=mm.component_item_id
+                   WHERE mm.production_order_id=po.production_order_id
+               ), '[]'::jsonb) AS material_moves,
+               coalesce((
+                   SELECT jsonb_agg(jsonb_build_object(
+                       'quantity', r.quantity, 'day', m.moved_on, 'warehouse', loc.location_code,
+                       'reference', 'MOV-' || m.movement_id
+                   ) ORDER BY m.moved_on,m.movement_id)
+                   FROM production.production_receipt r
+                   JOIN inventory.stock_movement m USING(movement_id)
+                   JOIN inventory.stock_location loc ON loc.location_id=m.location_id
+                   WHERE r.production_order_id=po.production_order_id
+               ), '[]'::jsonb) AS finished_receipts,
+               coalesce((
+                   SELECT jsonb_agg(jsonb_build_object(
+                       'serial', u.serial_number, 'sales_order', so.order_no,
+                       'shipment', 'SHP-' || s.shipment_id,
+                       'reference', 'MOV-' || m.movement_id,
+                       'day', m.moved_on, 'warehouse', loc.location_code
+                   ) ORDER BY m.moved_on,s.shipment_id,u.serial_number)
+                   FROM production.item_unit u
+                   JOIN sales.shipment s ON s.shipment_id=u.shipment_id AND s.item_id=u.item_id
+                   JOIN sales.sales_order_line sl ON sl.order_line_id=s.order_line_id
+                   JOIN sales.sales_order so ON so.order_id=sl.order_id
+                   JOIN inventory.stock_movement m ON m.movement_id=s.movement_id
+                   JOIN inventory.stock_location loc ON loc.location_id=s.location_id
+                   WHERE u.production_order_id=po.production_order_id
+               ), '[]'::jsonb) AS linked_shipments
+        FROM production.production_order po
+        JOIN core.item item USING(item_id)
+        ORDER BY po.planned_start_date DESC, po.order_no LIMIT 200
+    """,
     "people": """
         SELECT e.employee_no AS code, concat_ws(' ',e.first_name,e.last_name) AS name,
           p.position_title AS title, coalesce(job.status,'UNASSIGNED') AS status,
@@ -117,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
             initial = "tr" if lang=="tr" else "en"
             source = source.replace('<html lang="tr">','<html lang="'+initial+'">').replace(
                 'let language="tr"','let language="'+initial+'"')
+            if parsed.path=="/production":
+                source=source.replace('current="overview"', 'current="production"')
             if lang=="en":
                 source=source.replace("ERP Grad | Çalışma Alanı","ERP Grad | Workspace")
             for env, label_en, label_tr in (
@@ -134,7 +190,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}:
             return self.respond(403, b"Local access only", "text/plain; charset=utf-8")
         path = urlsplit(self.path).path
-        if path == "/":
+        if path in {"/", "/production"}:
             return self.serve_page("index")
         if path == "/favicon.ico":
             return self.respond(204, b"", "image/x-icon")

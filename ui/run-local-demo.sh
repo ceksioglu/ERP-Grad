@@ -43,11 +43,12 @@ fi
 for route in \
  "http://127.0.0.1:${ports[0]}/api/overview" "http://127.0.0.1:${ports[0]}/api/people" \
  "http://127.0.0.1:${ports[0]}/api/history" "http://127.0.0.1:${ports[0]}/api/stock" \
+ "http://127.0.0.1:${ports[0]}/api/production" \
  "http://127.0.0.1:${ports[0]}/api/receipt-audit" "http://127.0.0.1:${ports[1]}/api/h2r" \
  "http://127.0.0.1:${ports[2]}/api/o2c" "http://127.0.0.1:${ports[3]}/api/workflow"; do
   curl --silent --show-error --fail --retry 3 --retry-connrefused --max-time 5 "$route" >/dev/null
 done
-echo "All eight dashboard and workflow endpoints responded successfully."
+echo "All nine dashboard and workflow endpoints responded successfully."
 if [[ "$mode" == "--smoke" ]]; then
   python3 ui/o2c-http-test.py
   psql -X -qAt -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$root/database/tests/consistency-checks.sql"
