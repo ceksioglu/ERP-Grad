@@ -27,6 +27,8 @@ Use PostgreSQL with `psql -v ON_ERROR_STOP=1` and run these files from `database
 8. p2p-inventory-bridge.sql
 9. h2r-tests.sql, h2r-faculty-tests.sql, h2r-o2c-integration-test.sql, p2p-seed-regression.sql, p2p-integrity-tests.sql, o2c-business-cases.sql, p2m-business-cases.sql, p2p-inventory-integration-tests.sql
 
+All of the above in one command: `psql -d <empty_db> -f database/sql/full-integration-test.sql`. It builds every module in this order, runs every test, then runs `cross-module-integration-tests.sql`, which checks the shared master tables and every foreign key for orphan rows. It ends with `INTEGRATION TEST PASSED`. After that, `database/sql/p2p-demo.sql` walks one purchase through the whole P2P cycle: requisition, PO, goods receipt and stock posting, invoice, three-way match, and payment. It rolls back at the end, so the demo can be repeated.
+
 **Do not run p2p_schema.sql on an existing database with data to preserve:** the pre-existing script resets the purchasing schema. For a populated database review a forward-only migration and reconciliation separately; the bridge does not backfill earlier receipts on installation.
 
 ## Stock posting
