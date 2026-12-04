@@ -71,9 +71,12 @@ The original code is in git at commit `0e92969`.
 | SAL-11 | The due date is on or after the issue date. A free order can have an invoice for zero. | Check constraint. Zero totals are blocked today. | Constraint | Invoice due before issue date |
 | SAL-12 | A payment is positive, belongs to an existing invoice and isn't dated before it. | `sales.guard_payment`, constraints | Constraint. Backend for the date. | Payment without invoice; Payment dated before invoice; Zero payment |
 | SAL-13 | Payments can't exceed the invoice total. | `sales.guard_payment` | Constraint + backend | Overpayment by one cent; `o2c-demo.sql`: overpayment |
-| SAL-14 | Payments and shipments can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
+| SAL-14 | Payments, shipments, returns and credit notes can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
 | SAL-15 | An issued invoice can't be changed or deleted, apart from its paid amount. | `sales.guard_posted_record` | Backend | Posted invoice change |
-| SAL-16 | Shipping a serialized item marks its unit as shipped. | Missing | Backend | |
+| SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. | Missing | Constraint for the link. Backend for updating the unit. | |
+| SAL-17 | Returned goods are covered by a credit note, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
+| SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |
+| SAL-19 | A refund can't exceed what the customer has overpaid. New payments can't exceed the balance due: total - credited - paid + refunded. | Missing | Constraint + backend for refunds. Backend for payments after a credit note. | |
 
 ## Plan to Manufacture (`engineering`, `planning`, `production`)
 
@@ -98,8 +101,8 @@ The original code is in git at commit `0e92969`.
 | MFG-17 | Received goods can't exceed the planned quantity, and the planned quantity can't be cut below what was received. | `production.post_production_receipt`, for receipts only | Constraint + backend | Receipt above planned quantity |
 | MFG-18 | Materials must be issued before finished goods are received. | Missing | Backend | |
 | MFG-19 | There can't be more serial numbers than units received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
-| MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | Constraint for item and quantity. Backend for the rest. | Posted material issue changed; Posted production receipt deleted |
-| MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend | |
+| MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | DB function | Posted material issue changed; Posted production receipt deleted |
+| MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements | |
 | MFG-22 | Quantities are positive and can't be `NaN`. | Check constraints | Constraint | NaN planned quantity; NaN issue quantity; NaN receipt quantity |
 | MFG-23 | Material shortages create purchase requisitions linked to the plan. | Missing | Constraint for the link. Backend for creating them. | |
 
@@ -220,7 +223,7 @@ These are the 49 issues from the 4 December 2026 review and the rules that resol
 | 34 | Changing a BOM's item bypasses the loop check | MFG-2 |
 | 35 | Approved BOMs can overlap or be edited | MFG-3, MFG-4 |
 | 36 | Materials can be issued before the order starts | MFG-14 |
-| 37 | No order cancellation, returns or stock corrections | SAL-2, INV-8 |
+| 37 | No order cancellation, returns or stock corrections | SAL-2, SAL-17, SAL-18, SAL-19, INV-8 |
 | 38 | `TRUNCATE` can erase customer payments | SAL-14 |
 | 39 | Free orders can't be invoiced | SAL-11 |
 | 40 | A manual movement number can block a later receipt | Rebuild |
