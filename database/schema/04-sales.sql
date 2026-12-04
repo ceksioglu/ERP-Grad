@@ -29,6 +29,7 @@ CREATE TABLE sales.sales_order_line (
     returned_quantity NUMERIC(12,3) NOT NULL DEFAULT 0,
     UNIQUE (order_id, line_no),
     UNIQUE (order_line_id, item_id),
+    UNIQUE (order_line_id, order_id, item_id),
     CONSTRAINT planned_within_ordered CHECK (planned_quantity BETWEEN 0 AND quantity),
     CONSTRAINT shipped_within_ordered CHECK (shipped_quantity BETWEEN 0 AND quantity),
     CONSTRAINT returned_within_shipped CHECK (returned_quantity BETWEEN 0 AND shipped_quantity)
@@ -68,6 +69,7 @@ CREATE TABLE sales.customer_invoice (
     credited_amount NUMERIC(22,2) NOT NULL DEFAULT 0,
     refunded_amount NUMERIC(22,2) NOT NULL DEFAULT 0,
     issued_by       INTEGER       NOT NULL REFERENCES core.employee,
+    UNIQUE (invoice_id, order_id),
     CONSTRAINT due_after_issue CHECK (due_on >= issued_on),
     CONSTRAINT paid_within_total CHECK (paid_amount BETWEEN 0 AND subtotal_amount + tax_amount),
     CONSTRAINT credited_within_total CHECK (credited_amount BETWEEN 0 AND subtotal_amount + tax_amount),
@@ -82,7 +84,8 @@ CREATE INDEX ix_customer_invoice_employee ON sales.customer_invoice (issued_by);
 CREATE TABLE sales.credit_note (
     credit_note_id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     credit_note_no          VARCHAR(24)   NOT NULL UNIQUE,
-    invoice_id              INTEGER       NOT NULL REFERENCES sales.customer_invoice,
+    invoice_id              INTEGER       NOT NULL,
+    order_id                INTEGER       NOT NULL,
     issued_on               DATE          NOT NULL,
     reason                  TEXT          NOT NULL,
     subtotal_amount         NUMERIC(22,2) NOT NULL CHECK (subtotal_amount >= 0 AND subtotal_amount <> 'NaN'),
@@ -90,6 +93,9 @@ CREATE TABLE sales.credit_note (
     issued_by               INTEGER       NOT NULL REFERENCES core.employee,
     reverses_credit_note_id INTEGER       UNIQUE,
     UNIQUE (credit_note_id, invoice_id, subtotal_amount, tax_amount),
+    UNIQUE (credit_note_id, order_id),
+    CONSTRAINT credit_note_matches_invoice FOREIGN KEY (invoice_id, order_id)
+        REFERENCES sales.customer_invoice (invoice_id, order_id),
     CONSTRAINT reversal_matches_credit_note FOREIGN KEY (reverses_credit_note_id, invoice_id, subtotal_amount, tax_amount)
         REFERENCES sales.credit_note (credit_note_id, invoice_id, subtotal_amount, tax_amount)
 );
@@ -100,14 +106,17 @@ CREATE INDEX ix_credit_note_employee ON sales.credit_note (issued_by);
 -- Goods a customer sent back, with their SALE_RETURN movement and the credit note that covers them.
 CREATE TABLE sales.sales_return (
     return_id      INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    credit_note_id INTEGER       NOT NULL REFERENCES sales.credit_note,
+    credit_note_id INTEGER       NOT NULL,
+    order_id       INTEGER       NOT NULL,
     order_line_id  INTEGER       NOT NULL,
     item_id        INTEGER       NOT NULL,
     location_id    INTEGER       NOT NULL,
     quantity       NUMERIC(12,3) NOT NULL,
     movement_id    INTEGER       NOT NULL UNIQUE,
-    CONSTRAINT return_matches_order FOREIGN KEY (order_line_id, item_id)
-        REFERENCES sales.sales_order_line (order_line_id, item_id),
+    CONSTRAINT return_matches_credit_note FOREIGN KEY (credit_note_id, order_id)
+        REFERENCES sales.credit_note (credit_note_id, order_id),
+    CONSTRAINT return_matches_order FOREIGN KEY (order_line_id, order_id, item_id)
+        REFERENCES sales.sales_order_line (order_line_id, order_id, item_id),
     CONSTRAINT return_matches_movement FOREIGN KEY (movement_id, location_id, item_id, quantity)
         REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
 );

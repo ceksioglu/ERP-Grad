@@ -15,7 +15,9 @@ DECLARE
     invoice INTEGER;
     payment INTEGER;
     credit INTEGER;
-    return_sql TEXT := 'INSERT INTO sales.sales_return (credit_note_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s, %s)';
+    other_sale INTEGER;
+    other_line INTEGER;
+    return_sql TEXT := 'INSERT INTO sales.sales_return (credit_note_id, order_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s, %s, %s)';
     order_sql TEXT := 'INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, created_by) VALUES (''TEST-2'', %s, ''2026-11-01'', %L, %s)';
     line_sql TEXT := 'INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate) VALUES (%s, %s, %s, %s, %s, %s)';
     shipment_sql TEXT := 'INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s)';
@@ -79,14 +81,21 @@ BEGIN
     INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by) VALUES ('TEST-3', invoice, '2026-11-06', 6000, person);
     UPDATE sales.customer_invoice SET paid_amount = paid_amount + 6000 WHERE invoice_id = invoice;
     PERFORM pg_temp.must_fail('refunded_within_overpaid', format('UPDATE sales.customer_invoice SET refunded_amount = 1 WHERE invoice_id = %s', invoice));
-    INSERT INTO sales.credit_note (credit_note_no, invoice_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
-    VALUES ('TEST-1', invoice, '2026-11-07', 'Returned', 2500, 500, person) RETURNING credit_note_id INTO credit;
+    INSERT INTO sales.credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
+    VALUES ('TEST-1', invoice, sale, '2026-11-07', 'Returned', 2500, 500, person) RETURNING credit_note_id INTO credit;
     UPDATE sales.customer_invoice SET credited_amount = credited_amount + 3000 WHERE invoice_id = invoice;
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('SALE_RETURN', store, chair, 1, '2026-11-07', person) RETURNING movement_id INTO issue;
-    PERFORM pg_temp.must_fail('return_matches_movement', format(return_sql, credit, line, chair, store, 2, issue));
-    PERFORM pg_temp.must_fail('return_matches_order', format(return_sql, credit, line, desk, store, 1, issue));
-    INSERT INTO sales.sales_return (credit_note_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (credit, line, chair, store, 1, issue);
+    PERFORM pg_temp.must_fail('return_matches_movement', format(return_sql, credit, sale, line, chair, store, 2, issue));
+    PERFORM pg_temp.must_fail('return_matches_order', format(return_sql, credit, sale, line, desk, store, 1, issue));
+    -- Another order's return can't use this credit note
+    INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, created_by)
+    VALUES ('TEST-3', buyer, '2026-11-01', 'TRY', person) RETURNING order_id INTO other_sale;
+    INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate)
+    VALUES (other_sale, 1, chair, 1, 2500, 20) RETURNING order_line_id INTO other_line;
+    PERFORM pg_temp.must_fail('return_matches_credit_note', format(return_sql, credit, other_sale, other_line, chair, store, 1, issue));
+    PERFORM pg_temp.must_fail('return_matches_order', format(return_sql, credit, sale, other_line, chair, store, 1, issue));
+    INSERT INTO sales.sales_return (credit_note_id, order_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (credit, sale, line, chair, store, 1, issue);
     UPDATE sales.sales_order_line SET returned_quantity = returned_quantity + 1 WHERE order_line_id = line;
     PERFORM pg_temp.must_fail('returned_within_shipped', format('UPDATE sales.sales_order_line SET returned_quantity = returned_quantity + 2 WHERE order_line_id = %s', line));
     PERFORM pg_temp.must_fail('credited_within_total', format('UPDATE sales.customer_invoice SET credited_amount = credited_amount + 3000.01 WHERE invoice_id = %s', invoice));
@@ -95,8 +104,8 @@ BEGIN
     UPDATE sales.customer_invoice SET refunded_amount = refunded_amount + 3000 WHERE invoice_id = invoice;
     PERFORM pg_temp.must_fail('refunded_within_overpaid', format('UPDATE sales.customer_invoice SET paid_amount = 0 WHERE invoice_id = %s', invoice));
     PERFORM pg_temp.must_fail('reversal_matches_credit_note', format(
-        'INSERT INTO sales.credit_note (credit_note_no, invoice_id, issued_on, reason, subtotal_amount, tax_amount, issued_by, reverses_credit_note_id) VALUES (''TEST-X'', %s, ''2026-11-08'', ''x'', 1, 0, %s, %s)',
-        invoice, person, credit));
+        'INSERT INTO sales.credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, issued_by, reverses_credit_note_id) VALUES (''TEST-X'', %s, %s, ''2026-11-08'', ''x'', 1, 0, %s, %s)',
+        invoice, sale, person, credit));
     IF (SELECT total_amount - credited_amount - paid_amount + refunded_amount FROM sales.customer_invoice WHERE invoice_id = invoice) <> 0 THEN
         RAISE EXCEPTION 'The invoice should be settled after the refund';
     END IF;

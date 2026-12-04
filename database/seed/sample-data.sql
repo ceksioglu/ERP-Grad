@@ -520,15 +520,14 @@ JOIN sales.sales_order o USING (order_no)
 JOIN core.employee e ON e.employee_no = 'E-0006';
 
 -- Two handles are returned, credited and refunded.
-INSERT INTO sales.credit_note (credit_note_no, invoice_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
-SELECT 'CN-2026-0001', i.invoice_id, '2026-11-25', 'Müşteri iadesi', 70, 14, i.issued_by
+INSERT INTO sales.credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
+SELECT 'CN-2026-0001', i.invoice_id, i.order_id, '2026-11-25', 'Müşteri iadesi', 70, 14, i.issued_by
 FROM sales.customer_invoice i WHERE i.invoice_no = 'INV-2026-0002';
 
-INSERT INTO sales.sales_return (credit_note_id, order_line_id, item_id, location_id, quantity, movement_id)
-SELECT c.credit_note_id, s.order_line_id, s.item_id, s.location_id, 2,
+INSERT INTO sales.sales_return (credit_note_id, order_id, order_line_id, item_id, location_id, quantity, movement_id)
+SELECT c.credit_note_id, c.order_id, s.order_line_id, s.item_id, s.location_id, 2,
        pg_temp.move('SALE_RETURN', 'STORE-IST-01', 'BL-0001', 2, '2026-11-25', 'E-0002')
 FROM sales.credit_note c
-JOIN sales.customer_invoice i USING (invoice_id)
 JOIN sales.sales_order_line ol USING (order_id)
 JOIN sales.shipment s USING (order_line_id);
 

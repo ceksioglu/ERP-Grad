@@ -21,7 +21,8 @@ WHERE reverses_credit_note_id IS NULL
 
 CREATE TEMP VIEW live_supplier_allocation AS
 SELECT a.*, p.payment_type FROM purchasing.supplier_payment_allocation a JOIN purchasing.supplier_payment p USING (payment_id)
-WHERE NOT EXISTS (SELECT 1 FROM purchasing.supplier_payment r WHERE r.reverses_payment_id = p.payment_id);
+WHERE p.reverses_payment_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM purchasing.supplier_payment r WHERE r.reverses_payment_id = p.payment_id);
 
 CREATE TEMP VIEW live_supplier_credit_note AS
 SELECT * FROM purchasing.supplier_credit_note c
@@ -54,6 +55,18 @@ SELECT 'Movement without one matching document', m.movement_id, 1, COUNT(d.movem
 FROM inventory.stock_movement m LEFT JOIN document d ON d.movement_id = m.movement_id AND m.movement_type = ANY (d.types)
 WHERE m.movement_type NOT IN ('ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'REVERSAL_IN', 'REVERSAL_OUT')
 GROUP BY m.movement_id HAVING COUNT(d.movement_id) <> 1
+
+UNION ALL
+SELECT 'Reversal in the wrong direction, or of another reversal', r.movement_id, NULL, NULL
+FROM inventory.stock_movement r JOIN inventory.movement_type rt USING (movement_type)
+JOIN inventory.stock_movement m ON m.movement_id = r.reverses_movement_id JOIN inventory.movement_type mt ON mt.movement_type = m.movement_type
+WHERE rt.direction = mt.direction OR m.reverses_movement_id IS NOT NULL
+
+-- Employees
+UNION ALL
+SELECT 'Assignment outside the employment period', assignment_id, NULL, NULL
+FROM hr.assignment a JOIN hr.employment e USING (employment_id)
+WHERE a.starts_on < e.hired_on OR COALESCE(a.ends_on, 'infinity') > COALESCE(e.left_on, 'infinity')
 
 -- Sales
 UNION ALL
@@ -104,6 +117,11 @@ SELECT 'More serial numbers than units received, order', production_order_id, o.
 FROM production.item_unit JOIN production.production_order o USING (production_order_id)
 GROUP BY production_order_id, o.received_quantity HAVING COUNT(*) > o.received_quantity
 
+UNION ALL
+SELECT 'More serial numbers than units shipped, shipment', shipment_id, s.quantity, COUNT(*)
+FROM production.item_unit JOIN sales.shipment s USING (shipment_id)
+GROUP BY shipment_id, s.quantity HAVING COUNT(*) > s.quantity
+
 -- Purchasing. A return that will be replaced lowers the received quantity.
 UNION ALL
 SELECT 'Purchase line received quantity', order_line_id, received_quantity, accepted FROM (
@@ -140,7 +158,7 @@ DO $$
 DECLARE
     problems TEXT;
 BEGIN
-    SELECT string_agg(format('%s %s: stored %s, actual %s', what, id, stored, actual), E'\n') INTO problems FROM problem;
+    SELECT string_agg(concat(what, ' ', id, ': stored ' || stored || ', actual ' || actual), E'\n') INTO problems FROM problem;
     IF problems IS NOT NULL THEN
         RAISE EXCEPTION E'Inconsistent data:\n%', problems;
     END IF;

@@ -27,7 +27,8 @@ The original code is in git at commit `0e92969`.
 4. **Correct mistakes with a reversing record.** Never edit or delete a posted one.
 5. **Post stock movements in order of location, then item.** Otherwise two transactions can block each other. PostgreSQL then cancels one, and the backend must retry it.
 6. **Use the constraint name to choose the error message.** For example, `stock_not_negative` means there isn't enough stock, and `posted_records_are_final` means someone tried to change a posted record.
-7. **Check running totals in your tests.** `database/tests/consistency-checks.sql` lists every total that doesn't match its documents, and every stock movement without one.
+7. **Save only the columns that changed.** Updating every column of an issued invoice, receipt or payment is rejected, even if the values are the same. In EF Core, avoid `DbContext.Update` for these.
+8. **Check running totals in your tests.** `database/tests/consistency-checks.sql` lists every total that doesn't match its documents, and every stock movement without one.
 
 ## Shared Master Data
 
@@ -53,7 +54,7 @@ The original code is in git at commit `0e92969`.
 | INV-5 | Backdated movements can't make stock negative on any earlier date. | `inventory.apply_movement` | Backend | Issue dated before receipt; Backdated issue breaks later stock; Backdated issue before opening stock; Ship before the table was produced |
 | INV-6 | Posted movements can't be changed, deleted or truncated. | `sales.guard_posted_record` | DB function | Posted movement deletion |
 | INV-7 | Balances change only through movements. | `inventory.stock_balance` is a view | DB function | Direct modification of stock balance |
-| INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for matching items and quantities, and for reversing a movement only once. Backend for choosing the right type: `REVERSAL_OUT` undoes stock in, and `REVERSAL_IN` undoes stock out. | |
+| INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for matching items and quantities, and for reversing a movement only once. Backend for choosing the right type: `REVERSAL_OUT` undoes stock in, and `REVERSAL_IN` undoes stock out. A reversal can't itself be reversed, so post a new movement. | |
 
 ## Order to Cash (`sales`)
 
@@ -75,7 +76,7 @@ The original code is in git at commit `0e92969`.
 | SAL-14 | Payments, shipments, returns and credit notes can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
 | SAL-15 | An issued invoice can't be changed or deleted, apart from its running totals. | `sales.guard_posted_record` | DB function | Posted invoice change |
 | SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. | Missing | Constraint for the link. Backend for updating the unit. | |
-| SAL-17 | Returned goods are covered by a credit note, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
+| SAL-17 | Returned goods are covered by a credit note for the same order, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
 | SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |
 | SAL-19 | A refund can't exceed what the customer has overpaid. New payments can't exceed the balance due: total - credited - paid + refunded. | Missing | Constraint + backend for refunds. Backend for payments after a credit note. | |
 

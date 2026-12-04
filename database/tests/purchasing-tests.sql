@@ -7,7 +7,7 @@ DECLARE
     person INTEGER; department INTEGER; depot INTEGER; seller INTEGER; other_seller INTEGER;
     board INTEGER; handle INTEGER;
     request INTEGER; request_line INTEGER; purchase INTEGER; purchase_line INTEGER; other_purchase INTEGER; other_line INTEGER;
-    movement INTEGER; receipt INTEGER; receipt_line INTEGER; invoice INTEGER; payment INTEGER; credit INTEGER;
+    movement INTEGER; receipt INTEGER; receipt_line INTEGER; invoice INTEGER; payment INTEGER; credit INTEGER; other_invoice INTEGER; other_credit INTEGER;
     order_line_sql TEXT := 'INSERT INTO purchasing.purchase_order_line (order_id, line_no, requisition_line_id, item_id, quantity, unit_price) VALUES (%s, 9, %s, %s, 1, 1)';
     receipt_line_sql TEXT := 'INSERT INTO purchasing.goods_receipt_line (receipt_id, line_no, order_id, order_line_id, item_id, location_id, accepted_quantity, rejected_quantity, movement_id) VALUES (%s, 9, %s, %s, %s, %s, %s, %s, %L)';
     invoice_sql TEXT := 'INSERT INTO purchasing.supplier_invoice (invoice_no, order_id, supplier_id, currency_code, issued_on, due_on, subtotal_amount, tax_amount, recorded_by) VALUES (%L, %s, %s, %L, ''2026-11-05'', ''2026-12-05'', 1, 0, %s)';
@@ -78,7 +78,8 @@ BEGIN
     PERFORM pg_temp.must_fail('allocation_matches_invoice', format(allocation_sql, payment, invoice, other_seller));
     INSERT INTO purchasing.supplier_payment (payment_no, supplier_id, paid_on, payment_method, currency_code, amount, recorded_by)
     VALUES ('TEST-1', seller, '2026-11-20', 'EFT', 'TRY', 960, person) RETURNING payment_id INTO payment;
-    INSERT INTO purchasing.supplier_payment_allocation VALUES (payment, invoice, seller, 'TRY', 960);
+    INSERT INTO purchasing.supplier_payment_allocation (payment_id, invoice_id, supplier_id, currency_code, amount)
+    VALUES (payment, invoice, seller, 'TRY', 600), (payment, invoice, seller, 'TRY', 360);
     UPDATE purchasing.supplier_payment SET allocated_amount = allocated_amount + 960 WHERE payment_id = payment;
     UPDATE purchasing.supplier_invoice SET paid_amount = paid_amount + 960 WHERE invoice_id = invoice;
     PERFORM pg_temp.must_fail('allocated_within_payment', format('UPDATE purchasing.supplier_payment SET allocated_amount = allocated_amount + 0.01 WHERE payment_id = %s', payment));
@@ -87,12 +88,17 @@ BEGIN
     -- Return one board, then link the supplier's credit note
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('PURCHASE_RETURN', depot, board, 1, '2026-11-21', person) RETURNING movement_id INTO movement;
-    INSERT INTO purchasing.purchase_return (receipt_line_id, item_id, location_id, quantity, movement_id, reason) VALUES (receipt_line, board, depot, 1, movement, 'Warped');
+    INSERT INTO purchasing.purchase_return (order_id, receipt_line_id, item_id, location_id, quantity, movement_id, reason) VALUES (purchase, receipt_line, board, depot, 1, movement, 'Warped');
     UPDATE purchasing.goods_receipt_line SET returned_quantity = 1 WHERE receipt_line_id = receipt_line;
     PERFORM pg_temp.must_fail('returned_within_accepted', format('UPDATE purchasing.goods_receipt_line SET returned_quantity = 9 WHERE receipt_line_id = %s', receipt_line));
-    INSERT INTO purchasing.supplier_credit_note (credit_note_no, invoice_id, issued_on, reason, subtotal_amount, tax_amount, recorded_by)
-    VALUES ('TEST-1', invoice, '2026-11-22', 'Warped', 100, 20, person) RETURNING credit_note_id INTO credit;
-    UPDATE purchasing.purchase_return SET credit_note_id = credit WHERE movement_id = movement;
+    INSERT INTO purchasing.supplier_credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, recorded_by)
+    VALUES ('TEST-1', invoice, purchase, '2026-11-22', 'Warped', 100, 20, person) RETURNING credit_note_id INTO credit;
+    INSERT INTO purchasing.supplier_invoice (invoice_no, order_id, supplier_id, currency_code, issued_on, due_on, subtotal_amount, tax_amount, recorded_by)
+    VALUES ('TEST-9', other_purchase, seller, 'TRY', '2026-11-05', '2026-12-05', 100, 20, person) RETURNING invoice_id INTO other_invoice;
+    INSERT INTO purchasing.supplier_credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, recorded_by)
+    VALUES ('TEST-9', other_invoice, other_purchase, '2026-11-22', 'Other', 100, 20, person) RETURNING credit_note_id INTO other_credit;
+    PERFORM pg_temp.must_fail('return_matches_credit_note', format('UPDATE purchasing.purchase_return SET credit_note_id = %s WHERE receipt_line_id = %s', other_credit, receipt_line));
+    UPDATE purchasing.purchase_return SET credit_note_id = credit WHERE receipt_line_id = receipt_line;
     UPDATE purchasing.supplier_invoice SET credited_amount = 120 WHERE invoice_id = invoice;
     PERFORM pg_temp.must_fail('refunded_within_overpaid', format('UPDATE purchasing.supplier_invoice SET refunded_amount = 120.01 WHERE invoice_id = %s', invoice));
 

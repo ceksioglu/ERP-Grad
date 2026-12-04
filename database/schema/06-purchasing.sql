@@ -132,7 +132,6 @@ CREATE TABLE purchasing.goods_receipt_line (
     returned_quantity NUMERIC(12,3) NOT NULL DEFAULT 0,
     UNIQUE (receipt_id, line_no),
     UNIQUE (receipt_line_id, order_id, item_id),
-    UNIQUE (receipt_line_id, item_id),
     CONSTRAINT receipt_line_matches_receipt FOREIGN KEY (receipt_id, order_id, location_id)
         REFERENCES purchasing.goods_receipt (receipt_id, order_id, location_id),
     CONSTRAINT receipt_line_matches_order FOREIGN KEY (order_line_id, order_id, item_id)
@@ -209,7 +208,8 @@ CREATE INDEX ix_supplier_invoice_line_receipt ON purchasing.supplier_invoice_lin
 CREATE TABLE purchasing.supplier_credit_note (
     credit_note_id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     credit_note_no          VARCHAR(50)   NOT NULL,
-    invoice_id              INTEGER       NOT NULL REFERENCES purchasing.supplier_invoice,
+    invoice_id              INTEGER       NOT NULL,
+    order_id                INTEGER       NOT NULL,
     issued_on               DATE          NOT NULL,
     reason                  TEXT          NOT NULL,
     subtotal_amount         NUMERIC(22,2) NOT NULL CHECK (subtotal_amount >= 0 AND subtotal_amount <> 'NaN'),
@@ -218,6 +218,9 @@ CREATE TABLE purchasing.supplier_credit_note (
     reverses_credit_note_id INTEGER       UNIQUE,
     UNIQUE (invoice_id, credit_note_no),
     UNIQUE (credit_note_id, invoice_id, subtotal_amount, tax_amount),
+    UNIQUE (credit_note_id, order_id),
+    CONSTRAINT credit_note_matches_invoice FOREIGN KEY (invoice_id, order_id)
+        REFERENCES purchasing.supplier_invoice (invoice_id, order_id),
     CONSTRAINT reversal_matches_credit_note FOREIGN KEY (reverses_credit_note_id, invoice_id, subtotal_amount, tax_amount)
         REFERENCES purchasing.supplier_credit_note (credit_note_id, invoice_id, subtotal_amount, tax_amount)
 );
@@ -228,15 +231,18 @@ CREATE INDEX ix_supplier_credit_note_employee ON purchasing.supplier_credit_note
 -- credit_note_id is filled in when the supplier's credit note arrives.
 CREATE TABLE purchasing.purchase_return (
     return_id       INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    order_id        INTEGER       NOT NULL,
     receipt_line_id INTEGER       NOT NULL,
     item_id         INTEGER       NOT NULL,
     location_id     INTEGER       NOT NULL,
     quantity        NUMERIC(12,3) NOT NULL,
     movement_id     INTEGER       NOT NULL UNIQUE,
     reason          TEXT          NOT NULL,
-    credit_note_id  INTEGER       REFERENCES purchasing.supplier_credit_note,
-    CONSTRAINT return_matches_receipt FOREIGN KEY (receipt_line_id, item_id)
-        REFERENCES purchasing.goods_receipt_line (receipt_line_id, item_id),
+    credit_note_id  INTEGER,
+    CONSTRAINT return_matches_credit_note FOREIGN KEY (credit_note_id, order_id)
+        REFERENCES purchasing.supplier_credit_note (credit_note_id, order_id),
+    CONSTRAINT return_matches_receipt FOREIGN KEY (receipt_line_id, order_id, item_id)
+        REFERENCES purchasing.goods_receipt_line (receipt_line_id, order_id, item_id),
     CONSTRAINT return_matches_movement FOREIGN KEY (movement_id, location_id, item_id, quantity)
         REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
 );
@@ -271,18 +277,19 @@ CREATE INDEX ix_supplier_payment_employee ON purchasing.supplier_payment (record
 
 -- Splits a payment over invoices of the same supplier and currency.
 CREATE TABLE purchasing.supplier_payment_allocation (
+    allocation_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     payment_id    INTEGER       NOT NULL,
     invoice_id    INTEGER       NOT NULL,
     supplier_id   INTEGER       NOT NULL,
     currency_code VARCHAR(3)    NOT NULL,
     amount        NUMERIC(22,2) NOT NULL CHECK (amount > 0 AND amount <> 'NaN'),
-    PRIMARY KEY (payment_id, invoice_id),
     CONSTRAINT allocation_matches_payment FOREIGN KEY (payment_id, supplier_id, currency_code)
         REFERENCES purchasing.supplier_payment (payment_id, supplier_id, currency_code),
     CONSTRAINT allocation_matches_invoice FOREIGN KEY (invoice_id, supplier_id, currency_code)
         REFERENCES purchasing.supplier_invoice (invoice_id, supplier_id, currency_code)
 );
 
+CREATE INDEX ix_payment_allocation_payment ON purchasing.supplier_payment_allocation (payment_id);
 CREATE INDEX ix_payment_allocation_invoice ON purchasing.supplier_payment_allocation (invoice_id);
 
 -- Posted records are final. Where columns are listed, only the running totals and later links can change.
@@ -298,7 +305,7 @@ CREATE TRIGGER keep_supplier_credit_note BEFORE UPDATE OR DELETE OR TRUNCATE ON 
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_purchase_return
-BEFORE UPDATE OF receipt_line_id, item_id, location_id, quantity, movement_id, reason
+BEFORE UPDATE OF order_id, receipt_line_id, item_id, location_id, quantity, movement_id, reason
     OR DELETE OR TRUNCATE ON purchasing.purchase_return
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
