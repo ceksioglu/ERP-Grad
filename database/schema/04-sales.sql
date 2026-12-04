@@ -15,7 +15,7 @@ CREATE INDEX ix_sales_order_customer ON sales.sales_order (customer_id);
 CREATE INDEX ix_sales_order_employee ON sales.sales_order (created_by);
 
 -- unit_price excludes tax. The backend keeps the running totals up to date:
--- planned_quantity (production plans), shipped_quantity and returned_quantity.
+-- planned_quantity (production plans), shipped_quantity, returned_quantity and invoiced_quantity.
 CREATE TABLE sales.sales_order_line (
     order_line_id     INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     order_id          INTEGER       NOT NULL REFERENCES sales.sales_order,
@@ -27,12 +27,14 @@ CREATE TABLE sales.sales_order_line (
     planned_quantity  NUMERIC(12,3) NOT NULL DEFAULT 0,
     shipped_quantity  NUMERIC(12,3) NOT NULL DEFAULT 0,
     returned_quantity NUMERIC(12,3) NOT NULL DEFAULT 0,
+    invoiced_quantity NUMERIC(12,3) NOT NULL DEFAULT 0,
     UNIQUE (order_id, line_no),
     UNIQUE (order_line_id, item_id),
     UNIQUE (order_line_id, order_id, item_id),
     CONSTRAINT planned_within_ordered CHECK (planned_quantity BETWEEN 0 AND quantity),
     CONSTRAINT shipped_within_ordered CHECK (shipped_quantity BETWEEN 0 AND quantity),
-    CONSTRAINT returned_within_shipped CHECK (returned_quantity BETWEEN 0 AND shipped_quantity)
+    CONSTRAINT returned_within_shipped CHECK (returned_quantity BETWEEN 0 AND shipped_quantity),
+    CONSTRAINT invoiced_within_shipped CHECK (invoiced_quantity BETWEEN 0 AND shipped_quantity)
 );
 
 CREATE INDEX ix_sales_order_line_item ON sales.sales_order_line (item_id);
@@ -56,10 +58,11 @@ CREATE INDEX ix_shipment_order_line ON sales.shipment (order_line_id);
 
 -- The backend keeps paid_amount, credited_amount and refunded_amount up to date.
 -- Balance due = total - credited - paid + refunded.
+-- A wrong invoice is credited in full and cancelled, so its goods can be invoiced again.
 CREATE TABLE sales.customer_invoice (
     invoice_id      INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     invoice_no      VARCHAR(24)   NOT NULL UNIQUE,
-    order_id        INTEGER       NOT NULL UNIQUE REFERENCES sales.sales_order,
+    order_id        INTEGER       NOT NULL REFERENCES sales.sales_order,
     issued_on       DATE          NOT NULL,
     due_on          DATE          NOT NULL,
     subtotal_amount NUMERIC(22,2) NOT NULL CHECK (subtotal_amount >= 0 AND subtotal_amount <> 'NaN'),
@@ -68,17 +71,40 @@ CREATE TABLE sales.customer_invoice (
     paid_amount     NUMERIC(22,2) NOT NULL DEFAULT 0,
     credited_amount NUMERIC(22,2) NOT NULL DEFAULT 0,
     refunded_amount NUMERIC(22,2) NOT NULL DEFAULT 0,
+    status          VARCHAR(10)   NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'CANCELLED')),
     issued_by       INTEGER       NOT NULL REFERENCES core.employee,
     UNIQUE (invoice_id, order_id),
     CONSTRAINT due_after_issue CHECK (due_on >= issued_on),
     CONSTRAINT paid_within_total CHECK (paid_amount BETWEEN 0 AND subtotal_amount + tax_amount),
     CONSTRAINT credited_within_total CHECK (credited_amount BETWEEN 0 AND subtotal_amount + tax_amount),
+    CONSTRAINT cancelled_invoice_is_credited CHECK (status <> 'CANCELLED' OR credited_amount = subtotal_amount + tax_amount),
     -- Only money the customer no longer owes can be refunded
     CONSTRAINT refunded_within_overpaid CHECK (refunded_amount BETWEEN 0
         AND GREATEST(paid_amount + credited_amount - subtotal_amount - tax_amount, 0))
 );
 
+CREATE INDEX ix_customer_invoice_order ON sales.customer_invoice (order_id);
 CREATE INDEX ix_customer_invoice_employee ON sales.customer_invoice (issued_by);
+
+-- Shipped goods billed by an invoice.
+CREATE TABLE sales.customer_invoice_line (
+    invoice_line_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    invoice_id      INTEGER       NOT NULL,
+    line_no         INTEGER       NOT NULL CHECK (line_no > 0),
+    order_id        INTEGER       NOT NULL,
+    order_line_id   INTEGER       NOT NULL,
+    item_id         INTEGER       NOT NULL,
+    quantity        NUMERIC(12,3) NOT NULL CHECK (quantity > 0 AND quantity <> 'NaN'),
+    unit_price      NUMERIC(12,2) NOT NULL CHECK (unit_price >= 0 AND unit_price <> 'NaN'),
+    tax_rate        NUMERIC(5,2)  NOT NULL CHECK (tax_rate BETWEEN 0 AND 100),
+    UNIQUE (invoice_id, line_no),
+    CONSTRAINT invoice_line_matches_invoice FOREIGN KEY (invoice_id, order_id)
+        REFERENCES sales.customer_invoice (invoice_id, order_id),
+    CONSTRAINT invoice_line_matches_order FOREIGN KEY (order_line_id, order_id, item_id)
+        REFERENCES sales.sales_order_line (order_line_id, order_id, item_id)
+);
+
+CREATE INDEX ix_customer_invoice_line_order ON sales.customer_invoice_line (order_line_id);
 
 -- Reduces what the customer owes on an invoice. A row with reverses_credit_note_id cancels that note.
 CREATE TABLE sales.credit_note (
@@ -145,10 +171,13 @@ CREATE INDEX ix_customer_payment_employee ON sales.customer_payment (recorded_by
 CREATE TRIGGER keep_shipment BEFORE UPDATE OR DELETE OR TRUNCATE ON sales.shipment
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
--- Only an invoice's running totals can change after it is issued.
+-- Only an invoice's running totals and status can change after it is issued.
 CREATE TRIGGER keep_customer_invoice
 BEFORE UPDATE OF invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by
     OR DELETE OR TRUNCATE ON sales.customer_invoice
+FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
+
+CREATE TRIGGER keep_customer_invoice_line BEFORE UPDATE OR DELETE OR TRUNCATE ON sales.customer_invoice_line
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_credit_note BEFORE UPDATE OR DELETE OR TRUNCATE ON sales.credit_note

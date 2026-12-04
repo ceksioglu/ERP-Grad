@@ -84,10 +84,14 @@ SELECT 'Sales line returned quantity', order_line_id, returned_quantity, actual 
                  AND movement_id IN (SELECT movement_id FROM live_movement)) AS actual
     FROM sales.sales_order_line l) x WHERE returned_quantity <> actual
 UNION ALL
-SELECT 'Customer invoice total', i.invoice_id, i.total_amount,
-       SUM(ROUND(quantity * unit_price, 2) + ROUND(ROUND(quantity * unit_price, 2) * tax_rate / 100, 2))
-FROM sales.customer_invoice i JOIN sales.sales_order_line USING (order_id)
-GROUP BY i.invoice_id HAVING i.total_amount <> SUM(ROUND(quantity * unit_price, 2) + ROUND(ROUND(quantity * unit_price, 2) * tax_rate / 100, 2))
+SELECT 'Customer invoice total', i.invoice_id, i.total_amount, COALESCE(SUM(ROUND(quantity * unit_price, 2) + ROUND(ROUND(quantity * unit_price, 2) * tax_rate / 100, 2)), 0)
+FROM sales.customer_invoice i LEFT JOIN sales.customer_invoice_line USING (invoice_id)
+GROUP BY i.invoice_id HAVING i.total_amount <> COALESCE(SUM(ROUND(quantity * unit_price, 2) + ROUND(ROUND(quantity * unit_price, 2) * tax_rate / 100, 2)), 0)
+UNION ALL
+SELECT 'Sales line invoiced quantity', order_line_id, invoiced_quantity, actual FROM (
+    SELECT l.*, (SELECT COALESCE(SUM(quantity), 0) FROM sales.customer_invoice_line JOIN sales.customer_invoice USING (invoice_id)
+                 WHERE order_line_id = l.order_line_id AND status <> 'CANCELLED') AS actual
+    FROM sales.sales_order_line l) x WHERE invoiced_quantity <> actual
 UNION ALL
 SELECT 'Customer invoice paid, credited or refunded amount', invoice_id, paid_amount + credited_amount + refunded_amount, paid + credited + refunded FROM (
     SELECT i.*, (SELECT COALESCE(SUM(amount), 0) FROM live_customer_payment WHERE invoice_id = i.invoice_id AND payment_type = 'PAYMENT') AS paid,
@@ -131,7 +135,8 @@ SELECT 'Purchase line received quantity', order_line_id, received_quantity, acce
     FROM purchasing.purchase_order_line l) x WHERE received_quantity NOT BETWEEN accepted - returned AND accepted
 UNION ALL
 SELECT 'Receipt line billed quantity', receipt_line_id, billed_quantity, actual FROM (
-    SELECT l.*, (SELECT COALESCE(SUM(quantity), 0) FROM purchasing.supplier_invoice_line WHERE receipt_line_id = l.receipt_line_id) AS actual
+    SELECT l.*, (SELECT COALESCE(SUM(quantity), 0) FROM purchasing.supplier_invoice_line JOIN purchasing.supplier_invoice USING (invoice_id)
+                 WHERE receipt_line_id = l.receipt_line_id AND status <> 'CANCELLED') AS actual
     FROM purchasing.goods_receipt_line l) x WHERE billed_quantity <> actual
 UNION ALL
 SELECT 'Receipt line returned quantity', receipt_line_id, returned_quantity, actual FROM (

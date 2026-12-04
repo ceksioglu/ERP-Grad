@@ -2,7 +2,7 @@
 
 The database is being rebuilt around a shared `core` schema, and most PL/pgSQL functions and reporting views are being removed. This document records every rule they enforce, so the backend can take over without losing any. It also lists the rules that the 4 December 2026 review found missing.
 
-The original code is in git at commit `0e92969`.
+The original code and its test files are in git at commit `0e92969`.
 
 ## How to Read the Tables
 
@@ -68,13 +68,13 @@ The original code is in git at commit `0e92969`.
 | SAL-6 | Shipping needs a confirmed order dated on or before the shipping date. | `sales.lock_confirmed_order` | Backend | Draft stock issue; Issue before order |
 | SAL-7 | The shipped item is the ordered item. | Composite foreign key | Constraint | Issue mismatched item |
 | SAL-8 | The shipped quantity can't exceed the ordered quantity. | `inventory.apply_movement` | Constraint + backend | Issue above ordered quantity; `o2c-demo.sql`: more units than ordered |
-| SAL-9 | Each order has one invoice, issued after every line has fully shipped. The invoice date can't be before the order date or the last shipment. | `sales.prepare_invoice`, unique key | Constraint for one invoice. Backend for the rest. | Invoice before full shipment; Second invoice for same order |
-| SAL-10 | Prices exclude tax. The invoice subtotal is the sum of `ROUND(quantity * unit_price, 2)` per line. Tax is `ROUND(line amount * tax_rate / 100, 2)` per line, added up. Ignore any totals sent by the caller. | `sales.prepare_invoice`. Tax is missing. | Backend | |
+| SAL-9 | An invoice bills only goods that have shipped, and the same goods can't be billed twice. An order can have several invoices. The invoice date can't be before the order date or the shipments it bills. | `sales.prepare_invoice` allowed one invoice per fully shipped order | Constraint + backend. Backend for the dates. | Invoice before full shipment (now: billing more than was shipped) |
+| SAL-10 | Prices exclude tax. The invoice subtotal is the sum of `ROUND(quantity * unit_price, 2)` per invoice line. Tax is `ROUND(line amount * tax_rate / 100, 2)` per line, added up. Ignore any totals sent by the caller. | `sales.prepare_invoice`. Tax is missing. | Backend | |
 | SAL-11 | The due date is on or after the issue date. A free order can have an invoice for zero. | Check constraint. Zero totals are blocked today. | Constraint | Invoice due before issue date |
 | SAL-12 | A payment is positive, belongs to an existing invoice and isn't dated before it. | `sales.guard_payment`, constraints | Constraint. Backend for the date. | Payment without invoice; Payment dated before invoice; Zero payment |
 | SAL-13 | Payments can't exceed the invoice total. | `sales.guard_payment` | Constraint + backend | Overpayment by one cent; `o2c-demo.sql`: overpayment |
 | SAL-14 | Payments, shipments, returns and credit notes can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
-| SAL-15 | An issued invoice can't be changed or deleted, apart from its running totals. | `sales.guard_posted_record` | DB function | Posted invoice change |
+| SAL-15 | An issued invoice can't be changed or deleted, apart from its running totals and status. To replace a wrong invoice, credit it in full, cancel it, lower the order lines' invoiced quantity, and issue a new one. | `sales.guard_posted_record` | DB function | Posted invoice change |
 | SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. | Missing | Constraint for the link. Backend for updating the unit. | |
 | SAL-17 | Returned goods are covered by a credit note for the same order, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
 | SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |

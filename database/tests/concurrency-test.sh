@@ -26,8 +26,19 @@ psql -X -q -v ON_ERROR_STOP=1 -d "$db" <<'SQL'
 INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, status, created_by) VALUES ('RACE', 1, '2026-11-01', 'TRY', 'CONFIRMED', 1);
 INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate)
 SELECT order_id, 1, item_id, 1000, 1, 0 FROM sales.sales_order, core.item WHERE order_no = 'RACE' AND item_code = 'BL-0001';
+INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate, shipped_quantity, invoiced_quantity)
+SELECT order_id, 2, item_id, 1, 1000, 0, 1, 1 FROM sales.sales_order, core.item WHERE order_no = 'RACE' AND item_code = 'HM-0002';
+WITH m AS (INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
+    SELECT 'SALE_ISSUE', location_id, item_id, 1, '2026-12-01', 1 FROM inventory.stock_location, core.item
+    WHERE location_code = 'DEPO-ANA' AND item_code = 'HM-0002' RETURNING *)
+INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id)
+SELECT order_line_id, m.item_id, location_id, m.quantity, movement_id
+FROM m, sales.sales_order_line JOIN sales.sales_order USING (order_id) WHERE order_no = 'RACE' AND line_no = 2;
 INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)
-SELECT 'RACE', order_id, '2026-11-01', '2026-11-01', 1000, 0, 1 FROM sales.sales_order WHERE order_no = 'RACE';
+SELECT 'RACE', order_id, '2026-12-01', '2026-12-01', 1000, 0, 1 FROM sales.sales_order WHERE order_no = 'RACE';
+INSERT INTO sales.customer_invoice_line (invoice_id, line_no, order_id, order_line_id, item_id, quantity, unit_price, tax_rate)
+SELECT invoice_id, 1, order_id, order_line_id, item_id, 1, 1000, 0 FROM sales.customer_invoice JOIN sales.sales_order_line USING (order_id)
+WHERE invoice_no = 'RACE' AND line_no = 2;
 INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by, reason)
 SELECT 'ADJUSTMENT_IN', location_id, item_id, 10, '2026-11-01', 1, 'Test' FROM inventory.stock_location, core.item
 WHERE location_code = 'STORE-ANK-01' AND item_code = 'BL-0001';
@@ -39,8 +50,8 @@ run "Ship 1 each, 10 in stock" 10 "
         WHERE location_code = 'STORE-ANK-01' AND item_code = 'BL-0001' RETURNING *)
     INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id)
     SELECT order_line_id, m.item_id, location_id, m.quantity, movement_id
-    FROM m, sales.sales_order_line JOIN sales.sales_order USING (order_id) WHERE order_no = 'RACE';
-    UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 1 WHERE order_id = (SELECT order_id FROM sales.sales_order WHERE order_no = 'RACE');"
+    FROM m, sales.sales_order_line JOIN sales.sales_order USING (order_id) WHERE order_no = 'RACE' AND line_no = 1;
+    UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 1 WHERE line_no = 1 AND order_id = (SELECT order_id FROM sales.sales_order WHERE order_no = 'RACE');"
 
 run "Customer pays 100 each on a 1000 invoice" 10 "
     INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by)

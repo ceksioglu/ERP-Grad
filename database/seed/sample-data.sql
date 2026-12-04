@@ -519,6 +519,11 @@ FROM (VALUES
 JOIN sales.sales_order o USING (order_no)
 JOIN core.employee e ON e.employee_no = 'E-0006';
 
+INSERT INTO sales.customer_invoice_line (invoice_id, line_no, order_id, order_line_id, item_id, quantity, unit_price, tax_rate)
+SELECT i.invoice_id, l.line_no, l.order_id, l.order_line_id, l.item_id, l.quantity, l.unit_price, l.tax_rate
+FROM sales.customer_invoice i
+JOIN sales.sales_order_line l USING (order_id);
+
 -- Two handles are returned, credited and refunded.
 INSERT INTO sales.credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
 SELECT 'CN-2026-0001', i.invoice_id, i.order_id, '2026-11-25', 'Müşteri iadesi', 70, 14, i.issued_by
@@ -545,7 +550,8 @@ JOIN sales.customer_invoice i USING (invoice_no);
 UPDATE sales.sales_order_line l SET
     planned_quantity  = (SELECT COALESCE(SUM(planned_quantity), 0) FROM planning.production_plan_line WHERE sales_order_line_id = l.order_line_id),
     shipped_quantity  = (SELECT COALESCE(SUM(quantity), 0) FROM sales.shipment WHERE order_line_id = l.order_line_id),
-    returned_quantity = (SELECT COALESCE(SUM(quantity), 0) FROM sales.sales_return WHERE order_line_id = l.order_line_id);
+    returned_quantity = (SELECT COALESCE(SUM(quantity), 0) FROM sales.sales_return WHERE order_line_id = l.order_line_id),
+    invoiced_quantity = (SELECT COALESCE(SUM(quantity), 0) FROM sales.customer_invoice_line WHERE order_line_id = l.order_line_id);
 
 UPDATE sales.customer_invoice i SET
     paid_amount     = (SELECT COALESCE(SUM(amount), 0) FROM sales.customer_payment WHERE invoice_id = i.invoice_id AND payment_type = 'PAYMENT'),

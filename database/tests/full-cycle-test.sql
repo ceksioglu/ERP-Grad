@@ -114,9 +114,23 @@ BEGIN
     UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 1 WHERE order_line_id = sale_line;
     UPDATE production.item_unit SET status = 'SHIPPED', shipment_id = sent WHERE item_id = dining_table;
 
-    -- Invoice it (10000 + 2000 tax) and take two payments
+    -- Invoice it with the wrong price, then credit and cancel that invoice
+    INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)
+    VALUES ('TEST-BAD', sale, '2026-10-22', '2026-11-21', 1000, 200, accountant) RETURNING invoice_id INTO invoice;
+    INSERT INTO sales.customer_invoice_line (invoice_id, line_no, order_id, order_line_id, item_id, quantity, unit_price, tax_rate)
+    VALUES (invoice, 1, sale, sale_line, dining_table, 1, 1000, 20);
+    UPDATE sales.sales_order_line SET invoiced_quantity = invoiced_quantity + 1 WHERE order_line_id = sale_line;
+    INSERT INTO sales.credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
+    VALUES ('TEST-ALL', invoice, sale, '2026-10-22', 'Wrong price', 1000, 200, accountant);
+    UPDATE sales.customer_invoice SET credited_amount = credited_amount + 1200, status = 'CANCELLED' WHERE invoice_id = invoice;
+    UPDATE sales.sales_order_line SET invoiced_quantity = invoiced_quantity - 1 WHERE order_line_id = sale_line;
+
+    -- Issue the right invoice (10000 + 2000 tax) and take two payments
     INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)
     VALUES ('TEST-ALL', sale, '2026-10-22', '2026-11-21', 10000, 2000, accountant) RETURNING invoice_id INTO invoice;
+    INSERT INTO sales.customer_invoice_line (invoice_id, line_no, order_id, order_line_id, item_id, quantity, unit_price, tax_rate)
+    VALUES (invoice, 1, sale, sale_line, dining_table, 1, 10000, 20);
+    UPDATE sales.sales_order_line SET invoiced_quantity = invoiced_quantity + 1 WHERE order_line_id = sale_line;
     INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by)
     VALUES ('TEST-ALL-1', invoice, '2026-10-25', 5000, accountant), ('TEST-ALL-2', invoice, '2026-11-20', 7000, accountant);
     UPDATE sales.customer_invoice SET paid_amount = paid_amount + 12000 WHERE invoice_id = invoice;

@@ -15,6 +15,7 @@ DECLARE
     invoice INTEGER;
     payment INTEGER;
     credit INTEGER;
+    invoice_line_sql TEXT := 'INSERT INTO sales.customer_invoice_line (invoice_id, line_no, order_id, order_line_id, item_id, quantity, unit_price, tax_rate) VALUES (%s, 9, %s, %s, %s, 1, 1, 20)';
     desk_movement INTEGER;
     other_sale INTEGER;
     other_line INTEGER;
@@ -65,7 +66,13 @@ BEGIN
     PERFORM pg_temp.must_fail('due_after_issue', format(invoice_sql, sale, '2026-11-02', person));
     INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)
     VALUES ('TEST-1', sale, '2026-11-03', '2026-11-30', 5000, 1000, person) RETURNING invoice_id INTO invoice;
-    PERFORM pg_temp.must_fail('customer_invoice_order_id_key', format(invoice_sql, sale, '2026-11-30', person));
+    PERFORM pg_temp.must_fail('invoice_line_matches_order', format(invoice_line_sql, invoice, sale, line, desk));
+    INSERT INTO sales.customer_invoice_line (invoice_id, line_no, order_id, order_line_id, item_id, quantity, unit_price, tax_rate)
+    VALUES (invoice, 1, sale, line, chair, 2, 2500, 20);
+    UPDATE sales.sales_order_line SET invoiced_quantity = invoiced_quantity + 2 WHERE order_line_id = line;
+    PERFORM pg_temp.must_fail('invoiced_within_shipped', format('UPDATE sales.sales_order_line SET invoiced_quantity = invoiced_quantity + 1 WHERE order_line_id = %s', line));
+    PERFORM pg_temp.must_fail('cancelled_invoice_is_credited', format('UPDATE sales.customer_invoice SET status = ''CANCELLED'' WHERE invoice_id = %s', invoice));
+    EXECUTE format(invoice_sql, sale, '2026-11-30', person);    -- an order can have several invoices
 
     -- Payments
     PERFORM pg_temp.must_fail('customer_payment_invoice_id_fkey', format(payment_sql, -1, 1, person, NULL));
@@ -114,6 +121,7 @@ BEGIN
 
     -- Posted records are final
     PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE sales.customer_invoice SET subtotal_amount = 1');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.customer_invoice_line');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.credit_note');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.sales_return');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.shipment');
