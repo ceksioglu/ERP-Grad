@@ -25,6 +25,8 @@ The original code is in git at commit `0e92969`.
 2. **Lock before checking.** Lock the parent row (`SELECT ... FOR UPDATE`), then check, then write. Without the lock, two users can both pass the same check.
 3. **Change running totals in SQL**, for example `SET paid_amount = paid_amount + 100`. Never write back a value calculated earlier in the backend.
 4. **Correct mistakes with a reversing record.** Never edit or delete a posted one.
+5. **Post stock movements in order of location, then item.** Otherwise two transactions can block each other. PostgreSQL then cancels one, and the backend must retry it.
+6. **Use the constraint name to choose the error message.** For example, `stock_not_negative` means there isn't enough stock, and `posted_records_are_final` means someone tried to change a posted record.
 
 ## Shared Master Data
 
@@ -35,7 +37,7 @@ The original code is in git at commit `0e92969`.
 | CORE-3 | New orders can't use an inactive customer or supplier. | Missing | Backend | |
 | CORE-4 | Tax numbers are unique. Amounts and quantities can't be `NaN`. | `NaN` checks on transactions only | Constraint | |
 | CORE-5 | An item's unit of measure can't change once it has stock or transactions. | Missing | Backend | |
-| CORE-6 | Items counted in pieces can't have fractional quantities. | Missing | Backend | |
+| CORE-6 | Items counted in pieces can't have fractional quantities. | Missing | Backend, using `core.unit_of_measure.allows_fractions` | |
 | CORE-7 | Posting dates (receipts, shipments, payments) can't be in the future. Planned and due dates can. | Missing | Backend | |
 | CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
 
@@ -45,12 +47,12 @@ The original code is in git at commit `0e92969`.
 | --- | --- | --- | --- | --- |
 | INV-1 | Movement quantities are positive. The movement type decides whether stock goes in or out. | Check constraint, `inventory.signed_quantity` | Constraint, with direction stored in the movement type table | Receipt of zero units |
 | INV-2 | Every movement belongs to exactly one source document, and each document line posts only once. | `inventory_movement_source_check`, unique keys | Constraint for posting once. Backend for movements without a document. | Issue without order line; Receipt with order line; Receipt without source document; Duplicate receipt line; Production receipt movement without source document; Production receipt posted twice |
-| INV-3 | A movement has the same item, quantity, location, date and employee as its source document. | `inventory.apply_movement`, `production.validate_production_movement` | Constraint for item and quantity. Backend for the rest. | |
+| INV-3 | A movement has the same item, quantity, location, date and employee as its source document. | `inventory.apply_movement`, `production.validate_production_movement` | Constraint for item, quantity and location. Backend for the rest. | |
 | INV-4 | Stock at a location can't go negative. | `inventory.apply_movement` | DB function | Insufficient stock; Issue from a location without stock; Ship a second table that was never produced; `o2c-demo.sql`: issue without stock |
 | INV-5 | Backdated movements can't make stock negative on any earlier date. | `inventory.apply_movement` | Backend | Issue dated before receipt; Backdated issue breaks later stock; Backdated issue before opening stock; Ship before the table was produced |
 | INV-6 | Posted movements can't be changed, deleted or truncated. | `sales.guard_posted_record` | DB function | Posted movement deletion |
 | INV-7 | Balances change only through movements. | `inventory.stock_balance` is a view | DB function | Direct modification of stock balance |
-| INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for the types. Backend for posting. | |
+| INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for matching items and quantities, and for reversing a movement only once. Backend for choosing the right type: `REVERSAL_OUT` undoes stock in, and `REVERSAL_IN` undoes stock out. | |
 
 ## Order to Cash (`sales`)
 
