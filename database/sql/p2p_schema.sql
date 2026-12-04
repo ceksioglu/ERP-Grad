@@ -124,7 +124,8 @@ CREATE TABLE purchasing.purchase_order (
     notes                   TEXT,
     created_at              TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT chk_po_delivery_date CHECK (expected_delivery_date >= order_date)
+    CONSTRAINT chk_po_delivery_date CHECK (expected_delivery_date >= order_date),
+    UNIQUE (order_id, supplier_id)  -- lets receipts and invoices require the PO's own supplier
 );
 
 CREATE TABLE purchasing.purchase_order_line (
@@ -139,7 +140,9 @@ CREATE TABLE purchasing.purchase_order_line (
     notes                TEXT,
 
     UNIQUE (order_id, line_no),
-    UNIQUE (order_line_id, item_id)
+    UNIQUE (order_line_id, item_id),
+    -- the ordered item must be the item that was requested
+    FOREIGN KEY (requisition_line_id, item_id) REFERENCES purchasing.purchase_requisition_line (requisition_line_id, item_id)
 );
 
 CREATE INDEX ix_po_supplier ON purchasing.purchase_order (supplier_id);
@@ -164,7 +167,9 @@ CREATE TABLE purchasing.goods_receipt (
     status            VARCHAR(15)  NOT NULL DEFAULT 'RECEIVED'
                       CHECK (status IN ('RECEIVED', 'INSPECTED', 'POSTED', 'CANCELLED')),
     notes             TEXT,
-    created_at        TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- goods can only be received from the supplier the PO was placed with
+    FOREIGN KEY (order_id, supplier_id) REFERENCES purchasing.purchase_order (order_id, supplier_id)
 );
 
 CREATE TABLE purchasing.goods_receipt_line (
@@ -181,6 +186,7 @@ CREATE TABLE purchasing.goods_receipt_line (
 
     UNIQUE (receipt_id, line_no),
     UNIQUE (receipt_line_id, item_id),
+    UNIQUE (receipt_line_id, order_line_id),
     CONSTRAINT chk_gr_qty_balance CHECK (accepted_quantity + rejected_quantity = received_quantity),
     CONSTRAINT chk_gr_rejection_reason CHECK (rejected_quantity = 0 OR (rejected_quantity > 0 AND rejection_reason IS NOT NULL)),
     FOREIGN KEY (order_line_id, item_id) REFERENCES purchasing.purchase_order_line (order_line_id, item_id)
@@ -215,7 +221,9 @@ CREATE TABLE purchasing.supplier_invoice (
 
     UNIQUE (supplier_id, invoice_no),
     CONSTRAINT chk_sinv_dates CHECK (due_date >= invoice_date),
-    CONSTRAINT chk_sinv_total_sum CHECK (total_amount = subtotal_amount + tax_amount)
+    CONSTRAINT chk_sinv_total_sum CHECK (total_amount = subtotal_amount + tax_amount),
+    -- a supplier can only bill against its own purchase order
+    FOREIGN KEY (order_id, supplier_id) REFERENCES purchasing.purchase_order (order_id, supplier_id)
 );
 
 CREATE TABLE purchasing.supplier_invoice_line (
@@ -232,8 +240,11 @@ CREATE TABLE purchasing.supplier_invoice_line (
     notes             TEXT,
 
     UNIQUE (invoice_id, line_no),
+    UNIQUE (invoice_line_id, order_line_id),
     FOREIGN KEY (order_line_id, item_id) REFERENCES purchasing.purchase_order_line (order_line_id, item_id),
-    FOREIGN KEY (receipt_line_id, item_id) REFERENCES purchasing.goods_receipt_line (receipt_line_id, item_id)
+    FOREIGN KEY (receipt_line_id, item_id) REFERENCES purchasing.goods_receipt_line (receipt_line_id, item_id),
+    -- the billed receipt line must be a receipt of the same PO line
+    FOREIGN KEY (receipt_line_id, order_line_id) REFERENCES purchasing.goods_receipt_line (receipt_line_id, order_line_id)
 );
 
 CREATE INDEX ix_sinv_supplier ON purchasing.supplier_invoice (supplier_id);
@@ -266,8 +277,10 @@ CREATE TABLE purchasing.three_way_match (
     is_approved_for_payment  BOOLEAN        NOT NULL DEFAULT FALSE,
     variance_notes           TEXT,
     created_at               TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    UNIQUE (invoice_line_id, receipt_line_id)
+    UNIQUE (invoice_line_id, receipt_line_id),
+    -- invoice line, receipt line and PO line must all belong to the same PO line
+    FOREIGN KEY (invoice_line_id, order_line_id) REFERENCES purchasing.supplier_invoice_line (invoice_line_id, order_line_id),
+    FOREIGN KEY (receipt_line_id, order_line_id) REFERENCES purchasing.goods_receipt_line (receipt_line_id, order_line_id)
 );
 
 CREATE INDEX ix_3wm_po_line ON purchasing.three_way_match (order_line_id);
@@ -497,6 +510,77 @@ CREATE TRIGGER trg_guard_payment_allocation
 BEFORE INSERT OR UPDATE ON purchasing.supplier_payment_allocation
 FOR EACH ROW EXECUTE FUNCTION purchasing.guard_payment_allocation();
 
+-- 8.3 Receipt and invoice lines must reference a line of the header's own PO
+CREATE OR REPLACE FUNCTION purchasing.guard_document_line_order()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    header_order_id INTEGER;
+    line_order_id   INTEGER;
+BEGIN
+    IF TG_TABLE_NAME = 'goods_receipt_line' THEN
+        SELECT order_id INTO header_order_id FROM purchasing.goods_receipt WHERE receipt_id = NEW.receipt_id;
+    ELSE
+        SELECT order_id INTO header_order_id FROM purchasing.supplier_invoice WHERE invoice_id = NEW.invoice_id;
+    END IF;
+
+    SELECT order_id INTO line_order_id FROM purchasing.purchase_order_line WHERE order_line_id = NEW.order_line_id;
+
+    IF header_order_id IS DISTINCT FROM line_order_id THEN
+        RAISE EXCEPTION 'PO line % belongs to order %, but the % header refers to order %',
+            NEW.order_line_id, line_order_id, TG_TABLE_NAME, header_order_id
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_gr_line_same_order
+BEFORE INSERT OR UPDATE OF receipt_id, order_line_id ON purchasing.goods_receipt_line
+FOR EACH ROW EXECUTE FUNCTION purchasing.guard_document_line_order();
+
+CREATE TRIGGER trg_inv_line_same_order
+BEFORE INSERT OR UPDATE OF invoice_id, order_line_id ON purchasing.supplier_invoice_line
+FOR EACH ROW EXECUTE FUNCTION purchasing.guard_document_line_order();
+
+-- 8.4 Invoice subtotal must equal the sum of its line totals (checked at COMMIT,
+--     so the header can be inserted before its lines in the same transaction)
+CREATE OR REPLACE FUNCTION purchasing.check_invoice_subtotal()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+    target_invoice INTEGER;
+    header_subtotal NUMERIC(22,2);
+    lines_subtotal  NUMERIC(22,2);
+BEGIN
+    target_invoice := CASE WHEN TG_OP = 'DELETE' THEN OLD.invoice_id ELSE NEW.invoice_id END;
+
+    SELECT subtotal_amount INTO header_subtotal
+    FROM purchasing.supplier_invoice WHERE invoice_id = target_invoice;
+    IF NOT FOUND THEN
+        RETURN NULL;  -- the invoice itself was deleted
+    END IF;
+
+    SELECT COALESCE(SUM(line_total), 0) INTO lines_subtotal
+    FROM purchasing.supplier_invoice_line WHERE invoice_id = target_invoice;
+
+    IF header_subtotal <> lines_subtotal THEN
+        RAISE EXCEPTION 'Invoice % subtotal (%) does not equal the sum of its lines (%)',
+            target_invoice, header_subtotal, lines_subtotal
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+CREATE CONSTRAINT TRIGGER trg_invoice_subtotal_header
+AFTER INSERT OR UPDATE OF subtotal_amount ON purchasing.supplier_invoice
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION purchasing.check_invoice_subtotal();
+
+CREATE CONSTRAINT TRIGGER trg_invoice_subtotal_lines
+AFTER INSERT OR UPDATE OR DELETE ON purchasing.supplier_invoice_line
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION purchasing.check_invoice_subtotal();
+
 
 -- ============================================================================
 -- 9. REALISTIC RETAIL SAMPLE DATA (Gerçekçi Perakende Örnek Veri Seti)
@@ -641,12 +725,19 @@ BEGIN
         ('PR-2026-0004', dept_urt, emp_prod, DATE '2026-11-07', DATE '2026-11-22', 'URGENT', 'APPROVED', emp_gm, TIMESTAMPTZ '2026-11-07 09:45:00+03', 'Haftalık montaj ve cila sarf malzeme ihtiyacı')
     RETURNING requisition_id INTO pr_id4;
 
-    INSERT INTO purchasing.purchase_requisition_line (requisition_id, line_no, item_id, quantity, estimated_unit_cost, notes)
-    VALUES
-        (pr_id4, 1, item_screws, 100.000, 95.00, 'Ahşap vidası 4x40mm (200lük paket)'),
-        (pr_id4, 2, item_varnish, 30.000, 210.00, 'Su bazlı mat vernik');
-    SELECT requisition_line_id INTO STRICT prl_id4 FROM purchasing.purchase_requisition_line WHERE requisition_id = pr_id4 AND line_no = 1;
-    SELECT requisition_line_id INTO STRICT prl_id5 FROM purchasing.purchase_requisition_line WHERE requisition_id = pr_id4 AND line_no = 2;
+    -- Multi-row insert: PL/pgSQL 'RETURNING ... INTO' accepts only one row,
+    -- so the generated keys are collected through a data-modifying CTE.
+    WITH inserted AS (
+        INSERT INTO purchasing.purchase_requisition_line (requisition_id, line_no, item_id, quantity, estimated_unit_cost, notes)
+        VALUES
+            (pr_id4, 1, item_screws, 100.000, 95.00, 'Ahşap vidası 4x40mm (200lük paket)'),
+            (pr_id4, 2, item_varnish, 30.000, 210.00, 'Su bazlı mat vernik')
+        RETURNING line_no, requisition_line_id
+    )
+    SELECT max(requisition_line_id) FILTER (WHERE line_no = 1),
+           max(requisition_line_id) FILTER (WHERE line_no = 2)
+      INTO STRICT prl_id4, prl_id5
+      FROM inserted;
 
     -- PR 5: Warehouse requesting chair seats
     INSERT INTO purchasing.purchase_requisition
@@ -703,12 +794,19 @@ BEGIN
         ('PO-2026-0004', pr_id4, sup_ege, DATE '2026-11-08', DATE '2026-11-17', 30, 'TRY', emp_buyer, emp_gm, 'RECEIVED', 'Merkez Depo Atölye Girişi', 'Haftalık sarf ikmali')
     RETURNING order_id INTO po_id4;
 
-    INSERT INTO purchasing.purchase_order_line (order_id, line_no, requisition_line_id, item_id, ordered_quantity, unit_price, notes)
-    VALUES
-        (po_id4, 1, prl_id4, item_screws, 100.000, 90.00, 'Paket başı 90.00 TRY'),
-        (po_id4, 2, prl_id5, item_varnish, 30.000, 200.00, 'Litre başı 200.00 TRY');
-    SELECT order_line_id INTO STRICT pol_id4 FROM purchasing.purchase_order_line WHERE order_id = po_id4 AND line_no = 1;
-    SELECT order_line_id INTO STRICT pol_id5 FROM purchasing.purchase_order_line WHERE order_id = po_id4 AND line_no = 2;
+    -- Multi-row insert: PL/pgSQL 'RETURNING ... INTO' accepts only one row,
+    -- so the generated keys are collected through a data-modifying CTE.
+    WITH inserted AS (
+        INSERT INTO purchasing.purchase_order_line (order_id, line_no, requisition_line_id, item_id, ordered_quantity, unit_price, notes)
+        VALUES
+            (po_id4, 1, prl_id4, item_screws, 100.000, 90.00, 'Paket başı 90.00 TRY'),
+            (po_id4, 2, prl_id5, item_varnish, 30.000, 200.00, 'Litre başı 200.00 TRY')
+        RETURNING line_no, order_line_id
+    )
+    SELECT max(order_line_id) FILTER (WHERE line_no = 1),
+           max(order_line_id) FILTER (WHERE line_no = 2)
+      INTO STRICT pol_id4, pol_id5
+      FROM inserted;
 
     -- PO 5: Chair seats to Bursa Döşemelik (T-0005)
     INSERT INTO purchasing.purchase_order
@@ -765,12 +863,19 @@ BEGIN
         ('GR-2026-0004', po_id4, sup_ege, loc_wh_central, 'IRS-EGE-2026-1190', DATE '2026-11-15', emp_qc, emp_qc, 'POSTED', 'Sarf depo kabulü tamamlandı')
     RETURNING receipt_id INTO gr_id4;
 
-    INSERT INTO purchasing.goods_receipt_line (receipt_id, line_no, order_line_id, item_id, received_quantity, accepted_quantity, rejected_quantity, rejection_reason, notes)
-    VALUES
-        (gr_id4, 1, pol_id4, item_screws, 100.000, 100.000, 0.000, NULL, '100 paket tam'),
-        (gr_id4, 2, pol_id5, item_varnish, 30.000, 30.000, 0.000, NULL, 'Tenekeler sağlam, sızdırma yok');
-    SELECT receipt_line_id INTO STRICT grl_id4 FROM purchasing.goods_receipt_line WHERE receipt_id = gr_id4 AND line_no = 1;
-    SELECT receipt_line_id INTO STRICT grl_id5 FROM purchasing.goods_receipt_line WHERE receipt_id = gr_id4 AND line_no = 2;
+    -- Multi-row insert: PL/pgSQL 'RETURNING ... INTO' accepts only one row,
+    -- so the generated keys are collected through a data-modifying CTE.
+    WITH inserted AS (
+        INSERT INTO purchasing.goods_receipt_line (receipt_id, line_no, order_line_id, item_id, received_quantity, accepted_quantity, rejected_quantity, rejection_reason, notes)
+        VALUES
+            (gr_id4, 1, pol_id4, item_screws, 100.000, 100.000, 0.000, NULL, '100 paket tam'),
+            (gr_id4, 2, pol_id5, item_varnish, 30.000, 30.000, 0.000, NULL, 'Tenekeler sağlam, sızdırma yok')
+        RETURNING line_no, receipt_line_id
+    )
+    SELECT max(receipt_line_id) FILTER (WHERE line_no = 1),
+           max(receipt_line_id) FILTER (WHERE line_no = 2)
+      INTO STRICT grl_id4, grl_id5
+      FROM inserted;
 
     -- GR 5: First partial delivery of chair seats (60 units: 58 accepted, 2 rejected)
     INSERT INTO purchasing.goods_receipt
@@ -827,12 +932,19 @@ BEGIN
         ('FAT-EGE-2026-0401', sup_ege, po_id4, DATE '2026-11-16', DATE '2026-12-16', 'TRY', 15000.00, 3000.00, 18000.00, emp_acct, 'RECEIVED', 'Vida ve vernik ortak fatura')
     RETURNING invoice_id INTO inv_id4;
 
-    INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_line_id, receipt_line_id, item_id, billed_quantity, unit_price, tax_rate, notes)
-    VALUES
-        (inv_id4, 1, pol_id4, grl_id4, item_screws, 100.000, 90.00, 20.00, '100 paket vida'),
-        (inv_id4, 2, pol_id5, grl_id5, item_varnish, 30.000, 200.00, 20.00, '30 lt mat vernik');
-    SELECT invoice_line_id INTO STRICT invl_id4 FROM purchasing.supplier_invoice_line WHERE invoice_id = inv_id4 AND line_no = 1;
-    SELECT invoice_line_id INTO STRICT invl_id5 FROM purchasing.supplier_invoice_line WHERE invoice_id = inv_id4 AND line_no = 2;
+    -- Multi-row insert: PL/pgSQL 'RETURNING ... INTO' accepts only one row,
+    -- so the generated keys are collected through a data-modifying CTE.
+    WITH inserted AS (
+        INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_line_id, receipt_line_id, item_id, billed_quantity, unit_price, tax_rate, notes)
+        VALUES
+            (inv_id4, 1, pol_id4, grl_id4, item_screws, 100.000, 90.00, 20.00, '100 paket vida'),
+            (inv_id4, 2, pol_id5, grl_id5, item_varnish, 30.000, 200.00, 20.00, '30 lt mat vernik')
+        RETURNING line_no, invoice_line_id
+    )
+    SELECT max(invoice_line_id) FILTER (WHERE line_no = 1),
+           max(invoice_line_id) FILTER (WHERE line_no = 2)
+      INTO STRICT invl_id4, invl_id5
+      FROM inserted;
 
     -- Inv 5: Bursa Döşemelik for partial delivery (58 accepted seats @ 115 = 6,670 + 1,334 VAT = 8,004 TRY)
     INSERT INTO purchasing.supplier_invoice
