@@ -3,9 +3,6 @@ SET client_encoding = 'UTF8';
 
 BEGIN;
 
--- Lets the constraints below compare employees and date ranges together.
-CREATE EXTENSION IF NOT EXISTS btree_gist;
-
 CREATE SCHEMA hr;
 
 -- One row per period of employment. A rehire adds a row. left_on is the last working day.

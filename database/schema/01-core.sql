@@ -3,6 +3,9 @@ SET client_encoding = 'UTF8';
 
 BEGIN;
 
+-- Lets constraints in other modules block overlapping date ranges.
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
 CREATE SCHEMA core;
 
 -- Blocks changes to posted records. Attach it with a trigger.

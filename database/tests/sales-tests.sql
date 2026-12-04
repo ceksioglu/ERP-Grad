@@ -14,11 +14,13 @@ DECLARE
     issue INTEGER;
     invoice INTEGER;
     payment INTEGER;
+    credit INTEGER;
+    return_sql TEXT := 'INSERT INTO sales.sales_return (credit_note_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s, %s)';
     order_sql TEXT := 'INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, created_by) VALUES (''TEST-2'', %s, ''2026-11-01'', %L, %s)';
     line_sql TEXT := 'INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate) VALUES (%s, %s, %s, %s, %s, %s)';
     shipment_sql TEXT := 'INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s)';
     invoice_sql TEXT := 'INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by) VALUES (''TEST-2'', %s, ''2026-11-03'', %L, 1, 0, %s)';
-    payment_sql TEXT := 'INSERT INTO sales.customer_payment (payment_no, invoice_id, received_on, amount, recorded_by, reverses_payment_id) VALUES (''TEST-X'', %s, ''2026-11-04'', %s, %s, %L)';
+    payment_sql TEXT := 'INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by, reverses_payment_id) VALUES (''TEST-X'', %s, ''2026-11-04'', %s, %s, %L)';
 BEGIN
     INSERT INTO core.employee (employee_no, first_name, last_name) VALUES ('TEST-1', 'Test', 'Employee') RETURNING employee_id INTO person;
     INSERT INTO core.customer (customer_code, customer_name, customer_type) VALUES ('TEST-1', 'Test', 'INDIVIDUAL') RETURNING customer_id INTO buyer;
@@ -63,16 +65,45 @@ BEGIN
     -- Payments
     PERFORM pg_temp.must_fail('customer_payment_invoice_id_fkey', format(payment_sql, -1, 1, person, NULL));
     PERFORM pg_temp.must_fail('customer_payment_amount_check', format(payment_sql, invoice, 0, person, NULL));
-    INSERT INTO sales.customer_payment (payment_no, invoice_id, received_on, amount, recorded_by)
+    INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by)
     VALUES ('TEST-1', invoice, '2026-11-04', 6000, person) RETURNING payment_id INTO payment;
     UPDATE sales.customer_invoice SET paid_amount = paid_amount + 6000 WHERE invoice_id = invoice;
     PERFORM pg_temp.must_fail('paid_within_total', format('UPDATE sales.customer_invoice SET paid_amount = paid_amount + 0.01 WHERE invoice_id = %s', invoice));
     PERFORM pg_temp.must_fail('reversal_matches_payment', format(payment_sql, invoice, 5999, person, payment));
-    INSERT INTO sales.customer_payment (payment_no, invoice_id, received_on, amount, recorded_by, reverses_payment_id)
+    INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by, reverses_payment_id)
     VALUES ('TEST-2', invoice, '2026-11-05', 6000, person, payment);
+    UPDATE sales.customer_invoice SET paid_amount = paid_amount - 6000 WHERE invoice_id = invoice;
     PERFORM pg_temp.must_fail('customer_payment_reverses_payment_id_key', format(payment_sql, invoice, 6000, person, payment));
 
+    -- Return one chair (3000 with tax), credit it and refund it
+    INSERT INTO sales.customer_payment (payment_no, invoice_id, paid_on, amount, recorded_by) VALUES ('TEST-3', invoice, '2026-11-06', 6000, person);
+    UPDATE sales.customer_invoice SET paid_amount = paid_amount + 6000 WHERE invoice_id = invoice;
+    PERFORM pg_temp.must_fail('refunded_within_overpaid', format('UPDATE sales.customer_invoice SET refunded_amount = 1 WHERE invoice_id = %s', invoice));
+    INSERT INTO sales.credit_note (credit_note_no, invoice_id, issued_on, reason, subtotal_amount, tax_amount, issued_by)
+    VALUES ('TEST-1', invoice, '2026-11-07', 'Returned', 2500, 500, person) RETURNING credit_note_id INTO credit;
+    UPDATE sales.customer_invoice SET credited_amount = credited_amount + 3000 WHERE invoice_id = invoice;
+    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
+    VALUES ('SALE_RETURN', store, chair, 1, '2026-11-07', person) RETURNING movement_id INTO issue;
+    PERFORM pg_temp.must_fail('return_matches_movement', format(return_sql, credit, line, chair, store, 2, issue));
+    PERFORM pg_temp.must_fail('return_matches_order', format(return_sql, credit, line, desk, store, 1, issue));
+    INSERT INTO sales.sales_return (credit_note_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (credit, line, chair, store, 1, issue);
+    UPDATE sales.sales_order_line SET returned_quantity = returned_quantity + 1 WHERE order_line_id = line;
+    PERFORM pg_temp.must_fail('returned_within_shipped', format('UPDATE sales.sales_order_line SET returned_quantity = returned_quantity + 2 WHERE order_line_id = %s', line));
+    PERFORM pg_temp.must_fail('credited_within_total', format('UPDATE sales.customer_invoice SET credited_amount = credited_amount + 3000.01 WHERE invoice_id = %s', invoice));
+    PERFORM pg_temp.must_fail('refunded_within_overpaid', format('UPDATE sales.customer_invoice SET refunded_amount = 3000.01 WHERE invoice_id = %s', invoice));
+    INSERT INTO sales.customer_payment (payment_no, invoice_id, payment_type, paid_on, amount, recorded_by) VALUES ('TEST-4', invoice, 'REFUND', '2026-11-08', 3000, person);
+    UPDATE sales.customer_invoice SET refunded_amount = refunded_amount + 3000 WHERE invoice_id = invoice;
+    PERFORM pg_temp.must_fail('refunded_within_overpaid', format('UPDATE sales.customer_invoice SET paid_amount = 0 WHERE invoice_id = %s', invoice));
+    PERFORM pg_temp.must_fail('reversal_matches_credit_note', format(
+        'INSERT INTO sales.credit_note (credit_note_no, invoice_id, issued_on, reason, subtotal_amount, tax_amount, issued_by, reverses_credit_note_id) VALUES (''TEST-X'', %s, ''2026-11-08'', ''x'', 1, 0, %s, %s)',
+        invoice, person, credit));
+    IF (SELECT total_amount - credited_amount - paid_amount + refunded_amount FROM sales.customer_invoice WHERE invoice_id = invoice) <> 0 THEN
+        RAISE EXCEPTION 'The invoice should be settled after the refund';
+    END IF;
+
     -- Posted records are final
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.credit_note');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.sales_return');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.shipment');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE sales.customer_payment SET amount = 1');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'TRUNCATE sales.customer_payment');
