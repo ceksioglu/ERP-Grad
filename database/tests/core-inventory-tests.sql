@@ -52,8 +52,8 @@ BEGIN
     sent := pg_temp.move('TRANSFER_OUT', depot, item, 2);
     arrived := pg_temp.move('TRANSFER_IN', store, item, 2);
     PERFORM pg_temp.must_fail('transfer_matches_out', format(
-        'INSERT INTO inventory.stock_transfer (item_id, quantity, from_location_id, to_location_id, out_movement_id, in_movement_id) VALUES (%s, 3, %s, %s, %s, %s)',
-        item, depot, store, sent, arrived));
+        'INSERT INTO inventory.stock_transfer (item_id, quantity, from_location_id, to_location_id, out_movement_id, in_movement_id) VALUES (%s, 2, %s, %s, %s, %s)',
+        item, depot, store, received, arrived));
     PERFORM pg_temp.must_fail('transfer_changes_location', format(
         'INSERT INTO inventory.stock_transfer (item_id, quantity, from_location_id, to_location_id, out_movement_id, in_movement_id) VALUES (%s, 2, %s, %s, %s, %s)',
         item, depot, depot, sent, arrived));

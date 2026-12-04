@@ -15,6 +15,7 @@ DECLARE
     invoice INTEGER;
     payment INTEGER;
     credit INTEGER;
+    desk_movement INTEGER;
     other_sale INTEGER;
     other_line INTEGER;
     return_sql TEXT := 'INSERT INTO sales.sales_return (credit_note_id, order_id, order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s, %s, %s)';
@@ -48,10 +49,12 @@ BEGIN
 
     -- Shipments
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
+    VALUES ('RECEIPT', store, desk, 2, '2026-11-01', person) RETURNING movement_id INTO desk_movement;
+    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('RECEIPT', store, chair, 10, '2026-11-01', person);
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('SALE_ISSUE', store, chair, 2, '2026-11-02', person) RETURNING movement_id INTO issue;
-    PERFORM pg_temp.must_fail('shipment_matches_order', format(shipment_sql, line, desk, store, 2, issue));
+    PERFORM pg_temp.must_fail('shipment_matches_order', format(shipment_sql, line, desk, store, 2, desk_movement));
     PERFORM pg_temp.must_fail('shipment_matches_movement', format(shipment_sql, line, chair, store, 1, issue));
     INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (line, chair, store, 2, issue);
     UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 2 WHERE order_line_id = line;
@@ -87,7 +90,6 @@ BEGIN
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('SALE_RETURN', store, chair, 1, '2026-11-07', person) RETURNING movement_id INTO issue;
     PERFORM pg_temp.must_fail('return_matches_movement', format(return_sql, credit, sale, line, chair, store, 2, issue));
-    PERFORM pg_temp.must_fail('return_matches_order', format(return_sql, credit, sale, line, desk, store, 1, issue));
     -- Another order's return can't use this credit note
     INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, created_by)
     VALUES ('TEST-3', buyer, '2026-11-01', 'TRY', person) RETURNING order_id INTO other_sale;

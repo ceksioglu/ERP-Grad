@@ -7,9 +7,9 @@ DECLARE
     person INTEGER; department INTEGER; buyer INTEGER; store INTEGER;
     table_item INTEGER; leg INTEGER; desk INTEGER;
     sale INTEGER; sale_line INTEGER;
-    table_bom INTEGER; new_bom INTEGER; center INTEGER; table_routing INTEGER; desk_routing INTEGER; desk_step INTEGER;
+    table_bom INTEGER; new_bom INTEGER; desk_bom INTEGER; center INTEGER; table_routing INTEGER; desk_routing INTEGER; desk_step INTEGER;
     plan INTEGER; plan_line INTEGER; work INTEGER;
-    movement INTEGER; shipped INTEGER;
+    movement INTEGER; desk_movement INTEGER; shipped INTEGER;
     bom_sql TEXT := 'INSERT INTO engineering.bom (item_id, revision, status, effective_from, effective_to, approved_by) VALUES (%s, ''X'', ''APPROVED'', %L, %L, %L)';
     plan_line_sql TEXT := 'INSERT INTO planning.production_plan_line (production_plan_id, line_no, item_id, sales_order_line_id, planned_quantity, planned_start_date, planned_finish_date) VALUES (%s, 9, %s, %L, %s, ''2026-11-01'', %L)';
     order_sql TEXT := 'INSERT INTO production.production_order (order_no, production_plan_line_id, item_id, bom_id, routing_id, planned_quantity, planned_start_date, planned_finish_date, responsible_employee_id) VALUES (''TEST-X'', %s, %s, %s, %s, 1, ''2026-11-01'', ''2026-11-02'', %s)';
@@ -37,6 +37,7 @@ BEGIN
     INSERT INTO engineering.bom (item_id, revision, effective_from) VALUES (table_item, 'B', '2026-01-01') RETURNING bom_id INTO new_bom;
     PERFORM pg_temp.must_fail('approved_bom_no_overlap', format(bom_sql, table_item, '2026-06-01', NULL, person));
     PERFORM pg_temp.must_fail('approved_bom_has_approver', format(bom_sql, desk, '2026-06-01', NULL, NULL));
+    INSERT INTO engineering.bom (item_id, revision, effective_from) VALUES (desk, 'A', '2026-01-01') RETURNING bom_id INTO desk_bom;
     INSERT INTO engineering.work_center (work_center_code, work_center_name, department_id, capacity_hours_per_day)
     VALUES ('TEST-1', 'Test', department, 8) RETURNING work_center_id INTO center;
     INSERT INTO engineering.routing (item_id, revision, status) VALUES (table_item, 'A', 'APPROVED') RETURNING routing_id INTO table_routing;
@@ -56,7 +57,7 @@ BEGIN
     PERFORM pg_temp.must_fail('planned_within_ordered', format('UPDATE sales.sales_order_line SET planned_quantity = 2 WHERE order_line_id = %s', sale_line));
 
     -- Production orders
-    PERFORM pg_temp.must_fail('order_matches_plan_line', format(order_sql, plan_line, desk, table_bom, desk_routing, person));
+    PERFORM pg_temp.must_fail('order_matches_plan_line', format(order_sql, plan_line, desk, desk_bom, desk_routing, person));
     PERFORM pg_temp.must_fail('order_matches_routing', format(order_sql, plan_line, table_item, table_bom, desk_routing, person));
     INSERT INTO production.production_order (order_no, production_plan_line_id, item_id, bom_id, routing_id, planned_quantity, planned_start_date, planned_finish_date, responsible_employee_id)
     VALUES ('TEST-1', plan_line, table_item, table_bom, table_routing, 1, '2026-11-01', '2026-11-10', person) RETURNING production_order_id INTO work;
@@ -71,10 +72,12 @@ BEGIN
     PERFORM pg_temp.must_fail('completed_order_has_finish', format('UPDATE production.production_order SET status = ''COMPLETED'' WHERE production_order_id = %s', work));
 
     -- Materials
+    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
+    VALUES ('RECEIPT', store, desk, 1, '2026-11-01', person) RETURNING movement_id INTO desk_movement;
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by) VALUES ('RECEIPT', store, leg, 10, '2026-11-01', person);
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('PROD_ISSUE', store, leg, 4, '2026-11-01', person) RETURNING movement_id INTO movement;
-    PERFORM pg_temp.must_fail('material_matches_order', format(material_sql, work, desk, store, 4, movement));
+    PERFORM pg_temp.must_fail('material_matches_order', format(material_sql, work, desk, store, 1, desk_movement));
     PERFORM pg_temp.must_fail('material_matches_movement', format(material_sql, work, leg, store, 3, movement));
     INSERT INTO production.material_movement (production_order_id, component_item_id, location_id, quantity, movement_id) VALUES (work, leg, store, 4, movement);
     UPDATE production.production_order_component SET issued_quantity = 4 WHERE production_order_id = work;
@@ -83,7 +86,7 @@ BEGIN
     -- Finished goods
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('PROD_RECEIPT', store, table_item, 1, '2026-11-10', person) RETURNING movement_id INTO movement;
-    PERFORM pg_temp.must_fail('receipt_matches_order', format(receipt_sql, work, desk, store, 1, movement));
+    PERFORM pg_temp.must_fail('receipt_matches_order', format(receipt_sql, work, desk, store, 1, desk_movement));
     INSERT INTO production.production_receipt (production_order_id, item_id, location_id, quantity, movement_id) VALUES (work, table_item, store, 1, movement);
     PERFORM pg_temp.must_fail('production_receipt_movement_id_key', format(receipt_sql, work, table_item, store, 1, movement));
     UPDATE production.production_order SET received_quantity = 1 WHERE production_order_id = work;
