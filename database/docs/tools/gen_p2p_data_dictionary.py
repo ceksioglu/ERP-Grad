@@ -10,6 +10,9 @@ Usage (database built with the documented run order, at least through p2p-invent
         python3 database/docs/tools/gen_p2p_data_dictionary.py
 """
 import importlib.util
+import sys
+
+sys.dont_write_bytecode = True  # importing the shared helpers must not leave __pycache__ in the repo
 import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
