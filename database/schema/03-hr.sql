@@ -1,8 +1,4 @@
 -- Hire to Retire: employment periods, department assignments and salaries. Install after 01-core.sql.
-SET client_encoding = 'UTF8';
-
-BEGIN;
-
 CREATE SCHEMA hr;
 
 -- One row per period of employment. A rehire adds a row. left_on is the last working day.
@@ -40,5 +36,3 @@ CREATE TABLE hr.salary (
     monthly_salary NUMERIC(12,2) NOT NULL CHECK (monthly_salary >= 0 AND monthly_salary <> 'NaN'),
     PRIMARY KEY (employment_id, starts_on)
 );
-
-COMMIT;

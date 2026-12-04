@@ -27,6 +27,7 @@ The original code is in git at commit `0e92969`.
 4. **Correct mistakes with a reversing record.** Never edit or delete a posted one.
 5. **Post stock movements in order of location, then item.** Otherwise two transactions can block each other. PostgreSQL then cancels one, and the backend must retry it.
 6. **Use the constraint name to choose the error message.** For example, `stock_not_negative` means there isn't enough stock, and `posted_records_are_final` means someone tried to change a posted record.
+7. **Check running totals in your tests.** `database/tests/consistency-checks.sql` lists every total that doesn't match its documents, and every stock movement without one.
 
 ## Shared Master Data
 

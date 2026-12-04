@@ -1,8 +1,4 @@
 -- Purchase to Pay: requisitions, orders, goods receipts, invoices and payments. Install after 05-manufacturing.sql.
-SET client_encoding = 'UTF8';
-
-BEGIN;
-
 CREATE SCHEMA purchasing;
 
 -- Which suppliers sell which items, and at what price.
@@ -313,5 +309,3 @@ FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_payment_allocation BEFORE UPDATE OR DELETE OR TRUNCATE ON purchasing.supplier_payment_allocation
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
-
-COMMIT;

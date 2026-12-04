@@ -1,8 +1,4 @@
 -- Order to Cash: orders, shipments, returns, invoices, credit notes and payments. Install after 02-inventory.sql.
-SET client_encoding = 'UTF8';
-
-BEGIN;
-
 CREATE SCHEMA sales;
 
 CREATE TABLE sales.sales_order (
@@ -154,5 +150,3 @@ FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_customer_payment BEFORE UPDATE OR DELETE OR TRUNCATE ON sales.customer_payment
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
-
-COMMIT;

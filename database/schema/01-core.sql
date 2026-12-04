@@ -1,8 +1,4 @@
 -- Shared master data used by every module. Install first, on an empty database.
-SET client_encoding = 'UTF8';
-
-BEGIN;
-
 -- Lets constraints in other modules block overlapping date ranges.
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 
@@ -118,5 +114,3 @@ CREATE TABLE core.item (
 
 CREATE INDEX ix_item_category ON core.item (category_code);
 CREATE INDEX ix_item_unit ON core.item (unit_code);
-
-COMMIT;

@@ -1,8 +1,4 @@
 -- Plan to Manufacture: recipes, production plans and production orders. Install after 04-sales.sql.
-SET client_encoding = 'UTF8';
-
-BEGIN;
-
 CREATE SCHEMA engineering;
 CREATE SCHEMA planning;
 CREATE SCHEMA production;
@@ -279,5 +275,3 @@ FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_production_receipt BEFORE UPDATE OR DELETE OR TRUNCATE ON production.production_receipt
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
-
-COMMIT;

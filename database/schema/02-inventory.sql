@@ -1,8 +1,4 @@
 -- Stock locations, the shared stock ledger and current balances. Install after 01-core.sql.
-SET client_encoding = 'UTF8';
-
-BEGIN;
-
 CREATE SCHEMA inventory;
 
 CREATE TABLE inventory.stock_location (
@@ -119,5 +115,3 @@ FOR EACH STATEMENT WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION core.block_cha
 -- Changing a direction would make existing balances wrong.
 CREATE TRIGGER keep_movement_direction BEFORE UPDATE OF direction ON inventory.movement_type
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
-
-COMMIT;
