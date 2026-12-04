@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
+mode=${1:-}
+case "$mode" in ""|--smoke|--test-o2c) ;; *) echo "Usage: $0 [--smoke|--test-o2c]" >&2; exit 2;; esac
 scratch=$(mktemp -d /tmp/erp6ui.XXXXXX)
 ports=(48900 48901 48902 48903)
 pids=()
@@ -15,7 +17,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 unset PGDATABASE PGSERVICE PGSERVICEFILE PGUSER PGPASSWORD PGHOSTADDR PGOPTIONS
 export PGHOST="$scratch/socket" PGPORT=55497 ERP_DATABASE=erp_grad_pr6_integrated_demo
-if [[ "${1:-}" == "--smoke" ]]; then export ERP_DATABASE=erp_grad_pr6_integrated_verify; fi
+if [[ -n "$mode" ]]; then export ERP_DATABASE=erp_grad_pr6_integrated_verify; fi
 mkdir "$PGHOST"
 initdb --auth-local=trust --auth-host=reject --no-locale -E UTF8 -D "$scratch/pg" >"$scratch/init.log"
 pg_ctl -D "$scratch/pg" -l "$scratch/server.log" -o "-c listen_addresses='' -k $PGHOST -p $PGPORT -c unix_socket_permissions=0700" -w start
@@ -33,6 +35,11 @@ for i in 0 1 2 3; do
   python3 "ui/${apps[$i]}.py" --port "${ports[$i]}" >"$scratch/${apps[$i]}.log" 2>&1 &
   pids+=("$!")
 done
+if [[ "$mode" == "--test-o2c" ]]; then
+  curl --silent --show-error --fail --retry 3 --retry-connrefused --max-time 5 "$ERP_PREVIEW_O2C" >/dev/null
+  python3 ui/o2c-http-test.py
+  exit 0
+fi
 for route in \
  "http://127.0.0.1:${ports[0]}/api/overview" "http://127.0.0.1:${ports[0]}/api/people" \
  "http://127.0.0.1:${ports[0]}/api/history" "http://127.0.0.1:${ports[0]}/api/stock" \
@@ -41,7 +48,8 @@ for route in \
   curl --silent --show-error --fail --retry 3 --retry-connrefused --max-time 5 "$route" >/dev/null
 done
 echo "All eight dashboard and workflow endpoints responded successfully."
-if [[ "${1:-}" == "--smoke" ]]; then
+if [[ "$mode" == "--smoke" ]]; then
+  python3 ui/o2c-http-test.py
   psql -X -qAt -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$root/database/tests/consistency-checks.sql"
   exit 0
 fi
