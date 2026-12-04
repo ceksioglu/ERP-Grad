@@ -25,7 +25,7 @@ Use PostgreSQL with `psql -v ON_ERROR_STOP=1` and run these files from `database
 6. h2r-o2c-policy.sql
 7. p2p_schema.sql
 8. p2p-inventory-bridge.sql
-9. h2r-tests.sql, h2r-faculty-tests.sql, h2r-o2c-integration-test.sql, p2p-seed-regression.sql, o2c-business-cases.sql, p2m-business-cases.sql, p2p-inventory-integration-tests.sql
+9. h2r-tests.sql, h2r-faculty-tests.sql, h2r-o2c-integration-test.sql, p2p-seed-regression.sql, p2p-integrity-tests.sql, o2c-business-cases.sql, p2m-business-cases.sql, p2p-inventory-integration-tests.sql
 
 **Do not run p2p_schema.sql on an existing database with data to preserve:** the pre-existing script resets the purchasing schema. For a populated database review a forward-only migration and reconciliation separately; the bridge does not backfill earlier receipts on installation.
 
