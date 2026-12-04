@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Goods Receipt and Shipment</title>
+<style>
+:root{color-scheme:dark;--panel:#132232;--line:#2b4051;--muted:#adbfcc;--mint:#72e5bf}
+*{box-sizing:border-box}body{margin:0;background:#0b141f;color:#eef5f7;font:15px system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:28px clamp(16px,4vw,44px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:15px}a{color:var(--muted)}.chip{border:1px solid #365b54;color:var(--mint);border-radius:99px;padding:6px 12px;font-size:12px}
+.hero{padding:27px 32px;margin:22px 0 16px;background:linear-gradient(135deg,#19394a,#13312c 130%);border-radius:18px;border:1px solid #345063}
+h1{margin:5px 0;font-size:clamp(29px,5vw,48px);letter-spacing:-.04em}h2{margin:0 0 9px;font-size:19px}h3{margin:0;font-size:17px}p{margin:5px 0;line-height:1.6;color:var(--muted)}.kicker{color:var(--mint);letter-spacing:.1em;font-size:12px;font-weight:750}
+.grid{display:grid;grid-template-columns:1fr 1fr .75fr;gap:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:19px}
+.balance{font-size:48px;font-weight:800;color:var(--mint)}.ref{font:13px ui-monospace,monospace;color:var(--muted);margin:10px 0 4px}.badge{display:block;margin-top:10px;font-size:12px;color:var(--mint)}
+button{font:inherit;font-weight:750;background:var(--mint);color:#06251c;border:0;border-radius:8px;padding:9px 12px;margin-top:15px;min-height:42px;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
+#notice{min-height:42px;margin:10px 0;padding:8px 12px;border-radius:9px;background:#142b2d;color:var(--mint)}#notice[data-error=true]{color:#ffcf97;background:#342c20}
+.ledger{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px}.plus{color:var(--mint)}.minus{color:#ffc98c}
+@media(max-width:740px){.grid{grid-template-columns:1fr 1fr}.stock{grid-column:1/-1}}@media(max-width:500px){.grid{grid-template-columns:1fr}.hero{padding:20px}}
+</style>
+<main><header><a href="/">ERP Grad · Stock workflow</a><span class="chip">Isolated test database</span></header>
+<section class="hero"><div class="kicker">END-TO-END WORKFLOW · P2P → INVENTORY → O2C</div><h1>Goods Receipt and Shipment</h1><p>Receive goods against a purchase order, then ship the same item against a sales order. Watch both update the same stock ledger.</p></section>
+<div class="grid">
+<article class="panel"><h3>1 · Purchase order</h3><div id="po" class="ref">–</div><p id="purchase"></p><div id="po-state" class="badge">Loading</div><button id="receive" disabled>Receive goods</button></article>
+<article class="panel"><h3>2 · Sales shipment</h3><div id="so" class="ref">–</div><p id="sale"></p><div id="so-state" class="badge">Loading</div><button id="ship" disabled>Post shipment</button></article>
+<article class="panel stock"><h3>Shared inventory</h3><div id="balance" class="balance">–</div><div id="item" class="ref">–</div><p id="warehouse"></p></article>
+</div>
+<div id="notice" role="status">Loading from PostgreSQL…</div>
+<section class="panel ledger"><h2>Stock movements</h2><p id="empty">This demo warehouse has no stock movements yet.</p><table id="ledger" hidden><thead><tr><th scope="col">Movement</th><th scope="col">Source</th><th scope="col">Quantity</th><th scope="col">Date</th></tr></thead><tbody id="rows"></tbody></table></section></main>
+<script>
+const $=id=>document.getElementById(id);
+const notes={received:"Goods receipt posted. Shared stock increased.",already_received:"Receipt already posted. Stock did not increase again.",shipped:"Shipment posted. Shared stock decreased.",already_shipped:"Shipment already posted. Stock did not decrease again.",receive_first:"Receive the goods first.",sale_not_confirmed:"The sales order is not confirmed.",insufficient_stock_or_quantity:"Insufficient stock or order quantity.",receipt_pending:"The receipt service is being prepared.",receipt_rejected:"The receipt was rejected. No stock moved.",purchase_order_not_open:"The purchase order must be approved or sent.",receipt_number_conflict:"Receipt number already belongs to a different submission."};
+const format=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
+let busy=false,state=null;
+function notice(text,error=false){$("notice").textContent=text;$("notice").dataset.error=String(error)}
+function controls(){$("receive").disabled=busy||!state||!state.can_receive;$("ship").disabled=busy||!state||!state.received}
+function draw(s){
+ state=s;$("po").textContent=s.po_no;$("so").textContent=s.sale_no;
+ $("purchase").textContent=format(s.ordered)+" "+s.unit_of_measure+" to receive";
+ $("sale").textContent=format(s.requested)+" "+s.unit_of_measure+" to ship";
+ $("po-state").textContent=s.received?"Posted to inventory":s.po_status+" · Awaiting receipt";
+ $("so-state").textContent=s.shipped?"Shipped":s.sale_status+" · Awaiting shipment";
+ $("receive").textContent=s.received?"Retry receipt":"Receive goods";
+ $("ship").textContent=s.shipped?"Retry shipment":"Post shipment";
+ $("balance").textContent=format(s.balance);$("item").textContent=s.item_code+" · "+s.unit_of_measure;
+ $("warehouse").textContent=s.location_name+" · "+s.location_code;
+ $("empty").hidden=!!s.movements.length;$("ledger").hidden=!s.movements.length;
+ $("rows").replaceChildren(...s.movements.map(m=>{
+   const tr=document.createElement("tr"),pos=m.qty>0;
+   [m.ref,pos?"Purchase receipt":"Sales shipment",(pos?"+":"")+format(m.qty),m.day].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===2)td.className=pos?"plus":"minus";tr.append(td)});
+   return tr;
+ }));controls();
+}
+async function refresh(){const r=await fetch("/api/workflow");if(!r.ok)throw new Error();draw(await r.json())}
+async function action(op){
+ if(busy)return;busy=true;controls();
+ try{
+  const r=await fetch("/api/workflow/"+op,{method:"POST",headers:{"X-ERP-Demo":"1"}});
+  const x=await r.json();if(!notes[x.result])throw new Error();
+  await refresh();notice(notes[x.result],!r.ok);
+ }catch{notice("Could not verify the result. Refresh and check the ledger.",true)}
+ finally{busy=false;controls()}
+}
+$("receive").onclick=()=>action("receive");$("ship").onclick=()=>action("ship");
+refresh().then(()=>notice(state.can_receive?"Ready. Transactions only affect the isolated demo database.":"Preview: the receipt service is being prepared.")).catch(()=>notice("The demo database is unavailable.",true));
+</script></html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | O2C finance</title>
+<style>
+:root{color-scheme:dark;--panel:#142331;--accent:#79e8c2;--text:#eef5f7;--mute:#aabfca;--line:#304655}
+*{box-sizing:border-box}body{background:#0b1420;margin:0;color:var(--text);font:15px system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:26px clamp(15px,4vw,44px)}header{display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap}a,p,small,label{color:var(--mute)}
+.hero,.panel{margin:16px 0;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.hero{background:#173540}h1{margin:0;font-size:clamp(32px,6vw,52px)}h2{margin:0 0 10px;font-size:20px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.scroll{overflow:auto}label{display:grid;gap:6px}label[hidden]{display:none}input,select,button{font:inherit;padding:9px;border:1px solid var(--line);border-radius:8px;background:#0d1927;color:var(--text)}button{background:var(--accent);color:#102327;cursor:pointer}button.secondary{background:#0d1927;color:var(--text)}button:disabled{opacity:.5;cursor:not-allowed}.actions{margin-top:13px;display:flex;gap:8px}#notice{color:var(--accent)}#notice.error{color:#ffcf9a}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}th,td{padding:9px;border-bottom:1px solid var(--line)}th{color:var(--mute)}@media(max-width:600px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body><main><header><a id="back" href="/o2c">‹ Sales shipment</a><span>ERP Grad · O2C</span><a id="language" href="?lang=tr">Türkçe</a></header>
+<section class="hero"><h1 id="title">Order-to-cash finance</h1><p id="intro">Invoice shipped goods, record payment, and handle returns and refunds in the synthetic demo database.</p></section>
+<section class="panel"><h2 id="actionTitle">Record an operation</h2>
+<form id="form"><div class="grid">
+<label><span id="operationLabel">Operation</span><select id="action"><option value="invoice">Issue invoice</option><option value="payment">Record payment</option><option value="return">Return billed goods</option><option value="refund">Record refund</option></select></label>
+<label id="billable"><span id="lineLabel">Shipped order line</span><select id="line"></select></label>
+<label id="existing" hidden><span id="invoiceLabel">Invoice</span><select id="invoice"></select></label>
+<label id="destination" hidden><span id="warehouseLabel">Return warehouse</span><select id="warehouse"></select></label>
+<label><span id="amountLabel">Quantity</span><input id="amount" type="number" min="0.001" step="0.001" max="999999999.999" required value="1"></label>
+</div><div class="actions"><button id="submit" disabled>Record</button><button type="button" class="secondary" id="retry" disabled>Retry last request</button></div>
+</form><p id="notice" role="status">Loading demo data…</p></section>
+<section class="panel"><h2 id="historyTitle">Invoices and balances</h2>
+<div class="scroll"><table><thead><tr id="invoiceHeading"></tr></thead><tbody id="invoices"></tbody></table></div><p id="noInvoices">No demo invoices yet. Ship an order line first.</p></section>
+<section class="panel"><h2 id="activityTitle">Payments, returns and refunds</h2><div class="scroll"><table><thead><tr id="eventHeading"></tr></thead><tbody id="activity"></tbody></table></div><p id="noActivity">No demo operations yet.</p></section>
+</main><script>
+const $=id=>document.getElementById(id),tr=new URLSearchParams(location.search).get("lang")==="tr";
+const copy={
+ back:["‹ Sales shipment","‹ Satış sevkiyatı"], title:["Order-to-cash finance","Siparişten tahsilata finans"],
+ intro:["Invoice shipped goods, record payment, and handle returns and refunds in the synthetic demo database.","Demo veritabanında sevk edilen ürünü faturalandır, tahsilat kaydet, mal ve para iadesi yap."],
+ actionTitle:["Record an operation","İşlem kaydet"],operationLabel:["Operation","İşlem"],lineLabel:["Shipped order line","Sevk edilmiş sipariş kalemi"],
+ invoiceLabel:["Invoice","Fatura"],warehouseLabel:["Return warehouse","İade deposu"],submit:["Record","Kaydet"],retry:["Retry last request","Son isteği tekrar dene"],
+ historyTitle:["Invoices and balances","Faturalar ve bakiyeler"],activityTitle:["Payments, returns and refunds","Tahsilat, mal ve para iadeleri"],
+ noInvoices:["No demo invoices yet. Ship an order line first.","Henüz demo faturası yok. Önce bir sipariş kalemini sevk et."],
+ noActivity:["No demo operations yet.","Henüz demo işlemi yok."]
+};
+const t=(en,tu)=>tr?tu:en, message=(text,error=false)=>{$("notice").textContent=text;$("notice").classList.toggle("error",error)};
+for(const [id,pair] of Object.entries(copy))$(id).textContent=t(...pair);
+document.documentElement.lang=t("en","tr");$("language").textContent=t("Türkçe","English");$("language").href=t("?lang=tr","?");$("back").href="/o2c"+t("","?lang=tr");
+const actionText={invoice:t("Issue invoice","Fatura kes"),payment:t("Record payment","Tahsilat kaydet"),return:t("Return billed goods","Ürün iadesi kaydet"),refund:t("Record refund","Para iadesi kaydet")};
+for(const el of $("action").options)el.textContent=actionText[el.value];
+function cells(container,values,tag){for(const value of values){const c=document.createElement(tag);c.textContent=value;container.appendChild(c)}return container}
+cells($("invoiceHeading"),[t("Invoice","Fatura"),t("Order line","Sipariş kalemi"),t("Total","Toplam"),t("Paid","Tahsil edilen"),t("Credited","İade alacağı"),t("Refunded","Para iadesi"),t("Balance","Bakiye"),t("Returnable","İade edilebilir")],"th");
+cells($("eventHeading"),[t("Reference","Referans"),t("Invoice","Fatura"),t("Operation","İşlem"),t("Amount","Tutar")],"th");
+const money=x=>new Intl.NumberFormat(t("en-GB","tr-TR"),{style:"currency",currency:"TRY"}).format(x);
+let model=null,last=null,busy=false,uncertain=false;
+function options(el,rows,id,label){const selected=el.value;el.replaceChildren(...rows.map(row=>new Option(label(row),id(row))));if([...el.options].some(o=>o.value===selected))el.value=selected}
+function fields(){
+ const action=$("action").value;
+ const inv=action==="invoice",units=inv||action==="return";
+ $("billable").hidden=!inv;$("existing").hidden=inv;$("destination").hidden=action!=="return";
+ $("amountLabel").textContent=units?t("Quantity","Miktar"):t("Amount (TRY)","Tutar (TL)");
+ $("amount").step=units?"0.001":"0.01";$("amount").min=$("amount").step;
+ if(model){
+  options($("line"),model.lines.filter(x=>x.invoiceable>0),x=>x.order_line_id,x=>x.order_no+" / "+x.line_no+" · "+x.item_name+" · "+x.invoiceable);
+  options($("invoice"),model.invoices.filter(x=>action==="payment"?x.balance>0:action==="refund"?x.balance<0:x.returnable>0),x=>x.invoice_id,x=>x.invoice_no+" · "+(action==="return"?x.returnable:t("Balance ","Bakiye ")+money(x.balance)));
+  options($("warehouse"),model.warehouses,x=>x.location_id,x=>x.location_name);
+ }
+ $("submit").disabled=busy||uncertain||!(inv?$("line").value:$("invoice").value);$("retry").disabled=busy||!last;
+}
+async function reload(){
+ const r=await fetch("/api/o2c-finance");if(!r.ok)throw Error();model=await r.json();
+ $("invoices").replaceChildren(...model.invoices.map(i=>cells(document.createElement("tr"),[i.invoice_no,i.order_no+" / "+i.line_no,money(i.total_amount),money(i.paid_amount),money(i.credited_amount),money(i.refunded_amount),money(i.balance),i.returnable],"td")));
+ const name=id=>model.invoices.find(i=>i.invoice_id===id)?.invoice_no||id;
+ const events=[...model.payments.map(p=>[p.payment_no,name(p.invoice_id),p.payment_type==="REFUND"?actionText.refund:actionText.payment,money(p.amount)]),...model.returns.map(r=>[r.credit_note_no,name(r.invoice_id),actionText.return,money(r.credit_amount)])];
+ $("activity").replaceChildren(...events.map(e=>cells(document.createElement("tr"),e,"td")));
+ $("noInvoices").hidden=!!model.invoices.length;$("noActivity").hidden=!!events.length;fields();
+}
+const resultText={
+ invoiced:actionText.invoice,paid:actionText.payment,returned:actionText.return,refunded:actionText.refund,
+ not_invoiceable:t("Quantity exceeds shipped, unbilled goods or is not valid for the unit.","Miktar faturalandırılmamış sevkiyatı aşıyor veya birim için geçersiz."),
+ not_returnable:t("Quantity cannot be returned on this invoice.","Miktar bu faturada iade edilemez."),
+ outside_balance:t("Amount exceeds the available balance.","Tutar kullanılabilir bakiyeyi aşıyor."),
+ invoice_not_available:t("This invoice is not available for the requested operation.","Fatura bu işlem için uygun değil."),
+ invalid_selection:t("Select a valid demo record.","Geçerli bir demo kaydı seç."),
+ invalid_input:t("Check the entered values.","Girilen değerleri kontrol et."),
+ token_conflict:t("This request ID belongs to a different submission.","Bu istek numarası başka bir işleme ait.")
+};
+async function post(payload){
+ busy=true;fields();
+ try{
+  const r=await fetch("/api/o2c-finance",{method:"POST",headers:{"X-ERP-Demo":"1","Content-Type":"application/json"},body:JSON.stringify(payload)});
+  const x=await r.json();if(r.status>=500||!resultText[x.result])throw Error();
+  uncertain=false;
+  message((r.ok?t(x.replayed?"Already recorded: ":"Recorded: ",x.replayed?"Zaten kaydedilmiş: ":"Kaydedildi: "):"")+resultText[x.result]+(x.reference?" · "+x.reference:""),!r.ok);
+  if(r.ok)await reload();
+ }catch{uncertain=true;message(t("Result not confirmed. Retry the same request.","Sonuç doğrulanamadı. Aynı isteği tekrar dene."),true)}
+ finally{busy=false;fields()}
+}
+$("action").onchange=fields;
+$("form").onsubmit=e=>{
+ e.preventDefault();if(busy||uncertain||!model||$("submit").disabled)return;
+ const action=$("action").value;const invoice=action==="invoice"?null:model.invoices.find(i=>i.invoice_id===Number($("invoice").value));
+ last={token:crypto.randomUUID(),action,line:invoice?.order_line_id||Number($("line").value),invoice:invoice?.invoice_id||0,
+       warehouse:action==="return"?Number($("warehouse").value):0,amount:$("amount").value};post(last);
+};
+$("retry").onclick=()=>{if(last&&!busy)post(last)};
+reload().then(()=>message(t("Ready. Test data only.","Hazır. Sadece test verisi."))).catch(()=>message(t("Demo data could not be loaded.","Demo verisi yüklenemedi."),true));
+</script></body></html>
