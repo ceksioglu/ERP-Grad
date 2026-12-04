@@ -140,6 +140,12 @@ CREATE INDEX ix_customer_payment_employee ON sales.customer_payment (recorded_by
 CREATE TRIGGER keep_shipment BEFORE UPDATE OR DELETE OR TRUNCATE ON sales.shipment
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
+-- Only an invoice's running totals can change after it is issued.
+CREATE TRIGGER keep_customer_invoice
+BEFORE UPDATE OF invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by
+    OR DELETE OR TRUNCATE ON sales.customer_invoice
+FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
+
 CREATE TRIGGER keep_credit_note BEFORE UPDATE OR DELETE OR TRUNCATE ON sales.credit_note
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 

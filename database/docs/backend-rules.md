@@ -72,7 +72,7 @@ The original code is in git at commit `0e92969`.
 | SAL-12 | A payment is positive, belongs to an existing invoice and isn't dated before it. | `sales.guard_payment`, constraints | Constraint. Backend for the date. | Payment without invoice; Payment dated before invoice; Zero payment |
 | SAL-13 | Payments can't exceed the invoice total. | `sales.guard_payment` | Constraint + backend | Overpayment by one cent; `o2c-demo.sql`: overpayment |
 | SAL-14 | Payments, shipments, returns and credit notes can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
-| SAL-15 | An issued invoice can't be changed or deleted, apart from its paid amount. | `sales.guard_posted_record` | Backend | Posted invoice change |
+| SAL-15 | An issued invoice can't be changed or deleted, apart from its running totals. | `sales.guard_posted_record` | DB function | Posted invoice change |
 | SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. | Missing | Constraint for the link. Backend for updating the unit. | |
 | SAL-17 | Returned goods are covered by a credit note, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
 | SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |
@@ -104,7 +104,7 @@ The original code is in git at commit `0e92969`.
 | MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | DB function | Posted material issue changed; Posted production receipt deleted |
 | MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements | |
 | MFG-22 | Quantities are positive and can't be `NaN`. | Check constraints | Constraint | NaN planned quantity; NaN issue quantity; NaN receipt quantity |
-| MFG-23 | Material shortages create purchase requisitions linked to the plan. | Missing | Constraint for the link. Backend for creating them. | |
+| MFG-23 | Material shortages create purchase requisitions, linked by `production_plan_id`. | Missing | Constraint for the link. Backend for creating them. | |
 
 ## Purchase to Pay (`purchasing`)
 
@@ -115,20 +115,22 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | PUR-1 | Requested and ordered items are active and purchasable. Received items too. | `purchasing.guard_po_line`, `inventory.post_goods_receipt_line`. Requisitions are missing. | Backend |
 | PUR-2 | An order line has the same item as its requisition line. | Missing | Constraint |
 | PUR-3 | Approved requisitions and orders have an approver. | Check constraint, for requisitions only | Constraint |
-| PUR-4 | A receipt has the same supplier as its order, and its lines belong to that order. | Missing | Constraint |
+| PUR-4 | A receipt takes its supplier from its order, and its lines belong to that order. Record it after inspection, because it can't be changed afterwards. | Missing | Constraint |
 | PUR-5 | Goods are received only on open orders, and not before the order date. | Missing | Backend |
-| PUR-6 | Accepted plus rejected equals received. Rejections need a reason. | Check constraints | Constraint |
+| PUR-6 | The received quantity is accepted plus rejected, so it isn't stored. Rejections need a reason. | Check constraints | Constraint |
 | PUR-7 | The accepted quantity can't exceed the ordered quantity. | Missing | Constraint + backend |
 | PUR-8 | Each receipt line with accepted goods posts one stock movement, for the accepted quantity only. | `inventory.post_goods_receipt_line`, for O2C receipts only | Constraint |
 | PUR-9 | An invoice has the same supplier and currency as its order, and each supplier's invoice numbers are unique. | Unique key. The rest is missing. | Constraint |
 | PUR-10 | Invoice totals equal the sum of the lines plus tax. | Missing | Backend |
-| PUR-11 | The billed quantity can't exceed the accepted quantity. | Missing | Constraint + backend |
+| PUR-11 | Each invoice line bills one receipt line, and the billed quantity can't exceed the accepted quantity. If the invoice arrives before the goods, record it without lines and add them later. | Missing | Constraint + backend |
 | PUR-12 | Three-way matching compares the stored order, receipt and invoice. Nobody types in the figures. | Missing | Backend |
 | PUR-13 | Only approved invoices can be paid, and disputed ones can't. | Missing | Constraint for the approver. Backend for disputes. |
 | PUR-14 | A payment has the same supplier and currency as the invoices it pays, and isn't dated before them. | `purchasing.guard_payment_allocation`, for the date only | Constraint. Backend for the date. |
 | PUR-15 | Payments can't exceed the invoice total, and the amounts assigned to invoices can't exceed the payment. | `purchasing.guard_payment_allocation`, unsafe with simultaneous payments | Constraint + backend |
 | PUR-16 | Payments can't be changed or deleted. Reversing one reduces the invoice's paid amount. | Missing | DB function. Backend for reversals. |
 | PUR-17 | Received orders and paid invoices can't be edited. | Missing | Backend |
+| PUR-18 | Only accepted goods can be returned to the supplier, up to the accepted quantity. If a replacement is coming, also lower the order line's received quantity. | Missing | Constraint + backend |
+| PUR-19 | Supplier credit notes can't exceed the invoice total, and supplier refunds can't exceed what we overpaid. New payments can't exceed the balance due: total - credited - paid + refunded. | Missing | Constraint + backend. Backend for payments after a credit note. |
 
 ## Hire to Retire (`hr`)
 

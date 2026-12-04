@@ -102,6 +102,7 @@ BEGIN
     END IF;
 
     -- Posted records are final
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE sales.customer_invoice SET subtotal_amount = 1');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.credit_note');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.sales_return');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.shipment');
