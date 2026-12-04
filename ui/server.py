@@ -175,15 +175,23 @@ class Handler(BaseHTTPRequestHandler):
                 source=source.replace('current="overview"', 'current="production"')
             if lang=="en":
                 source=source.replace("ERP Grad | Çalışma Alanı","ERP Grad | Workspace")
+            links = []
             for env, label_en, label_tr in (
-                ("ERP_PREVIEW_H2R","H2R Assignments","H2R Atamalar"),
-                ("ERP_PREVIEW_O2C","O2C Shipments","O2C Sevkiyat"),
-                ("ERP_PREVIEW_STOCK","Receipt & Shipment","Mal Kabulü ve Sevkiyat")):
-                url=os.environ.get(env,"")
+                ("ERP_PREVIEW_H2R", "H2R Assignments", "H2R Atamalar"),
+                ("ERP_PREVIEW_O2C", "O2C Shipments", "O2C Sevkiyat"),
+                ("ERP_PREVIEW_O2C_FINANCE", "Sales Invoices, Payments & Returns", "Satış Faturaları, Ödemeler ve İadeler"),
+                ("ERP_PREVIEW_STOCK", "Receipt & Shipment", "Mal Kabulü ve Sevkiyat"),
+                ("ERP_PREVIEW_PRODUCTION", "Start & Complete Production", "Üretimi Başlat ve Tamamla"),
+            ):
+                url = os.environ.get(env)
                 if url:
-                    link=escape(url+("?lang=tr" if lang=="tr" else ""),quote=True)
-                    source=source.replace('<div id="view"', '<p style="margin:8px 0"><a style="color:var(--accent)" href="'+link+'">'+
-                        escape(label_tr if lang=="tr" else label_en)+'</a></p><div id="view"',1)
+                    link = escape(url + ("?lang=tr" if lang == "tr" else ""), quote=True)
+                    links.append('<a href="' + link + '">' + escape(label_tr if lang == "tr" else label_en) + '</a>')
+            if links:
+                source = source.replace(
+                    '<div id="view"', '<div class="operation-links" aria-label="' +
+                    ("İşlem ekranları" if lang == "tr" else "Transaction screens") + '">' +
+                    "".join(links) + '</div><div id="view"', 1)
         return self.respond(200,source.encode("utf-8"),"text/html; charset=utf-8")
 
     def do_GET(self):

@@ -12,7 +12,7 @@ h1{margin:4px 0;font-size:clamp(31px,5vw,51px);letter-spacing:-.04em}h2{margin:0
 </style>
 <main><header><a href="/">‹ ERP Grad · Genel bakış</a><span class="tag">Yalnızca demo veritabanı</span></header>
 <section class="hero"><div class="kicker">O2C · DEPO İŞLEMLERİ</div><h1>Satış sevkiyatı</h1><p>Onaylı siparişte bir kalem ve depo seç. Kalan sipariş miktarını ve ortak stoğu kontrol edip sevkiyatı kaydet.</p></section>
-<section class="panel"><h2>Sevkiyat emri</h2><form id="form">
+<section class="panel"><p><a id="financeLink" href="/o2c-finance">O2C Finance · Invoices, payments and returns</a></p></section><section class="panel"><h2>Sevkiyat emri</h2><form id="form">
 <div class="fields"><label>Sipariş<select id="order" required></select></label><label>Sipariş kalemi<select id="line" required></select></label>
 <label>Depo<select id="warehouse" required></select></label><label>Sevk miktarı<input id="quantity" type="number" min="0.001" step="0.001" max="999999999.999" required value="2"></label></div>
 <div class="metrics"><div class="metric"><small>Depodaki stok</small><strong id="stock">–</strong></div><div class="metric"><small>Siparişte kalan</small><strong id="remaining">–</strong></div></div>
@@ -21,6 +21,7 @@ h1{margin:4px 0;font-size:clamp(31px,5vw,51px);letter-spacing:-.04em}h2{margin:0
 <section class="panel"><h2>Sevkiyat geçmişi</h2><p id="empty">Henüz sevkiyat yok.</p><div class="scroll"><table id="table" hidden><thead><tr><th scope="col">Hareket</th><th scope="col">Sipariş ve kalem</th><th scope="col">Depo</th><th scope="col">Miktar</th><th scope="col">Tarih</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
 <script>
 const $=x=>document.getElementById(x);
+if(new URLSearchParams(location.search).get("lang")==="tr"){$("financeLink").href="/o2c-finance?lang=tr";$("financeLink").textContent="O2C Finans · Fatura, tahsilat ve iade"}
 const codes={shipped:"Sevkiyat kaydedildi.",already_shipped:"Bu istek daha önce işlendi. İkinci stok çıkışı oluşmadı.",low_stock:"Bu depoda yeterli stok yok. Sevkiyat kaydedilmedi.",exceeds_order:"Miktar siparişte kalan miktarı aşıyor. Sevkiyat kaydedilmedi.",invalid_selection:"Sipariş kalemi veya depo geçerli değil.",token_conflict:"Aynı istek farklı bilgilerle gönderilemez.",invalid_quantity:"Geçerli bir sevk miktarı gir.",invalid_input:"Geçerli bir sevk miktarı gir.",unavailable:"Sonuç doğrulanamadı. Aynı isteği tekrar dene; yeni bir sevkiyat açma."};
 let model=null,last=null,busy=false,uncertain=false;
 const fmt=(v)=>new Intl.NumberFormat("tr-TR",{maximumFractionDigits:3}).format(v);

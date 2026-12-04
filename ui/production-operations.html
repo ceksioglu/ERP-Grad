@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Production operations</title>
+<style>
+:root{color-scheme:dark;--page:#0c1421;--panel:#121f30;--line:#26394b;--muted:#a7b9c9;--mint:#70e4c1}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:#eef5f7;font:15px system-ui,sans-serif}main{max-width:1110px;margin:auto;padding:28px clamp(16px,4vw,44px)}
+nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}a{color:var(--mint)}header,section{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:19px;margin:14px 0}header{padding:25px 30px;background:linear-gradient(135deg,#173648,#172f36)}
+h1{margin:6px 0;font-size:clamp(30px,5vw,47px);letter-spacing:-.04em}h2{margin:0 0 8px;font-size:19px}p{color:var(--muted);line-height:1.55;margin:5px 0}small{color:var(--mint)}.badge{color:var(--mint);border:1px solid #386057;border-radius:99px;padding:5px 10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}.grid section{margin:0}.metric{font-size:28px;font-weight:750}
+button{font:inherit;font-weight:750;padding:10px 14px;border:0;border-radius:9px;background:var(--mint);color:#122530;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
+#notice{min-height:26px;color:var(--mint)}#notice[data-error=true]{color:#ffd08b}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}th,td{padding:9px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}header{padding:20px}}
+</style>
+<main>
+<nav aria-label="ERP demonstrations"><a href="__PREVIEW_HOME__">‹ ERP Overview</a><span class="badge">Isolated demo database</span></nav>
+<header><small>PLAN TO MANUFACTURE · INTERACTIVE DEMO</small><h1>Production operations</h1><p>Start the released work order to issue its materials. Complete it after assembly and inspection to receive the finished unit into stock.</p></header>
+<div class="grid">
+ <section><h2>Work order</h2><div id="order" class="metric">—</div><p id="status">Loading…</p></section>
+ <section><h2>Finished goods received</h2><div id="output" class="metric">—</div><p id="product">—</p></section>
+ <section><h2>Serial number</h2><div id="serial">—</div><p id="location">—</p></section>
+</div>
+<section><div class="tools"><div><button id="start" type="button" disabled>Start and issue materials</button>
+ <button id="complete" type="button" disabled>Complete and receive goods</button></div><p id="operation"></p></div>
+ <p id="notice" role="status" aria-live="polite">Reading from PostgreSQL…</p></section>
+<section><h2>Material requirements and stock</h2><div id="materials" class="scroll"></div></section>
+<section><h2>Posted stock movements</h2><div id="movements" class="scroll"></div></section>
+<p>One synthetic work order and a dedicated warehouse. This demo does not schedule orders, post partial quantities, cancel orders, or process live records.</p>
+</main>
+<script>
+const api="/api/production-operations", el=id=>document.getElementById(id);
+const messages={started:"Production started. The required materials were issued once.",completed:"Production completed. One finished unit entered stock.",already_started:"Already started. No new material issue was posted.",already_completed:"Already completed. No new stock receipt was posted.",low_stock:"Not enough material stock. No changes were posted.",order_not_started:"Start the work order before completing it.",order_not_released:"The work order is not released.",plan_not_approved:"The production plan is not approved.",invalid_materials:"Material requirements do not match the recipe.",invalid_recipe:"The approved recipe or routing is not valid.",inactive_actor:"The operator is not active.",materials_not_issued:"Required materials have not been issued in full.",unsupported_partial_output:"This demo only supports a first, full receipt.",invalid_output:"The quantity cannot be serialized by this demo.",unavailable:"PostgreSQL could not confirm the result. Refresh the status before trying again."};
+const titles={RELEASED:"Released",IN_PROGRESS:"In progress",COMPLETED:"Completed",WAITING:"Waiting",APPROVED:"Approved"};
+const format=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
+let model=null,busy=false;
+function announce(s,bad=false){el("notice").textContent=s;el("notice").dataset.error=String(bad)}
+function controls(){
+ el("start").disabled=busy||!model||model.status!=="RELEASED";
+ el("complete").disabled=busy||!model||model.status!=="IN_PROGRESS";
+}
+function table(id,columns,rows,empty){
+ const at=el(id);at.replaceChildren();
+ if(!rows.length){const p=document.createElement("p");p.textContent=empty;at.append(p);return}
+ const tab=document.createElement("table"), head=tab.createTHead().insertRow(), body=tab.createTBody();
+ for(const value of columns){const th=document.createElement("th");th.scope="col";th.textContent=value;head.append(th)}
+ for(const values of rows){const row=body.insertRow();for(const value of values)row.insertCell().textContent=value}
+ at.append(tab);
+}
+function render(s){
+ model=s;
+ el("order").textContent=s.order_no;
+ el("status").textContent=(titles[s.status]??s.status)+" · Plan: "+(titles[s.plan_status]??s.plan_status);
+ el("output").textContent=format(s.received_quantity)+" / "+format(s.planned_quantity);
+ el("product").textContent=s.item_code+" · "+s.item_name+" · In stock: "+format(s.finished_stock);
+ el("serial").textContent=s.serials.join(", ")||"Not received yet";
+ el("location").textContent=s.location_name;
+ el("operation").textContent=s.operations.map(o=>o.operation+": "+(titles[o.status]??o.status)).join(" · ");
+ table("materials",["Material","Unit","Required","Issued","Remaining stock"],s.materials.map(x=>[x.item_name,x.unit_code,format(x.required),format(x.issued),format(x.stock)]),"No material requirements recorded.");
+ table("movements",["Reference","Movement","Item","Quantity","Date"],s.movements.map(m=>[m.reference,m.kind==="PROD_ISSUE"?"Issue to production":"Receive finished goods",m.item_code,(m.kind==="PROD_ISSUE"?"−":"+")+format(m.quantity)+" "+m.unit_code,m.date]),"No production stock movements posted yet.");
+ controls();
+}
+async function status(){
+ const response=await fetch(api,{cache:"no-store"});if(!response.ok)throw new Error();
+ render(await response.json());
+}
+async function act(action){
+ if(busy)return;busy=true;controls();
+ try{
+  const response=await fetch(api+"/"+action,{method:"POST",headers:{"X-ERP-Demo":"1"}});
+  const out=await response.json();
+  await status();
+  announce(messages[out.result]??"The request could not be completed.",!response.ok);
+ }catch{model=null;announce(messages.unavailable,true)}
+ finally{busy=false;controls()}
+}
+el("start").onclick=()=>act("start");el("complete").onclick=()=>act("complete");
+status().then(()=>announce("Ready. Only the isolated demo warehouse can be changed.")).catch(()=>announce(messages.unavailable,true));
+</script></html>
