@@ -67,11 +67,11 @@ The original code is in git at commit `0e92969`.
 | SAL-7 | The shipped item is the ordered item. | Composite foreign key | Constraint | Issue mismatched item |
 | SAL-8 | The shipped quantity can't exceed the ordered quantity. | `inventory.apply_movement` | Constraint + backend | Issue above ordered quantity; `o2c-demo.sql`: more units than ordered |
 | SAL-9 | Each order has one invoice, issued after every line has fully shipped. The invoice date can't be before the order date or the last shipment. | `sales.prepare_invoice`, unique key | Constraint for one invoice. Backend for the rest. | Invoice before full shipment; Second invoice for same order |
-| SAL-10 | The invoice subtotal is the sum of `ROUND(quantity * unit_price, 2)` per line. Ignore any total sent by the caller. Tax is added to it. | `sales.prepare_invoice`. Tax is missing. | Backend | |
+| SAL-10 | Prices exclude tax. The invoice subtotal is the sum of `ROUND(quantity * unit_price, 2)` per line. Tax is `ROUND(line amount * tax_rate / 100, 2)` per line, added up. Ignore any totals sent by the caller. | `sales.prepare_invoice`. Tax is missing. | Backend | |
 | SAL-11 | The due date is on or after the issue date. A free order can have an invoice for zero. | Check constraint. Zero totals are blocked today. | Constraint | Invoice due before issue date |
 | SAL-12 | A payment is positive, belongs to an existing invoice and isn't dated before it. | `sales.guard_payment`, constraints | Constraint. Backend for the date. | Payment without invoice; Payment dated before invoice; Zero payment |
 | SAL-13 | Payments can't exceed the invoice total. | `sales.guard_payment` | Constraint + backend | Overpayment by one cent; `o2c-demo.sql`: overpayment |
-| SAL-14 | Payments can't be changed, deleted or truncated. | `sales.guard_posted_record`, except truncate | DB function | Posted payment change |
+| SAL-14 | Payments and shipments can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
 | SAL-15 | An issued invoice can't be changed or deleted, apart from its paid amount. | `sales.guard_posted_record` | Backend | Posted invoice change |
 | SAL-16 | Shipping a serialized item marks its unit as shipped. | Missing | Backend | |
 
@@ -132,9 +132,9 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | ID | Rule | Today | After rebuild | Must be rejected |
 | --- | --- | --- | --- | --- |
 | HR-1 | An employee has one open department assignment, and periods can't overlap. | Unique index. Overlap is missing. | Constraint | |
-| HR-2 | Assigning needs an active employee and department, on a date between hiring and today. | `hr.assign_employee` | Backend | |
-| HR-3 | A transfer closes the current assignment on the day the new one starts, which must be later than the current start. | `hr.assign_employee` | Backend | `h2r-tests.sql`: same-day transfer |
-| HR-4 | Leaving closes the assignment and deactivates the employee in one step, on a date that isn't in the future. Documents they created keep their name. | `hr.separate_employee` | Backend. Foreign keys keep the documents. | |
+| HR-2 | Assigning needs an active employee and department, on a date inside the employment period and not in the future. | `hr.assign_employee` | Backend | |
+| HR-3 | A transfer ends the current assignment the day before the new one starts, so the new start must be later than the current one. | `hr.assign_employee` | Backend | `h2r-tests.sql`: same-day transfer |
+| HR-4 | Leaving ends the employment period and the assignment, and deactivates the employee, in one step, on a date that isn't in the future. Documents they created keep their name. | `hr.separate_employee` | Backend. Foreign keys keep the documents. | |
 | HR-5 | Employees can leave on the day they started or transferred, and with no open assignment. The leaving date can't be before their last recorded transaction. | Missing | Backend | |
 | HR-6 | Former employees can be assigned again only after being rehired, which starts a new employment period. | `hr.assign_employee` blocks them permanently | Constraint for the periods. Backend for rehiring. | `h2r-tests.sql`: assigning a separated employee |
 | HR-7 | Open work, such as production orders, is handed over before an employee leaves. | Missing | Backend | |

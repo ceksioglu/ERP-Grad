@@ -1,23 +1,6 @@
--- Tests for 01-core.sql and 02-inventory.sql. Everything is rolled back.
+-- Tests for 01-core.sql and 02-inventory.sql. Run with psql. Everything is rolled back.
 BEGIN;
-
--- Runs a statement that must fail on the named constraint.
-CREATE FUNCTION pg_temp.must_fail(expected_constraint TEXT, statement TEXT) RETURNS void LANGUAGE plpgsql AS $$
-DECLARE
-    actual TEXT;
-BEGIN
-    BEGIN
-        EXECUTE statement;
-    EXCEPTION WHEN integrity_constraint_violation THEN
-        GET STACKED DIAGNOSTICS actual = CONSTRAINT_NAME;
-        IF actual = expected_constraint THEN
-            RETURN;
-        END IF;
-        RAISE EXCEPTION 'Expected %, got %: %', expected_constraint, actual, statement;
-    END;
-    RAISE EXCEPTION 'Accepted, but should fail on %: %', expected_constraint, statement;
-END;
-$$;
+\ir helpers.sql
 
 CREATE FUNCTION pg_temp.move(type TEXT, location INTEGER, item INTEGER, qty NUMERIC, why TEXT DEFAULT NULL, reverses INTEGER DEFAULT NULL)
 RETURNS INTEGER LANGUAGE sql AS $$
@@ -90,6 +73,7 @@ BEGIN
     END IF;
 
     -- Posted records are final
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM inventory.stock_transfer');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE inventory.stock_movement SET quantity = 1');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM inventory.stock_movement');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'TRUNCATE inventory.stock_movement CASCADE');

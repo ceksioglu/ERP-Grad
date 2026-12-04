@@ -1,0 +1,84 @@
+-- Tests for 04-sales.sql. Run with psql. Everything is rolled back.
+BEGIN;
+\ir helpers.sql
+
+DO $$
+DECLARE
+    person INTEGER;
+    buyer INTEGER;
+    chair INTEGER;
+    desk INTEGER;
+    store INTEGER;
+    sale INTEGER;
+    line INTEGER;
+    issue INTEGER;
+    invoice INTEGER;
+    payment INTEGER;
+    order_sql TEXT := 'INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, created_by) VALUES (''TEST-2'', %s, ''2026-11-01'', %L, %s)';
+    line_sql TEXT := 'INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate) VALUES (%s, %s, %s, %s, %s, %s)';
+    shipment_sql TEXT := 'INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (%s, %s, %s, %s, %s)';
+    invoice_sql TEXT := 'INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by) VALUES (''TEST-2'', %s, ''2026-11-03'', %L, 1, 0, %s)';
+    payment_sql TEXT := 'INSERT INTO sales.customer_payment (payment_no, invoice_id, received_on, amount, recorded_by, reverses_payment_id) VALUES (''TEST-X'', %s, ''2026-11-04'', %s, %s, %L)';
+BEGIN
+    INSERT INTO core.employee (employee_no, first_name, last_name) VALUES ('TEST-1', 'Test', 'Employee') RETURNING employee_id INTO person;
+    INSERT INTO core.customer (customer_code, customer_name, customer_type) VALUES ('TEST-1', 'Test', 'INDIVIDUAL') RETURNING customer_id INTO buyer;
+    INSERT INTO core.item (item_code, item_name, category_code, unit_code, is_sellable, list_price)
+    VALUES ('TEST-CHAIR', 'Chair', 'FINISHED_GOOD', 'PIECE', TRUE, 2500) RETURNING item_id INTO chair;
+    INSERT INTO core.item (item_code, item_name, category_code, unit_code, is_sellable, list_price)
+    VALUES ('TEST-DESK', 'Desk', 'FINISHED_GOOD', 'PIECE', TRUE, 4950) RETURNING item_id INTO desk;
+    INSERT INTO inventory.stock_location (location_code, location_name, location_type)
+    VALUES ('TEST-STORE', 'Test store', 'STORE') RETURNING location_id INTO store;
+
+    -- Orders
+    INSERT INTO sales.sales_order (order_no, customer_id, ordered_on, currency_code, created_by)
+    VALUES ('TEST-1', buyer, '2026-11-01', 'TRY', person) RETURNING order_id INTO sale;
+    INSERT INTO sales.sales_order_line (order_id, line_no, item_id, quantity, unit_price, tax_rate)
+    VALUES (sale, 1, chair, 2, 2500, 20) RETURNING order_line_id INTO line;
+    PERFORM pg_temp.must_fail('sales_order_currency_code_check', format(order_sql, buyer, '12', person));
+    PERFORM pg_temp.must_fail('sales_order_line_order_id_line_no_key', format(line_sql, sale, 1, chair, 1, 2500, 20));
+    PERFORM pg_temp.must_fail('sales_order_line_line_no_check', format(line_sql, sale, 0, chair, 1, 2500, 20));
+    PERFORM pg_temp.must_fail('sales_order_line_quantity_check', format(line_sql, sale, 2, chair, 0, 2500, 20));
+    PERFORM pg_temp.must_fail('sales_order_line_unit_price_check', format(line_sql, sale, 2, chair, 1, -1, 20));
+    PERFORM pg_temp.must_fail('sales_order_line_tax_rate_check', format(line_sql, sale, 2, chair, 1, 2500, '''NaN'''));
+    PERFORM pg_temp.must_fail('sales_order_status_check', format('UPDATE sales.sales_order SET status = ''OPEN'' WHERE order_id = %s', sale));
+
+    -- Shipments
+    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
+    VALUES ('RECEIPT', store, chair, 10, '2026-11-01', person);
+    INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
+    VALUES ('SALE_ISSUE', store, chair, 2, '2026-11-02', person) RETURNING movement_id INTO issue;
+    PERFORM pg_temp.must_fail('shipment_matches_order', format(shipment_sql, line, desk, store, 2, issue));
+    PERFORM pg_temp.must_fail('shipment_matches_movement', format(shipment_sql, line, chair, store, 1, issue));
+    INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (line, chair, store, 2, issue);
+    UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 2 WHERE order_line_id = line;
+    PERFORM pg_temp.must_fail('shipment_movement_id_key', format(shipment_sql, line, chair, store, 2, issue));
+    PERFORM pg_temp.must_fail('shipped_within_ordered', format('UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 1 WHERE order_line_id = %s', line));
+
+    -- Invoices
+    PERFORM pg_temp.must_fail('due_after_issue', format(invoice_sql, sale, '2026-11-02', person));
+    INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)
+    VALUES ('TEST-1', sale, '2026-11-03', '2026-11-30', 5000, 1000, person) RETURNING invoice_id INTO invoice;
+    PERFORM pg_temp.must_fail('customer_invoice_order_id_key', format(invoice_sql, sale, '2026-11-30', person));
+
+    -- Payments
+    PERFORM pg_temp.must_fail('customer_payment_invoice_id_fkey', format(payment_sql, -1, 1, person, NULL));
+    PERFORM pg_temp.must_fail('customer_payment_amount_check', format(payment_sql, invoice, 0, person, NULL));
+    INSERT INTO sales.customer_payment (payment_no, invoice_id, received_on, amount, recorded_by)
+    VALUES ('TEST-1', invoice, '2026-11-04', 6000, person) RETURNING payment_id INTO payment;
+    UPDATE sales.customer_invoice SET paid_amount = paid_amount + 6000 WHERE invoice_id = invoice;
+    PERFORM pg_temp.must_fail('paid_within_total', format('UPDATE sales.customer_invoice SET paid_amount = paid_amount + 0.01 WHERE invoice_id = %s', invoice));
+    PERFORM pg_temp.must_fail('reversal_matches_payment', format(payment_sql, invoice, 5999, person, payment));
+    INSERT INTO sales.customer_payment (payment_no, invoice_id, received_on, amount, recorded_by, reverses_payment_id)
+    VALUES ('TEST-2', invoice, '2026-11-05', 6000, person, payment);
+    PERFORM pg_temp.must_fail('customer_payment_reverses_payment_id_key', format(payment_sql, invoice, 6000, person, payment));
+
+    -- Posted records are final
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM sales.shipment');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE sales.customer_payment SET amount = 1');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'TRUNCATE sales.customer_payment');
+
+    RAISE NOTICE 'Sales tests passed';
+END;
+$$;
+
+ROLLBACK;

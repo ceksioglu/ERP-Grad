@@ -109,6 +109,9 @@ FOR EACH ROW EXECUTE FUNCTION inventory.update_stock_balance();
 CREATE TRIGGER keep_stock_movement BEFORE UPDATE OR DELETE OR TRUNCATE ON inventory.stock_movement
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
+CREATE TRIGGER keep_stock_transfer BEFORE UPDATE OR DELETE OR TRUNCATE ON inventory.stock_transfer
+FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
+
 -- A trigger depth of 0 means someone is editing the balance directly.
 CREATE TRIGGER keep_stock_balance BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON inventory.stock_balance
 FOR EACH STATEMENT WHEN (pg_trigger_depth() = 0) EXECUTE FUNCTION core.block_change();
