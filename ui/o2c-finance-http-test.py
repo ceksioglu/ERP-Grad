@@ -3,6 +3,9 @@ import json
 import os
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from select import select
+from time import monotonic, sleep
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
@@ -14,18 +17,19 @@ if (DB not in {"erp_grad_pr6_o2c_verify","erp_grad_pr6_integrated_verify"}
     or not re.fullmatch(r"http://127\.0\.0\.1:\d+",BASE)):
     raise SystemExit("Use the isolated O2C verification demo")
 
-OPENER = build_opener(ProxyHandler({}))
 HEADERS = {"Content-Type":"application/json","X-ERP-Demo":"1","Origin":BASE}
 
 
 def request(path,payload=None,expected=200,origin=BASE):
     try:
-        response=OPENER.open(Request(BASE+path,
+        response=build_opener(ProxyHandler({})).open(Request(BASE+path,
             None if payload is None else json.dumps(payload).encode(),dict(HEADERS,Origin=origin)),timeout=7)
     except HTTPError as error:
         response=error
     with response:
         body=json.load(response)
+        if expected is None:
+            return response.status,body
         assert response.status==expected,(response.status,body)
     return body
 
@@ -74,6 +78,62 @@ def verify_replay(data,result):
     assert snapshot()==before
 
 
+def overlapping_payments(invoice_id):
+    attempts=[payload("payment","240",invoice_id) for _ in range(2)]
+    assert attempts[0]["token"]!=attempts[1]["token"]
+    before=snapshot()
+
+    # Hold the order row until both HTTP transactions are waiting, not merely submitted.
+    gate=subprocess.Popen(["psql","-XqAt","-w","-v","ON_ERROR_STOP=1","-d",DB],
+                          stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+    try:
+        gate.stdin.write(f"BEGIN; SELECT so.order_id FROM sales.sales_order so "
+                         f"JOIN sales.sales_order_line l USING(order_id) "
+                         f"WHERE l.order_line_id={line} FOR UPDATE OF so;\n")
+        gate.stdin.flush()
+        assert select([gate.stdout],[],[],3)[0] and gate.stdout.readline().strip().isdigit(), "Could not lock fixture order"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            try:
+                requests=[pool.submit(op,data,None) for data in attempts]
+                deadline=monotonic()+2.5
+                while True:
+                    waiting=sql("""
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE datname=current_database() AND wait_event_type='Lock'
+                          AND query LIKE '%FOR UPDATE OF so,l%'
+                    """)
+                    if waiting=="2":
+                        break
+                    assert monotonic()<deadline, f"Expected two overlapping payment transactions, observed {waiting}"
+                    sleep(0.02)
+            finally:
+                # Ending this test-only session releases its row lock, including on assertion failure.
+                gate.stdin.close()
+                gate.wait(timeout=3)
+            replies=[future.result() for future in requests]
+    finally:
+        if gate.poll() is None:
+            gate.kill()
+            gate.wait()
+        if not gate.stdin.closed:
+            gate.stdin.close()
+        gate.stdout.close()
+
+    assert sorted((status,result["result"]) for status,result in replies)==[
+        (200,"paid"),(409,"outside_balance")
+    ],replies
+    winner=next((data,result) for data,(status,result) in zip(attempts,replies) if status==200)
+    loser=next((data,result) for data,(status,result) in zip(attempts,replies) if status==409)
+    assert loser[1]=={"result":"outside_balance"},loser
+    assert snapshot()==dict(before,amounts=[[240,240,0,0]],payments=before["payments"]+1,
+                            requests=before["requests"]+1)
+    model=request("/api/o2c-finance")
+    details=next(i for i in model["invoices"] if i["invoice_id"]==invoice_id)
+    assert details["balance"]==0,details
+    print("PASS: PostgreSQL observed two overlapping requests; one TRY 240 payment recorded, one rejected, zero due.")
+    return winner
+
+
 assert sql("SELECT CASE WHEN inet_server_addr() IS NULL THEN current_database() END")==DB
 shipment=request("/api/o2c")
 fixture=next(l for l in shipment["lines"] if l["order_no"]=="O2C-FIN-101")
@@ -100,8 +160,7 @@ unchanged(payload("payment","1",2147483647),"invoice_not_available")
 unchanged(payload("payment","240.01",iid),"outside_balance")
 unchanged(payload("refund","1",iid),"outside_balance")
 
-args=payload("payment","240",iid)
-paid=op(args)
+args,paid=overlapping_payments(iid)
 assert paid["result"]=="paid" and paid["reference"].startswith("DPAY-"),paid
 verify_replay(args,paid)
 unchanged(payload("payment","1",iid),"outside_balance")
