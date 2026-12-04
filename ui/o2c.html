@@ -1,0 +1,60 @@
+<!doctype html><html lang="tr">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | O2C satış sevkiyatı</title>
+<style>
+:root{color-scheme:dark;--panel:#142331;--accent:#79e8c2;--text:#eef5f7;--mute:#aabfca;--line:#304655}
+*{box-sizing:border-box}body{background:#0b1420;margin:0;color:var(--text);font:15px system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:26px clamp(15px,4vw,44px)}header{display:flex;justify-content:space-between;align-items:center;gap:16px}a,p,small{color:var(--mute)}.tag{border:1px solid #3e625c;color:var(--accent);padding:6px 12px;border-radius:100px;font-size:12px}.hero{background:linear-gradient(130deg,#173b48,#172d37);margin:18px 0;padding:26px;border:1px solid var(--line);border-radius:16px}
+h1{margin:4px 0;font-size:clamp(31px,5vw,51px);letter-spacing:-.04em}h2{margin:0 0 8px;font-size:19px}p{margin:6px 0;line-height:1.55}.kicker{color:var(--accent);font-size:12px;letter-spacing:.10em;font-weight:750}.panel{padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-bottom:14px}
+.fields,.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}label{display:grid;gap:6px;color:var(--mute)}select,input,button{font:inherit;padding:10px;border-radius:8px}select,input{min-width:0;background:#0d1927;border:1px solid var(--line);color:var(--text)}button{border:0;background:var(--accent);color:#07271b;font-weight:750;cursor:pointer}button:disabled{opacity:.38;cursor:not-allowed}button.secondary{border:1px solid var(--line);color:var(--text);background:transparent}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.metrics{margin:14px 0}.metric{border:1px solid var(--line);border-radius:8px;padding:10px}.metric strong{display:block;font-size:26px;color:var(--accent)}#notice{padding:10px 12px;border-radius:8px;margin-top:14px;color:var(--accent);background:#123232}#notice.error{color:#ffcf9a;background:#3b2b23}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:10px;border-bottom:1px solid var(--line)}th{color:var(--mute)}.scroll{overflow:auto}
+@media(max-width:560px){.fields{grid-template-columns:1fr}.hero{padding:17px}}
+</style>
+<main><header><a href="/">‹ ERP Grad · Genel bakış</a><span class="tag">Yalnızca demo veritabanı</span></header>
+<section class="hero"><div class="kicker">O2C · DEPO İŞLEMLERİ</div><h1>Satış sevkiyatı</h1><p>Onaylı siparişte bir kalem ve depo seç. Kalan sipariş miktarını ve ortak stoğu kontrol edip sevkiyatı kaydet.</p></section>
+<section class="panel"><h2>Sevkiyat emri</h2><form id="form">
+<div class="fields"><label>Sipariş<select id="order" required></select></label><label>Sipariş kalemi<select id="line" required></select></label>
+<label>Depo<select id="warehouse" required></select></label><label>Sevk miktarı<input id="quantity" type="number" min="0.001" step="0.001" max="999999999.999" required value="2"></label></div>
+<div class="metrics"><div class="metric"><small>Depodaki stok</small><strong id="stock">–</strong></div><div class="metric"><small>Siparişte kalan</small><strong id="remaining">–</strong></div></div>
+<div class="actions"><button id="ship" disabled>Sevkiyatı kaydet</button><button id="retry" type="button" class="secondary" disabled>Son isteği tekrar dene</button></div></form>
+<p id="notice" role="status">Demo verisi yükleniyor…</p></section>
+<section class="panel"><h2>Sevkiyat geçmişi</h2><p id="empty">Henüz sevkiyat yok.</p><div class="scroll"><table id="table" hidden><thead><tr><th scope="col">Hareket</th><th scope="col">Sipariş ve kalem</th><th scope="col">Depo</th><th scope="col">Miktar</th><th scope="col">Tarih</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<script>
+const $=x=>document.getElementById(x);
+const codes={shipped:"Sevkiyat kaydedildi.",already_shipped:"Bu istek daha önce işlendi. İkinci stok çıkışı oluşmadı.",low_stock:"Bu depoda yeterli stok yok. Sevkiyat kaydedilmedi.",exceeds_order:"Miktar siparişte kalan miktarı aşıyor. Sevkiyat kaydedilmedi.",invalid_selection:"Sipariş kalemi veya depo geçerli değil.",token_conflict:"Aynı istek farklı bilgilerle gönderilemez.",invalid_quantity:"Geçerli bir sevk miktarı gir.",invalid_input:"Geçerli bir sevk miktarı gir.",unavailable:"Sonuç doğrulanamadı. Aynı isteği tekrar dene; yeni bir sevkiyat açma."};
+let model=null,last=null,busy=false,uncertain=false;
+const fmt=(v)=>new Intl.NumberFormat("tr-TR",{maximumFractionDigits:3}).format(v);
+function message(text,error=false){$("notice").textContent=text;$("notice").classList.toggle("error",error)}
+function setOptions(el,items,getId,getLabel){const before=el.value;el.replaceChildren(...items.map(row=>new Option(getLabel(row),getId(row))));if([...el.options].some(o=>o.value===before))el.value=before}
+function selectLine(){return model?.lines.find(r=>String(r.order_line_id)===$("line").value)}
+function selections(){
+ const l=selectLine(),s=model?.stock.find(r=>l&&r.item_id===l.item_id&&String(r.location_id)===$("warehouse").value);
+ $("stock").textContent=s?fmt(s.balance)+" "+l.unit_of_measure:"–";
+ $("remaining").textContent=l?fmt(l.remaining)+" "+l.unit_of_measure:"–";
+ $("ship").disabled=busy||uncertain||!l||!s||Number(l.remaining)<=0;
+ $("retry").disabled=busy||!last;
+}
+function lines(){setOptions($("line"),model.lines.filter(l=>String(l.order_id)===$("order").value),r=>r.order_line_id,r=>r.line_no+" · "+r.item_code+" · "+r.item_name);selections()}
+function draw(m){
+ model=m;setOptions($("order"),[...new Map(m.lines.map(l=>[l.order_id,l])).values()],r=>r.order_id,r=>r.order_no);
+ setOptions($("warehouse"),[...new Map(m.stock.map(r=>[r.location_id,r])).values()],r=>r.location_id,r=>r.location_name);
+ lines();$("empty").hidden=!!m.shipments.length;$("table").hidden=!m.shipments.length;
+ $("rows").replaceChildren(...m.shipments.map(r=>{const tr=document.createElement("tr"),l=m.lines.find(x=>x.order_line_id===r.order_line_id);
+ for(const x of [r.movement_no,l?l.order_no+" / "+l.line_no:"–",r.location_name,fmt(r.quantity),r.moved_on]){const td=document.createElement("td");td.textContent=x;tr.append(td)}return tr}));
+}
+async function reload(){const r=await fetch("/api/o2c");if(!r.ok)throw Error();draw(await r.json())}
+async function post(req){
+ busy=true;selections();
+ try{
+  const r=await fetch("/api/o2c/ship",{method:"POST",headers:{"X-ERP-Demo":"1","Content-Type":"application/json"},body:JSON.stringify(req)});
+  const x=await r.json();if(r.status>=500||!codes[x.result])throw Error();
+  uncertain=false;message(codes[x.result]+(x.reference?" "+x.reference:""),!r.ok);
+  if(r.ok)await reload();
+ }catch{uncertain=true;message(codes.unavailable,true)}
+ finally{busy=false;selections()}
+}
+$("order").onchange=lines;$("line").onchange=selections;$("warehouse").onchange=selections;
+$("form").onsubmit=e=>{e.preventDefault();if(busy||uncertain||!selectLine())return;last={token:crypto.randomUUID(),line:+$("line").value,warehouse:+$("warehouse").value,quantity:$("quantity").value};post(last)};
+$("retry").onclick=()=>{if(last&&!busy)post(last)};
+reload().then(()=>message("Hazır. İşlemler yalnızca demo veritabanına kaydedilir.")).catch(()=>message("Demo veritabanına ulaşılamadı.",true));
+</script></html>

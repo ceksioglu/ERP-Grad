@@ -1,0 +1,56 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | H2R atama</title>
+<style>
+:root{color-scheme:dark;--panel:#162637;--line:#344a5b;--muted:#afc2d2;--mint:#78ebc3}*{box-sizing:border-box}body{margin:0;background:#0b1520;color:#edf5fa;font:15px system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:28px clamp(16px,4vw,44px)}.tag,.muted,p{color:var(--muted)}.tag{display:flex;justify-content:space-between}.hero,.panel{border:1px solid var(--line);border-radius:15px;padding:22px}.hero{background:linear-gradient(135deg,#193b4c,#18392d);margin:18px 0}.panel{background:var(--panel);margin:14px 0}.kicker,strong{color:var(--mint)}h1{margin:5px 0;font-size:clamp(29px,5vw,45px)}h2{font-size:19px;margin-top:0}p{line-height:1.5}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}label{display:grid;gap:6px;font-weight:650}select,input{min-height:43px;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#0c1a26;color:inherit}button{margin-top:14px;padding:10px 16px;border:0;border-radius:8px;background:var(--mint);color:#042419;font-weight:800;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:2px solid var(--mint);outline-offset:3px}#notice{min-height:24px;color:var(--mint)}#notice[data-error=true]{color:#ffd297}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}th,td{padding:11px 9px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:13px}
+</style>
+<main>
+<div class="tag"><b>ERP Grad • H2R</b><span>Ayrı demo veritabanı</span></div>
+<section class="hero"><div class="kicker">ÇALIŞAN YÖNETİMİ</div><h1>Atama ve geçmiş</h1><p>Departman, pozisyon ve yönetici seç. Yeni atama açıldığında eski satır silinmez ve önceki günle kapanır.</p></section>
+<section class="panel"><h2>Yeni atama</h2><form id="form">
+<label for="employee">Çalışan<select id="employee" required></select></label>
+<label for="department">Departman<select id="department" required></select></label>
+<label for="position">Pozisyon<select id="position" required></select></label>
+<label for="manager">Yönetici (isteğe bağlı)<select id="manager"></select></label>
+<label for="day">Başlangıç tarihi<input id="day" type="date" required></label>
+</form><button id="save" form="form" disabled>Atamayı kaydet</button>
+<p id="notice" role="status" aria-live="polite">PostgreSQL’den yükleniyor…</p></section>
+<section class="panel"><h2 id="history-title">Atama geçmişi</h2><p id="empty">Bu çalışanın henüz ataması yok.</p><div class="scroll"><table id="tab" hidden><thead><tr><th scope="col">Durum</th><th scope="col">Departman</th><th scope="col">Pozisyon</th><th scope="col">Yönetici</th><th scope="col">Başlangıç</th><th scope="col">Son gün (dahil)</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const errors={date_order:"Yeni atama tarihi, mevcut atamanın başladığı tarihten sonra olmalı.",manager_date:"Yöneticinin ataması seçilen tarihte geçerli değil.",employee_date:"Başlangıç tarihi işe giriş ile bugün arasında olmalı ve çalışan aktif olmalı.",invalid_selection:"Seçili çalışan, departman veya pozisyon geçerli değil.",invalid_request:"Gerekli alanları ve tarihi kontrol et."};
+let model, busy=false;
+function notice(msg,error=false){$("notice").textContent=msg;$("notice").dataset.error=String(error)}
+function options(id,list,optional=false){const select=$(id), old=select.value;select.replaceChildren(); if(optional)select.append(new Option("Yönetici yok",""));for(const x of list)select.append(new Option(x.label+(x.code?" · "+x.code:""),String(x.id)));if([...select.options].some(o=>o.value===old))select.value=old;}
+function history(){
+ const employee=model.employees.find(e=>e.id===Number($("employee").value));
+ $("history-title").textContent=employee?"Atama geçmişi · "+employee.label:"Atama geçmişi";
+ if(employee)$("day").min=employee.hired;
+ const list=model.history.filter(x=>x.employee===employee?.id);
+ $("empty").hidden=!!list.length;$("tab").hidden=!list.length;
+ $("rows").replaceChildren(...list.map(x=>{
+  const tr=document.createElement("tr");
+  for(const text of [x.end?"Geçmiş":"Güncel",x.department,x.position,x.manager??"Yönetici yok",x.start,x.end??"Devam ediyor"]){const td=document.createElement("td");td.textContent=text;tr.append(td)}return tr;
+ }));
+}
+async function refresh(initial=false){
+ const r=await fetch("/api/h2r"); if(!r.ok)throw Error();model=await r.json();
+ options("employee",model.employees);options("department",model.departments);options("position",model.positions);options("manager",model.managers,true);
+ $("day").max=model.today;if(initial)$("day").value=model.example_date;history();
+}
+$("employee").onchange=()=>{history();notice("Seçilen çalışanın geçmişi gösteriliyor.")};
+$("form").onsubmit=async ev=>{
+ ev.preventDefault();if(busy)return;
+ busy=true;for(const e of $("form").elements)e.disabled=true;$("save").disabled=true;
+ try{
+  const r=await fetch("/api/h2r/assign",{method:"POST",headers:{"Content-Type":"application/json","X-ERP-Demo":"1"},
+    body:JSON.stringify({employee:Number($("employee").value),department:Number($("department").value),
+      position:Number($("position").value),manager:$("manager").value?Number($("manager").value):null,date:$("day").value})});
+  const x=await r.json();
+  if(!r.ok){notice(errors[x.error]||"Kayıt doğrulanamadı. Tekrar denemeden önce geçmişi kontrol et.",true);return}
+  await refresh();notice("Atama kaydedildi. Güncel ve geçmiş satırlar aşağıda.");
+ }catch{notice("Kayıt doğrulanamadı. Tekrar denemeden önce sayfayı yenile.",true)}
+ finally{busy=false;for(const e of $("form").elements)e.disabled=false;$("save").disabled=false}
+};
+refresh(true).then(()=>{$("save").disabled=false;notice("Hazır. Değişiklikler yalnızca demo kopyasına kaydedilir.")}).catch(()=>notice("Demo veritabanına ulaşılamadı.",true));
+</script></html>
