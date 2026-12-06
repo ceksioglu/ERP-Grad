@@ -55,6 +55,15 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE='23503', MESSAGE='supplier_invoice_receipt_mismatch';
     END IF;
 
+    -- Once a supplier invoice number has been recorded, even a full-quantity
+    -- replay must report "duplicate", not be disguised as an overbilling error.
+    IF EXISTS (
+        SELECT 1 FROM purchasing.supplier_invoice i
+        WHERE i.supplier_id=p_supplier_id AND i.invoice_no=btrim(p_invoice_no)
+    ) THEN
+        RAISE EXCEPTION USING ERRCODE='23505', MESSAGE='duplicate_supplier_invoice';
+    END IF;
+
     IF EXISTS (
         SELECT 1
         FROM (SELECT receipt_line_id, SUM(quantity) AS billed

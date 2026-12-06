@@ -32,7 +32,7 @@ for suffix, word in (("", "Supplier invoice"), ("?lang=tr", "TedarikÃ§i faturasÄ
         html = res.read().decode()
         assert word in html and 'id="submit"' in html
 
-first, second = call()["receipts"]
+first, second = [r for r in call()["receipts"] if r["receipt_no"] in {"GR-INV-UI-101","GR-INV-UI-102"}]
 assert first["receipt_no"] == "GR-INV-UI-101" and second["receipt_no"] == "GR-INV-UI-102"
 data = dict(receipt_line_id=first["receipt_line_id"], invoice_no="PUR-HTTP-101", issued_on="2026-12-03",
             due_on="2027-01-02", quantity="2", unit_price="105", tax_rate="20")
@@ -43,7 +43,8 @@ assert (inv["status"], inv["subtotal"], inv["tax"], inv["total"]) == ("RECEIVED"
 assert (inv["order_no"],inv["receipt_no"],inv["quantity_variance"],inv["price_variance"],inv["amount_variance"]) == (
     "PO-INV-UI-101","GR-INV-UI-101","-1.000","5.00","-90.00"), inv
 snapshot = call()
-assert snapshot["history"] == [inv] and snapshot["receipts"][0]["available"] == "1.000"
+assert [row for row in snapshot["history"] if row["invoice_id"]==inv["invoice_id"]] == [inv]
+assert next(row for row in snapshot["receipts"] if row["receipt_line_id"]==first["receipt_line_id"])["available"] == "1.000"
 assert call(dict(data,quantity="1"),409)["result"] == "duplicate_invoice"
 assert call(dict(data,invoice_no="PUR-HTTP-102"),409)["result"] == "overbilling"
 assert call(dict(data,invoice_no="PUR-HTTP-103",receipt_line_id=2147483646),404)["result"] == "receipt_not_available"

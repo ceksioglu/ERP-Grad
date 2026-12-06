@@ -14,7 +14,7 @@ button{font:inherit;font-weight:750;background:var(--mint);color:#06251c;border:
 .ledger{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}th,td{padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px}.plus{color:var(--mint)}.minus{color:#ffc98c}
 @media(max-width:740px){.grid{grid-template-columns:1fr 1fr}.stock{grid-column:1/-1}}@media(max-width:500px){.grid{grid-template-columns:1fr}.hero{padding:20px}}
 </style>
-<main><header><a href="/">ERP Grad · Stock workflow</a><span class="chip">Isolated test database</span></header>
+<main><header><a href="/">ERP Grad · Stock workflow</a><a href="/goods-receipt">Goods Receipt: choose a purchase order →</a><span class="chip">Isolated test database</span></header>
 <section class="hero"><div class="kicker">END-TO-END WORKFLOW · P2P → INVENTORY → O2C</div><h1>Goods Receipt and Shipment</h1><p>Receive goods against a purchase order, then ship the same item against a sales order. Watch both update the same stock ledger.</p></section>
 <div class="grid">
 <article class="panel"><h3>1 · Purchase order</h3><div id="po" class="ref">–</div><p id="purchase"></p><div id="po-state" class="badge">Loading</div><button id="receive" disabled>Receive goods</button></article>

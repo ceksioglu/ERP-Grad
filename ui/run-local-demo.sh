@@ -27,7 +27,7 @@ mkdir "$PGHOST"
 initdb --auth-local=trust --auth-host=reject --no-locale -E UTF8 -D "$scratch/pg" >"$scratch/init.log"
 pg_ctl -D "$scratch/pg" -l "$scratch/server.log" -o "-c listen_addresses='' -k $PGHOST -p $PGPORT -c unix_socket_permissions=0700" -w start
 createdb "$ERP_DATABASE"
-for sql in database/install.sql ui/h2r-demo.sql ui/o2c-demo.sql ui/o2c-finance-demo.sql ui/stock-workflow.sql ui/production-operations-demo.sql ui/supplier-invoice-demo.sql; do
+for sql in database/install.sql ui/h2r-demo.sql ui/o2c-demo.sql ui/o2c-finance-demo.sql ui/stock-workflow.sql ui/production-operations-demo.sql ui/goods-receipt-demo.sql ui/supplier-invoice-demo.sql; do
   psql -X -q -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$sql"
 done
 export ERP_PREVIEW_HOME="http://127.0.0.1:${ports[0]}"
@@ -38,6 +38,7 @@ export ERP_PREVIEW_PRODUCTION_OPS="http://127.0.0.1:${ports[4]}/production-opera
 export ERP_PREVIEW_PRODUCTION="$ERP_PREVIEW_PRODUCTION_OPS"
 export ERP_PREVIEW_SUPPLIER_INVOICE="http://127.0.0.1:${ports[5]}/supplier-invoice"
 export ERP_PREVIEW_STOCK="http://127.0.0.1:${ports[3]}/workflow"
+export ERP_PREVIEW_GOODS_RECEIPT="http://127.0.0.1:${ports[3]}/goods-receipt"
 export PYTHONDONTWRITEBYTECODE=1
 apps=(server h2r_server o2c_server workflow_server production_server supplier_invoice_server)
 for i in 0 1 2 3 4 5; do
@@ -54,7 +55,7 @@ for route in \
  "http://127.0.0.1:${ports[0]}/api/history" "http://127.0.0.1:${ports[0]}/api/stock" \
  "http://127.0.0.1:${ports[0]}/api/production" \
  "http://127.0.0.1:${ports[0]}/api/receipt-audit" "http://127.0.0.1:${ports[1]}/api/h2r" \
- "http://127.0.0.1:${ports[2]}/api/o2c" "http://127.0.0.1:${ports[3]}/api/workflow" \
+ "http://127.0.0.1:${ports[2]}/api/o2c" "http://127.0.0.1:${ports[3]}/api/workflow" "http://127.0.0.1:${ports[3]}/api/goods-receipt" \
  "http://127.0.0.1:${ports[2]}/api/o2c-finance" "http://127.0.0.1:${ports[4]}/api/production-operations" \
  "http://127.0.0.1:${ports[5]}/api/supplier-invoice"; do
   curl --silent --show-error --fail --retry 3 --retry-connrefused --max-time 5 "$route" >/dev/null
@@ -66,7 +67,7 @@ for i in 0 1 2 3 4 5; do
     exit 1
   fi
 done
-echo "All 12 dashboard and workflow endpoints responded successfully."
+echo "All 13 dashboard and workflow endpoints responded successfully."
 if [[ "$mode" == "--smoke" ]]; then
   dashboard=$(curl --silent --show-error --fail "$ERP_PREVIEW_HOME")
   [[ "$dashboard" == *"$ERP_PREVIEW_PRODUCTION_OPS"* && "$dashboard" == *"$ERP_PREVIEW_O2C_FINANCE"* ]]
@@ -75,10 +76,12 @@ if [[ "$mode" == "--smoke" ]]; then
   python3 ui/o2c-http-test.py
   python3 ui/o2c-finance-http-test.py
   python3 ui/production-operations-http-test.py
+  python3 ui/goods-receipt-http-test.py
   python3 ui/supplier-invoice-http-test.py
+  python3 ui/receipt-to-invoice-http-test.py
   psql -X -qAt -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$root/database/tests/consistency-checks.sql"
   exit 0
 fi
-printf 'Overview: %s\nH2R: %s\nO2C: %s\nSales finance: %s\nStock: %s\nProduction: %s\nSupplier invoice: %s\n' \
+printf 'Overview: %s\nH2R: %s\nO2C: %s\nSales finance: %s\nStock: %s\nGoods receipt: %s\nProduction: %s\nSupplier invoice: %s\n' \
  "$ERP_PREVIEW_HOME" "$ERP_PREVIEW_H2R" "$ERP_PREVIEW_O2C" "$ERP_PREVIEW_O2C_FINANCE" "$ERP_PREVIEW_STOCK" "$ERP_PREVIEW_PRODUCTION"
 wait

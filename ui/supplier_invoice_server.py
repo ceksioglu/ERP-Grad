@@ -19,17 +19,16 @@ FROM purchasing.goods_receipt_line r JOIN purchasing.goods_receipt g USING(recei
 JOIN purchasing.purchase_order o ON o.order_id=r.order_id
 JOIN purchasing.purchase_order_line l ON l.order_line_id=r.order_line_id
 JOIN core.supplier s ON s.supplier_id=o.supplier_id JOIN core.item i ON i.item_id=r.item_id
-WHERE g.receipt_no IN ('GR-INV-UI-101','GR-INV-UI-102') AND r.accepted_quantity>r.billed_quantity
+WHERE r.movement_id IS NOT NULL AND r.accepted_quantity>r.billed_quantity
 ORDER BY g.receipt_no, r.line_no
 """
 HISTORY = """
-SELECT a.invoice_no, a.invoice_status AS status,a.order_no,a.receipt_no,a.currency_code AS currency,
+SELECT a.invoice_id, a.invoice_no, a.invoice_status AS status,a.order_no,a.receipt_no,a.currency_code AS currency,
        i.subtotal_amount::text AS subtotal,i.tax_amount::text AS tax,i.total_amount::text AS total,
        a.ordered_quantity::text AS ordered,a.accepted_quantity::text AS accepted,
        a.billed_quantity::text AS billed,a.quantity_variance::text AS quantity_variance,
        a.max_unit_price_variance::text AS price_variance,a.amount_variance::text AS amount_variance
 FROM purchasing.v_three_way_match_audit a JOIN purchasing.supplier_invoice i USING(invoice_id)
-WHERE a.receipt_no IN ('GR-INV-UI-101','GR-INV-UI-102')
 ORDER BY a.invoice_id DESC LIMIT 20
 """
 

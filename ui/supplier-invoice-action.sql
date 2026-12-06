@@ -14,10 +14,10 @@ SELECT purchasing.record_supplier_invoice(
 FROM purchasing.goods_receipt_line r JOIN purchasing.goods_receipt g ON g.receipt_id=r.receipt_id
 JOIN purchasing.purchase_order o ON o.order_id=r.order_id
 JOIN core.employee e ON e.employee_no='E-0006'
-WHERE r.receipt_line_id=:'receipt_line_id'::integer AND g.receipt_no IN ('GR-INV-UI-101','GR-INV-UI-102')
+WHERE r.receipt_line_id=:'receipt_line_id'::integer AND r.movement_id IS NOT NULL
 \gset
 SELECT json_build_object(
- 'invoice_no',i.invoice_no,'status',i.status,'subtotal',i.subtotal_amount::text,'tax',i.tax_amount::text,
+ 'invoice_id',i.invoice_id,'invoice_no',i.invoice_no,'status',i.status,'subtotal',i.subtotal_amount::text,'tax',i.tax_amount::text,
  'total',i.total_amount::text,'currency',i.currency_code,'order_no',a.order_no,'receipt_no',a.receipt_no,
  'ordered',a.ordered_quantity::text,'accepted',a.accepted_quantity::text,'billed',a.billed_quantity::text,
  'quantity_variance',a.quantity_variance::text,'price_variance',a.max_unit_price_variance::text,

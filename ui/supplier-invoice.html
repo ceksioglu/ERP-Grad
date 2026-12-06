@@ -39,6 +39,7 @@ const t=k=>labels[k]?.[tr?1:0]??labels.unavailable[tr?1:0];
 document.documentElement.lang=tr?"tr":"en";
 document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
 let model={receipts:[],history:[]}, busy=false, stale=true;
+let incomingReceipt=new URLSearchParams(location.search).get("receipt");
 const locale=tr?"tr-TR":"en-US";
 function fixed(v,d){const [a,b=""]=v.split(".");return BigInt(a)*10n**BigInt(d)+BigInt(b.padEnd(d,"0"))}
 function cents(v){return (v/100n).toLocaleString(locale)+(tr?",":".")+(v%100n).toString().padStart(2,"0")}
@@ -79,13 +80,19 @@ async function refresh(invoice){
  if(!r.ok)throw Error();
  model=await r.json();
  options("receipt",model.receipts,"receipt_line_id",r=>[r.receipt_no,r.item_code].join(" · "));
- options("history",model.history,"invoice_no",i=>i.invoice_no+" · "+i.total+" "+i.currency);
- if(invoice)$("history").value=invoice;
- stale=false;changeReceipt();match(model.history.find(i=>i.invoice_no===$("history").value));
+ if(incomingReceipt){
+  const found=model.receipts.find(r=>r.receipt_no===incomingReceipt);
+  if(found)$("receipt").value=String(found.receipt_line_id);
+  else $("receipt").selectedIndex=-1;
+  incomingReceipt=null;
+ }
+ options("history",model.history,"invoice_id",i=>i.invoice_no+" · "+i.order_no+" · "+i.total+" "+i.currency);
+ if(invoice)$("history").value=String(invoice);
+ stale=false;changeReceipt();match(model.history.find(i=>String(i.invoice_id)===$("history").value));
 }
 async function load(){if(busy)return;busy=true;preview();notice(t("loading"));try{await refresh();notice("")}catch{notice(t("notUpdated"),true)}finally{busy=false;preview()}}
 $("receipt").onchange=changeReceipt;
-$("history").onchange=()=>match(model.history.find(i=>i.invoice_no===$("history").value));
+$("history").onchange=()=>match(model.history.find(i=>String(i.invoice_id)===$("history").value));
 for(const id of ["quantity","unit_price","tax_rate"])$(id).oninput=preview;
 $("reload").onclick=load;
 $("form").onsubmit=async event=>{
@@ -100,7 +107,7 @@ $("form").onsubmit=async event=>{
   if(!r.ok){notice(t(out.result),true);return}
   saved=out.invoice;match(saved);notice(t("saved")+saved.invoice_no);
   $("invoice_no").value="";
-  await refresh(saved.invoice_no);
+  await refresh(saved.invoice_id);
  }catch{stale=true;notice(saved?t("saved")+saved.invoice_no+". "+t("notUpdated"):t("unavailable"),true)}
  finally{busy=false;preview()}
 };
