@@ -1,0 +1,63 @@
+diff --git a/database/sql/h2r-faculty-tests.sql b/database/sql/h2r-faculty-tests.sql
+index 5edb849..89c83ff 100644
+--- a/database/sql/h2r-faculty-tests.sql
++++ b/database/sql/h2r-faculty-tests.sql
+@@ -2,8 +2,11 @@
+ BEGIN;
+ DO $$
+ DECLARE
+-    supervisor integer; staff integer; dep_sales integer; dep_stock integer;
+-    leader_pos bigint; clerk_pos bigint; sa bigint; a bigint;
++    supervisor integer; next_supervisor integer; staff integer;
++    dep_sales integer; dep_stock integer;
++    leader_pos bigint; clerk_pos bigint; sales_pos bigint;
++    sa bigint; next_sa bigint; a bigint; next_a bigint;
++    transfer_on date := CURRENT_DATE-8;
+ BEGIN
+     SELECT department_id INTO STRICT dep_sales FROM public.department WHERE department_code='SAT';
+     SELECT department_id INTO STRICT dep_stock FROM public.department WHERE department_code='DEP';
+@@ -46,10 +49,40 @@ BEGIN
+         UPDATE hr.employee_assignment SET supervisor_assignment_id=-1 WHERE assignment_id=a;
+         RAISE EXCEPTION 'Unknown supervisor was accepted';
+     EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+-    PERFORM hr.assign_position(staff,dep_sales,clerk_pos,CURRENT_DATE-8,sa);
+-    IF NOT EXISTS (SELECT 1 FROM hr.assignment_directory
+-                   WHERE assignment_id=a AND end_date=CURRENT_DATE-9) THEN
+-        RAISE EXCEPTION 'Historical inclusive/exclusive date mapping incorrect'; END IF;
++    INSERT INTO hr.position(position_code,position_title)
++    VALUES ('TEST-SALES','Test sales coordinator') RETURNING position_id INTO sales_pos;
++    INSERT INTO public.employee(employee_no,first_name,last_name,job_title,hire_date)
++    VALUES ('H2R-LEAD2','Test','Next lead','Leader',CURRENT_DATE-30)
++    RETURNING employee_id INTO next_supervisor;
++    PERFORM hr.assign_position(next_supervisor,dep_sales,leader_pos,CURRENT_DATE-12);
++    SELECT assignment_id INTO STRICT next_sa FROM hr.employee_assignment
++    WHERE employee_id=next_supervisor AND ends_before IS NULL;
++
++    PERFORM hr.assign_position(staff,dep_sales,sales_pos,transfer_on,next_sa);
++    SELECT assignment_id INTO STRICT next_a FROM hr.employee_assignment
++    WHERE employee_id=staff AND ends_before IS NULL;
++    IF next_a=a OR (SELECT count(*) FROM hr.employee_assignment WHERE employee_id=staff)<>2 THEN
++        RAISE EXCEPTION 'Transfer must leave exactly the original and a distinct new assignment';
++    END IF;
++    IF NOT EXISTS (
++        SELECT FROM hr.assignment_directory v JOIN hr.employee_assignment t USING (assignment_id)
++        WHERE v.assignment_id=a AND v.employee_id=staff AND v.department_id=dep_stock
++          AND v.position_id=clerk_pos AND v.supervisor_assignment_id=sa
++          AND v.start_date=CURRENT_DATE-15 AND v.end_date=transfer_on-1
++          AND t.role_title='Test warehouse clerk' AND t.ends_before=transfer_on
++    ) THEN
++        RAISE EXCEPTION 'Transfer changed the original assignment or its date boundary incorrectly';
++    END IF;
++    IF NOT EXISTS (
++        SELECT FROM hr.assignment_directory v JOIN hr.employee_assignment t USING (assignment_id)
++        WHERE v.assignment_id=next_a AND v.employee_id=staff AND v.department_id=dep_sales
++          AND v.position_id=sales_pos AND v.supervisor_assignment_id=next_sa
++          AND v.start_date=transfer_on AND v.end_date IS NULL
++          AND t.role_title='Test sales coordinator' AND t.ends_before IS NULL
++    ) THEN
++        RAISE EXCEPTION 'Transfer did not create the requested new assignment';
++    END IF;
++    RAISE NOTICE 'PASS: transfer retained original assignment and added exact new department, position, supervisor and dates';
+ 
+     UPDATE public.employee SET employment_status='on_leave' WHERE employee_id=staff;
+     IF NOT EXISTS (SELECT 1 FROM hr.employee_assignment WHERE employee_id=staff AND ends_before IS NULL)
