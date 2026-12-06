@@ -83,3 +83,7 @@ withhold one successful receipt response and one successful partial-payment
 response after commit. It reloads each page, replays the original request,
 and verifies the stock movement and payment counts in PostgreSQL. The relay
 runs only in this test mode against the isolated database.
+
+### Sales shipment recovery
+
+The shipment screen saves an unconfirmed request in tab-scoped storage before posting. Refreshing the tab retains its original payload and request token. A confirmed shipment reference remains visible if refreshing stock fails. The user can refresh stock without reposting. Pending requests are not replayed into a restarted demo. Run the browser-state regression with `node ui/o2c-page-test.cjs`.
