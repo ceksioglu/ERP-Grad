@@ -5,11 +5,12 @@ import json
 import os
 import re
 import subprocess
-from uuid import UUID
+from uuid import UUID, uuid4
 from urllib.parse import urlsplit
 from server import Handler, ROOT, read_view
 
 DBS = {"erp_grad_pr6_o2c_demo", "erp_grad_pr6_o2c_verify", 'erp_grad_pr6_integrated_demo', 'erp_grad_pr6_integrated_verify'}
+DEMO_RUN_ID = uuid4().hex
 MODEL = """
 SELECT coalesce((SELECT json_agg(l ORDER BY order_no,line_no) FROM demo_o2c.order_lines l),'[]') AS lines,
        coalesce((SELECT json_agg(s ORDER BY location_id,item_id) FROM demo_o2c.stock s),'[]') AS stock,
@@ -70,7 +71,7 @@ class ShipmentHandler(Handler):
                 return self.reply(503, {"result":"unavailable"})
         if path == "/api/o2c":
             try:
-                return self.reply(200, read_view(MODEL)[0])
+                return self.reply(200, dict(read_view(MODEL)[0], demo_run=DEMO_RUN_ID))
             except (subprocess.SubprocessError,OSError,ValueError,IndexError):
                 return self.reply(503, {"result":"unavailable"})
         return super().do_GET()
@@ -85,6 +86,8 @@ class ShipmentHandler(Handler):
             return self.finance(db)
         if self.path != "/api/o2c/ship":
             return self.reply(404, {"result":"invalid_selection"})
+        if self.headers.get("X-ERP-Demo-Run", DEMO_RUN_ID) != DEMO_RUN_ID:
+            return self.reply(409, {"result":"stale_demo"})
         try:
             n=int(self.headers.get("Content-Length","0"))
             if not 1<=n<=1024: raise ValueError()

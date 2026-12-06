@@ -46,3 +46,5 @@ a conflicting request with the same token. If ports are busy, set
   receipt again is safe. The receipt backend is a single accepted-line reference
   implementation; full inspection, multi-line entry and production use are out
   of scope. See `backend/p2p/README.md`.
+
+The shipment screen saves an unconfirmed request in tab-scoped storage before posting. Refreshing the tab retains its original payload and request token. A confirmed shipment reference remains visible if refreshing stock fails. The user can refresh stock without reposting. Pending requests are not replayed into a restarted demo. Run the browser-state regression with `node ui/o2c-page-test.cjs`.

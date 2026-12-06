@@ -16,14 +16,39 @@ h1{margin:4px 0;font-size:clamp(31px,5vw,51px);letter-spacing:-.04em}h2{margin:0
 <div class="fields"><label>Sipariş<select id="order" required></select></label><label>Sipariş kalemi<select id="line" required></select></label>
 <label>Depo<select id="warehouse" required></select></label><label>Sevk miktarı<input id="quantity" type="number" min="0.001" step="0.001" max="999999999.999" required value="2"></label></div>
 <div class="metrics"><div class="metric"><small>Depodaki stok</small><strong id="stock">–</strong></div><div class="metric"><small>Siparişte kalan</small><strong id="remaining">–</strong></div></div>
-<div class="actions"><button id="ship" disabled>Sevkiyatı kaydet</button><button id="retry" type="button" class="secondary" disabled>Son isteği tekrar dene</button></div></form>
+<div class="actions"><button id="ship" disabled>Sevkiyatı kaydet</button><button id="retry" type="button" class="secondary" disabled>Son isteği tekrar dene</button><button id="refresh" type="button" class="secondary" disabled>Stoğu yenile</button></div></form>
 <p id="notice" role="status">Demo verisi yükleniyor…</p></section>
 <section class="panel"><h2>Sevkiyat geçmişi</h2><p id="empty">Henüz sevkiyat yok.</p><div class="scroll"><table id="table" hidden><thead><tr><th scope="col">Hareket</th><th scope="col">Sipariş ve kalem</th><th scope="col">Depo</th><th scope="col">Miktar</th><th scope="col">Tarih</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
 <script>
 const $=x=>document.getElementById(x);
 if(new URLSearchParams(location.search).get("lang")==="tr"){$("financeLink").href="/o2c-finance?lang=tr";$("financeLink").textContent="O2C Finans · Fatura, tahsilat ve iade"}
 const codes={shipped:"Sevkiyat kaydedildi.",already_shipped:"Bu istek daha önce işlendi. İkinci stok çıkışı oluşmadı.",low_stock:"Bu depoda yeterli stok yok. Sevkiyat kaydedilmedi.",exceeds_order:"Miktar siparişte kalan miktarı aşıyor. Sevkiyat kaydedilmedi.",invalid_selection:"Sipariş kalemi veya depo geçerli değil.",token_conflict:"Aynı istek farklı bilgilerle gönderilemez.",invalid_quantity:"Geçerli bir sevk miktarı gir.",invalid_input:"Geçerli bir sevk miktarı gir.",unavailable:"Sonuç doğrulanamadı. Aynı isteği tekrar dene; yeni bir sevkiyat açma."};
-let model=null,last=null,busy=false,uncertain=false;
+const storageKey="erp-grad:o2c:pending:v1";
+let model=null,pending=null,busy=false,fresh=false,storageOk=true,receipt=null;
+const ui={
+ ready:"Demo hazır. İşlemler yalnızca demo veritabanına kaydedilir.",
+ loadError:"Demo veritabanına ulaşılamadı.",
+ stockError:"Stok görünümü güncellenemedi. Stoğu yenile.",
+ pending:"Son sevkiyat doğrulanmadı. Aynı isteği tekrar dene.",
+ reset:"Demo veritabanı yeniden kuruldu. Önceki istek bu veritabanında tekrar gönderilmedi.",
+ storage:"Bekleyen sevkiyat güvenle saklanamıyor. Yeni sevkiyat gönderilmedi."
+};
+function savePending(next){
+ try{
+  if(next)sessionStorage.setItem(storageKey,JSON.stringify(next));
+  else sessionStorage.removeItem(storageKey);
+  pending=next;return true;
+ }catch{storageOk=false;return false}
+}
+try{
+ const raw=sessionStorage.getItem(storageKey);
+ if(raw){
+  const item=JSON.parse(raw), req=item?.request;
+  if(typeof item?.run!=="string"||typeof req?.token!=="string"||!Number.isInteger(req.line)||
+    !Number.isInteger(req.warehouse)||typeof req.quantity!=="string")throw Error();
+  pending=item;
+ }
+}catch{storageOk=false}
 const fmt=(v)=>new Intl.NumberFormat("tr-TR",{maximumFractionDigits:3}).format(v);
 function message(text,error=false){$("notice").textContent=text;$("notice").classList.toggle("error",error)}
 function setOptions(el,items,getId,getLabel){const before=el.value;el.replaceChildren(...items.map(row=>new Option(getLabel(row),getId(row))));if([...el.options].some(o=>o.value===before))el.value=before}
@@ -32,8 +57,9 @@ function selections(){
  const l=selectLine(),s=model?.stock.find(r=>l&&r.item_id===l.item_id&&String(r.location_id)===$("warehouse").value);
  $("stock").textContent=s?fmt(s.balance)+" "+l.unit_of_measure:"–";
  $("remaining").textContent=l?fmt(l.remaining)+" "+l.unit_of_measure:"–";
- $("ship").disabled=busy||uncertain||!l||!s||Number(l.remaining)<=0;
- $("retry").disabled=busy||!last;
+ $("ship").disabled=busy||!fresh||!storageOk||!!pending||!l||!s||Number(l.remaining)<=0;
+ $("retry").disabled=busy||!storageOk||!pending||pending.run!==model?.demo_run;
+ $("refresh").disabled=busy;
 }
 function lines(){setOptions($("line"),model.lines.filter(l=>String(l.order_id)===$("order").value),r=>r.order_line_id,r=>r.line_no+" · "+r.item_code+" · "+r.item_name);selections()}
 function draw(m){
@@ -43,19 +69,64 @@ function draw(m){
  $("rows").replaceChildren(...m.shipments.map(r=>{const tr=document.createElement("tr"),l=m.lines.find(x=>x.order_line_id===r.order_line_id);
  for(const x of [r.movement_no,l?l.order_no+" / "+l.line_no:"–",r.location_name,fmt(r.quantity),r.moved_on]){const td=document.createElement("td");td.textContent=x;tr.append(td)}return tr}));
 }
-async function reload(){const r=await fetch("/api/o2c");if(!r.ok)throw Error();draw(await r.json())}
-async function post(req){
+async function refresh(){
+ fresh=false;
+ const r=await fetch("/api/o2c");
+ if(!r.ok)throw Error();
+ const m=await r.json();
+ if(typeof m.demo_run!=="string")throw Error();
+ if(pending&&pending.run!==m.demo_run){
+  if(savePending(null))receipt={text:ui.reset,error:true};
+ }
+ draw(m);fresh=true;
+}
+function showStatus(){
+ if(receipt)message(receipt.text+(!fresh?" "+ui.stockError:"")+(!storageOk?" "+ui.storage:""),receipt.error||!fresh||!storageOk);
+ else if(!storageOk)message(ui.storage,true);
+ else if(pending)message(fresh?ui.pending:ui.loadError+" "+ui.pending,true);
+ else message(fresh?ui.ready:ui.loadError,!fresh);
+}
+async function load(){
+ if(busy)return;
  busy=true;selections();
+ try{await refresh()}catch{fresh=false}
+ finally{busy=false;showStatus();selections()}
+}
+async function post(item){
+ busy=true;receipt=null;selections();
+ let result=null;
  try{
-  const r=await fetch("/api/o2c/ship",{method:"POST",headers:{"X-ERP-Demo":"1","Content-Type":"application/json"},body:JSON.stringify(req)});
-  const x=await r.json();if(r.status>=500||!codes[x.result])throw Error();
-  uncertain=false;message(codes[x.result]+(x.reference?" "+x.reference:""),!r.ok);
-  if(r.ok)await reload();
- }catch{uncertain=true;message(codes.unavailable,true)}
- finally{busy=false;selections()}
+  const r=await fetch("/api/o2c/ship",{method:"POST",headers:{
+    "X-ERP-Demo":"1","Content-Type":"application/json","X-ERP-Demo-Run":item.run
+   },body:JSON.stringify(item.request)});
+  const x=await r.json();
+  if(x.result==="stale_demo"){
+   if(savePending(null))receipt={text:ui.reset,error:true};
+   try{await refresh()}catch{fresh=false}
+   return;
+  }
+  if(r.status>=500||x.result==="unavailable"||!Object.hasOwn(codes,x.result))throw Error();
+  if(r.ok!==["shipped","already_shipped"].includes(x.result))throw Error();
+  result={text:codes[x.result]+(x.reference?" "+x.reference:""),error:!r.ok};
+  savePending(null);
+  receipt=result;
+  if(r.ok){
+   try{await refresh()}catch{fresh=false}
+  }
+ }catch{
+  receipt={text:codes.unavailable,error:true};
+ }finally{busy=false;showStatus();selections()}
 }
 $("order").onchange=lines;$("line").onchange=selections;$("warehouse").onchange=selections;
-$("form").onsubmit=e=>{e.preventDefault();if(busy||uncertain||!selectLine())return;last={token:crypto.randomUUID(),line:+$("line").value,warehouse:+$("warehouse").value,quantity:$("quantity").value};post(last)};
-$("retry").onclick=()=>{if(last&&!busy)post(last)};
-reload().then(()=>message("Hazır. İşlemler yalnızca demo veritabanına kaydedilir.")).catch(()=>message("Demo veritabanına ulaşılamadı.",true));
+$("form").onsubmit=e=>{
+ e.preventDefault();
+ if($("ship").disabled||!model)return;
+ const next={run:model.demo_run,request:{token:crypto.randomUUID(),line:+$("line").value,
+  warehouse:+$("warehouse").value,quantity:$("quantity").value}};
+ if(!savePending(next)){showStatus();selections();return}
+ return post(next);
+};
+$("retry").onclick=()=>{if(!$("retry").disabled)return post(pending)};
+$("refresh").onclick=load;
+load();
 </script></html>
