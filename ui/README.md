@@ -64,6 +64,16 @@ a conflicting request with the same token. If ports are busy, set
 
 A successful Goods Receipt shows **Open this receipt in Supplier Invoice**. The new page preselects that receipt. The isolated integration regression posts a receipt, checks one stock movement, invoices it, then verifies a duplicate invoice leaves both stock and billing unchanged.
 
+### Rehearsal: one invoice before approval
+
+On a fresh demo, open **Supplier Invoice** and select **PUR-JURY-126** under
+**Recorded invoice**. The linked receipt is **GR-JURY-126**. It starts
+RECEIVED with 105.00 TRY net, 21.00 TRY VAT, and 126.00 TRY due.
+Payment is disabled until approval. After approval, enter 40.00 TRY and
+record one demo payment; 86.00 TRY remains due. Restart the isolated runner
+for a clean rehearsal. The smoke suite verifies that the API also rejects
+payment before approval and does not record a second payment on retry.
+
 ### Browser retry regression
 
 With PostgreSQL 18 on PATH, run `bash ui/run-local-demo.sh --browser-retry`

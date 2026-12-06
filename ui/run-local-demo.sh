@@ -27,7 +27,7 @@ mkdir "$PGHOST"
 initdb --auth-local=trust --auth-host=reject --no-locale -E UTF8 -D "$scratch/pg" >"$scratch/init.log"
 pg_ctl -D "$scratch/pg" -l "$scratch/server.log" -o "-c listen_addresses='' -k $PGHOST -p $PGPORT -c unix_socket_permissions=0700" -w start
 createdb "$ERP_DATABASE"
-for sql in database/install.sql ui/h2r-demo.sql ui/o2c-demo.sql ui/o2c-finance-demo.sql ui/stock-workflow.sql ui/production-operations-demo.sql ui/goods-receipt-demo.sql ui/supplier-invoice-demo.sql; do
+for sql in database/install.sql ui/h2r-demo.sql ui/o2c-demo.sql ui/o2c-finance-demo.sql ui/stock-workflow.sql ui/production-operations-demo.sql ui/goods-receipt-demo.sql ui/supplier-invoice-demo.sql ui/supplier-invoice-rehearsal.sql; do
   psql -X -q -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$sql"
 done
 export ERP_PREVIEW_HOME="http://127.0.0.1:${ports[0]}"
@@ -84,9 +84,10 @@ if [[ "$mode" == "--smoke" ]]; then
   python3 ui/supplier-invoice-http-test.py
   python3 ui/receipt-to-invoice-http-test.py
   python3 ui/supplier-approval-payment-http-test.py
+  python3 ui/supplier-invoice-rehearsal-test.py
   psql -X -qAt -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$root/database/tests/consistency-checks.sql"
   exit 0
 fi
 printf 'Overview: %s\nH2R: %s\nO2C: %s\nSales finance: %s\nStock: %s\nGoods receipt: %s\nProduction: %s\nSupplier invoice: %s\n' \
- "$ERP_PREVIEW_HOME" "$ERP_PREVIEW_H2R" "$ERP_PREVIEW_O2C" "$ERP_PREVIEW_O2C_FINANCE" "$ERP_PREVIEW_STOCK" "$ERP_PREVIEW_PRODUCTION"
+ "$ERP_PREVIEW_HOME" "$ERP_PREVIEW_H2R" "$ERP_PREVIEW_O2C" "$ERP_PREVIEW_O2C_FINANCE" "$ERP_PREVIEW_STOCK" "$ERP_PREVIEW_GOODS_RECEIPT" "$ERP_PREVIEW_PRODUCTION" "$ERP_PREVIEW_SUPPLIER_INVOICE"
 wait
