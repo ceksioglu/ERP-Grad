@@ -14,7 +14,7 @@ PATH="$(brew --prefix postgresql@18)/bin:$PATH" bash ui/run-local-demo.sh
 ```
 
 Open http://127.0.0.1:48900. Ctrl+C stops the server and temporary PostgreSQL instance.
-Run with `--smoke` to check all 11 API routes, exercise transaction scenarios
+Run with `--smoke` to check all 12 API routes, exercise transaction scenarios
 over HTTP, and verify database consistency before stopping. Use `--test-o2c`
 to run only the shipment regression. Both use a fresh, isolated PostgreSQL
 database. The shipment regression covers sequential and concurrent replays and
@@ -46,3 +46,5 @@ a conflicting request with the same token. If ports are busy, set
   receipt again is safe. The receipt backend is a single accepted-line reference
   implementation; full inspection, multi-line entry and production use are out
   of scope. See `backend/p2p/README.md`.
+
+**Supplier Invoice / Matching** is linked on the demo dashboard. Choose one of the two synthetic receipts, record a supplier invoice, then inspect amounts and variance without approving or paying it. Browser preview and stored values use the same per-line rounding. The screen covers one receipt line per invoice; the backend supports multiple lines.

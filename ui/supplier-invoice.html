@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Supplier Invoice</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1520;--panel:#172636;--border:#314657;--text:#edf5f8;--muted:#adc0cd;--accent:#78e6bd}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:16px 24px 40px}h1{font-size:clamp(34px,6vw,56px);margin:3px 0}h2{margin:0 0 14px;font-size:22px}p{line-height:1.55}.hero,.panel{padding:24px;border:1px solid var(--border);border-radius:15px;margin-bottom:14px}.hero{background:linear-gradient(130deg,#173c48,#172b38)}.panel{background:var(--panel)}.kicker{letter-spacing:.12em;color:var(--accent);font-weight:750;font-size:.76rem}.fields,.totals,.audit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}label{display:grid;gap:6px;color:var(--muted)}input,select,button{font:inherit;padding:10px;border-radius:8px}input,select{width:100%;background:#0c1925;border:1px solid var(--border);min-width:0}button{background:var(--accent);color:#082b20;font-weight:750;border:0;margin-top:12px;cursor:pointer}button.secondary{background:transparent;color:var(--text);border:1px solid var(--border)}button:disabled{opacity:.42;cursor:not-allowed}.totals,.audit{margin-top:14px}.tile{padding:12px;border:1px solid var(--border);border-radius:9px;color:var(--muted)}.tile strong{display:block;font-size:1.35rem;color:var(--text)}#total{color:var(--accent)}.result-note{color:var(--muted)}#notice{min-height:1.5em;margin:13px 0 0}#notice.error{color:#ffd293}a{color:var(--accent)}@media(max-width:680px){.fields{grid-template-columns:1fr}.audit,.totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main>
+<section class="hero"><div class="kicker">ERP GRAD / P2P</div><h1 data-t="title">Supplier invoice</h1><p data-t="intro">Choose a posted goods receipt. Record the invoice and compare it with the purchase order. Isolated demo only; no approval or payment.</p></section>
+<section class="panel"><h2 data-t="entry">Invoice entry</h2>
+<form id="form"><label><span data-t="receipt">Goods receipt</span><select id="receipt" required></select></label>
+<p id="source" class="result-note"></p>
+<div class="fields">
+<label><span data-t="invoiceNo">Invoice number</span><input id="invoice_no" maxlength="50" required></label>
+<label><span data-t="issued">Issue date</span><input id="issued_on" type="date" value="2026-12-03" required></label>
+<label><span data-t="due">Due date</span><input id="due_on" type="date" value="2027-01-02" required></label>
+<label><span data-t="quantity">Invoiced quantity</span><input id="quantity" type="number" min="0.001" step="0.001" value="2" required></label>
+<label><span data-t="price">Invoice unit price</span><input id="unit_price" type="number" min="0" step=".01" required></label>
+<label><span data-t="taxRate">VAT rate (%)</span><input id="tax_rate" type="number" min="0" max="100" step=".01" value="20" required></label>
+</div>
+<div class="totals"><div class="tile"><span data-t="subtotal">Subtotal</span><strong id="subtotal">—</strong></div><div class="tile"><span data-t="tax">VAT</span><strong id="tax">—</strong></div><div class="tile"><span data-t="total">Total</span><strong id="total">—</strong></div></div>
+<button id="submit" disabled data-t="record">Record invoice</button> <button class="secondary" id="reload" type="button" data-t="reload">Refresh from database</button>
+</form><p id="notice" role="status"></p></section>
+<section class="panel"><h2 data-t="match">Three-way match</h2><label><span data-t="recorded">Recorded invoice</span><select id="history"></select></label>
+<p id="matchSource" class="result-note"></p>
+<div class="audit" id="audit"></div><p class="result-note" data-t="disclaimer">A negative quantity difference may mean partial billing. Variances are for review; they do not approve or pay the invoice.</p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const tr=new URLSearchParams(location.search).get("lang")==="tr";
+const labels={
+ title:["Supplier invoice","Tedarikçi faturası"],intro:["Choose a posted goods receipt. Record the invoice and compare it with the purchase order. Isolated demo only; no approval or payment.","İşlenmiş bir mal kabulü seçip faturayı kaydet ve satın alma emriyle karşılaştır. Yalnızca demo; onay veya ödeme yapılmaz."],
+ entry:["Invoice entry","Fatura girişi"],receipt:["Goods receipt","Mal kabulü"],invoiceNo:["Invoice number","Fatura numarası"],issued:["Issue date","Fatura tarihi"],due:["Due date","Vade"],quantity:["Invoiced quantity","Faturalanan miktar"],price:["Invoice unit price","Faturadaki birim fiyat"],taxRate:["VAT rate (%)","KDV oranı (%)"],subtotal:["Subtotal","Ara toplam"],tax:["VAT","KDV"],total:["Total","Genel toplam"],record:["Record invoice","Faturayı kaydet"],reload:["Refresh from database","Veritabanından yenile"],match:["Three-way match","Üçlü eşleştirme"],recorded:["Recorded invoice","Kayıtlı fatura"],disclaimer:["A negative quantity difference may mean partial billing. Variances are for review; they do not approve or pay the invoice.","Negatif miktar farkı kısmi faturalama olabilir. Farklar inceleme içindir; faturayı onaylamaz veya ödemez."],
+ available:["Available to bill","Faturalanabilir"],orderPrice:["Order unit price","Siparişteki birim fiyat"],ordered:["Ordered","Sipariş edilen"],accepted:["Accepted","Kabul edilen"],billed:["Billed","Faturalanan"],quantityVariance:["Quantity difference","Miktar farkı"],priceVariance:["Unit price difference","Birim fiyat farkı"],amountVariance:["Net amount difference","Net tutar farkı"],noHistory:["No invoice recorded yet.","Henüz fatura yok."],empty:["No demo receipt has a quantity left to bill.","Faturalanabilir miktarı kalan demo mal kabulü yok."],saved:["Invoice recorded as received: ","Fatura alındı olarak kaydedildi: "],loading:["Loading…","Yükleniyor…"],unavailable:["Could not verify the invoice. Refresh and check the reference before retrying.","Fatura doğrulanamadı. Tekrar denemeden önce yenileyip numarayı kontrol et."],duplicate_invoice:["This invoice number already exists for the supplier.","Bu fatura numarası tedarikçide zaten kayıtlı."],overbilling:["Quantity is above the accepted and unbilled amount.","Miktar, kabul edilen ve henüz faturalanmayan miktarı aşıyor."],invalid_input:["Check the invoice fields.","Fatura alanlarını kontrol et."],receipt_not_available:["That receipt is no longer available.","Bu mal kabulü artık seçilemiyor."],notUpdated:["Could not refresh the list.","Liste yenilenemedi."]
+};
+const t=k=>labels[k]?.[tr?1:0]??labels.unavailable[tr?1:0];
+document.documentElement.lang=tr?"tr":"en";
+document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
+let model={receipts:[],history:[]}, busy=false, stale=true;
+const locale=tr?"tr-TR":"en-US";
+function fixed(v,d){const [a,b=""]=v.split(".");return BigInt(a)*10n**BigInt(d)+BigInt(b.padEnd(d,"0"))}
+function cents(v){return (v/100n).toLocaleString(locale)+(tr?",":".")+(v%100n).toString().padStart(2,"0")}
+function notice(message,error=false){$("notice").textContent=message;$("notice").classList.toggle("error",error)}
+function selected(){return model.receipts.find(r=>String(r.receipt_line_id)===$("receipt").value)}
+function options(id,rows,key,label){
+ const e=$(id), current=e.value;
+ e.replaceChildren(...rows.map(r=>new Option(label(r),r[key])));
+ if(rows.some(r=>String(r[key])===current))e.value=current;
+}
+function preview(){
+ const row=selected();
+ try{
+  const [q,p,tax]=["quantity","unit_price","tax_rate"].map(id=>$(id).value);
+  if(!row||!/^\d{1,9}(\.\d{1,3})?$/.test(q)||!/^\d{1,10}(\.\d{1,2})?$/.test(p)||!/^\d{1,3}(\.\d{1,2})?$/.test(tax))throw Error();
+  const net=(fixed(q,3)*fixed(p,2)+500n)/1000n, vat=(net*fixed(tax,2)+5000n)/10000n;
+  for(const [id,n] of [["subtotal",net],["tax",vat],["total",net+vat]])$(id).textContent=cents(n)+" "+row.currency_code;
+ }catch{for(const id of ["subtotal","tax","total"])$(id).textContent="—"}
+ $("submit").disabled=busy||stale||!row;
+ $("reload").disabled=busy;
+}
+function changeReceipt(){
+ const r=selected();$("source").textContent=r?r.supplier_name+" · "+r.order_no+" · "+t("available")+": "+r.available+" · "+t("orderPrice")+": "+r.order_price+" "+r.currency_code:t("empty");
+ if(r){$("unit_price").value=r.order_price;$("quantity").max=r.available;if(Number($("quantity").value)>Number(r.available))$("quantity").value=r.available}
+ preview();
+}
+function match(inv){
+ if(!inv){$("matchSource").textContent=t("noHistory");$("audit").replaceChildren();return}
+ $("matchSource").textContent=[inv.order_no,inv.receipt_no,inv.invoice_no,inv.status].join(" · ");
+ $("audit").replaceChildren(...[["ordered","ordered"],["accepted","accepted"],["billed","billed"],["quantityVariance","quantity_variance"],["priceVariance","price_variance"],["amountVariance","amount_variance"],["subtotal","subtotal"],["tax","tax"],["total","total"]].map(([label,key])=>{
+  const box=document.createElement("div"),strong=document.createElement("strong");
+  box.className="tile";box.textContent=t(label);strong.textContent=inv[key]+(["priceVariance","amountVariance","subtotal","tax","total"].includes(label)?" "+inv.currency:"");box.append(strong);return box;
+ }));
+}
+async function refresh(invoice){
+ stale=true;
+ const r=await fetch("/api/supplier-invoice");
+ if(!r.ok)throw Error();
+ model=await r.json();
+ options("receipt",model.receipts,"receipt_line_id",r=>[r.receipt_no,r.item_code].join(" · "));
+ options("history",model.history,"invoice_no",i=>i.invoice_no+" · "+i.total+" "+i.currency);
+ if(invoice)$("history").value=invoice;
+ stale=false;changeReceipt();match(model.history.find(i=>i.invoice_no===$("history").value));
+}
+async function load(){if(busy)return;busy=true;preview();notice(t("loading"));try{await refresh();notice("")}catch{notice(t("notUpdated"),true)}finally{busy=false;preview()}}
+$("receipt").onchange=changeReceipt;
+$("history").onchange=()=>match(model.history.find(i=>i.invoice_no===$("history").value));
+for(const id of ["quantity","unit_price","tax_rate"])$(id).oninput=preview;
+$("reload").onclick=load;
+$("form").onsubmit=async event=>{
+ event.preventDefault();if($("submit").disabled)return;
+ busy=true;preview();
+ let saved=null;
+ try{
+  const receipt_line_id=selected().receipt_line_id;
+  const dto=Object.fromEntries(["invoice_no","issued_on","due_on","quantity","unit_price","tax_rate"].map(id=>[id,$(id).value]));
+  const r=await fetch("/api/supplier-invoice",{method:"POST",headers:{"Content-Type":"application/json","X-ERP-Demo":"1"},body:JSON.stringify({...dto,receipt_line_id})});
+  const out=await r.json();
+  if(!r.ok){notice(t(out.result),true);return}
+  saved=out.invoice;match(saved);notice(t("saved")+saved.invoice_no);
+  $("invoice_no").value="";
+  await refresh(saved.invoice_no);
+ }catch{stale=true;notice(saved?t("saved")+saved.invoice_no+". "+t("notUpdated"):t("unavailable"),true)}
+ finally{busy=false;preview()}
+};
+load();
+</script>
+</html>

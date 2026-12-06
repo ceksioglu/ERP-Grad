@@ -36,6 +36,7 @@ COPY={
  ('Hazır. Değişiklikler yalnızca demo kopyasına kaydedilir.','Ready. Changes are saved to the demo database only.'),
  ('x.label+(x.code','translate(x.label)+(x.code'),('x.department,x.position,x.manager','translate(x.department),translate(x.position),x.manager'),
  ],
+ 'supplier-invoice':[],
  'o2c':[
  ('O2C satış sevkiyatı','O2C Sales Shipment'),('DEPO İŞLEMLERİ','WAREHOUSE OPERATIONS'),('Satış sevkiyatı','Sales Shipment'),
  ('Onaylı siparişte bir kalem ve depo seç. Kalan sipariş miktarını ve ortak stoğu kontrol edip sevkiyatı kaydet.','Select a confirmed order line and warehouse. Check the remaining quantity and available stock, then record the shipment.'),

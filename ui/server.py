@@ -180,6 +180,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("ERP_PREVIEW_H2R", "H2R Assignments", "H2R Atamalar"),
                 ("ERP_PREVIEW_O2C", "O2C Shipments", "O2C Sevkiyat"),
                 ("ERP_PREVIEW_O2C_FINANCE", "Sales Invoices, Payments & Returns", "Satış Faturaları, Ödemeler ve İadeler"),
+                ("ERP_PREVIEW_SUPPLIER_INVOICE", "Supplier Invoice / Matching", "Tedarikçi Faturası / Eşleştirme"),
                 ("ERP_PREVIEW_STOCK", "Receipt & Shipment", "Mal Kabulü ve Sevkiyat"),
                 ("ERP_PREVIEW_PRODUCTION", "Start & Complete Production", "Üretimi Başlat ve Tamamla"),
             ):
