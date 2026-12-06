@@ -79,6 +79,7 @@ if [[ "$mode" == "--smoke" ]]; then
   python3 ui/goods-receipt-http-test.py
   python3 ui/supplier-invoice-http-test.py
   python3 ui/receipt-to-invoice-http-test.py
+  python3 ui/supplier-approval-payment-http-test.py
   psql -X -qAt -v ON_ERROR_STOP=1 -d "$ERP_DATABASE" -f "$root/database/tests/consistency-checks.sql"
   exit 0
 fi

@@ -7,6 +7,7 @@ import subprocess
 from datetime import date
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from server import Handler, ROOT, read_view
 
@@ -25,6 +26,9 @@ ORDER BY g.receipt_no, r.line_no
 HISTORY = """
 SELECT a.invoice_id, a.invoice_no, a.invoice_status AS status,a.order_no,a.receipt_no,a.currency_code AS currency,
        i.subtotal_amount::text AS subtotal,i.tax_amount::text AS tax,i.total_amount::text AS total,
+       i.paid_amount::text AS paid,
+       (i.total_amount-i.credited_amount-i.paid_amount+i.refunded_amount)::text AS balance_due,
+       a.has_price_variance,
        a.ordered_quantity::text AS ordered,a.accepted_quantity::text AS accepted,
        a.billed_quantity::text AS billed,a.quantity_variance::text AS quantity_variance,
        a.max_unit_price_variance::text AS price_variance,a.amount_variance::text AS amount_variance
@@ -61,6 +65,8 @@ class SupplierInvoiceHandler(Handler):
                 or self.headers.get_content_type() != "application/json"
                 or self.headers.get("Transfer-Encoding") is not None):
             return self.reply(403, {"result": "forbidden"})
+        if self.path in {"/api/supplier-invoice/approve","/api/supplier-invoice/pay"}:
+            return self.approval_or_payment(self.path.endswith("/approve"))
         if self.path != "/api/supplier-invoice":
             return self.reply(404, {"result": "not_found"})
         try:
@@ -107,6 +113,53 @@ class SupplierInvoiceHandler(Handler):
             return self.reply(503, {"result": "unavailable"})
         except (subprocess.SubprocessError, OSError, ValueError):
             return self.reply(503, {"result": "unavailable"})
+
+    def approval_or_payment(self, approve):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= length <= 1024:
+                raise ValueError
+            dto = json.loads(self.rfile.read(length))
+            keys = {"invoice_id", "acknowledge"} if approve else {"invoice_id", "request_id", "amount", "paid_on"}
+            if not isinstance(dto, dict) or dto.keys() != keys:
+                raise ValueError
+            if type(dto["invoice_id"]) is not int or not 0 < dto["invoice_id"] < 2**31:
+                raise ValueError
+            if approve:
+                if type(dto["acknowledge"]) is not bool:
+                    raise ValueError
+            else:
+                canonical = str(UUID(dto["request_id"]))
+                if not isinstance(dto["amount"], str) or not re.fullmatch(r"[0-9]{1,20}(\.[0-9]{1,2})?", dto["amount"]):
+                    raise ValueError
+                if not isinstance(dto["paid_on"], str) or date.fromisoformat(dto["paid_on"]).isoformat() != dto["paid_on"]:
+                    raise ValueError
+                dto["request_id"] = canonical
+        except (ValueError, TypeError, AttributeError):
+            return self.reply(400, {"result": "invalid_input"})
+        if approve:
+            dto["acknowledge"] = "true" if dto["acknowledge"] else "false"
+        args = [part for key,value in dto.items() for part in ("-v", f"{key}={value}")]
+        env = dict(os.environ, PGOPTIONS="-c default_transaction_read_only=off -c statement_timeout=3500", PGCONNECT_TIMEOUT="3")
+        try:
+            proc = subprocess.run(
+                [os.getenv("ERP_PSQL","psql"), "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1",
+                 "-v", f"approve={'true' if approve else 'false'}", *args,
+                 "-d", os.environ["ERP_DATABASE"], "-f", str(ROOT / "supplier-payment-action.sql")],
+                env=env,capture_output=True,text=True,check=True,timeout=5,
+            )
+            return self.reply(200,json.loads(proc.stdout))
+        except subprocess.CalledProcessError as err:
+            known = {"invoice_not_found":404, "invalid_payment":400,
+                     "price_difference_needs_review":409, "invoice_totals_do_not_match":409,
+                     "invoice_cannot_be_approved":409, "invoice_not_approved":409, "payment_exceeds_balance":409,
+                     "payment_before_invoice":409, "payment_request_conflict":409}
+            for code,status in known.items():
+                if code in err.stderr:
+                    return self.reply(status,{"result":code})
+            return self.reply(503,{"result":"unavailable"})
+        except (subprocess.SubprocessError, OSError, ValueError):
+            return self.reply(503,{"result":"unavailable"})
 
 
 if __name__ == "__main__":

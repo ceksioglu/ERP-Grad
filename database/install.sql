@@ -14,6 +14,7 @@ BEGIN;
 \ir schema/05-manufacturing.sql
 \ir schema/06-purchasing.sql
 \ir ../backend/p2p/supplier_invoice.sql
+\ir ../backend/p2p/supplier_approval_payment.sql
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql

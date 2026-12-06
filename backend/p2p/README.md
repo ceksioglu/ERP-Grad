@@ -32,3 +32,7 @@ Read `purchasing.v_three_way_match_audit` by invoice ID. One row represents one 
 
 This path records an invoice as RECEIVED and does not approve, pay, move stock, support pre-receipt invoice entry, or expose a screen.
 Run `psql -d <fresh-test-db> -f database/tests/run-all.sql` on a disposable installed database.
+
+## Approve and settle a supplier invoice in the demo
+
+After matching, the separate approval function verifies the recorded totals and requires acknowledgment of a price difference. The settlement function locks the invoice, checks its approved state and available balance, and posts one payment and allocation atomically. The UUID identifies retries; the demo records a transfer journal entry only and has no bank connection. Partial payments are supported; payment reversals/refunds, permissions and pre-receipt intake are outside this UI.
