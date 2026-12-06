@@ -35,8 +35,9 @@ def invoice():
 
 
 start = invoice()
-assert (start["order_no"], start["receipt_no"], start["status"]) == (
-    "PO-JURY-126", "GR-JURY-126", "RECEIVED"), start
+assert (start["order_no"], start["status"]) == ("PO-JURY-126", "RECEIVED"), start
+line, = start["match_lines"]
+assert line["receipt_no"] == "GR-JURY-126", line
 assert (start["subtotal"], start["tax"], start["total"], start["paid"], start["balance_due"]) == (
     "105.00", "21.00", "126.00", "0.00", "126.00"), start
 assert not start["has_price_variance"]

@@ -28,17 +28,32 @@ JOIN core.supplier s ON s.supplier_id=o.supplier_id JOIN core.item i ON i.item_i
 WHERE r.movement_id IS NOT NULL AND r.accepted_quantity>r.billed_quantity
 ORDER BY g.receipt_no, r.line_no
 """
+# Select invoices first; limit by invoice count, not by receipt-line count.
 HISTORY = """
-SELECT a.invoice_id, a.invoice_no, a.invoice_status AS status,a.order_no,a.receipt_no,a.currency_code AS currency,
+WITH recent AS (
+    SELECT * FROM purchasing.supplier_invoice ORDER BY invoice_id DESC LIMIT 20
+)
+SELECT i.invoice_id,i.invoice_no,i.status,o.order_no,i.currency_code AS currency,
        i.subtotal_amount::text AS subtotal,i.tax_amount::text AS tax,i.total_amount::text AS total,
        i.paid_amount::text AS paid,
        (i.total_amount-i.credited_amount-i.paid_amount+i.refunded_amount)::text AS balance_due,
-       a.has_price_variance,
-       a.ordered_quantity::text AS ordered,a.accepted_quantity::text AS accepted,
-       a.billed_quantity::text AS billed,a.quantity_variance::text AS quantity_variance,
-       a.max_unit_price_variance::text AS price_variance,a.amount_variance::text AS amount_variance
-FROM purchasing.v_three_way_match_audit a JOIN purchasing.supplier_invoice i USING(invoice_id)
-ORDER BY a.invoice_id DESC LIMIT 20
+       COALESCE(m.has_price_variance,false) AS has_price_variance,
+       COALESCE(m.lines,'[]'::json) AS match_lines
+FROM recent i JOIN purchasing.purchase_order o USING(order_id)
+LEFT JOIN LATERAL (
+    SELECT bool_or(a.has_price_variance) AS has_price_variance,
+           json_agg(row_to_json(a) ORDER BY a.receipt_line_id) AS lines
+    FROM (
+        SELECT m.receipt_no,m.receipt_line_id,it.item_code,
+               m.ordered_quantity::text AS ordered,m.accepted_quantity::text AS accepted,
+               m.billed_quantity::text AS billed,m.quantity_variance::text AS quantity_variance,
+               m.max_unit_price_variance::text AS price_variance,m.amount_variance::text AS amount_variance,
+               m.has_price_variance
+        FROM purchasing.v_three_way_match_audit m JOIN core.item it USING(item_id)
+        WHERE m.invoice_id=i.invoice_id
+    ) a
+) m ON true
+ORDER BY i.invoice_id DESC
 """
 
 

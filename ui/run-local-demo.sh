@@ -77,6 +77,7 @@ if [[ "$mode" == "--smoke" ]]; then
   [[ "$dashboard" == *"$ERP_PREVIEW_PRODUCTION_OPS"* && "$dashboard" == *"$ERP_PREVIEW_O2C_FINANCE"* ]]
   curl --silent --show-error --fail "$ERP_PREVIEW_PRODUCTION_OPS" >/dev/null
   curl --silent --show-error --fail "$ERP_PREVIEW_O2C_FINANCE" >/dev/null
+  python3 ui/h2r-http-test.py
   python3 ui/o2c-http-test.py
   python3 ui/o2c-finance-http-test.py
   python3 ui/production-operations-http-test.py

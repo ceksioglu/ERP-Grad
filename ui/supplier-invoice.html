@@ -25,7 +25,7 @@
 </form><p id="notice" role="status"></p></section>
 <section class="panel"><h2 data-t="match">Three-way match</h2><label><span data-t="recorded">Recorded invoice</span><select id="history"></select></label>
 <p id="matchSource" class="result-note"></p>
-<div class="audit" id="audit"></div><p class="result-note" data-t="disclaimer">A negative quantity difference may mean partial billing. Variances are for review; they do not approve or pay the invoice.</p></section>
+<div id="audit"></div><p class="result-note" data-t="disclaimer">A negative quantity difference may mean partial billing. Variances are for review; they do not approve or pay the invoice.</p></section>
 <section class="panel"><h2 data-t="approvalPayment">Approval and demo payment</h2>
 <p id="payState" class="result-note"></p>
 <label id="ackWrap" hidden><span><input id="ack" type="checkbox" style="width:auto"><span data-t="ack">I reviewed the price difference</span></span></label>
@@ -45,6 +45,7 @@ const labels={
  available:["Available to bill","Faturalanabilir"],orderPrice:["Order unit price","Siparişteki birim fiyat"],ordered:["Ordered","Sipariş edilen"],accepted:["Accepted","Kabul edilen"],billed:["Billed","Faturalanan"],quantityVariance:["Quantity difference","Miktar farkı"],priceVariance:["Unit price difference","Birim fiyat farkı"],amountVariance:["Net amount difference","Net tutar farkı"],noHistory:["No invoice recorded yet.","Henüz fatura yok."],empty:["No demo receipt has a quantity left to bill.","Faturalanabilir miktarı kalan demo mal kabulü yok."],saved:["Invoice recorded as received: ","Fatura alındı olarak kaydedildi: "],loading:["Loading…","Yükleniyor…"],unavailable:["Could not verify the invoice. Refresh and check the reference before retrying.","Fatura doğrulanamadı. Tekrar denemeden önce yenileyip numarayı kontrol et."],duplicate_invoice:["This invoice number already exists for the supplier.","Bu fatura numarası tedarikçide zaten kayıtlı."],overbilling:["Quantity is above the accepted and unbilled amount.","Miktar, kabul edilen ve henüz faturalanmayan miktarı aşıyor."],invalid_input:["Check the invoice fields.","Fatura alanlarını kontrol et."],receipt_not_available:["That receipt is no longer available.","Bu mal kabulü artık seçilemiyor."],notUpdated:["Could not refresh the list.","Liste yenilenemedi."]
 };
 Object.assign(labels,{
+ receiptDetail:["Receipt line","Mal kabul satırı"],noMatchLines:["No receipt lines to compare.","Karşılaştırılacak mal kabul satırı yok."],
  approvalPayment:["Approval and demo payment","Onay ve demo ödeme"],ack:["I reviewed the price difference","Fiyat farkını inceledim"],
  approve:["Approve invoice","Faturayı onayla"],pay:["Record demo payment","Demo ödemeyi kaydet"],payAmount:["Payment amount","Ödeme tutarı"],payDate:["Payment date","Ödeme tarihi"],
  paidAmount:["Paid","Ödenen"],balance:["Balance due","Kalan borç"],
@@ -192,12 +193,31 @@ function changeReceipt(){
  preview();
 }
 function match(inv){
- if(!inv){$("matchSource").textContent=t("noHistory");$("audit").replaceChildren();return}
- $("matchSource").textContent=[inv.order_no,inv.receipt_no,inv.invoice_no,inv.status].join(" · ");
- $("audit").replaceChildren(...[["ordered","ordered"],["accepted","accepted"],["billed","billed"],["quantityVariance","quantity_variance"],["priceVariance","price_variance"],["amountVariance","amount_variance"],["subtotal","subtotal"],["tax","tax"],["total","total"]].map(([label,key])=>{
-  const box=document.createElement("div"),strong=document.createElement("strong");
-  box.className="tile";box.textContent=t(label);strong.textContent=inv[key]+(["priceVariance","amountVariance","subtotal","tax","total"].includes(label)?" "+inv.currency:"");box.append(strong);return box;
- }));
+ const audit=$("audit");
+ audit.replaceChildren();
+ if(!inv){$("matchSource").textContent=t("noHistory");return}
+ $("matchSource").textContent=[inv.order_no,inv.invoice_no,inv.status].join(" · ");
+ const lines=inv.match_lines??(inv.receipt_no?[inv]:[]);
+ const quantityTiles=[["ordered","ordered"],["accepted","accepted"],["billed","billed"],
+  ["quantityVariance","quantity_variance"],["priceVariance","price_variance"],["amountVariance","amount_variance"]];
+ function tiles(values,fields,money){
+  const grid=document.createElement("div");
+  grid.className="audit";
+  for(const [label,key] of fields){
+   const box=document.createElement("div"),strong=document.createElement("strong");
+   box.className="tile";box.textContent=t(label);
+   strong.textContent=values[key]+(money.includes(key)?" "+inv.currency:"");
+   box.append(strong);grid.append(box);
+  }
+  return grid;
+ }
+ for(const line of lines){
+  const heading=document.createElement("h3");
+  heading.textContent=[t("receiptDetail"),line.receipt_no,line.item_code].filter(Boolean).join(" · ");
+  audit.append(heading,tiles(line,quantityTiles,["price_variance","amount_variance"]));
+ }
+ if(!lines.length){const message=document.createElement("p");message.textContent=t("noMatchLines");audit.append(message)}
+ audit.append(tiles(inv,[["subtotal","subtotal"],["tax","tax"],["total","total"]],["subtotal","tax","total"]));
 }
 async function refresh(invoice){
  stale=true;

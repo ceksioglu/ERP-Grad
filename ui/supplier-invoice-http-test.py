@@ -32,6 +32,14 @@ for suffix, word in (("", "Supplier invoice"), ("?lang=tr", "TedarikÃ§i faturasÄ
         html = res.read().decode()
         assert word in html and 'id="submit"' in html
 
+history = call()["history"]
+assert len({r["invoice_id"] for r in history}) == len(history), history
+multi = [r for r in history if r["invoice_no"] == "FAT-EGE-2026-0401"]
+assert len(multi) == 1 and multi[0]["total"] == "18000.00", multi
+lines = multi[0]["match_lines"]
+assert len(lines) == 2 and len({r["receipt_line_id"] for r in lines}) == 2, lines
+assert all(r["receipt_no"] and r["item_code"] for r in lines), lines
+
 first, second = [r for r in call()["receipts"] if r["receipt_no"] in {"GR-INV-UI-101","GR-INV-UI-102"}]
 assert first["receipt_no"] == "GR-INV-UI-101" and second["receipt_no"] == "GR-INV-UI-102"
 data = dict(receipt_line_id=first["receipt_line_id"], invoice_no="PUR-HTTP-101", issued_on="2026-12-03",
@@ -43,10 +51,12 @@ assert (inv["status"], inv["subtotal"], inv["tax"], inv["total"]) == ("RECEIVED"
 assert (inv["order_no"],inv["receipt_no"],inv["quantity_variance"],inv["price_variance"],inv["amount_variance"]) == (
     "PO-INV-UI-101","GR-INV-UI-101","-1.000","5.00","-90.00"), inv
 snapshot = call()
-assert [row for row in snapshot["history"] if row["invoice_id"]==inv["invoice_id"]] [0]["total"] == inv["total"]
+saved, = [row for row in snapshot["history"] if row["invoice_id"] == inv["invoice_id"]]
+assert saved["total"] == inv["total"] and saved["has_price_variance"]
+assert len(saved["match_lines"]) == 1 and saved["match_lines"][0]["receipt_no"] == inv["receipt_no"]
 assert next(row for row in snapshot["receipts"] if row["receipt_line_id"]==first["receipt_line_id"])["available"] == "1.000"
 assert call(dict(data,quantity="1"),409)["result"] == "duplicate_invoice"
 assert call(dict(data,invoice_no="PUR-HTTP-102"),409)["result"] == "overbilling"
 assert call(dict(data,invoice_no="PUR-HTTP-103",receipt_line_id=2147483646),404)["result"] == "receipt_not_available"
 assert snapshot == call()
-print("PASS: supplier invoice UI routes, two receipts, exact totals and three-way variance; failed forms make no changes")
+print("PASS: supplier invoice UI routes, two receipts, exact totals and one entry per invoice with all matching lines and correct variance; failed forms make no changes")

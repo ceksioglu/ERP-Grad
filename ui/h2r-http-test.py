@@ -1,14 +1,28 @@
+"""Exercise H2R assignment and transfer in the isolated integrated demo."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date,timedelta
-from urllib.request import Request,urlopen
+from datetime import date, timedelta
+import json
+import os
+import re
 from urllib.error import HTTPError
-import json, time
-base='http://127.0.0.1:48780'
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
+
+if (os.environ.get('ERP_DATABASE') != 'erp_grad_pr6_integrated_verify'
+        or not re.fullmatch(r'/tmp/erp6ui\.[A-Za-z0-9]+/socket', os.environ.get('PGHOST', ''))):
+    raise SystemExit('Run this test against the isolated demo with ui/run-local-demo.sh --smoke.')
+site = urlsplit(os.environ['ERP_PREVIEW_H2R'])
+if (site.scheme != 'http' or site.hostname != '127.0.0.1' or not site.port
+        or site.username or site.password or site.path != '/h2r' or site.query or site.fragment):
+    raise SystemExit('ERP_PREVIEW_H2R must be the runner-provided loopback URL.')
+base = f'http://127.0.0.1:{site.port}'
+opener = build_opener(ProxyHandler({}))
+
 def req(path, payload=None, origin=base):
     headers={'Content-Type':'application/json','X-ERP-Demo':'1','Origin':origin}
     r=Request(base+path, None if payload is None else json.dumps(payload).encode(),headers)
     try:
-        with urlopen(r,timeout=8) as f:
+        with opener.open(r,timeout=8) as f:
             return f.status, f.read()
     except HTTPError as err:
         return err.code, err.read()
@@ -34,7 +48,7 @@ new_args=make(d2,p2,a2,transfer)
 assert post(dict(first_args, date=(today-timedelta(days=45)).isoformat(),manager=a2['id']))==(409,{'error':'manager_date'})
 assert post(dict(first_args, date=(today+timedelta(days=1)).isoformat()))==(409,{'error':'employee_date'})
 assert post(dict(first_args, position=2147483647))==(409,{'error':'invalid_selection'})
-assert post(first_args,'http://127.0.0.1:49000')==(403,{'error':'local_only'})
+assert post(first_args,f'http://localhost:{site.port}')==(403,{'error':'local_only'})
 assert model()['history']==[]
 assert post(first_args)==(200,{'result':'assigned'})
 def item(d,p,a,day,end):
@@ -46,6 +60,5 @@ assert sorted(results)==[(200,{'result':'assigned'}),(409,{'error':'date_order'}
 assert model()['history']==[item(d2,p2,a2,transfer,None),item(d1,p1,a1,first,(date.fromisoformat(transfer)-timedelta(days=1)).isoformat())]
 assert post(dict(new_args,date='2026-02-30'))==(400,{'error':'invalid_request'})
 assert post(dict(new_args,date=first))==(409,{'error':'date_order'})
-with urlopen('http://127.0.0.1:48779/api/h2r',timeout=5) as f:
-    assert json.load(f)['history']==[]
-print('PASS: EN/TR, first assignment, 2-way concurrent transfer, old department/role/manager preserved, exact last day, invalid date/position/manager and cross-origin blocked, separate preview clean.')
+assert model()['history']==[item(d2,p2,a2,transfer,None),item(d1,p1,a1,first,(date.fromisoformat(transfer)-timedelta(days=1)).isoformat())]
+print('PASS: H2R EN/TR, first assignment, concurrent transfer, preserved role/department/manager and exact last day, invalid requests left history unchanged.')
