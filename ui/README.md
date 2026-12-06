@@ -14,7 +14,7 @@ PATH="$(brew --prefix postgresql@18)/bin:$PATH" bash ui/run-local-demo.sh
 ```
 
 Open http://127.0.0.1:48900. Ctrl+C stops the server and temporary PostgreSQL instance.
-Run with `--smoke` to check all 11 API routes, exercise transaction scenarios
+Run with `--smoke` to check all 12 API routes, exercise transaction scenarios
 over HTTP, and verify database consistency before stopping. Use `--test-o2c`
 to run only the shipment regression. Both use a fresh, isolated PostgreSQL
 database. The shipment regression covers sequential and concurrent replays and
@@ -42,6 +42,19 @@ a conflicting request with the same token. If ports are busy, set
   receives the entire batch and records the serial numbers. Repeats do not
   post extra movements. Partial output, per-operation execution and work
   order creation or cancellation are outside this demonstration.
+- **Goods Receipt:** open `/goods-receipt` on the stock workflow server (link on
+  the overview and on Receipt & Shipment). Choose an APPROVED or SENT purchase
+  order from the dropdown, then the order line, receiving location, accepted
+  quantity and supplier delivery note. Posting calls the unchanged
+  `backend/p2p/post_receipt.sql` and shows stock before and after. The screen
+  keeps the receipt number after posting, so **Retry same receipt** proves
+  that a second submission adds no stock; editing any field or **New receipt**
+  starts a new number. Draft, cancelled and fully received orders are not
+  listed, and the scripted `PR6-DEMO-PO` stays reserved for the stock workflow.
+  `ui/goods-receipt-demo.sql` adds two APPROVED orders plus a DRAFT and a
+  CANCELLED order that must stay hidden. The receiver is the demo employee
+  E-0004 and the date is today; login, multi-line receipts and rejected
+  quantities stay out of scope.
 - **Stock workflow:** receive 8 units, ship 5, and verify 3 remain. Posting the
   receipt again is safe. The receipt backend is a single accepted-line reference
   implementation; full inspection, multi-line entry and production use are out

@@ -181,6 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 ("ERP_PREVIEW_O2C", "O2C Shipments", "O2C Sevkiyat"),
                 ("ERP_PREVIEW_O2C_FINANCE", "Sales Invoices, Payments & Returns", "Satış Faturaları, Ödemeler ve İadeler"),
                 ("ERP_PREVIEW_STOCK", "Receipt & Shipment", "Mal Kabulü ve Sevkiyat"),
+                ("ERP_PREVIEW_GOODS_RECEIPT", "Goods Receipt", "Mal Kabulü"),
                 ("ERP_PREVIEW_PRODUCTION", "Start & Complete Production", "Üretimi Başlat ve Tamamla"),
             ):
                 url = os.environ.get(env)
