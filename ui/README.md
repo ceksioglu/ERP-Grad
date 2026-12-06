@@ -47,9 +47,9 @@ a conflicting request with the same token. If ports are busy, set
   order from the dropdown, then the order line, receiving location, accepted
   quantity and supplier delivery note. Posting calls the unchanged
   `backend/p2p/post_receipt.sql` and shows stock before and after. The screen
-  keeps the receipt number after posting, so **Retry same receipt** proves
-  that a second submission adds no stock; editing any field or **New receipt**
-  starts a new number. Draft, cancelled and fully received orders are not
+  keeps the original receipt details in the same tab across reloads, even
+  if the original purchase line has closed. Use **Retry same receipt** to
+  confirm the original result, or **New receipt** after confirmation. Draft, cancelled and fully received orders are not
   listed, and the scripted `PR6-DEMO-PO` stays reserved for the stock workflow.
   `ui/goods-receipt-demo.sql` adds two APPROVED orders plus a DRAFT and a
   CANCELLED order that must stay hidden. The receiver is the demo employee
@@ -60,6 +60,16 @@ a conflicting request with the same token. If ports are busy, set
   implementation; full inspection, multi-line entry and production use are out
   of scope. See `backend/p2p/README.md`.
 
-**Supplier Invoice / Matching** is linked on the demo dashboard. Choose a posted receipt with an accepted, unbilled quantity, record a supplier invoice, then inspect amounts and variance without approving or paying it. Browser preview and stored values use the same per-line rounding. The screen covers one receipt line per invoice; the backend supports multiple lines.
+**Supplier Invoice / Matching** is linked on the demo dashboard. Choose a posted receipt with an accepted, unbilled quantity, record a supplier invoice, then inspect amounts and variance before approving it or recording a demo payment. Payments do not move real money. If a payment response is unconfirmed, the same tab restores the original request for manual retry, not a new payment. Browser preview and stored values use the same per-line rounding. The screen covers one receipt line per invoice; the backend supports multiple lines.
 
 A successful Goods Receipt shows **Open this receipt in Supplier Invoice**. The new page preselects that receipt. The isolated integration regression posts a receipt, checks one stock movement, invoices it, then verifies a duplicate invoice leaves both stock and billing unchanged.
+
+### Browser retry regression
+
+With PostgreSQL 18 on PATH, run `bash ui/run-local-demo.sh --browser-retry`
+and open the printed loopback URL in a browser once. Use a fresh run for each
+test. It checks a fully received purchase line and uses a test-only relay to
+withhold one successful receipt response and one successful partial-payment
+response after commit. It reloads each page, replays the original request,
+and verifies the stock movement and payment counts in PostgreSQL. The relay
+runs only in this test mode against the isolated database.

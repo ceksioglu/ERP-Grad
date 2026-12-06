@@ -50,7 +50,22 @@ const notes={received:"Goods receipt posted. Stock increased.",already_received:
  invalid_request:"Fill in every field with a valid value.",receipt_pending:"The receipt service is not available.",receipt_rejected:"The receipt was rejected. No stock moved.",
  unavailable:"PostgreSQL could not confirm the result. Retry with the same receipt number; it will not post twice."};
 const fmt=n=>new Intl.NumberFormat("en-GB",{maximumFractionDigits:3}).format(n);
-let data=null,busy=false,receiptNo="",posted=false;
+const demoInstance="__DEMO_INSTANCE__", retryKey="erp.goodsReceipt.retry.v1";
+let data=null,busy=false,receiptNo="",retained=null,expired=false,storageReady=true;
+function restoreReceipt(){
+ try{
+  const state=JSON.parse(sessionStorage.getItem(retryKey));
+  if(state&&state.instance===demoInstance&&state.payload&&state.payload.receipt_no)retained=state;
+  else if(state)sessionStorage.removeItem(retryKey);
+ }catch{storageReady=false}
+}
+function saveReceipt(state){
+ try{
+  if(state)sessionStorage.setItem(retryKey,JSON.stringify(state));
+  else sessionStorage.removeItem(retryKey);
+  return true;
+ }catch{return false}
+}
 function notice(t,err=false){$("notice").textContent=t;$("notice").dataset.error=String(err)}
 function newReceiptNo(){const d=new Date().toISOString().slice(0,10).replaceAll("-","");const r=crypto.getRandomValues(new Uint32Array(1))[0].toString(36).toUpperCase().padStart(7,"0");receiptNo="GR-"+d+"-"+r;$("rno").value=receiptNo}
 function option(value,text){const o=document.createElement("option");o.value=value;o.textContent=text;return o}
@@ -60,25 +75,38 @@ const onHand=(loc,item)=>{const s=data.stock.find(x=>x.location_id===loc&&x.item
 function fillOrders(keep){
  const sel=$("order"),prev=keep?sel.value:"";
  sel.replaceChildren(...data.orders.map(o=>option(o.order_id,o.order_no+" · "+o.status+" · "+o.supplier_name)));
- if(!data.orders.length)sel.append(option("","No open purchase orders"));
- if(prev&&data.orders.some(o=>String(o.order_id)===prev))sel.value=prev;
+ if(!data.orders.length&&!retained)sel.append(option("","No open purchase orders"));
+ if(retained){
+  const id=String(retained.payload.order_id);
+  if(!data.orders.some(o=>String(o.order_id)===id))sel.append(option(id,retained.orderLabel));
+  sel.value=id;
+ }else if(prev&&data.orders.some(o=>String(o.order_id)===prev))sel.value=prev;
  fillLines(keep);
 }
 function fillLines(keep){
  const o=order(),sel=$("line"),prev=keep?sel.value:"";
  sel.replaceChildren(...(o?o.lines:[]).map(l=>option(l.order_line_id,"Line "+l.line_no+" · "+l.item_code+" "+l.item_name+" · "+fmt(l.remaining)+" "+l.unit+" remaining")));
- if(prev&&o&&o.lines.some(l=>String(l.order_line_id)===prev))sel.value=prev;
- $("order-info").textContent=o?"Ordered "+o.ordered_on+" · "+o.lines.length+" open line(s)":"–";
+ if(retained){
+  const id=String(retained.payload.order_line_id);
+  if(!o||!o.lines.some(l=>String(l.order_line_id)===id))sel.append(option(id,retained.lineLabel));
+  sel.value=id;
+ }else if(prev&&o&&o.lines.some(l=>String(l.order_line_id)===prev))sel.value=prev;
+ $("order-info").textContent=retained?"Original receipt details are kept for retry.":o?"Ordered "+o.ordered_on+" · "+o.lines.length+" open line(s)":"–";
  show();
 }
 function show(){
- const l=line(),loc=Number($("location").value);
+ const l=retained?retained.item:line(),loc=Number($("location").value);
  if(!l||!loc){$("balance").textContent="–";$("item").textContent="–";$("where").textContent="";}
  else{const L=data.locations.find(x=>x.location_id===loc);$("balance").textContent=fmt(onHand(loc,l.item_id));$("item").textContent=l.item_code+" · "+l.unit;$("where").textContent=L.name+" · "+L.code;
   if(!$("qty").value)$("qty").placeholder="Up to "+fmt(l.remaining)}
  controls();
 }
-function controls(){$("post").disabled=busy||!line()||!$("location").value;$("new").disabled=busy}
+function controls(){
+ $("post").textContent=retained?"Retry same receipt":"Post goods receipt";
+ $("post").disabled=busy||expired||!storageReady||!data||(!retained&&(!line()||!$("location").value));
+ $("new").disabled=busy||expired||!storageReady||!data||!!(retained&&!retained.confirmed);
+ for(const id of ["order","line","location","qty","dn"])$(id).disabled=busy||expired||!!retained;
+}
 function drawRecent(){
  $("empty").hidden=!!data.recent.length;$("recent").hidden=!data.recent.length;
  $("rows").replaceChildren(...data.recent.map(r=>{const tr=document.createElement("tr");
@@ -90,40 +118,77 @@ async function load(keep){
  $("receiver").textContent=data.receiver?"Received by "+data.receiver.name+" on "+data.today:"";
  fillOrders(keep);drawRecent();
 }
-// A posted receipt keeps its number so "Retry same receipt" shows the duplicate guard.
-// Editing any field afterwards starts a new receipt with a new number.
-function edited(){$("invoice-link").hidden=true;$("invoice-link").removeAttribute("href");if(posted){posted=false;newReceiptNo();$("post").textContent="Post goods receipt"}$("delta").textContent=""}
-function resetForm(){posted=true;edited();$("qty").value="";$("dn").value="";show()}
-$("order").addEventListener("change",()=>{edited();fillLines(false)});
-["line","location"].forEach(id=>$(id).addEventListener("change",()=>{edited();show()}));
-["qty","dn"].forEach(id=>$(id).addEventListener("input",edited));
-$("new").onclick=()=>{resetForm();notice("New receipt started.")};
+function hideInvoice(){
+ const link=$("invoice-link");link.hidden=true;link.removeAttribute("href");
+}
+function linkInvoice(payload){
+ const link=$("invoice-link"),base=link.dataset.url;
+ if(!base)return;
+ const url=new URL(base);url.searchParams.set("receipt",payload.receipt_no);
+ if(new URLSearchParams(location.search).get("lang")==="tr")url.searchParams.set("lang","tr");
+ link.href=url.href;link.hidden=false;
+}
+function unlock(clearFields){
+ if(!saveReceipt(null))storageReady=false;
+ retained=null;newReceiptNo();hideInvoice();$("delta").textContent="";
+ if(clearFields){$("qty").value="";$("dn").value=""}
+ if(data)fillOrders(true);
+ controls();
+}
+$("order").addEventListener("change",()=>fillLines(false));
+["line","location"].forEach(id=>$(id).addEventListener("change",show));
+$("new").onclick=()=>{if(!$("new").disabled){unlock(true);notice("New receipt started.")}};
 $("form").onsubmit=async e=>{
- e.preventDefault();if(busy)return;
+ e.preventDefault();if($("post").disabled)return;
  const l=line(),loc=Number($("location").value);
- const payload={order_id:Number($("order").value),order_line_id:l.order_line_id,location_id:loc,
-  accepted_quantity:$("qty").value.trim(),receipt_no:receiptNo,delivery_note_no:$("dn").value.trim()};
- const before=onHand(loc,l.item_id),item=l.item_id;
+ const state=retained||{
+  instance:demoInstance,confirmed:false,
+  payload:{order_id:Number($("order").value),order_line_id:l.order_line_id,location_id:loc,
+   accepted_quantity:$("qty").value.trim(),receipt_no:receiptNo,delivery_note_no:$("dn").value.trim()},
+  item:{item_id:l.item_id,item_code:l.item_code,unit:l.unit},
+  orderLabel:$("order").selectedOptions[0].textContent,lineLabel:$("line").selectedOptions[0].textContent
+ };
+ // Persist before the request leaves the browser, including an exact retry of a closed line.
+ if(!saveReceipt(state)){
+  storageReady=false;controls();notice("This tab cannot keep the request safely. Enable browser storage and reload.",true);return;
+ }
+ retained=state;
+ const payload=state.payload,item=state.item.item_id,before=onHand(payload.location_id,item);
  busy=true;controls();notice("Posting…");
  try{
-  const r=await fetch("/api/goods-receipt",{method:"POST",headers:{"Content-Type":"application/json","X-ERP-Demo":"1"},body:JSON.stringify(payload)});
+  const r=await fetch("/api/goods-receipt",{method:"POST",headers:{"Content-Type":"application/json","X-ERP-Demo":"1","X-ERP-Demo-Instance":demoInstance},body:JSON.stringify(payload)});
   const x=await r.json();
-  let fresh=true;try{await load(true)}catch{fresh=false}
-  const after=fresh?onHand(loc,item):before;
-  if(x.result==="received"||x.result==="already_received"){
+  if(r.ok&&(x.result==="received"||x.result==="already_received")){
+   retained={...state,confirmed:true};saveReceipt(retained);
+   let fresh=true;try{await load(true)}catch{fresh=false}
+   const after=fresh?onHand(payload.location_id,item):before;
    if(fresh)$("delta").textContent=fmt(before)+" → "+fmt(after)+(after>before?" (+"+fmt(after-before)+")":" (no change)");
    notice(notes[x.result]+" Receipt "+payload.receipt_no+"."+(fresh?"":" Stock display could not refresh."));
-   const link=$("invoice-link"),base=link.dataset.url;
-   if(base){
-    const url=new URL(base);url.searchParams.set("receipt",payload.receipt_no);
-    if(new URLSearchParams(location.search).get("lang")==="tr")url.searchParams.set("lang","tr");
-    link.href=url.href;link.hidden=false;
-   }
-   posted=true;$("post").textContent="Retry same receipt";
-  }else notice(notes[x.result]||notes.receipt_rejected,true);
- }catch{notice(notes.unavailable,true)}
+   linkInvoice(payload);
+  }else if(x.result==="demo_restarted"){
+   expired=true;unlock(true);notice("The demo restarted. The old receipt was not resent. Reload to use the new demo.",true);
+  }else if(r.status===400||r.status===409){
+   unlock(false);notice(notes[x.result]||notes.receipt_rejected,true);
+  }else{
+   notice(state.confirmed?"Receipt "+payload.receipt_no+" was already confirmed. Its latest retry could not be confirmed.":notes.unavailable,true);
+  }
+ }catch{
+  notice(state.confirmed?"Receipt "+payload.receipt_no+" was already confirmed. Its latest retry could not be confirmed.":notes.unavailable,true);
+ }
  finally{busy=false;controls()}
 };
-newReceiptNo();
-load(false).then(()=>notice(data.orders.length?"Ready. Choose an order, line and location.":"No APPROVED or SENT orders with open quantity.")).catch(()=>notice("The demo database is unavailable.",true));
+restoreReceipt();
+if(retained){
+ receiptNo=retained.payload.receipt_no;$("rno").value=receiptNo;
+ $("qty").value=retained.payload.accepted_quantity;$("dn").value=retained.payload.delivery_note_no;
+}else newReceiptNo();
+controls();
+load(false).then(()=>{
+ if(!storageReady){notice("Browser storage is unavailable. Receipts cannot be posted safely.",true);return;}
+ if(retained){
+  $("location").value=String(retained.payload.location_id);show();
+  if(retained.confirmed){notice("Receipt "+receiptNo+" was confirmed. Retry it or start a new receipt.");linkInvoice(retained.payload)}
+  else notice(notes.unavailable,true);
+ }else notice(data.orders.length?"Ready. Choose an order, line and location.":"No APPROVED or SENT orders with open quantity.");
+}).catch(()=>notice("The demo database is unavailable.",true));
 </script></html>

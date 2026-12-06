@@ -4,10 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 mode=${1:-}
-case "$mode" in ""|--smoke|--test-o2c) ;; *) echo "Usage: $0 [--smoke|--test-o2c]" >&2; exit 2;; esac
+case "$mode" in ""|--smoke|--test-o2c|--browser-retry) ;; *) echo "Usage: $0 [--smoke|--test-o2c|--browser-retry]" >&2; exit 2;; esac
 base=${ERP_PREVIEW_BASE_PORT:-48900}
-if [[ ! "$base" =~ ^[1-9][0-9]{3,4}$ ]] || (( base + 5 > 65535 )); then
-  echo "ERP_PREVIEW_BASE_PORT must be between 1000 and 65530" >&2
+if [[ ! "$base" =~ ^[1-9][0-9]{3,4}$ ]] || (( base + 6 > 65535 )); then
+  echo "ERP_PREVIEW_BASE_PORT must be between 1000 and 65529" >&2
   exit 2
 fi
 ports=("$base" "$((base+1))" "$((base+2))" "$((base+3))" "$((base+4))" "$((base+5))")
@@ -68,6 +68,10 @@ for i in 0 1 2 3 4 5; do
   fi
 done
 echo "All 13 dashboard and workflow endpoints responded successfully."
+if [[ "$mode" == "--browser-retry" ]]; then
+  python3 ui/p2p-browser-retry-test.py "$((base+6))"
+  exit 0
+fi
 if [[ "$mode" == "--smoke" ]]; then
   dashboard=$(curl --silent --show-error --fail "$ERP_PREVIEW_HOME")
   [[ "$dashboard" == *"$ERP_PREVIEW_PRODUCTION_OPS"* && "$dashboard" == *"$ERP_PREVIEW_O2C_FINANCE"* ]]

@@ -1,6 +1,7 @@
 """Local-only PR #6 stock workflow, backed by an isolated seeded PostgreSQL copy."""
 import argparse
 from html import escape
+from hashlib import sha256
 from urllib.parse import urlsplit
 import json
 import os
@@ -76,6 +77,12 @@ def receipt_params(body, receiver, today):
     return dict(data, received_by=receiver, received_on=today)
 
 
+def receipt_demo_instance():
+    # The runner creates a fresh socket directory for each isolated demo database.
+    identity = "\0".join(os.environ.get(k, "") for k in ("PGHOST", "PGPORT", "ERP_DATABASE"))
+    return sha256(identity.encode()).hexdigest()
+
+
 def psql_json(extra):
     env = dict(os.environ, PGCONNECT_TIMEOUT="3")
     env["PGOPTIONS"] = "-c statement_timeout=3500"
@@ -114,7 +121,8 @@ class StockHandler(BaseHTTPRequestHandler):
                     or parsed.password is not None or parsed.query or parsed.fragment):
                 invoice_url = ""
             html = (ROOT / "goods-receipt.html").read_text(encoding="utf-8")
-            return self.respond(200, html.replace("__INVOICE_URL__", escape(invoice_url, quote=True)).encode(),
+            html = html.replace("__INVOICE_URL__", escape(invoice_url, quote=True))
+            return self.respond(200, html.replace("__DEMO_INSTANCE__", receipt_demo_instance()).encode(),
                                 "text/html; charset=utf-8")
         if self.path == "/api/goods-receipt":
             try:
@@ -137,6 +145,9 @@ class StockHandler(BaseHTTPRequestHandler):
                 or not 0 < int(self.headers["Content-Length"]) <= 2048):
             return self.reply_json(400, {"result": "invalid_request"})
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        instance = self.headers.get("X-ERP-Demo-Instance")
+        if instance is not None and instance != receipt_demo_instance():
+            return self.reply_json(409, {"result": "demo_restarted"})
         if not self.server.receipt_sql.is_file():
             return self.reply_json(503, {"result": "receipt_pending"})
         try:

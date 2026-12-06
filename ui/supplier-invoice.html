@@ -40,7 +40,7 @@
 const $=id=>document.getElementById(id);
 const tr=new URLSearchParams(location.search).get("lang")==="tr";
 const labels={
- title:["Supplier invoice","Tedarikçi faturası"],intro:["Choose a posted goods receipt. Record the invoice and compare it with the purchase order. Isolated demo only; no approval or payment.","İşlenmiş bir mal kabulü seçip faturayı kaydet ve satın alma emriyle karşılaştır. Yalnızca demo; onay ve ödeme kayıtları gerçek para hareketi oluşturmaz."],
+ title:["Supplier invoice","Tedarikçi faturası"],intro:["Choose a posted goods receipt. Record the invoice and compare it with the purchase order. Isolated demo only; approval and payment records do not move real money.","İşlenmiş bir mal kabulü seçip faturayı kaydet ve satın alma emriyle karşılaştır. Yalnızca demo; onay ve ödeme kayıtları gerçek para hareketi oluşturmaz."],
  entry:["Invoice entry","Fatura girişi"],receipt:["Goods receipt","Mal kabulü"],invoiceNo:["Invoice number","Fatura numarası"],issued:["Issue date","Fatura tarihi"],due:["Due date","Vade"],quantity:["Invoiced quantity","Faturalanan miktar"],price:["Invoice unit price","Faturadaki birim fiyat"],taxRate:["VAT rate (%)","KDV oranı (%)"],subtotal:["Subtotal","Ara toplam"],tax:["VAT","KDV"],total:["Total","Genel toplam"],record:["Record invoice","Faturayı kaydet"],reload:["Refresh from database","Veritabanından yenile"],match:["Three-way match","Üçlü eşleştirme"],recorded:["Recorded invoice","Kayıtlı fatura"],disclaimer:["A negative quantity difference may mean partial billing. Variances are for review; they do not approve or pay the invoice.","Negatif miktar farkı kısmi faturalama olabilir. Farklar inceleme içindir; faturayı onaylamaz veya ödemez."],
  available:["Available to bill","Faturalanabilir"],orderPrice:["Order unit price","Siparişteki birim fiyat"],ordered:["Ordered","Sipariş edilen"],accepted:["Accepted","Kabul edilen"],billed:["Billed","Faturalanan"],quantityVariance:["Quantity difference","Miktar farkı"],priceVariance:["Unit price difference","Birim fiyat farkı"],amountVariance:["Net amount difference","Net tutar farkı"],noHistory:["No invoice recorded yet.","Henüz fatura yok."],empty:["No demo receipt has a quantity left to bill.","Faturalanabilir miktarı kalan demo mal kabulü yok."],saved:["Invoice recorded as received: ","Fatura alındı olarak kaydedildi: "],loading:["Loading…","Yükleniyor…"],unavailable:["Could not verify the invoice. Refresh and check the reference before retrying.","Fatura doğrulanamadı. Tekrar denemeden önce yenileyip numarayı kontrol et."],duplicate_invoice:["This invoice number already exists for the supplier.","Bu fatura numarası tedarikçide zaten kayıtlı."],overbilling:["Quantity is above the accepted and unbilled amount.","Miktar, kabul edilen ve henüz faturalanmayan miktarı aşıyor."],invalid_input:["Check the invoice fields.","Fatura alanlarını kontrol et."],receipt_not_available:["That receipt is no longer available.","Bu mal kabulü artık seçilemiyor."],notUpdated:["Could not refresh the list.","Liste yenilenemedi."]
 };
@@ -59,14 +59,49 @@ Object.assign(labels,{
  payment_request_conflict:["Payment reference belongs to a different request.","Ödeme referansı farklı bir isteğe ait."],
  invalid_payment:["Check the payment amount and date.","Ödeme tutarını ve tarihini kontrol et."],
  invoice_not_found:["Invoice not found.","Fatura bulunamadı."],
- payment_pending:["The payment response is unconfirmed. Retry the same request.","Ödeme yanıtı alınamadı. Aynı isteği tekrar dene."]
+ retryPayment:["Retry same demo payment","Aynı demo ödemesini tekrar dene"],
+ payment_pending:["The payment response is unconfirmed. Retry the same request.","Ödeme yanıtı alınamadı. Aynı isteği tekrar dene."],
+ payment_storage_unavailable:["This tab could not save the request for safe retries. No payment was sent.","Bu sekme güvenli tekrar için isteği kaydedemedi. Ödeme gönderilmedi."],
+ payment_storage_locked:["This tab could not clear the recovery record. Reload and retry the same request.","Bu sekme bekleyen işlem kaydını silemedi. Yenileyip aynı isteği tekrar dene."],
+ demo_changed:["The demo database changed. Refresh before starting a new payment.","Demo veritabanı değişti. Yeni ödemeye başlamadan önce yenile."],
+ invalid_payment_input:["Check the payment amount and date.","Ödeme tutarını ve tarihini kontrol et."]
 });
 const t=k=>labels[k]?.[tr?1:0]??labels.unavailable[tr?1:0];
 document.documentElement.lang=tr?"tr":"en";
 document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
 let model={receipts:[],history:[]}, busy=false, stale=true;
 let incomingReceipt=new URLSearchParams(location.search).get("receipt");
-let payBusy=false,pendingPay=null;
+let payBusy=false,pendingPay=null,demoInstance=null;
+const paymentStorageKey="erp-grad:supplier-payment:v1";
+const knownPaymentRejections={
+ invalid_input:400, invalid_payment:400, invoice_not_found:404,
+ invoice_not_approved:409,payment_exceeds_balance:409,payment_before_invoice:409,
+ payment_request_conflict:409,forbidden:403
+};
+function setPendingPayment(dto){
+ // Persist before using a new UUID, and change in-memory state only after storage succeeds.
+ if(dto)sessionStorage.setItem(paymentStorageKey,JSON.stringify({instance:demoInstance,dto}));
+ else sessionStorage.removeItem(paymentStorageKey);
+ pendingPay=dto;
+}
+function restorePendingPayment(instance){
+ if(!/^[a-f0-9]{64}$/.test(instance))throw Error("Missing demo identity");
+ if(demoInstance===instance)return;
+ const changed=demoInstance!==null;
+ let restored=null;
+ try{
+  const raw=sessionStorage.getItem(paymentStorageKey);
+  const saved=raw===null?null:JSON.parse(raw);
+  const d=saved?.dto;
+  if(saved?.instance===instance&&d&&Number.isInteger(d.invoice_id)&&d.invoice_id>0&&
+    /^[0-9a-f-]{36}$/.test(d.request_id)&&typeof d.amount==="string"&&typeof d.paid_on==="string"){
+   restored=d;
+  }else if(raw!==null)sessionStorage.removeItem(paymentStorageKey);
+ }catch{/* New requests still fail closed if their storage write fails. */}
+ demoInstance=instance;pendingPay=restored;
+ if(restored)$("payNotice").textContent=t("payment_pending");
+ else if(changed)$("payNotice").textContent=t("demo_changed");
+}
 const currentInvoice=()=>model.history.find(i=>String(i.invoice_id)===$("history").value);
 $("paid_on").value=new Date().toISOString().slice(0,10);
 function paymentControls(reset=false){
@@ -75,9 +110,14 @@ function paymentControls(reset=false){
  const hasDiff=active&&inv.status==="RECEIVED"&&inv.has_price_variance;
  $("ackWrap").hidden=!hasDiff;$("ackWrap").style.display=hasDiff?"grid":"none";
  if(reset){$("ack").checked=false;if(!pendingPay)$("pay_amount").value=inv?inv.balance_due:""}
+ if(pendingPay){
+  $("pay_amount").value=pendingPay.amount;
+  $("paid_on").value=pendingPay.paid_on;
+ }
+ $("history").disabled=!!pendingPay||payBusy;
  $("approve").disabled=payBusy||busy||!active||inv.status!=="RECEIVED"||(hasDiff&&!$("ack").checked)||!!pendingPay;
- const samePending=pendingPay&&String(pendingPay.invoice_id)===$("history").value;
- $("pay").disabled=payBusy||busy||(!samePending&&(!active||inv.status!=="APPROVED"||Number(inv.balance_due)<=0||!!pendingPay));
+ $("pay").textContent=t(pendingPay?"retryPayment":"pay");
+ $("pay").disabled=payBusy||busy||!demoInstance||(!pendingPay&&(!active||inv.status!=="APPROVED"||Number(inv.balance_due)<=0));
  $("pay_amount").disabled=payBusy||!!pendingPay;
  $("paid_on").disabled=payBusy||!!pendingPay;
 }
@@ -85,11 +125,24 @@ async function settlement(kind,dto){
  payBusy=true;paymentControls();
  let confirmed=null;
  try{
-  const r=await fetch("/api/supplier-invoice/"+kind,{method:"POST",headers:{"Content-Type":"application/json","X-ERP-Demo":"1"},body:JSON.stringify(dto)});
+  const r=await fetch("/api/supplier-invoice/"+kind,{method:"POST",headers:{"Content-Type":"application/json","X-ERP-Demo":"1","X-ERP-Demo-Instance":demoInstance},body:JSON.stringify(dto)});
   const data=await r.json();
-  if(r.status>=500)throw Error();
-  if(kind==="pay")pendingPay=null;
-  if(!r.ok){$("payNotice").textContent=t(data.result);return}
+  if(r.status===409&&data.result==="demo_changed"){
+   stale=true;
+   $("payNotice").textContent=t("demo_changed");
+   await refresh();
+   return;
+  }
+  if(kind==="pay"){
+   const success=r.status===200&&["paid","already_paid"].includes(data.result);
+   const rejected=!r.ok&&knownPaymentRejections[data.result]===r.status;
+   if(!success&&!rejected)throw Error("Unconfirmed payment response");
+   try{setPendingPayment(null)}catch{
+    $("payNotice").textContent=t("payment_storage_locked");
+    return;
+   }
+  }else if(r.status>=500)throw Error();
+  if(!r.ok){$("payNotice").textContent=t(kind==="pay"&&data.result==="invalid_input"?"invalid_payment_input":data.result);return}
   confirmed=t(data.result);
   $("payNotice").textContent=confirmed;
   await refresh(dto.invoice_id);
@@ -103,7 +156,11 @@ $("payForm").onsubmit=e=>{
  e.preventDefault();
  if($("pay").disabled)return;
  if(!pendingPay){
-  pendingPay={invoice_id:currentInvoice().invoice_id,request_id:crypto.randomUUID(),amount:$("pay_amount").value,paid_on:$("paid_on").value};
+  const dto={invoice_id:currentInvoice().invoice_id,request_id:crypto.randomUUID(),amount:$("pay_amount").value,paid_on:$("paid_on").value};
+  try{setPendingPayment(dto)}catch{
+   $("payNotice").textContent=t("payment_storage_unavailable");
+   return;
+  }
  }
  return settlement("pay",pendingPay);
 };
@@ -146,7 +203,9 @@ async function refresh(invoice){
  stale=true;
  const r=await fetch("/api/supplier-invoice");
  if(!r.ok)throw Error();
- model=await r.json();
+ const fresh=await r.json();
+ restorePendingPayment(fresh.demo_instance);
+ model=fresh;
  options("receipt",model.receipts,"receipt_line_id",r=>[r.receipt_no,r.item_code].join(" · "));
  if(incomingReceipt){
   const found=model.receipts.find(r=>r.receipt_no===incomingReceipt);
@@ -155,7 +214,8 @@ async function refresh(invoice){
   incomingReceipt=null;
  }
  options("history",model.history,"invoice_id",i=>i.invoice_no+" · "+i.order_no+" · "+i.total+" "+i.currency);
- if(invoice)$("history").value=String(invoice);
+ if(pendingPay)$("history").value=String(pendingPay.invoice_id);
+ else if(invoice)$("history").value=String(invoice);
  stale=false;changeReceipt();match(currentInvoice());paymentControls(true);
 }
 async function load(){if(busy)return;busy=true;preview();notice(t("loading"));try{await refresh();notice("")}catch{notice(t("notUpdated"),true)}finally{busy=false;preview()}}

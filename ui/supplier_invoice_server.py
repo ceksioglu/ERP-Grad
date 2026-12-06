@@ -1,5 +1,6 @@
-"""Supplier invoice UI for the isolated local demo; no approvals or payments."""
+"""Supplier invoice approval and simulated settlement in the isolated local demo."""
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -12,6 +13,10 @@ from uuid import UUID
 from server import Handler, ROOT, read_view
 
 DEMO_DBS = {"erp_grad_pr6_integrated_demo", "erp_grad_pr6_integrated_verify"}
+# The isolated runner creates a new socket directory for every database.
+DEMO_INSTANCE = hashlib.sha256(
+    (os.getenv("PGHOST", "") + ":" + os.getenv("PGPORT", "") + ":" + os.getenv("ERP_DATABASE", "")).encode()
+).hexdigest()
 RECEIPTS = """
 SELECT r.receipt_line_id, g.receipt_no, o.order_no, s.supplier_name, o.currency_code,
        i.item_code, r.accepted_quantity::text AS accepted,
@@ -53,7 +58,7 @@ class SupplierInvoiceHandler(Handler):
         if path != "/api/supplier-invoice":
             return super().do_GET()
         try:
-            return self.reply(200, {"receipts": read_view(RECEIPTS), "history": read_view(HISTORY)})
+            return self.reply(200, {"receipts": read_view(RECEIPTS), "history": read_view(HISTORY), "demo_instance": DEMO_INSTANCE})
         except (subprocess.SubprocessError, OSError, ValueError):
             return self.reply(503, {"result": "unavailable"})
 
@@ -66,6 +71,9 @@ class SupplierInvoiceHandler(Handler):
                 or self.headers.get("Transfer-Encoding") is not None):
             return self.reply(403, {"result": "forbidden"})
         if self.path in {"/api/supplier-invoice/approve","/api/supplier-invoice/pay"}:
+            instance = self.headers.get("X-ERP-Demo-Instance")
+            if instance is not None and instance != DEMO_INSTANCE:
+                return self.reply(409, {"result": "demo_changed"})
             return self.approval_or_payment(self.path.endswith("/approve"))
         if self.path != "/api/supplier-invoice":
             return self.reply(404, {"result": "not_found"})

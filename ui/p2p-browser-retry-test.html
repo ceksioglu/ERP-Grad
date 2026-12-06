@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>P2P browser retry regression</title>
+<h1>P2P browser retry regression</h1>
+<p>Run once per fresh, isolated database. The proxy drops responses only after PostgreSQL has committed.</p>
+<pre id="result">Running…</pre>
+<iframe title="ERP test application" style="width:100%;height:680px"></iframe>
+<script>
+const frame=document.querySelector("iframe"), out=document.querySelector("#result");
+function check(ok,msg){if(!ok)throw Error(msg)}
+const el=id=>frame.contentDocument.getElementById(id);
+const live=()=>fetch("/test-evidence").then(r=>r.json());
+const notes=[];
+const report=s=>{notes.push(s);out.textContent=notes.join("\n")};
+async function wait(test,msg){
+ for(let i=0;i<100;i++){if(await test())return;await new Promise(r=>setTimeout(r,80))}
+ throw Error(msg);
+}
+async function nav(path){
+ await new Promise(resolve=>{frame.addEventListener("load",resolve,{once:true});frame.src=path});
+}
+async function reload(){
+ await new Promise(resolve=>{frame.addEventListener("load",resolve,{once:true});frame.contentWindow.location.reload()});
+}
+function set(id,v,event="input"){el(id).value=v;el(id).dispatchEvent(new frame.contentWindow.Event(event,{bubbles:true}))}
+function choose(id,name){const option=[...el(id).options].find(o=>o.textContent.includes(name)); check(option,"Missing "+name);set(id,option.value,"change")}
+async function post(path,dto){
+ const r=await fetch(path,{method:"POST",headers:{"X-ERP-Demo":"1","Content-Type":"application/json"},body:JSON.stringify(dto)});
+ const b=await r.json();check(r.ok,JSON.stringify(b));return b;
+}
+(async()=>{
+ const baseline=(await live()).db;
+ await nav("/goods-receipt");
+ await wait(()=>!el("post").disabled,"Receipt page did not initialize");
+ choose("order","GR-DEMO-PO-1");choose("line","Line 1 ·");
+ set("qty","20");set("dn","BROWSER-RETRY-FULL");el("post").click();
+ await wait(()=>!el("post").disabled&&el("notice").textContent.includes("Stock increased"),"Full receipt did not commit, or retry disabled after line closed");
+ el("post").click();
+ await wait(async()=> (await live()).sent["goods-receipt"].some(x=>x.result==="already_received"),"Closed line was not replayed");
+ await wait(()=>!el("new").disabled,"Could not start a fresh receipt");
+ report("PASS: closing a purchase line leaves its original receipt retryable.");
+ el("new").click();choose("order","GR-DEMO-PO-2");choose("line","Line 1 ·");
+ set("qty","1");set("dn","BROWSER-RETRY-LOST");el("post").click();
+ await wait(async()=> (await live()).sent["goods-receipt"].some(x=>x.dropped),"Receipt success was not withheld");
+ await reload();
+ await wait(()=>el("post")?.textContent.includes("Retry")&&!el("post").disabled,"Receipt retry was not restored after reload");
+ let ev=await live();check(ev.sent["goods-receipt"].length===3,"Receipt resent automatically");
+ el("post").click();
+ await wait(async()=> (await live()).sent["goods-receipt"].length===4,"Receipt retry did not reach PostgreSQL");
+ ev=await live();
+ const gr=ev.sent["goods-receipt"];check(gr[3].result==="already_received"&&JSON.stringify(gr[2].dto)===JSON.stringify(gr[3].dto),"Receipt retry changed payload or posted again");
+ check(ev.db.receipts===2&&ev.db.movements===2,"Unexpected receipt or inventory movement count");
+ report("PASS: lost receipt response, reload, same payload, no duplicate stock.");
+ const model=await fetch("/api/supplier-invoice").then(r=>r.json());
+ const receipt=model.receipts.find(x=>x.receipt_no==="GR-INV-UI-101");check(receipt,"Invoice fixture missing");
+ const created=await post("/api/supplier-invoice",{receipt_line_id:receipt.receipt_line_id,invoice_no:"BROWSER-RETRY-INV",issued_on:"2026-12-03",due_on:"2027-01-02",quantity:"1",unit_price:"100",tax_rate:"20"});
+ await post("/api/supplier-invoice/approve",{invoice_id:created.invoice.invoice_id,acknowledge:false});
+ await nav("/supplier-invoice");
+ await wait(()=>!el("pay").disabled,"Payment form did not initialize");
+ choose("history","BROWSER-RETRY-INV");set("pay_amount","40.00");el("pay").click();
+ await wait(async()=> (await live()).sent["supplier-invoice/pay"].some(x=>x.dropped),"Payment success was not withheld");
+ await reload();
+ await wait(()=>el("pay")?.textContent.includes("Retry")&&!el("pay").disabled,"Payment retry was not restored after reload");
+ ev=await live();check(ev.sent["supplier-invoice/pay"].length===1,"Payment resent automatically");
+ check(Number(el("pay_amount").value)===40&&el("pay_amount").disabled,"Original payment amount was not locked");
+ el("pay").click();
+ await wait(async()=> (await live()).sent["supplier-invoice/pay"].length===2,"Payment retry did not reach PostgreSQL");
+ ev=await live();
+ const pay=ev.sent["supplier-invoice/pay"];check(pay[1].result==="already_paid"&&JSON.stringify(pay[0].dto)===JSON.stringify(pay[1].dto),"Payment retry changed payload or posted again");
+ check(ev.db.headers===baseline.headers+1&&ev.db.allocations===baseline.allocations+1&&ev.db.paid===40,"Unexpected payment ledger or balance");
+ report("PASS: lost partial-payment response, reload, same UUID, one ledger entry, one allocation, 40 TRY paid.");
+ report("ALL BROWSER CHECKS PASSED");
+})().catch(e=>report("FAIL: "+e.message));
+</script>
