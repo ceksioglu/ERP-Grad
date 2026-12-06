@@ -7,5 +7,6 @@
 \ir manufacturing-tests.sql
 \ir purchasing-tests.sql
 \ir supplier-invoice-tests.sql
+\ir purchasing-seed-chain-tests.sql
 \ir full-cycle-test.sql
 \ir consistency-checks.sql

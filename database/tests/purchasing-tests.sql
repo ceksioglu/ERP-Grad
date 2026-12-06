@@ -69,6 +69,17 @@ BEGIN
     UPDATE purchasing.goods_receipt_line SET billed_quantity = billed_quantity + 8 WHERE receipt_line_id = receipt_line;
     PERFORM pg_temp.must_fail('billed_within_accepted', format('UPDATE purchasing.goods_receipt_line SET billed_quantity = billed_quantity + 8 WHERE receipt_line_id = %s', receipt_line));
 
+    -- Use the same item, supplier and currency so only the document chain can reject the mismatch.
+    INSERT INTO purchasing.supplier_invoice (invoice_no, order_id, supplier_id, currency_code, issued_on, due_on, recorded_by, subtotal_amount, tax_amount)
+    VALUES ('TEST-CROSS-PO', other_purchase, seller, 'TRY', '2026-11-05', '2026-12-05', person, 100, 20)
+    RETURNING invoice_id INTO other_invoice;
+    PERFORM pg_temp.must_fail('invoice_line_matches_receipt', format(
+        'INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_id, receipt_line_id, item_id, quantity, unit_price, tax_rate) VALUES (%s, 1, %s, %s, %s, 1, 100, 20)',
+        other_invoice, other_purchase, receipt_line, board));
+    PERFORM pg_temp.must_fail('invoice_line_matches_invoice', format(
+        'INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_id, receipt_line_id, item_id, quantity, unit_price, tax_rate) VALUES (%s, 1, %s, %s, %s, 1, 100, 20)',
+        other_invoice, purchase, receipt_line, board));
+
     -- Payment
     PERFORM pg_temp.must_fail('paid_invoice_has_approver', format('UPDATE purchasing.supplier_invoice SET paid_amount = 960 WHERE invoice_id = %s', invoice));
     UPDATE purchasing.supplier_invoice SET status = 'APPROVED', approved_by = person WHERE invoice_id = invoice;
