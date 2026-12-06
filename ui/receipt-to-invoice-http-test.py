@@ -7,6 +7,7 @@ import subprocess
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
+from uuid import uuid4
 
 DB = "erp_grad_pr6_integrated_verify"
 assert os.environ.get("ERP_DATABASE") == DB and "/erp6ui." in os.environ.get("PGHOST", "")
@@ -81,4 +82,25 @@ assert call(I, invoice, 409)["result"] == "duplicate_invoice"
 after = snapshot()
 assert after == dict(received, invoices=1, financial_state=[["RECEIVED",0.0,None]]), after
 assert not any(r["receipt_no"] == receipt["receipt_no"] for r in call(I)["receipts"])
-print("PASS: fresh receipt appears in invoice screen; stock +1 once; net 105.00 + VAT 21.00 = 126.00; full duplicate leaves one invoice, no approval/payment")
+invoice_id = i["invoice_id"]
+assert type(invoice_id) is int
+payment = dict(invoice_id=invoice_id, request_id=str(uuid4()), amount="126.00", paid_on=issued.isoformat())
+
+
+def allocations():
+    return db(f"""SELECT json_build_array(count(*), COALESCE(sum(amount),0))
+        FROM purchasing.supplier_payment_allocation WHERE invoice_id={invoice_id}""")
+
+
+assert call(I + "/pay", payment, 409)["result"] == "invoice_not_approved"
+assert snapshot() == after and allocations() == [0, 0]
+approval = dict(invoice_id=invoice_id, acknowledge=False)
+assert call(I + "/approve", approval, 409)["result"] == "price_difference_needs_review"
+assert call(I + "/approve", dict(approval, acknowledge=True))["result"] == "approved"
+paid = call(I + "/pay", payment)
+assert paid["result"] == "paid" and Decimal(str(paid["balance_due"])) == 0, paid
+assert call(I + "/pay", payment) == dict(paid, result="already_paid")
+final = snapshot()
+assert final == dict(after, financial_state=[["APPROVED", 126.0, final["financial_state"][0][2]]]), final
+assert final["financial_state"][0][2] is not None and allocations() == [1, 126]
+print("PASS: one receipt -> one stock increase -> one invoice (105.00 + 21.00 VAT) -> approval required -> one 126.00 demo payment, zero balance after replay")
