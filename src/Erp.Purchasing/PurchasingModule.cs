@@ -11,6 +11,6 @@ public sealed class PurchasingModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-    // Stub: ziyad-21 adds this module's services here, starting at kick-off.
+        // Stub: ziyad-21 adds this module's services here, starting at kick-off.
     }
 }

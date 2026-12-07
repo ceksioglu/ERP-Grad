@@ -11,6 +11,6 @@ public sealed class HrModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-    // Stub: gmgunel adds this module's services here, starting at kick-off.
+        // Stub: gmgunel adds this module's services here, starting at kick-off.
     }
 }

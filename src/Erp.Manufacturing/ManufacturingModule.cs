@@ -11,6 +11,6 @@ public sealed class ManufacturingModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-    // Services are added as this module is built.
+        // Services are added as this module is built.
     }
 }
