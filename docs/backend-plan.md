@@ -101,7 +101,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
 | `404` | Not found |
 | `409` | Business rule or state conflict |
 
-- **Paging:** `?page=1&pageSize=50` (maximum 200). Responses are `{ items, page, pageSize, total }`.
+- **Paging:** `?page=1&pageSize=50` (maximum 200). Responses are `{ items, page, pageSize, total }`. Take `[FromQuery] PageRequest paging`, order the query, and return `await query.ToPageAsync(paging, cancellationToken)` (a `Paged<T>`).
 - **Idempotency.** Mark every posting action, one that changes stock, money, a running total or a document's status (ship, receive, pay, issue, approve …), with `[RequiresIdempotencyKey]`. It then needs an `Idempotency-Key: <uuid>` header (400 `idempotency_key_required` without one). Other writes, such as creating a draft, may send one too. A retry with the same key and the same request returns the first response, with `Idempotent-Replayed: true`, and posts nothing new. The same key with a different request, or from another user, gets 409 `idempotency_key_conflict`. The command runner does all of it.
 - **Commands.** A command is a record implementing `ICommand<TResponse>` (or `ICreateCommand<TResponse>` when it creates a document). Its `ICommandHandler<TCommand, TResponse>` is found by `services.AddCommandHandlers(assembly)`. The controller calls `await commands.ExecuteAsync(command, cancellationToken)`.
 - **Errors** are RFC 9457 `ProblemDetails`. The `code` field holds a stable English code (`insufficient_stock`). `title` holds the message, translated.
@@ -114,20 +114,25 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
 
 ## Login and roles
 
-- **Login:** `POST /api/auth/login` returns a JWT. In Swagger, click **Authorize** and paste it.
-- **Accounts:** ASP.NET Identity, each user linked to one employee. Development seeds an Admin and one user per role.
-- **Roles:** `Admin`, `Sales`, `Purchasing`, `Production`, `HR`.
-  - Anyone signed in can read.
-  - Writing needs your cycle's role or `Admin`: `[Authorize(Policy = "Write.Sales")]` and so on.
-  - Salaries can be read by `HR` and `Admin` only.
-- **Who did it:** take the employee from `ICurrentUser.EmployeeId`, never from the request body. Inactive employees are blocked centrally (403 `employee_not_active`).
+- **Login:** `POST /api/auth/login { userName, password }` returns `{ accessToken, tokenType, expiresAt }`, a JWT valid for 8 hours. In Swagger, click **Authorize** and paste the `accessToken`. `GET /api/auth/me` shows who you are.
+- **Development users:** `admin`, `sales`, `production`, `purchasing` and `hr`, one per role, linked to the sample employees E-0001, E-0002, E-0003, E-0004 and E-0006. The API creates them at startup in Development, with the password you chose in `scripts/dev-secrets.sh`.
+- **Accounts:** ASP.NET Identity in the `auth` schema, each account linked to one employee. Admins manage them under `/api/users` (create, roles, reset password, lock, unlock).
+- **Roles:** `Admin`, `Sales`, `Purchasing`, `Production`, `HR` (`ErpRoles`).
+  - Anyone signed in can read. Every endpoint needs a signed-in user unless it says `[AllowAnonymous]`.
+  - Writing needs your cycle's role or `Admin`: put `[Authorize(Policy = ErpPolicies.WriteSales)]` (or `WritePurchasing`, `WriteManufacturing`, `WriteHR`) on every writing action. An architecture test fails if a POST, PUT, PATCH or DELETE action doesn't say who may call it.
+  - Salaries can be read by `HR` and `Admin` only: `ErpPolicies.ReadSalaries`.
+- **Who did it:** take the employee from `ICurrentUser.EmployeeId`, never from the request body.
+- **Inactive employees** (inactive, on leave, suspended, gone, or not started yet) can't sign in, and the command runner refuses their writes with 403 `employee_not_active` (CORE-2, HR-9). You don't check this yourself.
+- **Changes take effect at once:** locking an account, resetting its password or changing its roles ends the tokens it already has.
+- **Requests that contain a password** are marked `[NoIdempotencyKey]`: the command runner would store a hash of the request with the key.
 
 ## Local setup (Docker required)
 
 ```
 docker compose up -d                              # PostgreSQL 18
-dotnet run --project src/Erp.Migrator -- --seed   # schema + sample data + users
-dotnet run --project src/Erp.Api                  # then open /swagger
+dotnet run --project src/Erp.Migrator -- --seed   # schema + sample data
+scripts/dev-secrets.sh                            # once: your token signing key and the development users' password
+dotnet run --project src/Erp.Api                  # creates the development users; then open /swagger
 ```
 
 To start over: `docker compose down -v`, then run the same commands again.
@@ -157,11 +162,15 @@ To start over: `docker compose down -v`, then run the same commands again.
 | Helper | Does |
 |---|---|
 | `class MyTests(ErpApi api) : IClassFixture<ErpApi>` | The real API on your test class's own copy of the sample database |
-| `api.Client(employeeId)` | A client signed in as that employee (until F4 adds `LoginAs(Role)`) |
+| `api.LoginAs(ErpRoles.Production)` | A client signed in as that role's development user (real login) |
+| `api.Anonymous()` | A client that isn't signed in |
+| `api.CreateUserAsync(roles…)` | A new employee with an account; returns the account and a client signed in as it |
+| `api.CreateEmployeeAsync(…)` | A new employee, active or not, for tests about employee status |
 | `client.PostWithKeyAsync(url, body)` | Adds an `Idempotency-Key` header |
 | `Http.ParallelAsync(n, …)` | Sends many requests at once |
 | `response.AssertProblemAsync(status, code)` | Checks an error response |
 | `api.QueryAsync<T>(sql, …)` | Reads a value from your class's database |
+| `api.ExecuteAsync(sql, …)` | Changes your class's database behind the API's back |
 | `api.AssertConsistentAsync()` | Runs the database consistency checks |
 
 - **Coverage:** when your module is finished, add it to `tests/complete-modules.txt`. From then on, CI fails if a constraint in your schemas has no error in your catalogue (and, later, if one of your rules has no tagged test).

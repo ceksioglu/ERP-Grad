@@ -10,9 +10,13 @@ public static class SharedErrors
 
     public static readonly ErpError Unauthorized = Error("unauthorized", StatusCodes.Status401Unauthorized);
 
+    /// <summary>CORE-2, HR-9: the caller's employee is inactive, on leave, suspended or gone.</summary>
+    public static readonly ErpError EmployeeNotActive = Error("employee_not_active", StatusCodes.Status403Forbidden);
+
     public static readonly ErpError IdempotencyKeyRequired = Error("idempotency_key_required", StatusCodes.Status400BadRequest);
     public static readonly ErpError IdempotencyKeyInvalid = Error("idempotency_key_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError IdempotencyKeyConflict = Error("idempotency_key_conflict", StatusCodes.Status409Conflict);
+    public static readonly ErpError IdempotencyKeyNotSupported = Error("idempotency_key_not_supported", StatusCodes.Status400BadRequest);
 
     /// <summary>A posted record was changed or deleted (backend-rules.md rule 4).</summary>
     public static readonly ErpError RecordIsFinal = Error("record_is_final", StatusCodes.Status409Conflict);

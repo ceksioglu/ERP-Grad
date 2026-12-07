@@ -8,8 +8,14 @@ public interface ICurrentUser
 {
     bool IsAuthenticated { get; }
 
+    /// <summary>The caller's account (auth.user.id). Throws ErpException (401 unauthorized) when nobody is signed in.</summary>
+    int UserId { get; }
+
     /// <summary>The caller's employee. Throws ErpException (401 unauthorized) when nobody is signed in.</summary>
     int EmployeeId { get; }
+
+    /// <summary>The caller's roles (ErpRoles); empty when nobody is signed in.</summary>
+    IReadOnlyList<string> Roles { get; }
 
     bool IsInRole(string role);
 }

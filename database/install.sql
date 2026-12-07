@@ -14,6 +14,7 @@ BEGIN;
 \ir schema/05-manufacturing.sql
 \ir schema/06-purchasing.sql
 \ir schema/07-api.sql
+\ir schema/08-auth.sql
 -- Later changes, one numbered file each in database/migrations, go here in order.
 \if :{?schema_only}
 \else

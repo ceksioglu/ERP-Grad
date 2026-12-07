@@ -10,6 +10,12 @@ public interface ICommand<TResponse>;
 /// <summary>A command that creates a document: the API answers 201 Created instead of 200 OK.</summary>
 public interface ICreateCommand<TResponse> : ICommand<TResponse>;
 
+/// <summary>The response of a command with nothing to return. Its action answers 204 No Content.</summary>
+public sealed record Done
+{
+    public static readonly Done Value = new();
+}
+
 /// <summary>
 /// Does the work of one command, inside the transaction the command runner opened.
 /// Lock the parent row first, then check, then write (backend-rules.md rule 2).

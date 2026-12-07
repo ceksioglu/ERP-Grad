@@ -4,6 +4,12 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Accounts and sign-in: Identity in the auth schema, JWT access tokens. -->
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
   </ItemGroup>
 </Project>

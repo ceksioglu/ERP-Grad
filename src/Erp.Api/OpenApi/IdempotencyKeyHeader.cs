@@ -6,7 +6,8 @@ namespace Erp.Api.OpenApi;
 
 /// <summary>
 /// Documents the Idempotency-Key header on every write, so Swagger UI shows a field for it:
-/// required on posting actions ([RequiresIdempotencyKey]), optional elsewhere.
+/// required on posting actions ([RequiresIdempotencyKey]), optional elsewhere, and absent on requests with a
+/// password ([NoIdempotencyKey]).
 /// </summary>
 internal sealed class IdempotencyKeyHeader : IOpenApiOperationTransformer
 {
@@ -14,11 +15,12 @@ internal sealed class IdempotencyKeyHeader : IOpenApiOperationTransformer
 
     public Task TransformAsync(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
     {
-        if (context.Description.HttpMethod is not { } method || !Writes.Contains(method))
+        var metadata = context.Description.ActionDescriptor.EndpointMetadata;
+        if (context.Description.HttpMethod is not { } method || !Writes.Contains(method) || metadata.OfType<NoIdempotencyKeyAttribute>().Any())
         {
             return Task.CompletedTask;
         }
-        var required = context.Description.ActionDescriptor.EndpointMetadata.OfType<RequiresIdempotencyKeyAttribute>().Any();
+        var required = metadata.OfType<RequiresIdempotencyKeyAttribute>().Any();
         operation.Parameters ??= [];
         operation.Parameters.Add(new OpenApiParameter
         {

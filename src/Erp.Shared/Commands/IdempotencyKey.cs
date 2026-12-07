@@ -44,3 +44,24 @@ public sealed class RequiresIdempotencyKeyAttribute : Attribute, IResourceFilter
     {
     }
 }
+
+/// <summary>
+/// Marks an action whose request contains a password. The command runner keeps a hash of every request it
+/// saves a key for, and a password must never be stored that way, so a request with an Idempotency-Key header
+/// gets 400 idempotency_key_not_supported. Swagger shows no key field for it.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class NoIdempotencyKeyAttribute : Attribute, IResourceFilter
+{
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        if (context.HttpContext.Request.Headers.ContainsKey(IdempotencyKey.HeaderName))
+        {
+            throw new ErpException(SharedErrors.IdempotencyKeyNotSupported);
+        }
+    }
+
+    public void OnResourceExecuted(ResourceExecutedContext context)
+    {
+    }
+}

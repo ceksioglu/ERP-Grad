@@ -15,9 +15,11 @@
   <data name="Status500" xml:space="preserve"><value>An unexpected error occurred.</value></data>
   <data name="Status422" xml:space="preserve"><value>The request can't be processed.</value></data>
   <data name="unauthorized" xml:space="preserve"><value>You need to sign in.</value></data>
+  <data name="employee_not_active" xml:space="preserve"><value>Your employee record isn't active, so you can't sign in or record anything.</value></data>
   <data name="idempotency_key_required" xml:space="preserve"><value>This request needs an Idempotency-Key header with a new UUID.</value></data>
   <data name="idempotency_key_invalid" xml:space="preserve"><value>The Idempotency-Key header must be a single UUID.</value></data>
   <data name="idempotency_key_conflict" xml:space="preserve"><value>This Idempotency-Key was already used for a different request. Send a new key.</value></data>
+  <data name="idempotency_key_not_supported" xml:space="preserve"><value>This request contains a password, so it doesn't take an Idempotency-Key header.</value></data>
   <data name="record_is_final" xml:space="preserve"><value>This record is final and can't be changed or deleted. Post a reversing record instead.</value></data>
   <data name="already_exists" xml:space="preserve"><value>A record with these values already exists.</value></data>
   <data name="invalid_reference" xml:space="preserve"><value>The request refers to a record that doesn't exist, or a record that is still in use.</value></data>

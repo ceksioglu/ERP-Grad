@@ -3,24 +3,27 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Erp.Api.Controllers;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Shared.Users;
+using Microsoft.AspNetCore.Hosting;
 
 namespace Erp.IntegrationTests.Foundation;
 
 /// <summary>The host starts, loads every module, and answers in the caller's language.</summary>
 public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
 {
-    private readonly HttpClient client = api.Client(employeeId: null);
+    private readonly HttpClient client = api.Anonymous();
+    private readonly HttpClient signedIn = api.LoginAs(ErpRoles.Sales);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private async Task<HttpResponseMessage> Get(string path, string? language = null)
+    private async Task<HttpResponseMessage> Get(string path, string? language = null, HttpClient? caller = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         if (language is not null)
         {
             request.Headers.Add("Accept-Language", language);
         }
-        return await client.SendAsync(request, Cancel);
+        return await (caller ?? client).SendAsync(request, Cancel);
     }
 
     [Fact]
@@ -60,7 +63,7 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
     [InlineData("tr-TR", "Kaynak bulunamadı.")]
     public async Task Unknown_route_returns_translated_problem_details_with_a_code(string language, string title)
     {
-        var response = await Get("/api/does-not-exist", language);
+        var response = await Get("/api/does-not-exist", language, signedIn);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -73,11 +76,21 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
     [Fact]
     public async Task Wrong_method_returns_problem_details_with_a_code()
     {
-        var response = await client.DeleteAsync("/api/system", Cancel);
+        var response = await signedIn.DeleteAsync("/api/system", Cancel);
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancel));
         Assert.Equal("method_not_allowed", problem.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Anonymous_caller_learns_nothing_about_routes()
+    {
+        var unknown = await Get("/api/does-not-exist");
+        var wrongMethod = await client.DeleteAsync("/api/system", Cancel);
+
+        await unknown.AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthorized");
+        await wrongMethod.AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthorized");
     }
 
     [Fact]
@@ -111,6 +124,37 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.True(Required(KeyHeader("/test/posted-departments", "post")));
         Assert.False(Required(KeyHeader("/test/departments", "post"))); // optional: OpenAPI leaves "required" out
         Assert.Null(KeyHeader("/api/system", "get"));
+        Assert.Null(KeyHeader("/api/auth/login", "post")); // requests with a password take no key
+        Assert.Null(KeyHeader("/api/users", "post"));
+    }
+
+    [Fact]
+    public async Task OpenApi_document_declares_the_bearer_token_on_every_signed_in_operation()
+    {
+        using var document = JsonDocument.Parse(await (await Get("/openapi/v1.json")).Content.ReadAsStringAsync(Cancel));
+        var root = document.RootElement;
+
+        bool Secured(string path, string method) => root.GetProperty("paths").GetProperty(path).GetProperty(method).TryGetProperty("security", out _);
+
+        Assert.Equal("bearer", root.GetProperty("components").GetProperty("securitySchemes").GetProperty("Bearer").GetProperty("scheme").GetString());
+        Assert.False(Secured("/api/auth/login", "post"));
+        Assert.False(Secured("/api/system", "get"));
+        Assert.True(Secured("/api/auth/me", "get"));
+        Assert.True(Secured("/api/users", "post"));
+        Assert.True(Secured("/test/departments", "post"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("dG9vIHNob3J0")] // base64, but only 9 bytes
+    [InlineData("not base64!")]
+    public void Api_refuses_to_start_without_a_usable_signing_key(string key)
+    {
+        using var broken = api.WithWebHostBuilder(builder => builder.UseSetting("Jwt:SigningKey", key));
+
+        var problem = Assert.ThrowsAny<Exception>(() => broken.CreateClient());
+
+        Assert.Contains("Jwt:SigningKey", problem.ToString());
     }
 
     [Fact]
