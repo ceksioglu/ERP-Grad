@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="sales_order_not_found" xml:space="preserve">
+    <value>The sales order does not exist.</value>
+  </data>
+  <data name="sales_order_line_not_found" xml:space="preserve">
+    <value>The line does not belong to this order.</value>
+  </data>
+  <data name="sales_customer_not_found" xml:space="preserve">
+    <value>The customer does not exist.</value>
+  </data>
+  <data name="sales_item_not_found" xml:space="preserve">
+    <value>The item does not exist.</value>
+  </data>
+  <data name="sales_order_not_draft" xml:space="preserve">
+    <value>Only draft orders can be modified.</value>
+  </data>
+  <data name="empty_sales_order" xml:space="preserve">
+    <value>Add at least one line before confirming the order.</value>
+  </data>
+  <data name="sales_item_inactive" xml:space="preserve">
+    <value>The item is inactive.</value>
+  </data>
+  <data name="sales_item_not_sellable" xml:space="preserve">
+    <value>The item is not available for sale.</value>
+  </data>
+  <data name="sales_line_invalid_precision" xml:space="preserve">
+    <value>Use at most three decimal places for quantity and two for price and tax rate.</value>
+  </data>
+  <data name="sales_order_invalid" xml:space="preserve">
+    <value>Enter a valid draft order number and date.</value>
+  </data>
+</root>
