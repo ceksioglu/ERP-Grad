@@ -1,0 +1,27 @@
+# Local PostgreSQL 18 for backend development.
+#   docker compose up -d      start (Podman: podman compose up -d)
+#   docker compose down -v    stop and delete the data, to start over
+# It listens on localhost:5433, so it doesn't clash with a locally installed PostgreSQL on 5432.
+# Set ERP_DB_PORT to use another port.
+name: erp-grad
+
+services:
+  db:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: erp_local # local development only
+    ports:
+      - "${ERP_DB_PORT:-5433}:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/18
+      - erp-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  erp-db:

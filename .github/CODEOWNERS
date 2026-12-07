@@ -1,0 +1,11 @@
+# Who is asked to review. GitHub never asks the author, and one approval from someone else is enough.
+# The whole team is asked about shared code: the foundation, database and docs.
+*                                        @ceksioglu @gmgunel @ziyad-21
+
+# Each module asks its owner. The second name reviews the owner's own pull requests.
+/src/Erp.Sales/                          @gmgunel @ceksioglu
+/src/Erp.HR/                             @gmgunel @ceksioglu
+/src/Erp.Purchasing/                     @ziyad-21 @ceksioglu
+/tests/Erp.IntegrationTests/Sales/       @gmgunel @ceksioglu
+/tests/Erp.IntegrationTests/HR/          @gmgunel @ceksioglu
+/tests/Erp.IntegrationTests/Purchasing/  @ziyad-21 @ceksioglu

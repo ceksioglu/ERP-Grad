@@ -1,0 +1,109 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Erp.Api.Controllers;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace Erp.IntegrationTests.Foundation;
+
+/// <summary>The host starts, loads every module, and answers in the caller's language.</summary>
+public sealed class ApiHostTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    private async Task<HttpResponseMessage> Get(string path, string? language = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (language is not null)
+        {
+            request.Headers.Add("Accept-Language", language);
+        }
+        return await client.SendAsync(request, Cancel);
+    }
+
+    [Fact]
+    public async Task Health_check_reports_healthy()
+    {
+        var response = await Get("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(Cancel));
+    }
+
+    [Fact]
+    public async Task System_lists_every_module()
+    {
+        var info = await client.GetFromJsonAsync<SystemInfo>("/api/system", Cancel);
+
+        Assert.Equal(["Core", "Inventory", "Manufacturing", "Sales", "Purchasing", "HR"], info!.Modules);
+    }
+
+    [Theory]
+    [InlineData(null, "en-US", "The ERP-Grad API is running.")]
+    [InlineData("en-US", "en-US", "The ERP-Grad API is running.")]
+    [InlineData("tr-TR", "tr-TR", "ERP-Grad API çalışıyor.")]
+    [InlineData("tr", "tr", "ERP-Grad API çalışıyor.")]
+    [InlineData("tr-TR,tr;q=0.9,en-US;q=0.8", "tr-TR", "ERP-Grad API çalışıyor.")]
+    [InlineData("de-DE", "en-US", "The ERP-Grad API is running.")]
+    public async Task System_answers_in_the_requested_language(string? acceptLanguage, string language, string message)
+    {
+        var info = await (await Get("/api/system", acceptLanguage)).Content.ReadFromJsonAsync<SystemInfo>(Cancel);
+
+        Assert.Equal(language, info!.Language);
+        Assert.Equal(message, info.Message);
+    }
+
+    [Theory]
+    [InlineData("en-US", "The resource was not found.")]
+    [InlineData("tr-TR", "Kaynak bulunamadı.")]
+    public async Task Unknown_route_returns_translated_problem_details_with_a_code(string language, string title)
+    {
+        var response = await Get("/api/does-not-exist", language);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancel));
+        Assert.Equal("not_found", problem.RootElement.GetProperty("code").GetString());
+        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(404, problem.RootElement.GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    public async Task Wrong_method_returns_problem_details_with_a_code()
+    {
+        var response = await client.DeleteAsync("/api/system", Cancel);
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Cancel));
+        Assert.Equal("method_not_allowed", problem.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task OpenApi_document_offers_Accept_Language_on_every_operation()
+    {
+        using var document = JsonDocument.Parse(await (await Get("/openapi/v1.json")).Content.ReadAsStringAsync(Cancel));
+
+        Assert.Equal("ERP-Grad API", document.RootElement.GetProperty("info").GetProperty("title").GetString());
+        var operations = document.RootElement.GetProperty("paths").EnumerateObject()
+            .SelectMany(path => path.Value.EnumerateObject())
+            .ToList();
+        Assert.NotEmpty(operations);
+        Assert.All(operations, operation => Assert.Contains(
+            operation.Value.GetProperty("parameters").EnumerateArray(),
+            parameter => parameter.GetProperty("name").GetString() == "Accept-Language"
+                         && parameter.GetProperty("in").GetString() == "header"));
+    }
+
+    [Fact]
+    public async Task Swagger_UI_is_served_and_the_root_redirects_to_it()
+    {
+        var page = await Get("/swagger/index.html");
+        var root = await Get("/");
+
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
+        Assert.Equal("/swagger", root.Headers.Location?.OriginalString);
+    }
+}
