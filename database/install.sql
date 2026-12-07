@@ -1,0 +1,20 @@
+-- Installs the whole database, with sample data. Run with psql on an empty database:
+--   createdb erp
+--   psql -d erp -f database/install.sql
+-- Add -v schema_only=1 to leave out the sample data.
+-- It runs as one transaction, so a failed install leaves nothing behind.
+\set ON_ERROR_STOP on
+SET client_encoding = 'UTF8';
+
+BEGIN;
+\ir schema/01-core.sql
+\ir schema/02-inventory.sql
+\ir schema/03-hr.sql
+\ir schema/04-sales.sql
+\ir schema/05-manufacturing.sql
+\ir schema/06-purchasing.sql
+\if :{?schema_only}
+\else
+\ir seed/sample-data.sql
+\endif
+COMMIT;
