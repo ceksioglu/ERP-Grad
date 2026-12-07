@@ -32,6 +32,7 @@ fresh="$project/Data/Generated.new"
 rm -rf "$fresh"
 trap 'rm -rf "$fresh"' EXIT
 dotnet tool restore > /dev/null
+dotnet restore src/Erp.Api > /dev/null # dotnet ef reads the module's project before it builds anything
 dotnet ef dbcontext scaffold "$connection" Npgsql.EntityFrameworkCore.PostgreSQL \
     --project "$project" --startup-project src/Erp.Api ${SCAFFOLD_NO_BUILD:+--no-build} \
     --context "${module}DbContext" --context-dir Data/Generated.new --output-dir Data/Generated.new \
