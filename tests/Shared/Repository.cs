@@ -1,6 +1,6 @@
-namespace Erp.UnitTests;
+namespace Erp.Tests;
 
-/// <summary>Finds files in the repository the tests run from.</summary>
+/// <summary>Finds files in the repository the tests run from. Linked into every test project.</summary>
 internal static class Repository
 {
     public static string Root { get; } = FindRoot();

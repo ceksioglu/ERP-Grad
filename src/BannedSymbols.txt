@@ -1,0 +1,25 @@
+M:Microsoft.EntityFrameworkCore.DbContext.Update(System.Object);Saves every column, which posted records reject (backend-rules.md rule 7). Change a tracked entity, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbContext.Update``1(``0);Saves every column, which posted records reject (backend-rules.md rule 7). Change a tracked entity, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbContext.UpdateRange(System.Object[]);Saves every column, which posted records reject (backend-rules.md rule 7). Change tracked entities, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbContext.UpdateRange(System.Collections.Generic.IEnumerable{System.Object});Saves every column, which posted records reject (backend-rules.md rule 7). Change tracked entities, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbContext.Attach(System.Object);Attached entities can save values that were never read. Load the entity, then change it.
+M:Microsoft.EntityFrameworkCore.DbContext.Attach``1(``0);Attached entities can save values that were never read. Load the entity, then change it.
+M:Microsoft.EntityFrameworkCore.DbContext.AttachRange(System.Object[]);Attached entities can save values that were never read. Load the entities, then change them.
+M:Microsoft.EntityFrameworkCore.DbContext.AttachRange(System.Collections.Generic.IEnumerable{System.Object});Attached entities can save values that were never read. Load the entities, then change them.
+M:Microsoft.EntityFrameworkCore.DbSet`1.Update(`0);Saves every column, which posted records reject (backend-rules.md rule 7). Change a tracked entity, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbSet`1.UpdateRange(`0[]);Saves every column, which posted records reject (backend-rules.md rule 7). Change tracked entities, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbSet`1.UpdateRange(System.Collections.Generic.IEnumerable{`0});Saves every column, which posted records reject (backend-rules.md rule 7). Change tracked entities, or use ExecuteUpdateAsync.
+M:Microsoft.EntityFrameworkCore.DbSet`1.Attach(`0);Attached entities can save values that were never read. Load the entity, then change it.
+M:Microsoft.EntityFrameworkCore.DbSet`1.AttachRange(`0[]);Attached entities can save values that were never read. Load the entities, then change them.
+M:Microsoft.EntityFrameworkCore.DbSet`1.AttachRange(System.Collections.Generic.IEnumerable{`0});Attached entities can save values that were never read. Load the entities, then change them.
+M:Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade.BeginTransaction;The command runner owns the transaction. Run your handler through ICommandRunner.
+M:Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade.BeginTransactionAsync(System.Threading.CancellationToken);The command runner owns the transaction. Run your handler through ICommandRunner.
+M:Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.BeginTransaction(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade,System.Data.IsolationLevel);The command runner owns the transaction. Run your handler through ICommandRunner.
+M:Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.BeginTransactionAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade,System.Data.IsolationLevel,System.Threading.CancellationToken);The command runner owns the transaction. Run your handler through ICommandRunner.
+M:Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade.CommitTransaction;The command runner commits. Run your handler through ICommandRunner.
+M:Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade.CommitTransactionAsync(System.Threading.CancellationToken);The command runner commits. Run your handler through ICommandRunner.
+P:System.DateTime.Now;Inject TimeProvider, so tests can set the date: DateOnly.FromDateTime(time.GetLocalNow().DateTime).
+P:System.DateTime.Today;Inject TimeProvider, so tests can set the date: DateOnly.FromDateTime(time.GetLocalNow().DateTime).
+P:System.DateTime.UtcNow;Inject TimeProvider, so tests can set the time: time.GetUtcNow().
+P:System.DateTimeOffset.Now;Inject TimeProvider, so tests can set the time: time.GetLocalNow().
+P:System.DateTimeOffset.UtcNow;Inject TimeProvider, so tests can set the time: time.GetUtcNow().

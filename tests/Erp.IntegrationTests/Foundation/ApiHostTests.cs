@@ -2,14 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Erp.Api.Controllers;
-using Microsoft.AspNetCore.Mvc.Testing;
+using Erp.IntegrationTests.Infrastructure;
 
 namespace Erp.IntegrationTests.Foundation;
 
 /// <summary>The host starts, loads every module, and answers in the caller's language.</summary>
-public sealed class ApiHostTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
 {
-    private readonly HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+    private readonly HttpClient client = api.Client(employeeId: null);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -24,7 +24,7 @@ public sealed class ApiHostTests(WebApplicationFactory<Program> factory) : IClas
     }
 
     [Fact]
-    public async Task Health_check_reports_healthy()
+    public async Task Health_check_reports_healthy_with_the_database_reachable()
     {
         var response = await Get("/health");
 
@@ -94,6 +94,23 @@ public sealed class ApiHostTests(WebApplicationFactory<Program> factory) : IClas
             operation.Value.GetProperty("parameters").EnumerateArray(),
             parameter => parameter.GetProperty("name").GetString() == "Accept-Language"
                          && parameter.GetProperty("in").GetString() == "header"));
+    }
+
+    [Fact]
+    public async Task OpenApi_document_shows_the_Idempotency_Key_header_on_writes()
+    {
+        using var document = JsonDocument.Parse(await (await Get("/openapi/v1.json")).Content.ReadAsStringAsync(Cancel));
+        var paths = document.RootElement.GetProperty("paths");
+
+        JsonElement? KeyHeader(string path, string method) =>
+            paths.GetProperty(path).GetProperty(method).GetProperty("parameters").EnumerateArray()
+                .Cast<JsonElement?>().FirstOrDefault(parameter => parameter!.Value.GetProperty("name").GetString() == "Idempotency-Key");
+
+        static bool Required(JsonElement? parameter) => parameter!.Value.TryGetProperty("required", out var required) && required.GetBoolean();
+
+        Assert.True(Required(KeyHeader("/test/posted-departments", "post")));
+        Assert.False(Required(KeyHeader("/test/departments", "post"))); // optional: OpenAPI leaves "required" out
+        Assert.Null(KeyHeader("/api/system", "get"));
     }
 
     [Fact]

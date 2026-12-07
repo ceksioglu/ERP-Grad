@@ -1,3 +1,8 @@
+using Erp.Core.Data;
+using Erp.Core.Errors;
+using Erp.Shared.Commands;
+using Erp.Shared.Data;
+using Erp.Shared.Errors;
 using Erp.Shared.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +16,8 @@ public sealed class CoreModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-        // Services are added as this module is built.
+        services.AddModuleDbContext<CoreDbContext>(new ModuleTables(OwnedSchemas: ["core"]));
+        services.AddConstraintErrors(CoreErrors.Constraints);
+        services.AddCommandHandlers(typeof(CoreModule).Assembly);
     }
 }

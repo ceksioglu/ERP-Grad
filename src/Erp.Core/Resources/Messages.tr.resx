@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="customer_code_taken" xml:space="preserve"><value>Bu kod başka bir müşteriye ait.</value></data>
+  <data name="customer_tax_number_taken" xml:space="preserve"><value>Bu vergi numarası başka bir müşteriye ait.</value></data>
+  <data name="invalid_customer_type" xml:space="preserve"><value>Müşteri türü INDIVIDUAL veya CORPORATE olmalıdır.</value></data>
+  <data name="supplier_code_taken" xml:space="preserve"><value>Bu kod başka bir tedarikçiye ait.</value></data>
+  <data name="supplier_tax_number_taken" xml:space="preserve"><value>Bu vergi numarası başka bir tedarikçiye ait.</value></data>
+  <data name="negative_payment_terms" xml:space="preserve"><value>Ödeme vadesi negatif olamaz.</value></data>
+  <data name="department_code_taken" xml:space="preserve"><value>Bu kod başka bir departmana ait.</value></data>
+  <data name="department_name_taken" xml:space="preserve"><value>Bu ad başka bir departmana ait.</value></data>
+  <data name="department_own_parent" xml:space="preserve"><value>Bir departman kendi üst departmanı olamaz.</value></data>
+  <data name="parent_department_not_found" xml:space="preserve"><value>Üst departman bulunamadı.</value></data>
+  <data name="employee_no_taken" xml:space="preserve"><value>Bu sicil numarası başka bir çalışana ait.</value></data>
+  <data name="employee_email_taken" xml:space="preserve"><value>Bu e-posta adresi başka bir çalışana ait.</value></data>
+  <data name="item_code_taken" xml:space="preserve"><value>Bu kod başka bir malzemeye ait.</value></data>
+  <data name="item_needs_role" xml:space="preserve"><value>Bir malzeme satın alınabilir, üretilebilir, sarf edilebilir veya satılabilir olmalıdır.</value></data>
+  <data name="sellable_item_needs_price" xml:space="preserve"><value>Satılabilir bir malzemenin liste fiyatı olmalıdır.</value></data>
+  <data name="invalid_list_price" xml:space="preserve"><value>Liste fiyatı sıfır veya daha büyük bir sayı olmalıdır.</value></data>
+  <data name="invalid_standard_cost" xml:space="preserve"><value>Standart maliyet sıfır veya daha büyük bir sayı olmalıdır.</value></data>
+  <data name="invalid_reorder_level" xml:space="preserve"><value>Yeniden sipariş seviyesi sıfır veya daha büyük bir sayı olmalıdır.</value></data>
+  <data name="negative_lead_time" xml:space="preserve"><value>Tedarik süresi negatif olamaz.</value></data>
+  <data name="unknown_item_category" xml:space="preserve"><value>Malzeme kategorisi bulunamadı.</value></data>
+  <data name="unknown_unit" xml:space="preserve"><value>Ölçü birimi bulunamadı.</value></data>
+</root>

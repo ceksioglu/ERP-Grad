@@ -1,14 +1,29 @@
 using System.Text.Json.Serialization;
 using Erp.Api;
 using Erp.Api.Errors;
+using Erp.Api.Health;
 using Erp.Api.Localization;
 using Erp.Api.OpenApi;
+using Erp.Shared.Commands;
+using Erp.Shared.Data;
+using Erp.Shared.Errors;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// One connection pool for the whole API. Every database context and command uses it.
+var connectionString = builder.Configuration.GetConnectionString("Erp")
+    ?? throw new InvalidOperationException("Set ConnectionStrings:Erp (appsettings.Development.json has the docker compose database).");
+builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddErpData();
+builder.Services.AddErpCommands();
+builder.Services.AddConstraintErrors(SharedErrors.Constraints);
+builder.Services.AddSingleton(TimeProvider.System); // "today" comes from here, never from DateTime.Now
+
 // Controllers live in the modules. Each module also registers its own services.
 var controllers = builder.Services.AddControllers()
-    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+    .AddErpValidationMessages();
 foreach (var module in ErpModules.All)
 {
     module.AddServices(builder.Services, builder.Configuration);
@@ -17,7 +32,10 @@ foreach (var module in ErpModules.All)
 
 builder.Services.AddLocalization();
 builder.Services.AddErpProblemDetails();
-builder.Services.AddHealthChecks();
+builder.Services.AddExceptionHandler<ErpExceptionHandler>();
+builder.Services.AddAuthentication(); // F4 adds JWT sign-in
+builder.Services.AddAuthorization();
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer((document, _, _) =>
@@ -27,9 +45,11 @@ builder.Services.AddOpenApi(options =>
         return Task.CompletedTask;
     });
     options.AddOperationTransformer<AcceptLanguageHeader>();
+    options.AddOperationTransformer<IdempotencyKeyHeader>();
 });
 
 var app = builder.Build();
+app.Services.GetRequiredService<ErrorCatalogue>(); // fails at startup if two modules map the same constraint
 
 // Language first, so error responses written further down are translated too.
 app.UseRequestLocalization(Languages.Options());
@@ -46,6 +66,9 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger
     });
     app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 }
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapHealthChecks("/health");
 app.MapControllers();

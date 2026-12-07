@@ -13,4 +13,34 @@
   <data name="Status409" xml:space="preserve"><value>İstek, verilerin mevcut durumuyla çakışıyor.</value></data>
   <data name="Status415" xml:space="preserve"><value>Bu içerik türü desteklenmiyor.</value></data>
   <data name="Status500" xml:space="preserve"><value>Beklenmeyen bir hata oluştu.</value></data>
+  <data name="Status422" xml:space="preserve"><value>İstek işlenemiyor.</value></data>
+  <data name="unauthorized" xml:space="preserve"><value>Giriş yapmanız gerekiyor.</value></data>
+  <data name="idempotency_key_required" xml:space="preserve"><value>Bu istek, yeni bir UUID içeren Idempotency-Key başlığı gerektirir.</value></data>
+  <data name="idempotency_key_invalid" xml:space="preserve"><value>Idempotency-Key başlığı tek bir UUID olmalıdır.</value></data>
+  <data name="idempotency_key_conflict" xml:space="preserve"><value>Bu Idempotency-Key farklı bir istek için kullanıldı. Yeni bir anahtar gönderin.</value></data>
+  <data name="record_is_final" xml:space="preserve"><value>Bu kayıt kesinleşmiştir; değiştirilemez veya silinemez. Bunun yerine ters kayıt girin.</value></data>
+  <data name="already_exists" xml:space="preserve"><value>Bu değerlere sahip bir kayıt zaten var.</value></data>
+  <data name="invalid_reference" xml:space="preserve"><value>İstek, var olmayan ya da hâlâ kullanılan bir kayda başvuruyor.</value></data>
+  <data name="constraint_violation" xml:space="preserve"><value>İstek bir veri kuralını ihlal ediyor.</value></data>
+  <data name="Validation_Required" xml:space="preserve"><value>{0} zorunludur.</value></data>
+  <data name="Validation_Range" xml:space="preserve"><value>{0}, {1} ile {2} arasında olmalıdır.</value></data>
+  <data name="Validation_StringLength" xml:space="preserve"><value>{0}, {2} ile {1} karakter arasında olmalıdır.</value></data>
+  <data name="Validation_MinLength" xml:space="preserve"><value>{0} uzunluğu en az {1} olmalıdır.</value></data>
+  <data name="Validation_MaxLength" xml:space="preserve"><value>{0} uzunluğu en fazla {1} olmalıdır.</value></data>
+  <data name="Validation_Length" xml:space="preserve"><value>{0} uzunluğu {1} ile {2} arasında olmalıdır.</value></data>
+  <data name="Validation_RegularExpression" xml:space="preserve"><value>{0} geçersiz biçimde.</value></data>
+  <data name="Validation_EmailAddress" xml:space="preserve"><value>{0} bir e-posta adresi olmalıdır.</value></data>
+  <data name="Validation_AllowedValues" xml:space="preserve"><value>{0} izin verilmeyen bir değer içeriyor.</value></data>
+  <data name="Validation_DeniedValues" xml:space="preserve"><value>{0} izin verilmeyen bir değer içeriyor.</value></data>
+  <data name="Binding_MissingValue" xml:space="preserve"><value>{0} için bir değer gereklidir.</value></data>
+  <data name="Binding_MissingKeyOrValue" xml:space="preserve"><value>Bir değer gereklidir.</value></data>
+  <data name="Binding_MissingBody" xml:space="preserve"><value>İstek bir gövde içermelidir.</value></data>
+  <data name="Binding_ValueMustNotBeNull" xml:space="preserve"><value>'{0}' değeri geçersiz.</value></data>
+  <data name="Binding_ValueIsInvalidFor" xml:space="preserve"><value>'{0}' değeri {1} için geçerli değil.</value></data>
+  <data name="Binding_ValueIsInvalid" xml:space="preserve"><value>'{0}' değeri geçersiz.</value></data>
+  <data name="Binding_UnknownValueIsInvalidFor" xml:space="preserve"><value>{0} için verilen değer geçersiz.</value></data>
+  <data name="Binding_UnknownValueIsInvalid" xml:space="preserve"><value>Değer geçersiz ya da JSON hatalı.</value></data>
+  <data name="Binding_ValueMustBeANumberFor" xml:space="preserve"><value>{0} bir sayı olmalıdır.</value></data>
+  <data name="Binding_ValueMustBeANumber" xml:space="preserve"><value>Değer bir sayı olmalıdır.</value></data>
+  <data name="Binding_InvalidJson" xml:space="preserve"><value>Bu değer geçersiz ya da JSON hatalı.</value></data>
 </root>

@@ -59,8 +59,10 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), a
 docker compose up -d                              # PostgreSQL 18 on localhost:5433 (with Podman: podman compose up -d)
 dotnet run --project src/Erp.Migrator -- --seed   # builds the database, with sample data
 dotnet run --project src/Erp.Api                  # then open http://localhost:5080/swagger
-dotnet test                                       # all backend tests
+dotnet test                                       # all backend tests; Docker must be running
 ```
+
+The integration tests start their own PostgreSQL 18 container, so they don't touch your compose database. After a schema change, regenerate the affected module's entities with `scripts/scaffold.sh <Module>` (it runs `dotnet ef` from the repository's tool manifest).
 
 The migrator runs only the files it hasn't run yet, so run it again after pulling changes. Give it `--connection "<connection string>"` (or set `ERP_DB_CONNECTION`) to use another database. To start over: `docker compose down -v`.
 
@@ -71,7 +73,8 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 | Path | Contents |
 | --- | --- |
 | `src` | Backend: `Erp.Api` (host), `Erp.Shared`, `Erp.Migrator`, and one project per module |
-| `tests` | Backend tests: `Erp.UnitTests`, `Erp.IntegrationTests` |
+| `tests` | Backend tests: `Erp.UnitTests`, `Erp.ArchitectureTests`, `Erp.IntegrationTests` |
+| `scripts/scaffold.sh` | Generates a module's entities from the database |
 | `docs/backend-plan.md` | Backend design, owners and schedule |
 | `database/schema` | Table definitions, one file per module |
 | `database/migrations` | Schema changes made after the first release, one numbered file each |
@@ -86,7 +89,7 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 Don't edit the files in `database/schema`: the migrator runs each file only once, so databases that are already built would never get the change.
 
 1. Add a new file, `database/migrations/NNNN-<what>.sql`, and its `\ir` line in `database/install.sql` (see [database/migrations/README.md](database/migrations/README.md)). Update the sample data if needed.
-2. Run the migrator, then the tests above.
+2. Run the migrator, then `scripts/scaffold.sh <Module>` for each module whose tables changed, then the tests above.
 3. Update the data dictionary: `PGDATABASE=erp python3 database/docs/tools/gen_data_dictionary.py`
 
 Business rules belong in constraints or the backend, not in new database functions. There are only two: one updates stock balances and the other protects posted records.

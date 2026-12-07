@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="insufficient_stock" xml:space="preserve"><value>There isn't enough stock at this location.</value></data>
+  <data name="quantity_must_be_positive" xml:space="preserve"><value>The quantity must be more than zero.</value></data>
+  <data name="reason_required" xml:space="preserve"><value>Adjustments and reversals need a reason.</value></data>
+  <data name="movement_already_reversed" xml:space="preserve"><value>This movement has already been reversed.</value></data>
+  <data name="transfer_same_location" xml:space="preserve"><value>A transfer must move stock to a different location.</value></data>
+  <data name="location_code_taken" xml:space="preserve"><value>Another location already has this code.</value></data>
+  <data name="invalid_location_type" xml:space="preserve"><value>The location type must be STORE or WAREHOUSE.</value></data>
+  <data name="unknown_item" xml:space="preserve"><value>The item doesn't exist.</value></data>
+  <data name="unknown_location" xml:space="preserve"><value>The location doesn't exist.</value></data>
+</root>
