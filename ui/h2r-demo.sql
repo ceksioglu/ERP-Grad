@@ -11,6 +11,11 @@ CREATE TABLE demo_h2r.people(
  may_assign boolean NOT NULL
 );
 CREATE TABLE demo_h2r.positions(position_id integer PRIMARY KEY REFERENCES hr.position);
+-- Capture only the department label for demo assignments created via this workflow.
+CREATE TABLE demo_h2r.assignment_department_label(
+ assignment_id integer PRIMARY KEY REFERENCES hr.assignment(assignment_id) ON DELETE CASCADE,
+ department_name text NOT NULL
+);
 DO $$
 DECLARE d integer; manager_position integer;
 BEGIN
@@ -49,11 +54,13 @@ CREATE VIEW demo_h2r.model AS SELECT
  coalesce((SELECT json_agg(json_build_object('id',a.assignment_id,'label',concat_ws(' ',e.first_name,e.last_name),'start',a.starts_on,'end',a.ends_on) ORDER BY e.employee_no,a.starts_on)
  FROM hr.assignment a JOIN hr.employment j USING(employment_id) JOIN core.employee e USING(employee_id)
  JOIN demo_h2r.people x USING(employee_id) WHERE NOT x.may_assign AND e.is_active),'[]') AS managers,
- coalesce((SELECT json_agg(json_build_object('employee',j.employee_id,'position',p.position_title,'department',d.department_name,
+ coalesce((SELECT json_agg(json_build_object('employee',j.employee_id,'position',p.position_title,'department',CASE WHEN a.ends_on IS NULL THEN d.department_name
+                        ELSE coalesce(h.department_name,d.department_name) END,
  'manager',CASE WHEN b.employee_id IS NULL THEN NULL ELSE concat_ws(' ',b.first_name,b.last_name) END,'start',a.starts_on,'end',a.ends_on)
  ORDER BY a.starts_on DESC,a.assignment_id DESC)
  FROM hr.assignment a JOIN hr.employment j USING(employment_id) JOIN demo_h2r.people x USING(employee_id)
  JOIN core.department d USING(department_id) JOIN hr.position p USING(position_id)
+ LEFT JOIN demo_h2r.assignment_department_label h USING (assignment_id)
  LEFT JOIN hr.assignment s ON s.assignment_id=a.supervisor_assignment_id
  LEFT JOIN hr.employment mj ON mj.employment_id=s.employment_id
  LEFT JOIN core.employee b ON b.employee_id=mj.employee_id WHERE x.may_assign),'[]') AS history;

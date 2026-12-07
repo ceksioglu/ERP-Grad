@@ -87,3 +87,13 @@ runs only in this test mode against the isolated database.
 ### Sales shipment recovery
 
 The shipment screen saves an unconfirmed request in tab-scoped storage before posting. Refreshing the tab retains its original payload and request token. A confirmed shipment reference remains visible if refreshing stock fails. The user can refresh stock without reposting. Pending requests are not replayed into a restarted demo. Run the browser-state regression with `node ui/o2c-page-test.cjs`.
+
+### H2R department labels in assignment history
+
+New assignments in the local demo capture the department name as recorded when
+the assignment is entered, in the same transaction. Active assignments show
+the current department name. Closed assignments show the captured name and
+keep their original department ID. A backdated entry captures the name known
+at entry time, not a reconstructed name for the effective date. Rows without
+a capture still show the current master-data name; no historical labels are
+invented. This is demo behavior only, not a shared-schema migration or a .NET backend change.

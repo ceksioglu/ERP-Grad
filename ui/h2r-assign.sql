@@ -55,7 +55,12 @@ SELECT NOT EXISTS (
 \endif
 UPDATE hr.assignment SET ends_on=:'day'::date-1
  WHERE employment_id=:employment_id AND ends_on IS NULL;
-INSERT INTO hr.assignment(employment_id,department_id,position_id,starts_on,supervisor_assignment_id)
- VALUES (:employment_id,:'department'::integer,:'position'::integer,:'day'::date,nullif(:'manager'::integer,0));
+WITH created AS (
+ INSERT INTO hr.assignment(employment_id,department_id,position_id,starts_on,supervisor_assignment_id)
+ VALUES (:employment_id,:'department'::integer,:'position'::integer,:'day'::date,nullif(:'manager'::integer,0))
+ RETURNING assignment_id,department_id
+)
+INSERT INTO demo_h2r.assignment_department_label(assignment_id,department_name)
+ SELECT a.assignment_id,d.department_name FROM created a JOIN core.department d USING (department_id);
 COMMIT;
 SELECT 'assigned';

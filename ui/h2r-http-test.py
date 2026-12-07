@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import json
 import os
 import re
+import subprocess
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -30,6 +31,20 @@ def model():
     c,b=req('/api/h2r')
     assert c==200,(c,b)
     return json.loads(b)
+def sql(query):
+    return subprocess.check_output(
+        ['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-d',os.environ['ERP_DATABASE'],'-c',query],
+        text=True,
+    ).strip()
+def rename_department(dept, label):
+    # Callers use only fixed synthetic labels and numeric IDs from the isolated fixture.
+    assert re.fullmatch(r'[A-Za-z0-9 ]+', label)
+    updated=sql(f"UPDATE core.department SET department_name='{label}' "
+                f"WHERE department_id={int(dept['id'])} RETURNING department_id")
+    assert updated==str(dept['id'])
+    assert next(d for d in model()['departments'] if d['id']==dept['id'])['label']==label
+    return dict(dept,label=label)
+
 assert b'Assignments' in req('/h2r')[1]
 assert 'Atama ve geçmiş'.encode() in req('/h2r?lang=tr')[1]
 m=model()
@@ -54,6 +69,9 @@ assert post(first_args)==(200,{'result':'assigned'})
 def item(d,p,a,day,end):
     return {'employee':e['id'],'department':d['label'],'position':p['label'],'manager':a['label'],'start':day,'end':end}
 assert model()['history']==[item(d1,p1,a1,first,None)]
+d1_renamed=rename_department(d1,'H2R first active rename')
+assert model()['history']==[item(d1_renamed,p1,a1,first,None)]
+
 with ThreadPoolExecutor(2) as pool:
     results=list(pool.map(post,[new_args,new_args]))
 assert sorted(results)==[(200,{'result':'assigned'}),(409,{'error':'date_order'})],results
@@ -62,3 +80,20 @@ assert post(dict(new_args,date='2026-02-30'))==(400,{'error':'invalid_request'})
 assert post(dict(new_args,date=first))==(409,{'error':'date_order'})
 assert model()['history']==[item(d2,p2,a2,transfer,None),item(d1,p1,a1,first,(date.fromisoformat(transfer)-timedelta(days=1)).isoformat())]
 print('PASS: H2R EN/TR, first assignment, concurrent transfer, preserved role/department/manager and exact last day, invalid requests left history unchanged.')
+
+# Closing the first assignment restores its captured name, even if the rename
+# happened while it was active. Further renames must not rewrite history.
+rename_department(d1,'H2R closed department rename')
+d2_renamed=rename_department(d2,'H2R current department rename')
+last=(date.fromisoformat(transfer)-timedelta(days=1)).isoformat()
+assert model()['history']==[item(d2_renamed,p2,a2,transfer,None),item(d1,p1,a1,first,last)]
+ids=json.loads(sql(f'''
+    SELECT json_agg(json_build_array(a.department_id,a.position_id,a.supervisor_assignment_id,
+                    a.starts_on,a.ends_on,h.department_name) ORDER BY a.starts_on)
+    FROM hr.assignment a JOIN hr.employment j USING (employment_id)
+    JOIN demo_h2r.assignment_department_label h USING (assignment_id)
+    WHERE j.employee_id={int(e['id'])}
+'''))
+assert ids==[[d1['id'],p1['id'],a1['id'],first,last,d1['label']],
+             [d2['id'],p2['id'],a2['id'],transfer,None,d2['label']]], ids
+print('PASS: active labels follow renames; closed labels retain the capture at assignment creation; IDs and last day are unchanged.')
