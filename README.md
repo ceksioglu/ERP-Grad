@@ -56,10 +56,13 @@ A .NET 10 API on top of this database. It's being built now; read [docs/backend-
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Docker or Podman for the database.
 
 ```
-docker compose up -d              # PostgreSQL 18 on localhost:5433 (with Podman: podman compose up -d)
-dotnet run --project src/Erp.Api  # then open http://localhost:5080/swagger
-dotnet test                       # all backend tests
+docker compose up -d                              # PostgreSQL 18 on localhost:5433 (with Podman: podman compose up -d)
+dotnet run --project src/Erp.Migrator -- --seed   # builds the database, with sample data
+dotnet run --project src/Erp.Api                  # then open http://localhost:5080/swagger
+dotnet test                                       # all backend tests
 ```
+
+The migrator runs only the files it hasn't run yet, so run it again after pulling changes. Give it `--connection "<connection string>"` (or set `ERP_DB_CONNECTION`) to use another database. To start over: `docker compose down -v`.
 
 The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish; Swagger has a field for it.
 
@@ -67,10 +70,11 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 
 | Path | Contents |
 | --- | --- |
-| `src` | Backend: `Erp.Api` (host), `Erp.Shared`, and one project per module |
+| `src` | Backend: `Erp.Api` (host), `Erp.Shared`, `Erp.Migrator`, and one project per module |
 | `tests` | Backend tests: `Erp.UnitTests`, `Erp.IntegrationTests` |
 | `docs/backend-plan.md` | Backend design, owners and schedule |
 | `database/schema` | Table definitions, one file per module |
+| `database/migrations` | Schema changes made after the first release, one numbered file each |
 | `database/seed` | Sample data |
 | `database/tests` | Tests |
 | `database/docs/data-dictionary.md` | Every table, column and rule, with diagrams |
@@ -79,8 +83,10 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 
 ## Changing the Database
 
-1. Edit the file in `database/schema`, and the sample data if needed.
-2. Reinstall on an empty database and run the tests.
+Don't edit the files in `database/schema`: the migrator runs each file only once, so databases that are already built would never get the change.
+
+1. Add a new file, `database/migrations/NNNN-<what>.sql`, and its `\ir` line in `database/install.sql` (see [database/migrations/README.md](database/migrations/README.md)). Update the sample data if needed.
+2. Run the migrator, then the tests above.
 3. Update the data dictionary: `PGDATABASE=erp python3 database/docs/tools/gen_data_dictionary.py`
 
 Business rules belong in constraints or the backend, not in new database functions. There are only two: one updates stock balances and the other protects posted records.

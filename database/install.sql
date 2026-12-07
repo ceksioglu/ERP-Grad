@@ -13,6 +13,8 @@ BEGIN;
 \ir schema/04-sales.sql
 \ir schema/05-manufacturing.sql
 \ir schema/06-purchasing.sql
+\ir schema/07-api.sql
+-- Later changes, one numbered file each in database/migrations, go here in order.
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds or updates the database from the SQL files in database/. Owner: ceksioglu. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="dbup-postgresql" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The SQL files are built into the program, named by their path under database/ (schema/01-core.sql, ...). -->
+    <EmbeddedResource Include="..\..\database\schema\*.sql" LogicalName="schema/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\database\migrations\*.sql" LogicalName="migrations/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\database\seed\sample-data.sql" LogicalName="seed/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
