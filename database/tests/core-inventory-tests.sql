@@ -18,6 +18,8 @@ DECLARE
     depot INTEGER;
     received INTEGER;
     sent INTEGER;
+    issued INTEGER;
+    undone INTEGER;
     arrived INTEGER;
     item_sql TEXT := 'INSERT INTO core.item (item_code, item_name, category_code, unit_code, is_purchasable, standard_cost) VALUES (''TEST-X'', ''x'', %L, %L, %L, %L)';
 BEGIN
@@ -41,12 +43,12 @@ BEGIN
 
     -- Stock can't go negative
     received := pg_temp.move('RECEIPT', depot, item, 10);
-    PERFORM pg_temp.move('SALE_ISSUE', depot, item, 4);
+    issued := pg_temp.move('SALE_ISSUE', depot, item, 4);
     PERFORM pg_temp.must_fail('stock_not_negative', format('SELECT pg_temp.move(''SALE_ISSUE'', %s, %s, 6.001)', depot, item));
     PERFORM pg_temp.must_fail('stock_not_negative', format('SELECT pg_temp.move(''SALE_ISSUE'', %s, %s, 1)', store, item));
     PERFORM pg_temp.must_fail('stock_movement_quantity_check', format('SELECT pg_temp.move(''RECEIPT'', %s, %s, 0)', depot, item));
     PERFORM pg_temp.must_fail('stock_movement_quantity_check', format('SELECT pg_temp.move(''RECEIPT'', %s, %s, ''NaN'')', depot, item));
-    PERFORM pg_temp.must_fail('stock_movement_movement_type_fkey', format('SELECT pg_temp.move(''UNKNOWN'', %s, %s, 1)', depot, item));
+    PERFORM pg_temp.must_fail('movement_type_has_direction', format('SELECT pg_temp.move(''UNKNOWN'', %s, %s, 1)', depot, item));
 
     -- Transfers move the same item and quantity to another location
     sent := pg_temp.move('TRANSFER_OUT', depot, item, 2);
@@ -54,6 +56,10 @@ BEGIN
     PERFORM pg_temp.must_fail('transfer_matches_out', format(
         'INSERT INTO inventory.stock_transfer (item_id, quantity, from_location_id, to_location_id, out_movement_id, in_movement_id) VALUES (%s, 2, %s, %s, %s, %s)',
         item, depot, store, received, arrived));
+    -- Same locations and quantity, but the movements are swapped
+    PERFORM pg_temp.must_fail('transfer_matches_out', format(
+        'INSERT INTO inventory.stock_transfer (item_id, quantity, from_location_id, to_location_id, out_movement_id, in_movement_id) VALUES (%s, 2, %s, %s, %s, %s)',
+        item, store, depot, arrived, sent));
     PERFORM pg_temp.must_fail('transfer_changes_location', format(
         'INSERT INTO inventory.stock_transfer (item_id, quantity, from_location_id, to_location_id, out_movement_id, in_movement_id) VALUES (%s, 2, %s, %s, %s, %s)',
         item, depot, depot, sent, arrived));
@@ -65,8 +71,11 @@ BEGIN
     PERFORM pg_temp.move('ADJUSTMENT_IN', depot, item, 6, 'Count');
     PERFORM pg_temp.must_fail('reversal_has_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 10, ''Mistake'')', depot, item));
     PERFORM pg_temp.must_fail('reversal_matches_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 9, ''Mistake'', %s)', depot, item, received));
-    PERFORM pg_temp.move('REVERSAL_OUT', depot, item, 10, 'Mistake', received);
+    -- REVERSAL_OUT undoes stock that came in, so it can't undo a sale a second time
+    PERFORM pg_temp.must_fail('reversal_matches_original', format('SELECT pg_temp.move(''REVERSAL_OUT'', %s, %s, 4, ''Mistake'', %s)', depot, item, issued));
+    undone := pg_temp.move('REVERSAL_OUT', depot, item, 10, 'Mistake', received);
     PERFORM pg_temp.must_fail('stock_movement_reverses_movement_id_key', format('SELECT pg_temp.move(''REVERSAL_IN'', %s, %s, 10, ''Mistake'', %s)', depot, item, received));
+    PERFORM pg_temp.must_fail('reversal_matches_original', format('SELECT pg_temp.move(''REVERSAL_IN'', %s, %s, 10, ''Mistake'', %s)', depot, item, undone));
 
     IF (SELECT array_agg(quantity_on_hand ORDER BY location_id) FROM inventory.stock_balance WHERE item_id = item) IS DISTINCT FROM ARRAY[2, 0]::NUMERIC[] THEN
         RAISE EXCEPTION 'Wrong balances after all movements';

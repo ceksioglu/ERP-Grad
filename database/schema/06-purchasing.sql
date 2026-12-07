@@ -128,6 +128,7 @@ CREATE TABLE purchasing.goods_receipt_line (
     rejected_quantity NUMERIC(12,3) NOT NULL DEFAULT 0 CHECK (rejected_quantity >= 0 AND rejected_quantity <> 'NaN'),
     rejection_reason  TEXT,
     movement_id       INTEGER       UNIQUE,
+    movement_type     VARCHAR(20)   NOT NULL DEFAULT 'RECEIPT' CHECK (movement_type = 'RECEIPT'),
     billed_quantity   NUMERIC(12,3) NOT NULL DEFAULT 0,
     returned_quantity NUMERIC(12,3) NOT NULL DEFAULT 0,
     UNIQUE (receipt_id, line_no),
@@ -136,8 +137,8 @@ CREATE TABLE purchasing.goods_receipt_line (
         REFERENCES purchasing.goods_receipt (receipt_id, order_id, location_id),
     CONSTRAINT receipt_line_matches_order FOREIGN KEY (order_line_id, order_id, item_id)
         REFERENCES purchasing.purchase_order_line (order_line_id, order_id, item_id),
-    CONSTRAINT receipt_line_matches_movement FOREIGN KEY (movement_id, location_id, item_id, accepted_quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity),
+    CONSTRAINT receipt_line_matches_movement FOREIGN KEY (movement_id, movement_type, location_id, item_id, accepted_quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity),
     CONSTRAINT receipt_line_not_empty CHECK (accepted_quantity + rejected_quantity > 0),
     CONSTRAINT accepted_goods_have_movement CHECK ((accepted_quantity > 0) = (movement_id IS NOT NULL)),
     CONSTRAINT rejection_has_reason CHECK (rejected_quantity = 0 OR rejection_reason IS NOT NULL),
@@ -237,14 +238,15 @@ CREATE TABLE purchasing.purchase_return (
     location_id     INTEGER       NOT NULL,
     quantity        NUMERIC(12,3) NOT NULL,
     movement_id     INTEGER       NOT NULL UNIQUE,
+    movement_type   VARCHAR(20)   NOT NULL DEFAULT 'PURCHASE_RETURN' CHECK (movement_type = 'PURCHASE_RETURN'),
     reason          TEXT          NOT NULL,
     credit_note_id  INTEGER,
     CONSTRAINT return_matches_credit_note FOREIGN KEY (credit_note_id, order_id)
         REFERENCES purchasing.supplier_credit_note (credit_note_id, order_id),
     CONSTRAINT return_matches_receipt FOREIGN KEY (receipt_line_id, order_id, item_id)
         REFERENCES purchasing.goods_receipt_line (receipt_line_id, order_id, item_id),
-    CONSTRAINT return_matches_movement FOREIGN KEY (movement_id, location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
+    CONSTRAINT return_matches_movement FOREIGN KEY (movement_id, movement_type, location_id, item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity)
 );
 
 CREATE INDEX ix_purchase_return_receipt ON purchasing.purchase_return (receipt_line_id);
@@ -298,14 +300,28 @@ FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_goods_receipt_line
 BEFORE UPDATE OF receipt_id, line_no, order_id, order_line_id, item_id, location_id, accepted_quantity,
-    rejected_quantity, rejection_reason, movement_id OR DELETE OR TRUNCATE ON purchasing.goods_receipt_line
+    rejected_quantity, rejection_reason, movement_id, movement_type OR DELETE OR TRUNCATE ON purchasing.goods_receipt_line
+FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
+
+-- A supplier invoice can't be deleted: cancel it instead. Its lines can be added, but not changed or deleted.
+CREATE TRIGGER keep_supplier_invoice BEFORE DELETE OR TRUNCATE ON purchasing.supplier_invoice
+FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
+
+-- Until approval, the header can be corrected, for example when lines are added later.
+-- Once approved, only the running totals and status can change.
+CREATE TRIGGER keep_approved_supplier_invoice
+BEFORE UPDATE OF invoice_no, order_id, supplier_id, currency_code, issued_on, due_on, subtotal_amount, tax_amount,
+    recorded_by, approved_by ON purchasing.supplier_invoice
+FOR EACH ROW WHEN (OLD.approved_by IS NOT NULL) EXECUTE FUNCTION core.block_change();
+
+CREATE TRIGGER keep_supplier_invoice_line BEFORE UPDATE OR DELETE OR TRUNCATE ON purchasing.supplier_invoice_line
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_supplier_credit_note BEFORE UPDATE OR DELETE OR TRUNCATE ON purchasing.supplier_credit_note
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 
 CREATE TRIGGER keep_purchase_return
-BEFORE UPDATE OF order_id, receipt_line_id, item_id, location_id, quantity, movement_id, reason
+BEFORE UPDATE OF order_id, receipt_line_id, item_id, location_id, quantity, movement_id, movement_type, reason
     OR DELETE OR TRUNCATE ON purchasing.purchase_return
 FOR EACH STATEMENT EXECUTE FUNCTION core.block_change();
 

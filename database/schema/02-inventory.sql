@@ -12,7 +12,8 @@ CREATE TABLE inventory.stock_location (
 CREATE TABLE inventory.movement_type (
     movement_type VARCHAR(20) PRIMARY KEY,
     type_name     VARCHAR(60) NOT NULL,
-    direction     SMALLINT    NOT NULL CHECK (direction IN (1, -1))
+    direction     SMALLINT    NOT NULL CHECK (direction IN (1, -1)),
+    UNIQUE (movement_type, direction)
 );
 
 INSERT INTO inventory.movement_type (movement_type, type_name, direction) VALUES
@@ -30,8 +31,10 @@ INSERT INTO inventory.movement_type (movement_type, type_name, direction) VALUES
     ('REVERSAL_OUT',    'Giriş iptali',          -1),
     ('REVERSAL_IN',     'Çıkış iptali',           1);
 
--- Documents in other modules reference (movement_id, location_id, item_id, quantity),
--- so a document and its movement always agree.
+-- Documents in other modules reference (movement_id, movement_type, location_id, item_id, quantity),
+-- so a document and its movement always agree, and each document gets only its own movement type.
+-- direction copies movement_type.direction, so a reversal can point at the original's direction.
+-- It is empty for reversals, which can't be reversed themselves.
 CREATE TABLE inventory.stock_movement (
     movement_id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     movement_type        VARCHAR(20)   NOT NULL REFERENCES inventory.movement_type,
@@ -43,10 +46,25 @@ CREATE TABLE inventory.stock_movement (
     recorded_at          TIMESTAMPTZ   NOT NULL DEFAULT now(),
     reason               TEXT,
     reverses_movement_id INTEGER       UNIQUE,
-    UNIQUE (movement_id, location_id, item_id, quantity),
+    direction            SMALLINT GENERATED ALWAYS AS (CASE
+        WHEN movement_type IN ('RECEIPT', 'SALE_RETURN', 'PROD_RETURN', 'PROD_RECEIPT', 'TRANSFER_IN', 'ADJUSTMENT_IN') THEN 1
+        WHEN movement_type IN ('PURCHASE_RETURN', 'SALE_ISSUE', 'PROD_ISSUE', 'TRANSFER_OUT', 'ADJUSTMENT_OUT') THEN -1
+    END) STORED,
+    -- REVERSAL_OUT takes back stock that came in, REVERSAL_IN puts back stock that went out
+    reverses_direction   SMALLINT GENERATED ALWAYS AS (CASE movement_type
+        WHEN 'REVERSAL_OUT' THEN 1
+        WHEN 'REVERSAL_IN' THEN -1
+    END) STORED,
+    UNIQUE (movement_id, movement_type, location_id, item_id, quantity),
+    UNIQUE (movement_id, location_id, item_id, quantity, direction),
+    -- A new movement type must be added to the direction list above
+    CONSTRAINT direction_matches_type FOREIGN KEY (movement_type, direction)
+        REFERENCES inventory.movement_type (movement_type, direction),
+    CONSTRAINT movement_type_has_direction
+        CHECK (direction IS NOT NULL OR movement_type IN ('REVERSAL_IN', 'REVERSAL_OUT')),
     CONSTRAINT reversal_matches_original
-        FOREIGN KEY (reverses_movement_id, location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity),
+        FOREIGN KEY (reverses_movement_id, location_id, item_id, quantity, reverses_direction)
+        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity, direction),
     CONSTRAINT reversal_has_original
         CHECK ((movement_type IN ('REVERSAL_IN', 'REVERSAL_OUT')) = (reverses_movement_id IS NOT NULL)),
     CONSTRAINT correction_has_reason
@@ -77,12 +95,14 @@ CREATE TABLE inventory.stock_transfer (
     from_location_id INTEGER       NOT NULL,
     to_location_id   INTEGER       NOT NULL,
     out_movement_id  INTEGER       NOT NULL UNIQUE,
+    out_type         VARCHAR(20)   NOT NULL DEFAULT 'TRANSFER_OUT' CHECK (out_type = 'TRANSFER_OUT'),
     in_movement_id   INTEGER       NOT NULL UNIQUE,
+    in_type          VARCHAR(20)   NOT NULL DEFAULT 'TRANSFER_IN' CHECK (in_type = 'TRANSFER_IN'),
     CONSTRAINT transfer_changes_location CHECK (from_location_id <> to_location_id),
-    CONSTRAINT transfer_matches_out FOREIGN KEY (out_movement_id, from_location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity),
-    CONSTRAINT transfer_matches_in FOREIGN KEY (in_movement_id, to_location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
+    CONSTRAINT transfer_matches_out FOREIGN KEY (out_movement_id, out_type, from_location_id, item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity),
+    CONSTRAINT transfer_matches_in FOREIGN KEY (in_movement_id, in_type, to_location_id, item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity)
 );
 
 CREATE FUNCTION inventory.update_stock_balance() RETURNS trigger LANGUAGE plpgsql AS $$

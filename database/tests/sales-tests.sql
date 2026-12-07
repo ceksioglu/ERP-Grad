@@ -57,6 +57,10 @@ BEGIN
     VALUES ('SALE_ISSUE', store, chair, 2, '2026-11-02', person) RETURNING movement_id INTO issue;
     PERFORM pg_temp.must_fail('shipment_matches_order', format(shipment_sql, line, desk, store, 2, desk_movement));
     PERFORM pg_temp.must_fail('shipment_matches_movement', format(shipment_sql, line, chair, store, 1, issue));
+    PERFORM pg_temp.must_fail('shipment_matches_movement', format(
+        'WITH m AS (INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by) VALUES (''RECEIPT'', %s, %s, 2, ''2026-11-02'', %s) RETURNING movement_id) '
+        'INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) SELECT %s, %s, %s, 2, movement_id FROM m',
+        store, chair, person, line, chair, store));
     INSERT INTO sales.shipment (order_line_id, item_id, location_id, quantity, movement_id) VALUES (line, chair, store, 2, issue);
     UPDATE sales.sales_order_line SET shipped_quantity = shipped_quantity + 2 WHERE order_line_id = line;
     PERFORM pg_temp.must_fail('shipment_movement_id_key', format(shipment_sql, line, chair, store, 2, issue));

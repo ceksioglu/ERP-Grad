@@ -71,7 +71,10 @@ BEGIN
 
     -- Payment
     PERFORM pg_temp.must_fail('paid_invoice_has_approver', format('UPDATE purchasing.supplier_invoice SET paid_amount = 960 WHERE invoice_id = %s', invoice));
+    UPDATE purchasing.supplier_invoice SET due_on = '2026-12-06' WHERE invoice_id = invoice;  -- can be corrected until approved
     UPDATE purchasing.supplier_invoice SET status = 'APPROVED', approved_by = person WHERE invoice_id = invoice;
+    PERFORM pg_temp.must_fail('posted_records_are_final', format('UPDATE purchasing.supplier_invoice SET subtotal_amount = 1800 WHERE invoice_id = %s', invoice));
+    PERFORM pg_temp.must_fail('posted_records_are_final', format('UPDATE purchasing.supplier_invoice SET approved_by = NULL, status = ''RECEIVED'' WHERE invoice_id = %s', invoice));
     INSERT INTO purchasing.supplier_payment (payment_no, supplier_id, paid_on, payment_method, currency_code, amount, recorded_by)
     VALUES ('TEST-2', other_seller, '2026-11-20', 'EFT', 'TRY', 960, person) RETURNING payment_id INTO payment;
     PERFORM pg_temp.must_fail('allocation_matches_payment', format(allocation_sql, payment, invoice, seller));
@@ -86,6 +89,10 @@ BEGIN
     PERFORM pg_temp.must_fail('paid_within_total', format('UPDATE purchasing.supplier_invoice SET paid_amount = paid_amount + 0.01 WHERE invoice_id = %s', invoice));
 
     -- Return one board, then link the supplier's credit note
+    PERFORM pg_temp.must_fail('return_matches_movement', format(
+        'WITH m AS (INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by) VALUES (''RECEIPT'', %s, %s, 1, ''2026-11-21'', %s) RETURNING movement_id) '
+        'INSERT INTO purchasing.purchase_return (order_id, receipt_line_id, item_id, location_id, quantity, movement_id, reason) SELECT %s, %s, %s, %s, 1, movement_id, ''Warped'' FROM m',
+        depot, board, person, purchase, receipt_line, board, depot));
     INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by)
     VALUES ('PURCHASE_RETURN', depot, board, 1, '2026-11-21', person) RETURNING movement_id INTO movement;
     INSERT INTO purchasing.purchase_return (order_id, receipt_line_id, item_id, location_id, quantity, movement_id, reason) VALUES (purchase, receipt_line, board, depot, 1, movement, 'Warped');
@@ -109,6 +116,10 @@ BEGIN
     PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE purchasing.supplier_payment SET amount = 1');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM purchasing.supplier_payment_allocation');
     PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM purchasing.supplier_credit_note');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM purchasing.supplier_invoice');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'TRUNCATE purchasing.supplier_invoice CASCADE');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'UPDATE purchasing.supplier_invoice_line SET quantity = 80');
+    PERFORM pg_temp.must_fail('posted_records_are_final', 'DELETE FROM purchasing.supplier_invoice_line');
 
     RAISE NOTICE 'Purchasing tests passed';
 END;

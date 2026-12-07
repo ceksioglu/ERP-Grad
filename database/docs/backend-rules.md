@@ -48,13 +48,13 @@ The original code and its test files are in git at commit `0e92969`.
 | ID | Rule | Today | After rebuild | Must be rejected |
 | --- | --- | --- | --- | --- |
 | INV-1 | Movement quantities are positive. The movement type decides whether stock goes in or out. | Check constraint, `inventory.signed_quantity` | Constraint, with direction stored in the movement type table | Receipt of zero units |
-| INV-2 | Every movement belongs to exactly one source document, and each document line posts only once. | `inventory_movement_source_check`, unique keys | Constraint for posting once. Backend for movements without a document. | Issue without order line; Receipt with order line; Receipt without source document; Duplicate receipt line; Production receipt movement without source document; Production receipt posted twice |
-| INV-3 | A movement has the same item, quantity, location, date and employee as its source document. | `inventory.apply_movement`, `production.validate_production_movement` | Constraint for item, quantity and location. Backend for the rest. | |
+| INV-2 | Every movement belongs to exactly one source document, and each document line posts only once. | `inventory_movement_source_check`, unique keys | Constraint for posting once, and for the movement type each document uses. Backend for movements without a document. | Issue without order line; Receipt with order line; Receipt without source document; Duplicate receipt line; Production receipt movement without source document; Production receipt posted twice |
+| INV-3 | A movement has the same type, item, quantity, location, date and employee as its source document. A shipment posts `SALE_ISSUE`, a goods receipt `RECEIPT`, and so on. | `inventory.apply_movement`, `production.validate_production_movement` | Constraint for type, item, quantity and location. Backend for the rest. | |
 | INV-4 | Stock at a location can't go negative. | `inventory.apply_movement` | DB function | Insufficient stock; Issue from a location without stock; Ship a second table that was never produced; `o2c-demo.sql`: issue without stock |
 | INV-5 | Backdated movements can't make stock negative on any earlier date. | `inventory.apply_movement` | Backend | Issue dated before receipt; Backdated issue breaks later stock; Backdated issue before opening stock; Ship before the table was produced |
 | INV-6 | Posted movements can't be changed, deleted or truncated. | `sales.guard_posted_record` | DB function | Posted movement deletion |
 | INV-7 | Balances change only through movements. | `inventory.stock_balance` is a view | DB function | Direct modification of stock balance |
-| INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for matching items and quantities, and for reversing a movement only once. Backend for choosing the right type: `REVERSAL_OUT` undoes stock in, and `REVERSAL_IN` undoes stock out. A reversal can't itself be reversed, so post a new movement. | |
+| INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for matching items and quantities, for the direction (`REVERSAL_OUT` undoes stock in, `REVERSAL_IN` undoes stock out), and for reversing a movement only once. A reversal can't itself be reversed, so post a new movement. A transfer's movements must be `TRANSFER_OUT` and `TRANSFER_IN`. | |
 
 ## Order to Cash (`sales`)
 
@@ -104,7 +104,7 @@ The original code and its test files are in git at commit `0e92969`.
 | MFG-18 | Materials must be issued before finished goods are received. | Missing | Backend | |
 | MFG-19 | There can't be more serial numbers than units received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
 | MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | DB function | Posted material issue changed; Posted production receipt deleted |
-| MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements | |
+| MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements. Set `movement_type = 'PROD_RETURN'` on the material movement too: it defaults to `PROD_ISSUE`. | |
 | MFG-22 | Quantities are positive and can't be `NaN`. | Check constraints | Constraint | NaN planned quantity; NaN issue quantity; NaN receipt quantity |
 | MFG-23 | Material shortages create purchase requisitions, linked by `production_plan_id`. | Missing | Constraint for the link. Backend for creating them. | |
 
@@ -130,7 +130,7 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | PUR-14 | A payment has the same supplier and currency as the invoices it pays, and isn't dated before them. | `purchasing.guard_payment_allocation`, for the date only | Constraint. Backend for the date. |
 | PUR-15 | Payments can't exceed the invoice total, and the amounts assigned to invoices can't exceed the payment. | `purchasing.guard_payment_allocation`, unsafe with simultaneous payments | Constraint + backend |
 | PUR-16 | Payments can't be changed or deleted. Reversing one reduces the invoice's paid amount. | Missing | DB function. Backend for reversals. |
-| PUR-17 | Received orders and paid invoices can't be edited. | Missing | Backend |
+| PUR-17 | Received orders and approved invoices can't be edited. Invoices can't be deleted, so cancel them instead. Invoice lines can be added, but not changed or deleted. | Missing | DB function for invoices: until approval only the header can be corrected, and afterwards only its running totals and status. Backend for orders. |
 | PUR-18 | Only accepted goods can be returned to the supplier, up to the accepted quantity. If a replacement is coming, also lower the order line's received quantity. | Missing | Constraint + backend |
 | PUR-19 | Supplier credit notes can't exceed the invoice total, and supplier refunds can't exceed what we overpaid. New payments can't exceed the balance due: total - credited - paid + refunded. | Missing | Constraint + backend. Backend for payments after a credit note. |
 

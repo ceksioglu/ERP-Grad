@@ -218,6 +218,7 @@ CREATE INDEX ix_order_operation_routing ON production.production_order_operation
 CREATE INDEX ix_order_operation_operator ON production.production_order_operation (operator_id);
 
 -- Material issued to an order (PROD_ISSUE movement) or returned from it (PROD_RETURN movement).
+-- A return must set movement_type to PROD_RETURN.
 CREATE TABLE production.material_movement (
     material_movement_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     production_order_id  INTEGER       NOT NULL,
@@ -225,10 +226,11 @@ CREATE TABLE production.material_movement (
     location_id          INTEGER       NOT NULL,
     quantity             NUMERIC(12,3) NOT NULL,
     movement_id          INTEGER       NOT NULL UNIQUE,
+    movement_type        VARCHAR(20)   NOT NULL DEFAULT 'PROD_ISSUE' CHECK (movement_type IN ('PROD_ISSUE', 'PROD_RETURN')),
     CONSTRAINT material_matches_order FOREIGN KEY (production_order_id, component_item_id)
         REFERENCES production.production_order_component (production_order_id, component_item_id),
-    CONSTRAINT material_matches_movement FOREIGN KEY (movement_id, location_id, component_item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
+    CONSTRAINT material_matches_movement FOREIGN KEY (movement_id, movement_type, location_id, component_item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity)
 );
 
 CREATE INDEX ix_material_movement_order ON production.material_movement (production_order_id, component_item_id);
@@ -241,12 +243,13 @@ CREATE TABLE production.production_receipt (
     location_id           INTEGER       NOT NULL,
     quantity              NUMERIC(12,3) NOT NULL,
     movement_id           INTEGER       NOT NULL UNIQUE,
+    movement_type         VARCHAR(20)   NOT NULL DEFAULT 'PROD_RECEIPT' CHECK (movement_type = 'PROD_RECEIPT'),
     inspected_by          INTEGER       REFERENCES core.employee,
     notes                 TEXT,
     CONSTRAINT receipt_matches_order FOREIGN KEY (production_order_id, item_id)
         REFERENCES production.production_order (production_order_id, item_id),
-    CONSTRAINT receipt_matches_movement FOREIGN KEY (movement_id, location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
+    CONSTRAINT receipt_matches_movement FOREIGN KEY (movement_id, movement_type, location_id, item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity)
 );
 
 CREATE INDEX ix_production_receipt_order ON production.production_receipt (production_order_id);

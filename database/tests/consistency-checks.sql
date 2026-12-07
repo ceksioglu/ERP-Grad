@@ -47,7 +47,7 @@ FROM inventory.stock_balance b JOIN inventory.stock_movement m USING (location_i
 GROUP BY location_id, item_id, b.quantity_on_hand HAVING b.quantity_on_hand <> SUM(m.quantity * t.direction)
 UNION ALL
 SELECT DISTINCT 'Stock was negative on an earlier date, item', item_id, 0, balance FROM (
-    SELECT item_id, SUM(SUM(quantity * direction)) OVER (PARTITION BY location_id, item_id ORDER BY moved_on) AS balance
+    SELECT item_id, SUM(SUM(quantity * movement_type.direction)) OVER (PARTITION BY location_id, item_id ORDER BY moved_on) AS balance
     FROM inventory.stock_movement JOIN inventory.movement_type USING (movement_type) GROUP BY location_id, item_id, moved_on) d
 WHERE balance < 0
 UNION ALL
@@ -118,7 +118,7 @@ SELECT 'Production order received quantity', production_order_id, received_quant
 UNION ALL
 SELECT 'Production component issued quantity', production_order_component_id, issued_quantity, actual FROM (
     SELECT c.*, (SELECT COALESCE(SUM(-m.quantity * t.direction), 0)
-                 FROM production.material_movement d JOIN live_movement m USING (movement_id) JOIN inventory.movement_type t USING (movement_type)
+                 FROM production.material_movement d JOIN live_movement m USING (movement_id) JOIN inventory.movement_type t ON t.movement_type = m.movement_type
                  WHERE d.production_order_id = c.production_order_id AND d.component_item_id = c.component_item_id) AS actual
     FROM production.production_order_component c) x WHERE issued_quantity <> actual
 UNION ALL

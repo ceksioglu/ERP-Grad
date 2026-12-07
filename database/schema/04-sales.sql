@@ -47,11 +47,12 @@ CREATE TABLE sales.shipment (
     location_id   INTEGER       NOT NULL,
     quantity      NUMERIC(12,3) NOT NULL,
     movement_id   INTEGER       NOT NULL UNIQUE,
+    movement_type VARCHAR(20)   NOT NULL DEFAULT 'SALE_ISSUE' CHECK (movement_type = 'SALE_ISSUE'),
     UNIQUE (shipment_id, item_id),
     CONSTRAINT shipment_matches_order FOREIGN KEY (order_line_id, item_id)
         REFERENCES sales.sales_order_line (order_line_id, item_id),
-    CONSTRAINT shipment_matches_movement FOREIGN KEY (movement_id, location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
+    CONSTRAINT shipment_matches_movement FOREIGN KEY (movement_id, movement_type, location_id, item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity)
 );
 
 CREATE INDEX ix_shipment_order_line ON sales.shipment (order_line_id);
@@ -139,12 +140,13 @@ CREATE TABLE sales.sales_return (
     location_id    INTEGER       NOT NULL,
     quantity       NUMERIC(12,3) NOT NULL,
     movement_id    INTEGER       NOT NULL UNIQUE,
+    movement_type  VARCHAR(20)   NOT NULL DEFAULT 'SALE_RETURN' CHECK (movement_type = 'SALE_RETURN'),
     CONSTRAINT return_matches_credit_note FOREIGN KEY (credit_note_id, order_id)
         REFERENCES sales.credit_note (credit_note_id, order_id),
     CONSTRAINT return_matches_order FOREIGN KEY (order_line_id, order_id, item_id)
         REFERENCES sales.sales_order_line (order_line_id, order_id, item_id),
-    CONSTRAINT return_matches_movement FOREIGN KEY (movement_id, location_id, item_id, quantity)
-        REFERENCES inventory.stock_movement (movement_id, location_id, item_id, quantity)
+    CONSTRAINT return_matches_movement FOREIGN KEY (movement_id, movement_type, location_id, item_id, quantity)
+        REFERENCES inventory.stock_movement (movement_id, movement_type, location_id, item_id, quantity)
 );
 
 CREATE INDEX ix_sales_return_credit_note ON sales.sales_return (credit_note_id);

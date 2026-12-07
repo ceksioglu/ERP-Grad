@@ -232,6 +232,7 @@ Kinds of stock movement, and whether they add or remove stock.
 Rules:
 
 - `movement_type_direction_check`: `CHECK ((direction = ANY (ARRAY[1, '-1'::integer])))`
+- `movement_type_movement_type_direction_key`: `UNIQUE (movement_type, direction)`
 
 ### `inventory.stock_balance`
 
@@ -279,13 +280,17 @@ The stock ledger. Every change in stock is one row, and rows never change.
 | `recorded_at` | `timestamp with time zone` | Yes |  | When the row was saved |
 | `reason` | `text` |  |  | Reason. Required for adjustments and reversals. |
 | `reverses_movement_id` | `integer` |  | FK → `inventory.stock_movement` | Movement this one cancels |
+| `direction` | `smallint` |  |  | 1 adds stock, -1 removes it. Filled in from the type. Empty for reversals. |
+| `reverses_direction` | `smallint` |  |  | Direction of the movement a reversal cancels. Filled in from the type. |
 
 Rules:
 
 - `correction_has_reason`: `CHECK ((((movement_type)::text <> ALL ((ARRAY['ADJUSTMENT_IN'::character varying, 'ADJUSTMENT_OUT'::character varying, 'REVERSAL_IN'::character varying, 'REVERSAL_OUT'::character varying])::text[])) OR (reason IS NOT NULL)))`
+- `movement_type_has_direction`: `CHECK (((direction IS NOT NULL) OR ((movement_type)::text = ANY ((ARRAY['REVERSAL_IN'::character varying, 'REVERSAL_OUT'::character varying])::text[]))))`
 - `reversal_has_original`: `CHECK ((((movement_type)::text = ANY ((ARRAY['REVERSAL_IN'::character varying, 'REVERSAL_OUT'::character varying])::text[])) = (reverses_movement_id IS NOT NULL)))`
 - `stock_movement_quantity_check`: `CHECK (((quantity > (0)::numeric) AND (quantity <> 'NaN'::numeric)))`
-- `stock_movement_movement_id_location_id_item_id_quantity_key`: `UNIQUE (movement_id, location_id, item_id, quantity)`
+- `stock_movement_movement_id_location_id_item_id_quantity_dir_key`: `UNIQUE (movement_id, location_id, item_id, quantity, direction)`
+- `stock_movement_movement_id_movement_type_location_id_item_i_key`: `UNIQUE (movement_id, movement_type, location_id, item_id, quantity)`
 - `stock_movement_reverses_movement_id_key`: `UNIQUE (reverses_movement_id)`
 
 ### `inventory.stock_transfer`
@@ -300,10 +305,14 @@ Stock moved between two locations.
 | `from_location_id` | `integer` | Yes |  | Location the stock left |
 | `to_location_id` | `integer` | Yes |  | Location the stock went to |
 | `out_movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | `TRANSFER_OUT` movement |
+| `out_type` | `character varying(20)` | Yes |  | Always `TRANSFER_OUT`. Makes sure the out movement has that type. |
 | `in_movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | `TRANSFER_IN` movement |
+| `in_type` | `character varying(20)` | Yes |  | Always `TRANSFER_IN`. Makes sure the in movement has that type. |
 
 Rules:
 
+- `stock_transfer_in_type_check`: `CHECK (((in_type)::text = 'TRANSFER_IN'::text))`
+- `stock_transfer_out_type_check`: `CHECK (((out_type)::text = 'TRANSFER_OUT'::text))`
 - `transfer_changes_location`: `CHECK ((from_location_id <> to_location_id))`
 - `stock_transfer_in_movement_id_key`: `UNIQUE (in_movement_id)`
 - `stock_transfer_out_movement_id_key`: `UNIQUE (out_movement_id)`
@@ -650,9 +659,11 @@ Goods a customer sent back.
 | `location_id` | `integer` | Yes |  | Stock location |
 | `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
 | `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | Stock movement of these goods |
+| `movement_type` | `character varying(20)` | Yes |  | Always `SALE_RETURN`. Makes sure the movement has that type. |
 
 Rules:
 
+- `sales_return_movement_type_check`: `CHECK (((movement_type)::text = 'SALE_RETURN'::text))`
 - `sales_return_movement_id_key`: `UNIQUE (movement_id)`
 
 ### `sales.shipment`
@@ -667,9 +678,11 @@ One order line shipped from one location.
 | `location_id` | `integer` | Yes |  | Stock location |
 | `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
 | `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | Stock movement of these goods |
+| `movement_type` | `character varying(20)` | Yes |  | Always `SALE_ISSUE`. Makes sure the movement has that type. |
 
 Rules:
 
+- `shipment_movement_type_check`: `CHECK (((movement_type)::text = 'SALE_ISSUE'::text))`
 - `shipment_movement_id_key`: `UNIQUE (movement_id)`
 - `shipment_shipment_id_item_id_key`: `UNIQUE (shipment_id, item_id)`
 
@@ -1018,9 +1031,11 @@ Material issued to a production order or returned from it.
 | `location_id` | `integer` | Yes |  | Stock location |
 | `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
 | `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | Stock movement of these goods |
+| `movement_type` | `character varying(20)` | Yes |  | `PROD_ISSUE` (the default) or `PROD_RETURN`. Must match the movement. |
 
 Rules:
 
+- `material_movement_movement_type_check`: `CHECK (((movement_type)::text = ANY ((ARRAY['PROD_ISSUE'::character varying, 'PROD_RETURN'::character varying])::text[])))`
 - `material_movement_movement_id_key`: `UNIQUE (movement_id)`
 
 ### `production.production_order`
@@ -1111,11 +1126,13 @@ Finished goods received from a production order.
 | `location_id` | `integer` | Yes |  | Stock location |
 | `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
 | `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | Stock movement of these goods |
+| `movement_type` | `character varying(20)` | Yes |  | Always `PROD_RECEIPT`. Makes sure the movement has that type. |
 | `inspected_by` | `integer` |  | FK → `core.employee` | Employee who inspected the goods |
 | `notes` | `text` |  |  | Notes |
 
 Rules:
 
+- `production_receipt_movement_type_check`: `CHECK (((movement_type)::text = 'PROD_RECEIPT'::text))`
 - `production_receipt_movement_id_key`: `UNIQUE (movement_id)`
 
 ## `purchasing`
@@ -1266,6 +1283,7 @@ Accepted and rejected quantities of one order line in a delivery.
 | `rejected_quantity` | `numeric(12,3)` | Yes |  | Quantity that failed inspection |
 | `rejection_reason` | `text` |  |  | Why it was rejected |
 | `movement_id` | `integer` |  | FK → `inventory.stock_movement` | Stock movement of the accepted goods |
+| `movement_type` | `character varying(20)` | Yes |  | Always `RECEIPT`. Makes sure the movement has that type. |
 | `billed_quantity` | `numeric(12,3)` | Yes |  | Quantity invoiced so far |
 | `returned_quantity` | `numeric(12,3)` | Yes |  | Quantity sent back so far |
 
@@ -1275,6 +1293,7 @@ Rules:
 - `billed_within_accepted`: `CHECK (((billed_quantity >= (0)::numeric) AND (billed_quantity <= accepted_quantity)))`
 - `goods_receipt_line_accepted_quantity_check`: `CHECK (((accepted_quantity >= (0)::numeric) AND (accepted_quantity <> 'NaN'::numeric)))`
 - `goods_receipt_line_line_no_check`: `CHECK ((line_no > 0))`
+- `goods_receipt_line_movement_type_check`: `CHECK (((movement_type)::text = 'RECEIPT'::text))`
 - `goods_receipt_line_rejected_quantity_check`: `CHECK (((rejected_quantity >= (0)::numeric) AND (rejected_quantity <> 'NaN'::numeric)))`
 - `receipt_line_not_empty`: `CHECK (((accepted_quantity + rejected_quantity) > (0)::numeric))`
 - `rejection_has_reason`: `CHECK (((rejected_quantity = (0)::numeric) OR (rejection_reason IS NOT NULL)))`
@@ -1418,11 +1437,13 @@ Accepted goods sent back to a supplier.
 | `location_id` | `integer` | Yes |  | Stock location |
 | `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
 | `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | Stock movement of these goods |
+| `movement_type` | `character varying(20)` | Yes |  | Always `PURCHASE_RETURN`. Makes sure the movement has that type. |
 | `reason` | `text` | Yes |  | Reason |
 | `credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | Supplier's credit note, once it arrives |
 
 Rules:
 
+- `purchase_return_movement_type_check`: `CHECK (((movement_type)::text = 'PURCHASE_RETURN'::text))`
 - `purchase_return_movement_id_key`: `UNIQUE (movement_id)`
 
 ### `purchasing.supplier_credit_note`
