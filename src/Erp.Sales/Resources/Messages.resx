@@ -45,4 +45,8 @@
   <data name="sales_order_invalid" xml:space="preserve">
     <value>Enter a valid draft order number and date.</value>
   </data>
+  <data name="shipment_order_not_confirmed" xml:space="preserve"><value>Only confirmed orders can be shipped.</value></data>
+  <data name="shipment_posting_date" xml:space="preserve"><value>The shipment must be dated today and cannot precede the order.</value></data>
+  <data name="shipment_over_order" xml:space="preserve"><value>The shipment exceeds the unshipped order quantity.</value></data>
+  <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Serialized items are not supported by this shipment flow yet.</value></data>
 </root>

@@ -1,6 +1,7 @@
 using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
 using Erp.Shared.Users;
@@ -8,12 +9,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules)
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules)
     : ICommandHandler<CreateOrder, OrderHeader>,
       ICommandHandler<AddOrderLine, OrderLineView>,
       ICommandHandler<EditOrderLine, OrderLineView>,
       ICommandHandler<RemoveOrderLine, OrderLineView>,
-      ICommandHandler<ConfirmOrder, OrderHeader>
+      ICommandHandler<ConfirmOrder, OrderHeader>,
+      ICommandHandler<PostShipment, ShipmentView>
 {
     public async Task<OrderHeader> HandleAsync(CreateOrder command, CancellationToken ct)
     {
@@ -102,6 +104,47 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IPosti
         order.Status = "CONFIRMED";
         await db.SaveChangesAsync(ct);
         return Header(order);
+    }
+
+    public async Task<ShipmentView> HandleAsync(PostShipment command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        var input = command.Input;
+        if (order.Status != "CONFIRMED")
+            throw new ErpException(SalesErrors.ShipmentOrderNotConfirmed);
+        // Keep historical shipments disabled until historical balances and order-date limits are verified together.
+        if (input.ShippedOn < order.OrderedOn
+            || input.ShippedOn != DateOnly.FromDateTime(time.GetLocalNow().DateTime))
+            throw new ErpException(SalesErrors.ShipmentDate);
+        var line = await LineAsync(order.OrderId, input.OrderLineId, ct);
+        if (input.Quantity <= 0 || decimal.Round(input.Quantity, 3) != input.Quantity)
+            throw new ErpException(SalesErrors.InvalidPrecision);
+        var serialized = await db.Items.Where(item => item.ItemId == line.ItemId)
+            .Select(item => item.IsSerialized).SingleAsync(ct);
+        if (serialized)
+            throw new ErpException(SalesErrors.SerializedShipmentUnavailable);
+        if (input.Quantity > line.Quantity - line.ShippedQuantity)
+            throw new ErpException(SalesErrors.ShipmentOverOrder);
+        var ids = await stock.PostAsync(
+            [new(StockMovementType.SaleIssue, input.LocationId, line.ItemId, input.Quantity, input.ShippedOn)], ct);
+        // Atomic increment on the current database value; a late limit failure rolls back the shared stock posting.
+        var updated = await db.SalesOrderLines.Where(row => row.OrderId == order.OrderId
+                && row.OrderLineId == line.OrderLineId && row.ShippedQuantity + input.Quantity <= row.Quantity)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.ShippedQuantity, row => row.ShippedQuantity + input.Quantity), ct);
+        if (updated != 1)
+            throw new ErpException(SalesErrors.ShipmentOverOrder);
+        var shipment = new Shipment
+        {
+            OrderLineId = line.OrderLineId,
+            ItemId = line.ItemId,
+            LocationId = input.LocationId,
+            Quantity = input.Quantity,
+            MovementId = ids.Single(),
+            MovementType = "SALE_ISSUE",
+        };
+        db.Shipments.Add(shipment);
+        await db.SaveChangesAsync(ct);
+        return new(shipment.ShipmentId, shipment.MovementId, shipment.OrderLineId, shipment.LocationId, shipment.Quantity);
     }
 
     private async Task<SalesOrder> LockAsync(int id, CancellationToken ct)

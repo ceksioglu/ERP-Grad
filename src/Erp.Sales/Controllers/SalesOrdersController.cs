@@ -43,6 +43,12 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
         commands.ExecuteAsync(new RemoveOrderLine(id, lineId), ct);
 
     [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpPost("{id:int}/shipments")]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<ShipmentView>> Ship(int id, ShipmentInput input, CancellationToken ct) =>
+        StatusCode(201, await commands.ExecuteAsync(new PostShipment(id, input), ct));
+
+    [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("{id:int}/confirmation")]
     [RequiresIdempotencyKey]
     public Task<OrderHeader> Confirm(int id, CancellationToken ct) =>

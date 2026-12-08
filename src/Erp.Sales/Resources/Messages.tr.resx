@@ -45,4 +45,8 @@
   <data name="sales_order_invalid" xml:space="preserve">
     <value>Taslak için geçerli bir sipariş numarası ve tarih girin.</value>
   </data>
+  <data name="shipment_order_not_confirmed" xml:space="preserve"><value>Yalnızca onaylanmış siparişler sevk edilebilir.</value></data>
+  <data name="shipment_posting_date" xml:space="preserve"><value>Sevkiyat tarihi bugün olmalı ve sipariş tarihinden önce olmamalıdır.</value></data>
+  <data name="shipment_over_order" xml:space="preserve"><value>Sevkiyat miktarı siparişte kalan miktarı aşıyor.</value></data>
+  <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Seri numaralı ürünler bu sevkiyat akışında henüz desteklenmiyor.</value></data>
 </root>

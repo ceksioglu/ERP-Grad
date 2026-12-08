@@ -18,6 +18,11 @@ internal static class SalesErrors
     internal static readonly ErpError InvalidPrecision = new("sales_line_invalid_precision", 400, typeof(Messages));
     internal static readonly ErpError InvalidOrder = new("sales_order_invalid", 400, typeof(Messages));
 
+    internal static readonly ErpError ShipmentOrderNotConfirmed = new("shipment_order_not_confirmed", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentDate = new("shipment_posting_date", 400, typeof(Messages));
+    internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
+    internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
+
     internal static void Ensure(SalesOrderRules.Rejection? rejection)
     {
         if (rejection is null)

@@ -1,8 +1,8 @@
 using Erp.Sales.Data;
-using Erp.Sales.Features.Orders;
 using Erp.Shared.Commands;
 using Erp.Shared.Data;
 using Erp.Shared.Modules;
+using Erp.Shared.Queries;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +19,6 @@ public sealed class SalesModule : IModule
             OwnedSchemas: ["sales"],
             InsertOnly: ["sales.shipment", "sales.sales_return", "sales.customer_payment"]));
         services.AddCommandHandlers(typeof(SalesModule).Assembly);
-        services.AddScoped<OrderQueries>();
+        services.AddQueries(typeof(SalesModule).Assembly);
     }
 }

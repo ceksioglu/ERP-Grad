@@ -23,3 +23,12 @@ public sealed record AddOrderLine(int OrderId, OrderLineInput Input) : ICreateCo
 public sealed record EditOrderLine(int OrderId, int OrderLineId, OrderLineInput Input) : ICommand<OrderLineView>;
 public sealed record RemoveOrderLine(int OrderId, int OrderLineId) : ICommand<OrderLineView>;
 public sealed record ConfirmOrder(int OrderId) : ICommand<OrderHeader>;
+
+public sealed record ShipmentInput(
+    [Range(1, int.MaxValue)] int OrderLineId,
+    [Range(1, int.MaxValue)] int LocationId,
+    [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity,
+    DateOnly ShippedOn);
+
+public sealed record ShipmentView(int ShipmentId, int MovementId, int OrderLineId, int LocationId, decimal Quantity);
+public sealed record PostShipment(int OrderId, ShipmentInput Input) : ICreateCommand<ShipmentView>;
