@@ -49,10 +49,27 @@ database/tests/concurrency-test.sh
 
 The first command tests the database's rules and saves nothing. The second has 20 people do the same thing at once, in its own temporary database. It needs Bash, such as Git Bash on Windows.
 
+## Backend
+
+A .NET 10 API on top of this database. It's being built now; read [docs/backend-plan.md](docs/backend-plan.md) for the design, owners and schedule.
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Docker or Podman for the database.
+
+```
+docker compose up -d              # PostgreSQL 18 on localhost:5433 (with Podman: podman compose up -d)
+dotnet run --project src/Erp.Api  # then open http://localhost:5080/swagger
+dotnet test                       # all backend tests
+```
+
+The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish; Swagger has a field for it.
+
 ## Folders
 
 | Path | Contents |
 | --- | --- |
+| `src` | Backend: `Erp.Api` (host), `Erp.Shared`, and one project per module |
+| `tests` | Backend tests: `Erp.UnitTests`, `Erp.IntegrationTests` |
+| `docs/backend-plan.md` | Backend design, owners and schedule |
 | `database/schema` | Table definitions, one file per module |
 | `database/seed` | Sample data |
 | `database/tests` | Tests |

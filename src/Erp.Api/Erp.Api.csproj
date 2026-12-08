@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The web host: loads every module, serves Swagger, maps errors. Owner: ceksioglu. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
+    <ProjectReference Include="..\Erp.Core\Erp.Core.csproj" />
+    <ProjectReference Include="..\Erp.Inventory\Erp.Inventory.csproj" />
+    <ProjectReference Include="..\Erp.Manufacturing\Erp.Manufacturing.csproj" />
+    <ProjectReference Include="..\Erp.Sales\Erp.Sales.csproj" />
+    <ProjectReference Include="..\Erp.Purchasing\Erp.Purchasing.csproj" />
+    <ProjectReference Include="..\Erp.HR\Erp.HR.csproj" />
+  </ItemGroup>
+</Project>

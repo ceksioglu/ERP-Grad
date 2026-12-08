@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Sales module. Schemas: sales. Owner: gmgunel. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
+  </ItemGroup>
+</Project>
