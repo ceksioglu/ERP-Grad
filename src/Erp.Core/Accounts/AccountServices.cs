@@ -1,5 +1,5 @@
 using Erp.Core.Features.Auth;
-using Erp.Core.Features.Users;
+using Erp.Shared.Contracts.Core;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -13,7 +13,7 @@ namespace Erp.Core.Accounts;
 
 internal static class AccountServices
 {
-    /// <summary>Identity over auth.*, JWT sign-in, and the account endpoints' queries.</summary>
+    /// <summary>Identity over auth.*, JWT sign-in, the last-Admin check and IAdminAccounts.</summary>
     public static IServiceCollection AddAccounts(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<JwtOptions>()
@@ -56,7 +56,9 @@ internal static class AccountServices
 
         services.AddScoped<AccessTokens>();
         services.AddScoped<LoginHandler>();
-        services.AddScoped<UserQueries>();
+        services.AddScoped<LastAdminGuard>();
+        services.AddSingleton<FailedSignIns>();
+        services.AddScoped<IAdminAccounts, AdminAccounts>();
         return services;
     }
 

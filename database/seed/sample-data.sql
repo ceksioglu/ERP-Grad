@@ -27,18 +27,18 @@ WHERE department_code <> 'YON';
 
 INSERT INTO core.customer (customer_code, customer_name, customer_type, tax_office, tax_number, contact_person, email, phone, address, city, created_on) VALUES
 ('M-0001', 'Güneş Otel İşletmeleri A.Ş.',      'CORPORATE', 'Muratpaşa',    '1234567890', 'Serkan Arslan',  'satinalma@gunesotel.com.tr',   '0242 311 40 50', 'Lara Caddesi No: 45',            'Antalya',  '2023-02-10'),
-('M-0002', 'Boğaziçi Kafe ve Restoran Ltd. Şti.','CORPORATE','Beşiktaş',     '2345678901', 'Elif Koç',       'info@bogazicikafe.com.tr',     '0212 258 61 72', 'Çırağan Caddesi No: 12',         'İstanbul', '2023-05-22'),
-('M-0003', 'Ankara Eğitim Kurumları A.Ş.',      'CORPORATE', 'Çankaya',      '3456789012', 'Burak Tunç',     'idari@ankaraegitim.com.tr',    '0312 425 33 18', 'Tunalı Hilmi Caddesi No: 88',    'Ankara',   '2024-01-15'),
-('M-0004', 'Ali Veli Kara',                      'INDIVIDUAL', 'Karşıyaka',    '12345678901','Ali Veli Kara',  'aliveli.kara@example.com',     '0541 234 56 78', 'Atatürk Mahallesi 1203. Sokak No: 7','İzmir', '2024-03-04'),
-('M-0005', 'Selin Yıldız',                       'INDIVIDUAL', 'Nilüfer',      '23456789012','Selin Yıldız',   'selin.yildiz@example.com',     '0542 345 67 89', 'Özlüce Mahallesi Gül Sokak No: 3','Bursa',   '2024-06-19'),
-('M-0006', 'Karadeniz Ofis Çözümleri Ltd. Şti.','CORPORATE', 'Ortahisar',    '4567890123', 'Murat Başaran',  'murat@karadenizofis.com.tr',   '0462 322 90 14', 'Kalkınma Mahallesi Sanayi Sokak No: 21','Trabzon','2024-09-30');
+('M-0002', 'Boğaziçi Kafe ve Restoran Ltd. Şti.','CORPORATE','Beşiktaş',     '2345678909', 'Elif Koç',       'info@bogazicikafe.com.tr',     '0212 258 61 72', 'Çırağan Caddesi No: 12',         'İstanbul', '2023-05-22'),
+('M-0003', 'Ankara Eğitim Kurumları A.Ş.',      'CORPORATE', 'Çankaya',      '3456789014', 'Burak Tunç',     'idari@ankaraegitim.com.tr',    '0312 425 33 18', 'Tunalı Hilmi Caddesi No: 88',    'Ankara',   '2024-01-15'),
+('M-0004', 'Ali Veli Kara',                      'INDIVIDUAL', 'Karşıyaka',    '12345678950','Ali Veli Kara',  'aliveli.kara@example.com',     '0541 234 56 78', 'Atatürk Mahallesi 1203. Sokak No: 7','İzmir', '2024-03-04'),
+('M-0005', 'Selin Yıldız',                       'INDIVIDUAL', 'Nilüfer',      '23456789060','Selin Yıldız',   'selin.yildiz@example.com',     '0542 345 67 89', 'Özlüce Mahallesi Gül Sokak No: 3','Bursa',   '2024-06-19'),
+('M-0006', 'Karadeniz Ofis Çözümleri Ltd. Şti.','CORPORATE', 'Ortahisar',    '4567890128', 'Murat Başaran',  'murat@karadenizofis.com.tr',   '0462 322 90 14', 'Kalkınma Mahallesi Sanayi Sokak No: 21','Trabzon','2024-09-30');
 
 INSERT INTO core.supplier (supplier_code, supplier_name, tax_office, tax_number, contact_person, email, phone, address, city, payment_terms_days) VALUES
-('T-0001', 'Kuzey Orman Ürünleri San. ve Tic. A.Ş.', 'Kastamonu',   '5678901234', 'Recep Aksoy',   'satis@kuzeyorman.com.tr',    '0366 214 55 60', 'Organize Sanayi Bölgesi 3. Cadde No: 5', 'Kastamonu', 45),
-('T-0002', 'Anadolu Levha ve Kaplama Ltd. Şti.',      'Kayseri',     '6789012345', 'Gül Erdoğan',   'siparis@anadolulevha.com.tr','0352 336 78 90', 'Hacılar Sanayi Sitesi B Blok No: 14',    'Kayseri',  30),
-('T-0003', 'Ege Hırdavat ve Bağlantı Elemanları A.Ş.','Bornova',     '7890123456', 'Tolga Karaca',  'tolga@egehirdavat.com.tr',   '0232 462 11 25', 'Işıkkent Sanayi Caddesi No: 62',         'İzmir',    30),
-('T-0004', 'Marmara Boya ve Kimya San. Tic. Ltd. Şti.','Gebze',      '8901234567', 'Nur Özkan',     'nur.ozkan@marmaraboya.com.tr','0262 644 20 37','Gebze Organize Sanayi Bölgesi 7. Sokak No: 9','Kocaeli', 60),
-('T-0005', 'Bursa Döşemelik Kumaş ve Sünger A.Ş.',    'Osmangazi',   '9012345678', 'Cemal Polat',   'cemal@bursakumas.com.tr',    '0224 261 47 83', 'Merinos Sanayi Bölgesi Tekstil Sokak No: 18','Bursa',   45),
+('T-0001', 'Kuzey Orman Ürünleri San. ve Tic. A.Ş.', 'Kastamonu',   '5678901233', 'Recep Aksoy',   'satis@kuzeyorman.com.tr',    '0366 214 55 60', 'Organize Sanayi Bölgesi 3. Cadde No: 5', 'Kastamonu', 45),
+('T-0002', 'Anadolu Levha ve Kaplama Ltd. Şti.',      'Kayseri',     '6789012346', 'Gül Erdoğan',   'siparis@anadolulevha.com.tr','0352 336 78 90', 'Hacılar Sanayi Sitesi B Blok No: 14',    'Kayseri',  30),
+('T-0003', 'Ege Hırdavat ve Bağlantı Elemanları A.Ş.','Bornova',     '7890123451', 'Tolga Karaca',  'tolga@egehirdavat.com.tr',   '0232 462 11 25', 'Işıkkent Sanayi Caddesi No: 62',         'İzmir',    30),
+('T-0004', 'Marmara Boya ve Kimya San. Tic. Ltd. Şti.','Gebze',      '8901234565', 'Nur Özkan',     'nur.ozkan@marmaraboya.com.tr','0262 644 20 37','Gebze Organize Sanayi Bölgesi 7. Sokak No: 9','Kocaeli', 60),
+('T-0005', 'Bursa Döşemelik Kumaş ve Sünger A.Ş.',    'Osmangazi',   '9012345670', 'Cemal Polat',   'cemal@bursakumas.com.tr',    '0224 261 47 83', 'Merinos Sanayi Bölgesi Tekstil Sokak No: 18','Bursa',   45),
 ('T-0006', 'Doğu Metal Mobilya Aksesuarları Ltd. Şti.','Ostim',      '0123456789', 'Sibel Yurt',    'sibel@dogumetal.com.tr',     '0312 354 92 06', 'Ostim Sanayi Sitesi 1234. Sokak No: 31', 'Ankara',   30);
 
 INSERT INTO core.item

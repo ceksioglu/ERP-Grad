@@ -6,6 +6,7 @@ using Erp.Api.Localization;
 using Erp.Api.OpenApi;
 using Erp.Core.Accounts;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Fakes;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Users;
@@ -31,6 +32,8 @@ foreach (var module in ErpModules.All)
     module.AddServices(builder.Services, builder.Configuration);
     controllers.AddApplicationPart(module.GetType().Assembly);
 }
+// Stand-ins for contracts no module has registered yet (Erp.Shared/Contracts/Fakes). After the modules, so a real one wins.
+builder.Services.AddContractFakes();
 
 builder.Services.AddLocalization();
 builder.Services.AddErpProblemDetails();

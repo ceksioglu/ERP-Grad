@@ -59,6 +59,34 @@ public sealed class ErrorTests
     private static PostgresException Violation(string? schema, string constraint) =>
         new("violated", "ERROR", "ERROR", PostgresErrorCodes.CheckViolation, schemaName: schema, constraintName: constraint);
 
+    /// <summary>Every error a constraint maps to, in every loaded Erp assembly.</summary>
+    public static TheoryData<string, string> ConstraintMappedErrors()
+    {
+        var errors = typeof(Program).Assembly.GetReferencedAssemblies()
+            .Where(name => name.Name!.StartsWith("Erp.", StringComparison.Ordinal))
+            .Select(Assembly.Load)
+            .SelectMany(assembly => assembly.GetTypes())
+            .SelectMany(type => type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
+            .Where(field => field.FieldType == typeof(ConstraintErrors))
+            .SelectMany(field => ((ConstraintErrors)field.GetValue(null)!).Entries.Values)
+            .Distinct();
+        return [.. errors.Select(error => (error.Messages.AssemblyQualifiedName!, error.Code))];
+    }
+
+    [Theory]
+    [MemberData(nameof(ConstraintMappedErrors))]
+    public void An_error_a_constraint_maps_to_has_no_placeholders(string messages, string code)
+    {
+        // A constraint violation has no arguments to fill {0} with, and formatting would fail with a 500.
+        var resources = new ResourceManager(Type.GetType(messages)!);
+
+        foreach (var culture in new[] { CultureInfo.InvariantCulture, new CultureInfo("tr") })
+        {
+            var text = resources.GetResourceSet(culture, true, false)?.GetString(code) ?? "";
+            Assert.DoesNotMatch(@"\{\d+\}", text);
+        }
+    }
+
     [Fact]
     public void The_same_constraint_name_in_two_schemas_finds_each_modules_error()
     {

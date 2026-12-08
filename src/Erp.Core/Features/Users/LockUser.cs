@@ -7,10 +7,14 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Erp.Core.Features.Users;
 
-/// <summary>An Admin locks an account until it's unlocked. Its tokens stop working at once.</summary>
+/// <summary>
+/// An Admin locks an account until it's unlocked. Its tokens stop working at once. The last usable Admin can't be
+/// locked (CORE-9).
+/// </summary>
 public sealed record LockUser(int UserId) : ICommand<UserDetails>;
 
-internal sealed class LockUserHandler(AuthDbContext auth, UserManager<AppUser> users, UserQueries queries, ICurrentUser caller)
+internal sealed class LockUserHandler(
+    AuthDbContext auth, UserManager<AppUser> users, UserQueries queries, ICurrentUser caller, LastAdminGuard lastAdmin)
     : ICommandHandler<LockUser, UserDetails>
 {
     public async Task<UserDetails> HandleAsync(LockUser command, CancellationToken cancellationToken)
@@ -19,6 +23,7 @@ internal sealed class LockUserHandler(AuthDbContext auth, UserManager<AppUser> u
         {
             throw new ErpException(CoreErrors.CannotLockOwnAccount);
         }
+        await lastAdmin.EnsureNotLastAdminAsync(command.UserId, cancellationToken);
         var user = await auth.LockAccountAsync(command.UserId, cancellationToken);
         (await users.SetLockoutEnabledAsync(user, true)).ThrowIfFailed();
         (await users.SetLockoutEndDateAsync(user, AccountLock.Indefinite)).ThrowIfFailed();

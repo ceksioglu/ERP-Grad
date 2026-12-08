@@ -6,7 +6,7 @@ CREATE SCHEMA api;
 -- with the same key gets the saved response and posts nothing new. Failed requests save nothing.
 CREATE TABLE api.idempotency_key (
     key             UUID        PRIMARY KEY,
-    request_hash    BYTEA       NOT NULL,  -- SHA-256 of the method, path and body
+    request_hash    BYTEA       NOT NULL,  -- SHA-256 of the command's type, the caller's employee id and the command
     response_status SMALLINT    NOT NULL,
     response_body   JSONB,                 -- NULL when the response has no body
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),

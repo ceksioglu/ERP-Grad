@@ -1,4 +1,6 @@
 # Modules whose work is finished. Each owner adds their module here in their final pull request.
-# For a listed module, CI requires that every constraint in its schemas has an error in the catalogue
-# (and, later, that every "Backend" rule in backend-rules.md has a tagged test).
-# One module per line: Manufacturing, Sales, Purchasing or HR.
+# For a listed module, CI requires that every constraint in its schemas has an error in the catalogue,
+# and that every "Backend" rule of its prefix in database/docs/backend-rules.md has a test tagged
+# [Trait("Rule", "<ID>")]. Every module's progress is in the CI job summary either way.
+# One module per line: Foundation (CORE and INV rules), Manufacturing, Sales, Purchasing or HR.
+Foundation

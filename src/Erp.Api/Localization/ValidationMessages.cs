@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Erp.Shared.Resources;
+using Erp.Shared.Validation;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
@@ -27,6 +28,7 @@ internal static class ValidationMessages
         [typeof(LengthAttribute)] = "Validation_Length",
         [typeof(RegularExpressionAttribute)] = "Validation_RegularExpression",
         [typeof(EmailAddressAttribute)] = "Validation_EmailAddress",
+        [typeof(OptionalEmailAttribute)] = "Validation_EmailAddress",
         [typeof(AllowedValuesAttribute)] = "Validation_AllowedValues",
         [typeof(DeniedValuesAttribute)] = "Validation_DeniedValues",
     };

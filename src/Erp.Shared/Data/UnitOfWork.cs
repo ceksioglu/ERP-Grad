@@ -8,6 +8,7 @@ namespace Erp.Shared.Data;
 internal sealed class UnitOfWork(NpgsqlDataSource dataSource) : IUnitOfWork, IDisposable, IAsyncDisposable
 {
     private readonly List<DbContext> contexts = [];
+    private readonly List<Func<CancellationToken, Task>> checks = [];
 
     public NpgsqlConnection Connection { get; } = dataSource.CreateConnection();
 
@@ -27,9 +28,17 @@ internal sealed class UnitOfWork(NpgsqlDataSource dataSource) : IUnitOfWork, IDi
         }
     }
 
-    public Task CommitAsync(CancellationToken cancellationToken) =>
-        (Transaction ?? throw new InvalidOperationException("No command is running in this scope."))
-            .CommitAsync(cancellationToken);
+    public void BeforeCommit(Func<CancellationToken, Task> check) => checks.Add(check);
+
+    public async Task CommitAsync(CancellationToken cancellationToken)
+    {
+        var transaction = Transaction ?? throw new InvalidOperationException("No command is running in this scope.");
+        foreach (var check in checks)
+        {
+            await check(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     /// <summary>Called for every context created in this scope, so it joins the transaction.</summary>
     internal void Enlist(DbContext context)

@@ -1,6 +1,5 @@
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Errors;
-using Erp.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -27,11 +26,8 @@ public sealed class ConstraintCatalogueTests(ErpApi api) : IClassFixture<ErpApi>
 
     private static string[] CheckedSchemas() =>
     [
-        .. FoundationSchemas,
-        .. File.ReadLines(Repository.PathTo("tests", "complete-modules.txt"))
-            .Select(line => line.Split('#')[0].Trim())
-            .Where(line => line.Length > 0)
-            .SelectMany(module => ModuleSchemas.TryGetValue(module, out var schemas) ? schemas : throw new InvalidOperationException($"Unknown module {module} in complete-modules.txt")),
+        .. FoundationSchemas, // always: the foundation's constraints were all mapped in F3
+        .. CompleteModules.Read().SelectMany(module => ModuleSchemas.GetValueOrDefault(module, [])),
     ];
 
     private async Task<List<(string Name, char Type)>> ConstraintsAsync(params string[] schemas)

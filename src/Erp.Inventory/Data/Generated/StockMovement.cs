@@ -31,11 +31,15 @@ public partial class StockMovement
 
     public virtual ICollection<StockMovement> InverseStockMovementNavigation { get; set; } = new List<StockMovement>();
 
+    public virtual Item Item { get; set; } = null!;
+
     public virtual StockLocation Location { get; set; } = null!;
 
     public virtual MovementType? MovementType1 { get; set; }
 
     public virtual MovementType MovementTypeNavigation { get; set; } = null!;
+
+    public virtual Employee RecordedByNavigation { get; set; } = null!;
 
     public virtual StockMovement? StockMovementNavigation { get; set; }
 
