@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Foundation code every module uses. Owner: ceksioglu. -->
+  <!-- Foundation code every module uses: data access, commands, errors, contracts. Owner: ceksioglu. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Erp.UnitTests" />
   </ItemGroup>
 </Project>

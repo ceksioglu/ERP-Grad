@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Erp.Migrator;
+using Erp.Tests;
 
 namespace Erp.UnitTests.Foundation;
 

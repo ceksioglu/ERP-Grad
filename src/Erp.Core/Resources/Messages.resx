@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="customer_code_taken" xml:space="preserve"><value>Another customer already has this code.</value></data>
+  <data name="customer_tax_number_taken" xml:space="preserve"><value>Another customer already has this tax number.</value></data>
+  <data name="invalid_customer_type" xml:space="preserve"><value>The customer type must be INDIVIDUAL or CORPORATE.</value></data>
+  <data name="supplier_code_taken" xml:space="preserve"><value>Another supplier already has this code.</value></data>
+  <data name="supplier_tax_number_taken" xml:space="preserve"><value>Another supplier already has this tax number.</value></data>
+  <data name="negative_payment_terms" xml:space="preserve"><value>Payment terms can't be negative.</value></data>
+  <data name="department_code_taken" xml:space="preserve"><value>Another department already has this code.</value></data>
+  <data name="department_name_taken" xml:space="preserve"><value>Another department already has this name.</value></data>
+  <data name="department_own_parent" xml:space="preserve"><value>A department can't be its own parent.</value></data>
+  <data name="parent_department_not_found" xml:space="preserve"><value>The parent department doesn't exist.</value></data>
+  <data name="employee_no_taken" xml:space="preserve"><value>Another employee already has this number.</value></data>
+  <data name="employee_email_taken" xml:space="preserve"><value>Another employee already has this email address.</value></data>
+  <data name="item_code_taken" xml:space="preserve"><value>Another item already has this code.</value></data>
+  <data name="item_needs_role" xml:space="preserve"><value>An item must be purchasable, manufacturable, consumable or sellable.</value></data>
+  <data name="sellable_item_needs_price" xml:space="preserve"><value>A sellable item needs a list price.</value></data>
+  <data name="invalid_list_price" xml:space="preserve"><value>The list price must be a number of zero or more.</value></data>
+  <data name="invalid_standard_cost" xml:space="preserve"><value>The standard cost must be a number of zero or more.</value></data>
+  <data name="invalid_reorder_level" xml:space="preserve"><value>The reorder level must be a number of zero or more.</value></data>
+  <data name="negative_lead_time" xml:space="preserve"><value>The lead time can't be negative.</value></data>
+  <data name="unknown_item_category" xml:space="preserve"><value>The item category doesn't exist.</value></data>
+  <data name="unknown_unit" xml:space="preserve"><value>The unit of measure doesn't exist.</value></data>
+</root>

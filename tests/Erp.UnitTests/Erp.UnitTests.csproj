@@ -7,9 +7,11 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Erp.Api\Erp.Api.csproj" />
     <ProjectReference Include="..\..\src\Erp.Migrator\Erp.Migrator.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

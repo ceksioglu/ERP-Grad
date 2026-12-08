@@ -19,6 +19,7 @@ public static class ProblemDetailsSetup
         [StatusCodes.Status405MethodNotAllowed] = "method_not_allowed",
         [StatusCodes.Status409Conflict] = "conflict",
         [StatusCodes.Status415UnsupportedMediaType] = "unsupported_media_type",
+        [StatusCodes.Status422UnprocessableEntity] = "unprocessable",
         [StatusCodes.Status500InternalServerError] = "internal_error",
     };
 

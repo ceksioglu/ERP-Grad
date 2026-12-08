@@ -1,5 +1,4 @@
 # Runs on every pull request and on main. All jobs must pass before a pull request can merge.
-# A later foundation pull request adds the "integration" job (F3).
 name: CI
 
 on:
@@ -27,8 +26,21 @@ jobs:
         run: dotnet restore
       - name: Build (warnings are errors)
         run: dotnet build --no-restore --configuration Release
-      - name: Test
-        run: dotnet test --no-build --configuration Release
+      - name: Unit tests
+        run: dotnet test --no-build --configuration Release --project tests/Erp.UnitTests
+      - name: Architecture tests
+        run: dotnet test --no-build --configuration Release --project tests/Erp.ArchitectureTests
+
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Integration tests (PostgreSQL 18 in a Testcontainers container)
+        run: dotnet test --configuration Release --project tests/Erp.IntegrationTests
 
   database:
     name: database
@@ -68,3 +80,12 @@ jobs:
         run: psql -X -q -v ON_ERROR_STOP=1 -f database/tests/run-all.sql
       - name: Concurrency test (installs its own database with install.sql)
         run: bash database/tests/concurrency-test.sh
+      - name: Generated entities match the database
+        run: |
+          for list in src/*/Data/tables.txt; do
+            module=$(basename "$(dirname "$(dirname "$list")")"); module=${module#Erp.}
+            scripts/scaffold.sh "$module"
+          done
+          git status --porcelain -- src
+          git diff --exit-code -- src || { echo "::error::Generated code is out of date or was edited by hand. Run scripts/scaffold.sh <Module> and commit the result."; exit 1; }
+          test -z "$(git status --porcelain -- src)"

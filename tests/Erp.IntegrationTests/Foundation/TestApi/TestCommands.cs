@@ -1,0 +1,108 @@
+using System.Collections.Concurrent;
+using Erp.Core.Data;
+using Erp.Inventory.Data;
+using Erp.Shared.Commands;
+using Erp.Shared.Errors;
+using Erp.Shared.Users;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.IntegrationTests.Foundation.TestApi;
+
+/// <summary>Writes a department (core) and optionally a location (inventory) in one command, then may fail.</summary>
+public sealed record CreateDepartment(string Code, string Name, string? LocationCode, bool FailAfterWriting) : ICreateCommand<DepartmentCreated>;
+
+public sealed record DepartmentCreated(int DepartmentId, string Code, int CreatedBy);
+
+internal sealed class CreateDepartmentHandler(CoreDbContext core, InventoryDbContext inventory, ICurrentUser user)
+    : ICommandHandler<CreateDepartment, DepartmentCreated>
+{
+    public async Task<DepartmentCreated> HandleAsync(CreateDepartment command, CancellationToken cancellationToken)
+    {
+        var department = new Department { DepartmentCode = command.Code, DepartmentName = command.Name };
+        core.Departments.Add(department);
+        await core.SaveChangesAsync(cancellationToken);
+
+        if (command.LocationCode is not null)
+        {
+            inventory.StockLocations.Add(new StockLocation { LocationCode = command.LocationCode, LocationName = command.Name, LocationType = "STORE" });
+            await inventory.SaveChangesAsync(cancellationToken);
+        }
+        if (command.FailAfterWriting)
+        {
+            throw new ErpException(SharedErrors.ConstraintViolation);
+        }
+        return new DepartmentCreated(department.DepartmentId, command.Code, user.EmployeeId);
+    }
+}
+
+/// <summary>Posts one stock movement through EF, recorded by the caller.</summary>
+public sealed record PostMovement(string MovementType, int LocationId, int ItemId, decimal Quantity) : ICreateCommand<int>;
+
+internal sealed class PostMovementHandler(InventoryDbContext inventory, ICurrentUser user, TimeProvider time)
+    : ICommandHandler<PostMovement, int>
+{
+    public async Task<int> HandleAsync(PostMovement command, CancellationToken cancellationToken)
+    {
+        var movement = new StockMovement
+        {
+            MovementType = command.MovementType,
+            LocationId = command.LocationId,
+            ItemId = command.ItemId,
+            Quantity = command.Quantity,
+            MovedOn = DateOnly.FromDateTime(time.GetLocalNow().DateTime),
+            RecordedBy = user.EmployeeId,
+            Reason = "integration test",
+        };
+        inventory.StockMovements.Add(movement);
+        await inventory.SaveChangesAsync(cancellationToken);
+        return movement.MovementId;
+    }
+}
+
+/// <summary>Runs SQL inside a command, to break a constraint on purpose.</summary>
+public sealed record RunSql(string Sql) : ICommand<int>;
+
+internal sealed class RunSqlHandler(CoreDbContext core) : ICommandHandler<RunSql, int>
+{
+    public Task<int> HandleAsync(RunSql command, CancellationToken cancellationToken) =>
+        core.Database.ExecuteSqlRawAsync(command.Sql, cancellationToken);
+}
+
+/// <summary>
+/// Locks two departments, first then second. Two of these in opposite order, meeting at a barrier
+/// between the locks, deadlock: PostgreSQL cancels one, and the runner must run it again. Returns the attempt number.
+/// </summary>
+public sealed record LockDepartments(int First, int Second, string Pair) : ICommand<int>;
+
+internal sealed class LockDepartmentsHandler(CoreDbContext core) : ICommandHandler<LockDepartments, int>
+{
+    public static readonly ConcurrentDictionary<string, int> Attempts = new();
+    private static readonly ConcurrentDictionary<string, AsyncBarrier> Probe = new();
+
+    public async Task<int> HandleAsync(LockDepartments command, CancellationToken cancellationToken)
+    {
+        var attempt = Attempts.AddOrUpdate($"{command.Pair}/{command.First}", 1, (_, count) => count + 1);
+        await core.Database.ExecuteSqlAsync($"SELECT 1 FROM core.department WHERE department_id = {command.First} FOR UPDATE", cancellationToken);
+        if (attempt == 1)
+        {
+            await Probe.GetOrAdd(command.Pair, _ => new AsyncBarrier(2)).SignalAndWaitAsync();
+        }
+        await core.Database.ExecuteSqlAsync($"SELECT 1 FROM core.department WHERE department_id = {command.Second} FOR UPDATE", cancellationToken);
+        return attempt;
+    }
+
+    private sealed class AsyncBarrier(int count)
+    {
+        private readonly TaskCompletionSource everyone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int arrived;
+
+        public Task SignalAndWaitAsync()
+        {
+            if (Interlocked.Increment(ref arrived) == count)
+            {
+                everyone.SetResult();
+            }
+            return everyone.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+}

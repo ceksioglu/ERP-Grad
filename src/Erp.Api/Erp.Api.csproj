@@ -3,6 +3,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+    <!-- Only for scripts/scaffold.sh (dotnet ef); not part of the build output. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
@@ -12,5 +14,8 @@
     <ProjectReference Include="..\Erp.Sales\Erp.Sales.csproj" />
     <ProjectReference Include="..\Erp.Purchasing\Erp.Purchasing.csproj" />
     <ProjectReference Include="..\Erp.HR\Erp.HR.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Erp.UnitTests" />
   </ItemGroup>
 </Project>

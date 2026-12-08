@@ -46,31 +46,38 @@ src/Erp.Manufacturing/
   Controllers/                     thin: routes only, one controller per resource
   Features/<Resource>/<UseCase>/   Request, Handler, Response — the business logic
   Queries/                         read endpoints and reports
-  Contracts/                       public interfaces other modules may call
-  Data/Generated/                  EF Core entities (generated, don't edit)
-  Data/ManufacturingDbContext.cs
+  Data/tables.txt                  the schemas and tables your context maps, for scripts/scaffold.sh
+  Data/Generated/                  EF Core entities and context (generated, don't edit)
+  Data/ManufacturingDbContext.cs   your partial additions to the generated context
+  Errors/ManufacturingErrors.cs    your error codes, and which constraint becomes which error
   Resources/Messages.resx, Messages.tr.resx
 ```
 
+Contracts that other modules call live in `src/Erp.Shared/Contracts/<Module>/`, not in your module (see below).
+
 ## Data access rules
 
-- **EF Core, database-first.** The SQL files in `database/` are the source of truth. Generate your entities with `scripts/scaffold.sh <Module>`. Never edit `Data/Generated/`; put additions in partial classes.
-- **Your context writes only your own schemas.** It may read shared tables such as `core.item` and `inventory.stock_balance`. Writing anywhere else is rejected.
+- **EF Core, database-first.** The SQL files in `database/` are the source of truth. List your schemas and read-only tables in `Data/tables.txt`, then generate with `scripts/scaffold.sh <Module>`. Never edit `Data/Generated/`; put additions in partial classes. CI re-generates every module and fails if the result differs from what's committed.
+- **Register your context in your module's `AddServices`:** `services.AddModuleDbContext<SalesDbContext>(new ModuleTables(OwnedSchemas: ["sales"], InsertOnly: [...]))`. It then shares the request's connection and transaction.
+- **Your context writes only your own schemas.** It may read shared tables such as `core.item` and `inventory.stock_balance`. Saving changes anywhere else, or changing a row of an `InsertOnly` table, throws before any SQL runs. (`ExecuteUpdateAsync` isn't checked; the database still blocks changes to posted records.)
 - **Stock changes only through `IStockPosting`** from `Erp.Inventory`. Never insert `stock_movement` yourself.
 - **Read `database/docs/backend-rules.md` before coding.** Your cycle's rules marked "Backend" are your to-do list.
 - **Every write runs through `ICommandRunner`,** which handles the transaction, retries and idempotency.
 - **In a handler: lock first, then check, then write.** Lock the parent document with raw SQL (`SELECT … FOR NO KEY UPDATE`), then its lines in id order.
 - **Running totals change in SQL** with `ExecuteUpdateAsync(s => s.SetProperty(x => x.Total, x => x.Total + n))`. Never compute the new value in C# and save it.
-- **Banned:** `DbContext.Update`, `Attach` and `UpdateRange`. Posted records are never changed; correct them with reversing records.
+- **Banned, as build errors (RS0030, with the reason in your IDE):** `DbContext.Update`, `Attach`, `UpdateRange` and the `DbSet` versions; starting or committing a transaction (the command runner does it); `DateTime.Now`, `Today`, `UtcNow` and `DateTimeOffset.Now` (inject `TimeProvider`). The list is `src/BannedSymbols.txt`. Posted records are never changed; correct them with reversing records.
 - **Reads:** `AsNoTracking()`, projected into response objects. Never return entities.
 - **Types:**
   - `NUMERIC` → `decimal`. Round with `MidpointRounding.AwayFromZero`, as PostgreSQL does.
   - `DATE` → `DateOnly`, and "today" comes from the injected `TimeProvider`.
+  - `TIMESTAMPTZ` → `DateTime` in UTC (the generator's choice).
   - Status codes → enums stored as strings, matching the database codes exactly.
 
 ## Cross-cycle contracts
 
 When your cycle must change another cycle's data, call that module's contract. Until it exists, code against the provided fake.
+
+Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, and the owning module implements and registers it. Modules never reference each other: P2M calls Sales (`ISalesPlanning`) and Sales calls P2M (`IItemUnits`), and two projects can't reference each other. An architecture test fails if one module uses another directly.
 
 | Contract | Owner | Used by | Rule |
 |---|---|---|---|
@@ -95,12 +102,15 @@ When your cycle must change another cycle's data, call that module's contract. U
 | `409` | Business rule or state conflict |
 
 - **Paging:** `?page=1&pageSize=50` (maximum 200). Responses are `{ items, page, pageSize, total }`.
-- **Idempotency.** Every posting request (ship, receive, pay, issue, approve …) requires an `Idempotency-Key: <uuid>` header. A retry with the same key returns the first result and posts nothing new. The foundation handles this; you just mark the endpoint.
-- **Errors** are RFC 9457 `ProblemDetails`. The `code` field holds a stable English code (`insufficient_stock`). `title` and `detail` are translated.
+- **Idempotency.** Mark every posting action, one that changes stock, money, a running total or a document's status (ship, receive, pay, issue, approve …), with `[RequiresIdempotencyKey]`. It then needs an `Idempotency-Key: <uuid>` header (400 `idempotency_key_required` without one). Other writes, such as creating a draft, may send one too. A retry with the same key and the same request returns the first response, with `Idempotent-Replayed: true`, and posts nothing new. The same key with a different request, or from another user, gets 409 `idempotency_key_conflict`. The command runner does all of it.
+- **Commands.** A command is a record implementing `ICommand<TResponse>` (or `ICreateCommand<TResponse>` when it creates a document). Its `ICommandHandler<TCommand, TResponse>` is found by `services.AddCommandHandlers(assembly)`. The controller calls `await commands.ExecuteAsync(command, cancellationToken)`.
+- **Errors** are RFC 9457 `ProblemDetails`. The `code` field holds a stable English code (`insufficient_stock`). `title` holds the message, translated.
+- **Business rule failures:** declare the error in your errors class, `public static readonly ErpError IssueExceedsRequirement = Error("issue_exceeds_requirement", 409)`, add its text to both message files with the code as the key, and `throw new ErpException(ManufacturingErrors.IssueExceedsRequirement, args)` in the handler. Everything the command wrote is rolled back.
+- **Validation:** DataAnnotations (`[Required]`, `[Range]` …) on the request. The 400 messages are translated automatically, and keyed by the JSON name (`lines[0].quantity`).
 - **Language** comes from `Accept-Language`: `en-US` (the default) or `tr-TR`.
   - Add each message to both `Messages.resx` (English) and `Messages.tr.resx` (Turkish).
   - Status codes stay English (`DRAFT`); responses add a translated `statusLabel`.
-- **Database errors** map automatically. Register your module's constraint names in the error catalogue, for example `issued_within_required` → 409 `issue_exceeds_requirement`.
+- **Database errors** map automatically. List your constraints in your errors class's `Constraints`, keyed `schema.constraint_name` (names repeat across schemas: `sales.paid_within_total`, `purchasing.paid_within_total`), for example `production.issued_within_required` → 409 `issue_exceeds_requirement`. A constraint a request can't break goes in `Unmapped`, with the reason. Register with `services.AddConstraintErrors(ManufacturingErrors.Constraints)`. Unlisted constraints get a generic code and a warning in the log.
 
 ## Login and roles
 
@@ -146,13 +156,15 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 | Helper | Does |
 |---|---|
-| `LoginAs(Role)` | Returns a client that already carries a JWT |
-| `PostWithKey(...)` | Adds an `Idempotency-Key` header |
-| `ParallelAsync(n, …)` | Sends many requests at once |
-| `AssertProblem(response, status, code)` | Checks an error response |
-| `AssertConsistent()` | Runs the database consistency checks |
+| `class MyTests(ErpApi api) : IClassFixture<ErpApi>` | The real API on your test class's own copy of the sample database |
+| `api.Client(employeeId)` | A client signed in as that employee (until F4 adds `LoginAs(Role)`) |
+| `client.PostWithKeyAsync(url, body)` | Adds an `Idempotency-Key` header |
+| `Http.ParallelAsync(n, …)` | Sends many requests at once |
+| `response.AssertProblemAsync(status, code)` | Checks an error response |
+| `api.QueryAsync<T>(sql, …)` | Reads a value from your class's database |
+| `api.AssertConsistentAsync()` | Runs the database consistency checks |
 
-- **Coverage:** CI reports which of your rules have no test. When your module is finished, add it to `tests/complete-modules.txt`. From then on, a missing rule test fails CI.
+- **Coverage:** when your module is finished, add it to `tests/complete-modules.txt`. From then on, CI fails if a constraint in your schemas has no error in your catalogue (and, later, if one of your rules has no tagged test).
 
 ## Pull requests
 

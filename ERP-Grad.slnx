@@ -11,6 +11,7 @@
     <Project Path="src/Erp.Shared/Erp.Shared.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Erp.ArchitectureTests/Erp.ArchitectureTests.csproj" />
     <Project Path="tests/Erp.IntegrationTests/Erp.IntegrationTests.csproj" />
     <Project Path="tests/Erp.UnitTests/Erp.UnitTests.csproj" />
   </Folder>

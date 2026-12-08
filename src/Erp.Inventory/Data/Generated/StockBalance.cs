@@ -1,0 +1,15 @@
+using System;
+using System.Collections.Generic;
+
+namespace Erp.Inventory.Data;
+
+public partial class StockBalance
+{
+    public int LocationId { get; set; }
+
+    public int ItemId { get; set; }
+
+    public decimal QuantityOnHand { get; set; }
+
+    public virtual StockLocation Location { get; set; } = null!;
+}
