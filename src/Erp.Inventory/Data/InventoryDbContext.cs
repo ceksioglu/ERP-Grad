@@ -23,5 +23,8 @@ public partial class InventoryDbContext
         // Keep EF from mapping the now unused navigation properties again by convention.
         movement.Ignore(m => m.StockMovementNavigation);
         movement.Ignore(m => m.InverseStockMovementNavigation);
+        // The scaffolder marks direction required because that key used it. Reversals have none, and reading one
+        // back after an insert would fail.
+        movement.Property(m => m.Direction).IsRequired(false);
     }
 }
