@@ -217,8 +217,10 @@ public sealed class StockApiTests(ErpApi api) : IClassFixture<ErpApi>
             $"/api/stock/balances?itemId={Pieces}&onDate={Today.AddDays(-1):yyyy-MM-dd}&pageSize=200", Cancel);
         var oneLocation = await admin.GetFromJsonAsync<Paged<StockBalanceRow>>($"/api/stock/balances?locationId={to}", Cancel);
 
-        Assert.Equal([3m, 2m], now!.Items.Where(row => row.LocationId == from || row.LocationId == to).Select(row => row.Quantity));
-        Assert.Equal([5m], yesterday!.Items.Where(row => row.LocationId == from || row.LocationId == to).Select(row => row.Quantity));
+        // The locations' codes are random, so look them up rather than rely on their order.
+        Assert.Equal((3m, 2m), (now!.Items.Single(row => row.LocationId == from).Quantity, now.Items.Single(row => row.LocationId == to).Quantity));
+        Assert.Equal(5m, yesterday!.Items.Single(row => row.LocationId == from).Quantity);
+        Assert.DoesNotContain(yesterday.Items, row => row.LocationId == to);
         var row = Assert.Single(oneLocation!.Items);
         Assert.Equal(("HM-0002", "PIECE", "Piece", 2m), (row.ItemCode, row.UnitCode, row.UnitLabel, row.Quantity));
     }
