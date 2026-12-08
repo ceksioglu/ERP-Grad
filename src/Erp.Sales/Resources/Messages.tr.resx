@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="sales_order_not_found" xml:space="preserve">
+    <value>Satış siparişi bulunamadı.</value>
+  </data>
+  <data name="sales_order_line_not_found" xml:space="preserve">
+    <value>Satır bu siparişe ait değil.</value>
+  </data>
+  <data name="sales_customer_not_found" xml:space="preserve">
+    <value>Müşteri bulunamadı.</value>
+  </data>
+  <data name="sales_customer_inactive" xml:space="preserve">
+    <value>Pasif bir müşteri için yeni sipariş oluşturulamaz.</value>
+  </data>
+  <data name="sales_item_not_found" xml:space="preserve">
+    <value>Ürün bulunamadı.</value>
+  </data>
+  <data name="sales_order_not_draft" xml:space="preserve">
+    <value>Yalnızca taslak siparişler değiştirilebilir.</value>
+  </data>
+  <data name="empty_sales_order" xml:space="preserve">
+    <value>Siparişi onaylamadan önce en az bir satır ekleyin.</value>
+  </data>
+  <data name="sales_item_inactive" xml:space="preserve">
+    <value>Ürün pasif durumda.</value>
+  </data>
+  <data name="sales_item_not_sellable" xml:space="preserve">
+    <value>Ürün satışa açık değil.</value>
+  </data>
+  <data name="sales_line_invalid_precision" xml:space="preserve">
+    <value>Miktarda en fazla üç, fiyat ve KDV oranında en fazla iki ondalık basamak kullanın.</value>
+  </data>
+  <data name="sales_order_invalid" xml:space="preserve">
+    <value>Taslak için geçerli bir sipariş numarası ve tarih girin.</value>
+  </data>
+</root>

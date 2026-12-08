@@ -1,0 +1,159 @@
+using Erp.Sales.Data;
+using Erp.Sales.Errors;
+using Erp.Shared.Commands;
+using Erp.Shared.Errors;
+using Erp.Shared.Rules;
+using Erp.Shared.Users;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Sales.Features.Orders;
+
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules)
+    : ICommandHandler<CreateOrder, OrderHeader>,
+      ICommandHandler<AddOrderLine, OrderLineView>,
+      ICommandHandler<EditOrderLine, OrderLineView>,
+      ICommandHandler<RemoveOrderLine, OrderLineView>,
+      ICommandHandler<ConfirmOrder, OrderHeader>
+{
+    public async Task<OrderHeader> HandleAsync(CreateOrder command, CancellationToken ct)
+    {
+        var employee = user.EmployeeId;
+        var input = command.Input;
+        if (string.IsNullOrWhiteSpace(input.OrderNo) || input.OrderedOn == default)
+            throw new ErpException(SalesErrors.InvalidOrder);
+        // Keep the customer active through commit if deactivation races with a new order (CORE-3).
+        var customerStates = await db.Database.SqlQuery<bool>($"""
+            SELECT is_active AS "Value" FROM core.customer
+            WHERE customer_id = {input.CustomerId} FOR SHARE
+            """).ToListAsync(ct);
+        if (customerStates.Count == 0)
+            throw new ErpException(SalesErrors.CustomerNotFound);
+        if (!customerStates[0])
+            throw new ErpException(SalesErrors.CustomerInactive);
+        var order = new SalesOrder
+        {
+            OrderNo = input.OrderNo.Trim(),
+            CustomerId = input.CustomerId,
+            OrderedOn = input.OrderedOn,
+            CurrencyCode = input.CurrencyCode,
+            Status = "DRAFT",
+            CreatedBy = employee,
+        };
+        db.SalesOrders.Add(order);
+        await db.SaveChangesAsync(ct);
+        return Header(order);
+    }
+
+    public async Task<OrderLineView> HandleAsync(AddOrderLine command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        SalesErrors.Ensure(SalesOrderRules.CheckEdit(StatusOf(order)));
+        await CheckItemAsync(order, null, command.Input, ct);
+        var last = await db.SalesOrderLines.Where(line => line.OrderId == order.OrderId)
+            .MaxAsync(line => (int?)line.LineNo, ct);
+        var line = new SalesOrderLine { OrderId = order.OrderId, LineNo = (last ?? 0) + 1 };
+        Apply(line, command.Input);
+        db.SalesOrderLines.Add(line);
+        await db.SaveChangesAsync(ct);
+        return View(line);
+    }
+
+    public async Task<OrderLineView> HandleAsync(EditOrderLine command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        SalesErrors.Ensure(SalesOrderRules.CheckEdit(StatusOf(order)));
+        var line = await LineAsync(command.OrderId, command.OrderLineId, ct);
+        await CheckItemAsync(order, line.OrderId, command.Input, ct);
+        var input = command.Input;
+        // ItemId participates in EF alternate keys for posted documents. Use a scoped
+        // update instead of mutating an EF key; PostgreSQL still validates references.
+        await db.SalesOrderLines.Where(row => row.OrderId == order.OrderId && row.OrderLineId == line.OrderLineId)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(row => row.ItemId, input.ItemId)
+                .SetProperty(row => row.Quantity, input.Quantity)
+                .SetProperty(row => row.UnitPrice, input.UnitPrice)
+                .SetProperty(row => row.TaxRate, input.TaxRate), ct);
+        return new(line.OrderLineId, line.OrderId, line.LineNo, input.ItemId, input.Quantity, input.UnitPrice, input.TaxRate);
+    }
+
+    public async Task<OrderLineView> HandleAsync(RemoveOrderLine command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        SalesErrors.Ensure(SalesOrderRules.CheckEdit(StatusOf(order)));
+        var line = await LineAsync(command.OrderId, command.OrderLineId, ct);
+        SalesErrors.Ensure(SalesOrderRules.CheckLineRemoval(StatusOf(order), order.OrderId, line.OrderId));
+        var view = View(line);
+        db.SalesOrderLines.Remove(line);
+        await db.SaveChangesAsync(ct);
+        return view;
+    }
+
+    public async Task<OrderHeader> HandleAsync(ConfirmOrder command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        var hasLines = await db.SalesOrderLines.AnyAsync(line => line.OrderId == order.OrderId, ct);
+        SalesErrors.Ensure(SalesOrderRules.CheckConfirmation(StatusOf(order), hasLines));
+        // Items may have been deactivated while the document was a draft. Lock referenced
+        // items in a stable order so the flags can't change between this check and commit.
+        var itemIds = await db.SalesOrderLines.Where(line => line.OrderId == order.OrderId)
+            .Select(line => line.ItemId).Distinct().OrderBy(id => id).ToListAsync(ct);
+        foreach (var itemId in itemIds)
+            await CheckFlagsAsync(order, order.OrderId, itemId, ct);
+        order.Status = "CONFIRMED";
+        await db.SaveChangesAsync(ct);
+        return Header(order);
+    }
+
+    private async Task<SalesOrder> LockAsync(int id, CancellationToken ct)
+    {
+        _ = user.EmployeeId;
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM sales.sales_order WHERE order_id = {id} FOR NO KEY UPDATE", ct);
+        return await db.SalesOrders.SingleOrDefaultAsync(order => order.OrderId == id, ct)
+            ?? throw new ErpException(SalesErrors.OrderNotFound);
+    }
+
+    private async Task<SalesOrderLine> LineAsync(int id, int lineId, CancellationToken ct) =>
+        await db.SalesOrderLines.SingleOrDefaultAsync(line => line.OrderId == id && line.OrderLineId == lineId, ct)
+            ?? throw new ErpException(SalesErrors.LineNotFound);
+
+    private async Task CheckItemAsync(SalesOrder order, int? lineOrderId, OrderLineInput input, CancellationToken ct)
+    {
+        if (decimal.Round(input.Quantity, 3) != input.Quantity
+            || decimal.Round(input.UnitPrice, 2) != input.UnitPrice
+            || decimal.Round(input.TaxRate, 2) != input.TaxRate)
+            throw new ErpException(SalesErrors.InvalidPrecision);
+        await CheckFlagsAsync(order, lineOrderId, input.ItemId, ct);
+        await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(input.ItemId, input.Quantity)], ct); // CORE-6
+    }
+
+    private async Task CheckFlagsAsync(SalesOrder order, int? lineOrderId, int itemId, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM core.item WHERE item_id = {itemId} FOR SHARE", ct);
+        var flags = await db.Items.AsNoTracking().Where(item => item.ItemId == itemId)
+            .Select(item => new { item.IsActive, item.IsSellable }).SingleOrDefaultAsync(ct)
+            ?? throw new ErpException(SalesErrors.ItemNotFound);
+        SalesErrors.Ensure(SalesOrderRules.CheckLineChange(StatusOf(order), order.OrderId, lineOrderId, flags.IsActive, flags.IsSellable));
+    }
+
+    private static SalesOrderRules.Status StatusOf(SalesOrder order) => order.Status switch
+    {
+        "DRAFT" => SalesOrderRules.Status.Draft,
+        "CONFIRMED" => SalesOrderRules.Status.Confirmed,
+        "CANCELLED" => SalesOrderRules.Status.Cancelled,
+        _ => throw new InvalidOperationException("Unknown sales order status."),
+    };
+
+    private static void Apply(SalesOrderLine line, OrderLineInput input)
+    {
+        line.ItemId = input.ItemId;
+        line.Quantity = input.Quantity;
+        line.UnitPrice = input.UnitPrice;
+        line.TaxRate = input.TaxRate;
+    }
+
+    private static OrderHeader Header(SalesOrder order) =>
+        new(order.OrderId, order.OrderNo, order.CustomerId, order.OrderedOn, order.CurrencyCode, order.Status);
+
+    private static OrderLineView View(SalesOrderLine line) =>
+        new(line.OrderLineId, line.OrderId, line.LineNo, line.ItemId, line.Quantity, line.UnitPrice, line.TaxRate);
+}
