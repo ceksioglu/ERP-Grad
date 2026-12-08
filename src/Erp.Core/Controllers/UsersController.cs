@@ -39,7 +39,7 @@ public sealed class UsersController(ICommandRunner commands, UserQueries users) 
 
     /// <summary>
     /// Replaces the account's roles. If they change, its tokens stop working and it signs in again.
-    /// 409 cannot_remove_own_admin_role.
+    /// 409 cannot_remove_own_admin_role; 409 last_admin if no other Admin could sign in afterwards.
     /// </summary>
     [HttpPut("{id:int}/roles")]
     public Task<UserDetails> SetRoles(int id, RolesRequest body, CancellationToken cancellationToken) =>
@@ -55,7 +55,10 @@ public sealed class UsersController(ICommandRunner commands, UserQueries users) 
         return NoContent();
     }
 
-    /// <summary>Locks the account until an Admin unlocks it. Its tokens stop working at once. 409 cannot_lock_own_account.</summary>
+    /// <summary>
+    /// Locks the account until an Admin unlocks it. Its tokens stop working at once. 409 cannot_lock_own_account;
+    /// 409 last_admin if no other Admin could sign in afterwards.
+    /// </summary>
     [HttpPost("{id:int}/lock")]
     public Task<UserDetails> Lock(int id, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new LockUser(id), cancellationToken);

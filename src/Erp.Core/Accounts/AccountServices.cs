@@ -57,6 +57,7 @@ internal static class AccountServices
         services.AddScoped<AccessTokens>();
         services.AddScoped<LoginHandler>();
         services.AddScoped<UserQueries>();
+        services.AddScoped<LastAdminGuard>();
         return services;
     }
 

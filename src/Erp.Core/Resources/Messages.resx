@@ -37,4 +37,5 @@
   <data name="user_not_found" xml:space="preserve"><value>There is no account with id {0}.</value></data>
   <data name="cannot_lock_own_account" xml:space="preserve"><value>You can't lock your own account.</value></data>
   <data name="cannot_remove_own_admin_role" xml:space="preserve"><value>You can't take the Admin role away from yourself.</value></data>
+  <data name="last_admin" xml:space="preserve"><value>After this change no Admin could sign in. Give the Admin role to another active account first.</value></data>
 </root>

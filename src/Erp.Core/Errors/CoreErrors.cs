@@ -44,6 +44,7 @@ public static class CoreErrors
     public static readonly ErpError UserNotFound = Error("user_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError CannotLockOwnAccount = Error("cannot_lock_own_account", StatusCodes.Status409Conflict);
     public static readonly ErpError CannotRemoveOwnAdminRole = Error("cannot_remove_own_admin_role", StatusCodes.Status409Conflict);
+    public static readonly ErpError LastAdmin = Error("last_admin", StatusCodes.Status409Conflict);
 
     /// <summary>The error each core and auth constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(

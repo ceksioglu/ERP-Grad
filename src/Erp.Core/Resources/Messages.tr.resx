@@ -37,4 +37,5 @@
   <data name="user_not_found" xml:space="preserve"><value>{0} numaralı hesap yok.</value></data>
   <data name="cannot_lock_own_account" xml:space="preserve"><value>Kendi hesabınızı kilitleyemezsiniz.</value></data>
   <data name="cannot_remove_own_admin_role" xml:space="preserve"><value>Admin rolünü kendinizden alamazsınız.</value></data>
+  <data name="last_admin" xml:space="preserve"><value>Bu değişiklikten sonra oturum açabilen bir Admin kalmaz. Önce başka bir etkin hesaba Admin rolünü verin.</value></data>
 </root>
