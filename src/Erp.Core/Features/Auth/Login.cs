@@ -17,9 +17,9 @@ public sealed record LoginRequest([Required] string? UserName, [Required] string
 /// </summary>
 public sealed class LoginHandler(
     UserManager<AppUser> users,
-    SignInManager<AppUser> signIn,
     IEmployeeStatus employees,
-    AccessTokens tokens)
+    AccessTokens tokens,
+    FailedSignIns failures)
 {
     // Checked against when the username is unknown, so that takes as long as a wrong password.
     private static string? unknownUserHash;
@@ -35,15 +35,19 @@ public sealed class LoginHandler(
             users.PasswordHasher.VerifyHashedPassword(nobody, unknownUserHash, request.Password!);
             throw new ErpException(CoreErrors.InvalidCredentials);
         }
-        var result = await signIn.CheckPasswordSignInAsync(user, request.Password!, lockoutOnFailure: true);
-        if (result.IsLockedOut)
+        var right = FailedSignIns.IsRight(users, user, request.Password!);
+        if (await users.IsLockedOutAsync(user))
         {
-            throw new ErpException(CoreErrors.AccountLocked);
+            // Only someone who knows the password learns that the account is locked. Anyone else gets the answer
+            // an unknown username gets, so a lockout doesn't reveal that the username exists.
+            throw new ErpException(right ? CoreErrors.AccountLocked : CoreErrors.InvalidCredentials);
         }
-        if (!result.Succeeded)
+        if (!right)
         {
+            await failures.RecordAsync(user.Id, cancellationToken);
             throw new ErpException(CoreErrors.InvalidCredentials);
         }
+        await failures.ResetAsync(user.Id, cancellationToken);
         // CORE-2, HR-9: on leave, suspended or former employees can't sign in.
         if (!await employees.IsActiveAsync(user.EmployeeId, cancellationToken))
         {

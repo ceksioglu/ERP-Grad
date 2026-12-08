@@ -32,7 +32,7 @@
   <data name="username_taken" xml:space="preserve"><value>Another account already has this username.</value></data>
   <data name="invalid_username" xml:space="preserve"><value>A username may contain only English letters, digits and the characters - . _ @ +</value></data>
   <data name="employee_has_account" xml:space="preserve"><value>This employee already has an account.</value></data>
-  <data name="unknown_employee" xml:space="preserve"><value>There is no employee with id {0}.</value></data>
+  <data name="unknown_employee" xml:space="preserve"><value>The employee doesn't exist.</value></data>
   <data name="unknown_role" xml:space="preserve"><value>{0} is not a role. The roles are Admin, Sales, Purchasing, Production and HR.</value></data>
   <data name="user_not_found" xml:space="preserve"><value>There is no account with id {0}.</value></data>
   <data name="cannot_lock_own_account" xml:space="preserve"><value>You can't lock your own account.</value></data>

@@ -32,7 +32,7 @@
   <data name="username_taken" xml:space="preserve"><value>Bu kullanıcı adı başka bir hesaba ait.</value></data>
   <data name="invalid_username" xml:space="preserve"><value>Kullanıcı adı yalnızca İngilizce harfler, rakamlar ve - . _ @ + karakterlerini içerebilir.</value></data>
   <data name="employee_has_account" xml:space="preserve"><value>Bu çalışanın zaten bir hesabı var.</value></data>
-  <data name="unknown_employee" xml:space="preserve"><value>{0} numaralı çalışan yok.</value></data>
+  <data name="unknown_employee" xml:space="preserve"><value>Çalışan bulunamadı.</value></data>
   <data name="unknown_role" xml:space="preserve"><value>{0} bir rol değil. Roller: Admin, Sales, Purchasing, Production ve HR.</value></data>
   <data name="user_not_found" xml:space="preserve"><value>{0} numaralı hesap yok.</value></data>
   <data name="cannot_lock_own_account" xml:space="preserve"><value>Kendi hesabınızı kilitleyemezsiniz.</value></data>

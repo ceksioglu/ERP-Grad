@@ -59,9 +59,9 @@ public sealed record ItemRequest(
     bool IsConsumable,
     bool IsSellable,
     bool IsSerialized,
-    [Range(0, 9_999_999_999)] decimal? StandardCost,
-    [Range(0, 9_999_999_999)] decimal? ListPrice,
-    [Range(0, 999_999_999)] decimal? ReorderLevel,
+    [Range(0d, 9_999_999_999d)] decimal? StandardCost,
+    [Range(0d, 9_999_999_999d)] decimal? ListPrice,
+    [Range(0d, 999_999_999d)] decimal? ReorderLevel,
     [Range(0, 3650)] int? LeadTimeDays)
 {
     internal void ApplyTo(Item item)

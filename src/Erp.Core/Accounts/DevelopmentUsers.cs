@@ -100,10 +100,18 @@ internal sealed class DevelopmentUserSeeder(
                 (await users.AddToRoleAsync(user, account.Role)).ThrowIfFailed();
                 logger.LogInformation("Created development user {User} ({Role}, employee {Employee}).", account.UserName, account.Role, account.EmployeeNo);
             }
-            else if (!await users.CheckPasswordAsync(user, password))
+            else
             {
-                (await users.ReplacePasswordAsync(user, password)).ThrowIfFailed();
-                logger.LogInformation("Development user {User} has the configured password again.", account.UserName);
+                if (!await users.CheckPasswordAsync(user, password))
+                {
+                    (await users.ReplacePasswordAsync(user, password)).ThrowIfFailed();
+                    logger.LogInformation("Development user {User} has the configured password again.", account.UserName);
+                }
+                if (!await users.IsInRoleAsync(user, account.Role)) // a startup that stopped between creating and adding the role
+                {
+                    (await users.AddToRoleAsync(user, account.Role)).ThrowIfFailed();
+                    logger.LogInformation("Development user {User} has the {Role} role again.", account.UserName, account.Role);
+                }
             }
         }
     }
