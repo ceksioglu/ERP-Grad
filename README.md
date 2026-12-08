@@ -66,6 +66,29 @@ The integration tests start their own PostgreSQL 18 container, so they don't tou
 
 The migrator runs only the files it hasn't run yet, so run it again after pulling changes. Give it `--connection "<connection string>"` (or set `ERP_DB_CONNECTION`) to use another database. To start over: `docker compose down -v`.
 
+### Keeping a database you built with install.sql
+
+The migrator only knows about files it ran itself. On a database built with `database/install.sql` it stops at the first file ("already exists") and changes nothing. To keep your rows, build a new database with the migrator and copy them into it. This works for a database installed from `main` on or after 2026-12-04 (pull request #6), when the schema files took their current shape.
+
+First stop the API and close other connections to the database. The commands use your usual psql settings: add `-h`, `-p` and `-U`, or set `PGHOST`, `PGPORT` and `PGUSER`. Step 3 needs a superuser: `postgres` on your own PostgreSQL, `erp` on the compose one.
+
+```
+# 1. Keep the old database under another name
+psql -d postgres -c 'ALTER DATABASE erp RENAME TO erp_old'
+
+# 2. Build a new erp, without --seed: your rows replace the sample data
+dotnet run --project src/Erp.Migrator -- --connection "Host=localhost;Port=5432;Database=erp;Username=postgres;Password=<password>"
+
+# 3. Empty the new tables and copy your rows in, as they are, in one transaction
+{
+  echo "SET session_replication_role = replica;"
+  psql -d erp -Atc "SELECT 'TRUNCATE ' || string_agg(format('%I.%I', schemaname, tablename), ', ') || ' CASCADE;' FROM pg_tables WHERE schemaname IN ('core', 'inventory', 'hr', 'sales', 'engineering', 'planning', 'production', 'purchasing')"
+  pg_dump -d erp_old --data-only -n core -n inventory -n hr -n sales -n engineering -n planning -n production -n purchasing
+} | psql -d erp --single-transaction -v ON_ERROR_STOP=1 -q -o /dev/null
+```
+
+Step 3 turns triggers off for its own session, so stock balances are copied rather than added up again. That is also why pg_dump's warnings about "circular foreign-key constraints" don't matter here. If step 3 fails, nothing was copied: go back with `dropdb erp` and `psql -d postgres -c 'ALTER DATABASE erp_old RENAME TO erp'`. Once the API works with the new database, `dropdb erp_old`. Don't run the migrator with `--seed` on it later: the sample data would clash with your rows.
+
 The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish; Swagger has a field for it.
 
 ## Folders
