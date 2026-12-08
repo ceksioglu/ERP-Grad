@@ -53,6 +53,14 @@ The first command tests the database's rules and saves nothing. The second has 2
 
 A .NET 10 API on top of this database. It's being built now; read [docs/backend-plan.md](docs/backend-plan.md) for the design, owners and schedule, and [docs/backend-guide.md](docs/backend-guide.md) for how to build a module.
 
+### Building your module
+
+Each cycle is one module with one owner: Sales and HR (gmgunel), Purchasing (ziyad-21), Manufacturing and the shared foundation (ceksioglu).
+
+- **Change only your own module:** `src/Erp.<Module>/`, `tests/Erp.IntegrationTests/<Module>/`, and new migrations for your own schemas. The foundation (`Erp.Api`, `Erp.Shared`, `Erp.Core`, `Erp.Inventory`, `Erp.Migrator`), the other modules, the database files, the shared tests and the build settings are shared by everyone. If you need a change there, ask ceksioglu; it comes as a separate foundation pull request.
+- **Start with [docs/backend-guide.md, section 0](docs/backend-guide.md#0-your-module-and-the-foundation).** It lists which files are yours, which branch to start from (`backend/f5b-core` until the foundation is merged into `main`), and what to do when you need something outside your module.
+- **Then read your module's README** (`src/Erp.Sales/README.md`, `src/Erp.Purchasing/README.md`, `src/Erp.HR/README.md`): the contracts you build and call, and the rules you test.
+
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Docker or Podman for the database.
 
 ```

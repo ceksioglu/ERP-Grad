@@ -4,6 +4,58 @@ How to build your cycle's module, step by step. [backend-plan.md](backend-plan.m
 
 Before you start, read your cycle's section of [database/docs/backend-rules.md](../database/docs/backend-rules.md). Every rule marked "Backend" there needs a tagged test.
 
+## 0. Your module and the foundation
+
+Three people build on one foundation at the same time. To keep it working for everyone, **you change only your own module.** The foundation (the host, data layer, sign-in, stock, master data, test setup and CI) is maintained by ceksioglu. Every cycle runs on it, so a change there can break the other modules, sometimes in ways CI doesn't catch. Everything you need is already there, and section 7 explains how to reach the other cycles.
+
+**Yours: change freely**
+
+| Path | What |
+|---|---|
+| `src/Erp.<YourModule>/` | Everything in it: `<Module>Module.cs`, controllers, features, errors, messages, `Data/tables.txt`, the generated entities and your partial classes |
+| `tests/Erp.IntegrationTests/<YourModule>/` | Your tests, your test data helpers, and test-only endpoints if you need them (route them under `test/<module>/`) |
+| `database/migrations/NNNN-<what>.sql` | New files only, changing only your own schemas, plus their `\ir` line in `database/install.sql`. Claim the number in your pull request. |
+| `database/docs/data-dictionary.md` | The entries for the tables your migration changes |
+| `tests/complete-modules.txt` | Your module's line, in your final pull request |
+
+**Not yours: don't change**
+
+| Path | Why |
+|---|---|
+| `src/Erp.Api`, `src/Erp.Shared` (contracts included), `src/Erp.Core`, `src/Erp.Inventory`, `src/Erp.Migrator` | The foundation every module runs on |
+| The other cycles' modules (`Erp.Sales`, `Erp.Purchasing`, `Erp.HR`, `Erp.Manufacturing`) | Their owner's. Reach them through contracts; an architecture test fails if one module uses another directly. |
+| `database/schema/`, `database/seed/`, migrations already on `main`, `database/tests/`, `database/docs/backend-rules.md` | Databases that are already built never see edits to these, and every cycle shares them |
+| `tests/Erp.IntegrationTests/Infrastructure`, `Foundation`, `Core`, `Inventory`; `tests/Erp.UnitTests`, `tests/Erp.ArchitectureTests`, `tests/Shared` | The shared test setup and the foundation's own tests |
+| `Directory.Build.props`, `Directory.Packages.props`, `src/BannedSymbols.txt`, `ERP-Grad.slnx`, `global.json`, `.editorconfig`, `.github/`, `scripts/`, `docker-compose.yml`, `docs/` | Build, CI and tooling settings, and these documents |
+
+**When you need something outside your module**
+
+| You need | Do this |
+|---|---|
+| To read a shared table (`core.item`, `core.customer`, `inventory.stock_balance`, …) | Add `table core.customer` to your `Data/tables.txt` and run `scripts/scaffold.sh <Module>`. Your context can read it; the write guard stops it writing. |
+| To change stock | `IStockPosting` (section 4) |
+| To check a posting date or a whole quantity | `IPostingRules` (section 4) |
+| To change another cycle's data | That cycle's contract (section 7). Until its owner builds it, the stand-in records your call. |
+| To create or retire an employee (HR) | `IEmployees` (section 7) |
+| A new table or column in your own schemas | A migration in your pull request (section 8) |
+| A new contract or a change to one, a new policy or role, a change to a core or inventory table, a NuGet package, a test helper everyone could use, or a fix to a foundation bug | Ask ceksioglu: a message, or a GitHub issue that says what you need and why. It comes as a small foundation pull request. Meanwhile keep building against what exists, such as the stand-in. |
+
+Don't change a foundation file in your branch "for now". The change hides inside your module's pull request, and the next foundation update conflicts with it. If a test fails because of the foundation, report it with the request that fails.
+
+**Your branch.** Until the foundation pull requests (#15 to #23) are merged into `main`, the newest foundation is the branch `backend/f5b-core`. Start from it and open your pull requests against it:
+
+```
+git fetch origin
+git switch -c sales/orders origin/backend/f5b-core   # <module>/<feature>
+# ... commit your work ...
+git push -u origin sales/orders
+gh pr create --base backend/f5b-core
+```
+
+When the foundation moves on, merge it into your branch (`git merge origin/backend/f5b-core`); don't rebase a branch that's in review. Once the foundation is on `main`, branch from `main`, and retarget open pull requests to it. If you started on an older foundation branch (`backend/f4a-auth`, `backend/f4b-contracts`), merge `origin/backend/f5b-core` into your branch now. One change affects callers of `IStockPosting`: reversals go through `ReverseAsync`, and `StockMovementRequest` no longer has `ReversesMovementId`.
+
+**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. Your module's reviewer is asked automatically (`.github/CODEOWNERS`).
+
 ## 1. Generate your entities
 
 List the tables your context maps in `src/Erp.<Module>/Data/tables.txt`: your own schemas, plus any shared tables you read (such as `core.item`). Then run:
@@ -252,6 +304,8 @@ public sealed class MaterialIssueTests(ErpApi api) : IClassFixture<ErpApi>
 ```
 
 - **Name tests after the rule's "Must be rejected" cases** where `backend-rules.md` has them.
+- **Tests in one class share its database and run in any order.** Look rows up by the ids your test created; don't count rows another test may add, or rely on the order of codes you didn't choose. CI caught two foundation tests that passed locally only by luck.
+- **Your test data helpers go in your test folder** (for example `tests/Erp.IntegrationTests/Sales/SalesData.cs`), not in `Infrastructure/ErpApi.cs`. Create data through the API where you can, so it passes the same rules as real data.
 - **End every write test with `AssertConsistentAsync()`.** It fails if a running total doesn't match its documents, or a stock movement has no document. (Adjustments and reversals need none.)
 - **An endpoint that uses up a limited quantity** (stock, an ordered or required quantity, an invoice balance) gets a 20-request test with `Http.ParallelAsync`: exactly as many succeed as there is quantity for. `StockPostingTests` has one.
 - **Two requests that must take turns:** `LastAdminTests.AtOnceAsync` shows how to hold a lock from the test, so that both requests are waiting before either goes on.
@@ -263,6 +317,7 @@ Run the tests with `dotnet test` (Docker must be running). One class: `dotnet te
 
 ## 10. Before you open a pull request
 
+- It changes only your module's files (section 0). `git diff --stat origin/backend/f5b-core` shows nothing outside them.
 - `dotnet build` has no warnings, and `dotnet test` passes.
 - Every new error code has an English and a Turkish text.
 - Every writing action names a policy; every posting action has `[RequiresIdempotencyKey]`.

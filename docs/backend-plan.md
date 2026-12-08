@@ -11,16 +11,15 @@ The database is finished and merged (PR #6). The backend is built on top of it i
 | gmgunel | Order to Cash, Hire to Retire | `Erp.Sales`, `Erp.HR` |
 | ziyad-21 | Purchase to Pay | `Erp.Purchasing` |
 
-You build only your own module. If you need a change in the foundation, ask for it or open a foundation pull request.
+**You change only your own module:** its project folder, its folder under `tests/Erp.IntegrationTests/`, and new migrations for its own schemas. The foundation, the other modules, the database files, the shared tests and the build settings aren't yours to change. If you need something there, ask ceksioglu, and it comes as a small foundation pull request. [backend-guide.md, section 0](backend-guide.md#0-your-module-and-the-foundation) lists exactly which files are yours, which branch to start from, and what to do for each kind of need.
 
 ## Schedule
 
 | When | What |
 |---|---|
-| Mon 7 – Thu 10 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login |
-| **Thu 10 Dec** | **Kick-off: you start your module** |
-| Thu 10 – Fri 11 Dec | Foundation: real stock posting, inventory and master-data endpoints |
-| Thu 10 – Fri 18 Dec | Each owner builds their cycle(s) |
+| Mon 7 – Tue 8 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login, contracts, stock posting, inventory and master-data endpoints (pull requests #15 to #23, in review) |
+| **Tue 8 Dec** | **Kick-off: you start your module** ([backend-guide.md](backend-guide.md), section 0) |
+| Tue 8 – Fri 18 Dec | Each owner builds their cycle(s); ceksioglu builds P2M |
 | Sat 19 – Mon 21 Dec | Integration: replace fakes, full-cycle test (buy wood → build table → sell → get paid), fixes |
 
 ## Architecture
@@ -180,7 +179,7 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 ## Pull requests
 
-- **Small pull requests,** one feature or a few related rules each.
+- **Small pull requests,** one feature or a few related rules each, changing only your module's files.
 - **CI must pass:** build, unit, architecture, integration and database tests.
 - **One other teammate must approve.** CODEOWNERS requests the module owner automatically. No direct pushes to `main`.
 - **No AI attribution lines** in commits or pull request descriptions.
@@ -189,4 +188,5 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 - `database/docs/backend-rules.md`: every rule the backend must enforce.
 - `database/docs/data-dictionary.md`: every table, column and constraint.
-- [docs/backend-guide.md](backend-guide.md): step by step, how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.
+- [docs/backend-guide.md](backend-guide.md): what's yours to change, then step by step how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.
+- `src/Erp.<Module>/README.md`: your module's contracts and rules.
