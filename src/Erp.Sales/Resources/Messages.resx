@@ -21,6 +21,9 @@
   <data name="sales_customer_not_found" xml:space="preserve">
     <value>The customer does not exist.</value>
   </data>
+  <data name="sales_customer_inactive" xml:space="preserve">
+    <value>New orders require an active customer.</value>
+  </data>
   <data name="sales_item_not_found" xml:space="preserve">
     <value>The item does not exist.</value>
   </data>

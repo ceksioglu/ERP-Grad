@@ -13,6 +13,35 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
     private readonly HttpClient client = api.LoginAs(ErpRoles.Sales);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact, Trait("Rule", "CORE-3")]
+    public async Task Deactivated_customer_cannot_receive_new_orders_but_keeps_existing_ones()
+    {
+        using var newCustomer = await client.PostAsJsonAsync(
+            "/api/customers", new { CustomerName = "CORE-3 test customer", CustomerType = "INDIVIDUAL" }, Ct);
+        Assert.Equal(HttpStatusCode.Created, newCustomer.StatusCode);
+        var customer = await newCustomer.ReadAsync<Erp.Core.Features.Customers.CustomerDetails>();
+
+        var input = (await NewOrderInputAsync()) with { CustomerId = customer.CustomerId };
+        using var active = await client.PostAsJsonAsync(Orders, input, Ct);
+        Assert.Equal(HttpStatusCode.Created, active.StatusCode);
+        var existing = await active.ReadAsync<OrderHeader>();
+
+        using var deactivated = await client.PostAsync($"/api/customers/{customer.CustomerId}/deactivate", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, deactivated.StatusCode);
+        Assert.False((await deactivated.ReadAsync<Erp.Core.Features.Customers.CustomerDetails>()).IsActive);
+
+        var next = (await NewOrderInputAsync()) with { CustomerId = customer.CustomerId };
+        using var rejected = await client.PostAsJsonAsync(Orders, next, Ct);
+        await rejected.AssertProblemAsync(HttpStatusCode.Conflict, "sales_customer_inactive");
+        Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.sales_order WHERE order_no=$1", next.OrderNo));
+        using var historical = await client.GetAsync($"{Orders}/{existing.OrderId}", Ct);
+        Assert.Equal(existing, await historical.ReadAsync<OrderHeader>());
+
+        using var unknown = await client.PostAsJsonAsync(Orders, next with { CustomerId = int.MaxValue }, Ct);
+        await unknown.AssertProblemAsync(HttpStatusCode.NotFound, "sales_customer_not_found");
+        await api.AssertConsistentAsync();
+    }
+
     [Fact, Trait("Rule", "SAL-1")]
     public async Task Orders_start_in_draft_and_empty_orders_cannot_be_confirmed()
     {

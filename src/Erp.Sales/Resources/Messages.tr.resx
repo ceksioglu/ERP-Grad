@@ -21,6 +21,9 @@
   <data name="sales_customer_not_found" xml:space="preserve">
     <value>Müşteri bulunamadı.</value>
   </data>
+  <data name="sales_customer_inactive" xml:space="preserve">
+    <value>Pasif bir müşteri için yeni sipariş oluşturulamaz.</value>
+  </data>
   <data name="sales_item_not_found" xml:space="preserve">
     <value>Ürün bulunamadı.</value>
   </data>
