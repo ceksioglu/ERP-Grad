@@ -10,10 +10,13 @@ namespace Erp.IntegrationTests.Core;
 /// <summary>
 /// CORE-9: account changes always leave an Admin who can sign in. The tests lock other Admins behind the API's back,
 /// so that two new ones are the only usable Admins; that's safe because each test class has its own database.
+/// "leave" stands for HR making an employee inactive, which calls IAdminAccounts first (POST /test/employees/{id}/leave).
 /// </summary>
 public sealed class LastAdminTests(ErpApi api) : IClassFixture<ErpApi>
 {
     private sealed record Admin(UserDetails User, HttpClient Client);
+
+    private readonly HttpClient hr = api.LoginAs(ErpRoles.HR);
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -22,6 +25,7 @@ public sealed class LastAdminTests(ErpApi api) : IClassFixture<ErpApi>
         { "lock", "lock" },
         { "demote", "demote" },
         { "lock", "demote" },
+        { "leave", "leave" }, // HR makes both leave
     };
 
     [Theory]
@@ -37,8 +41,48 @@ public sealed class LastAdminTests(ErpApi api) : IClassFixture<ErpApi>
 
         var responses = await AtOnceAsync(() => TakeAwayAsync(a, first, b), () => TakeAwayAsync(b, second, a));
 
-        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
-        await responses.Single(response => response.StatusCode != HttpStatusCode.OK).AssertProblemAsync(HttpStatusCode.Conflict, "last_admin");
+        Assert.Single(responses, response => response.IsSuccessStatusCode);
+        await responses.Single(response => !response.IsSuccessStatusCode).AssertProblemAsync(HttpStatusCode.Conflict, "last_admin");
+        Assert.Equal(1, await UsableAdminsAsync(a, b));
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-9")]
+    public async Task An_Admin_locking_another_while_HR_makes_them_leave_leaves_one()
+    {
+        var a = await NewAdminAsync();
+        var b = await NewAdminAsync();
+        await LockAdminsExceptAsync(a, b);
+
+        var responses = await AtOnceAsync(() => TakeAwayAsync(a, "lock", b), () => TakeAwayAsync(b, "leave", a));
+
+        // Either the lock goes first and HR is refused, or HR goes first and a can no longer act.
+        var refused = Assert.Single(responses, response => !response.IsSuccessStatusCode);
+        if (refused.StatusCode == HttpStatusCode.Conflict)
+        {
+            await refused.AssertProblemAsync(HttpStatusCode.Conflict, "last_admin");
+        }
+        else
+        {
+            await refused.AssertProblemAsync(HttpStatusCode.Forbidden, "employee_not_active");
+        }
+        Assert.Equal(1, await UsableAdminsAsync(a, b));
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-9")]
+    public async Task HR_can_make_an_Admin_leave_unless_they_are_the_last()
+    {
+        var a = await NewAdminAsync();
+        var b = await NewAdminAsync();
+        await LockAdminsExceptAsync(a, b);
+
+        var first = await TakeAwayAsync(a, "leave", b);
+        var last = await TakeAwayAsync(b, "leave", a);
+
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        await last.AssertProblemAsync(HttpStatusCode.Conflict, "last_admin");
+        Assert.True(await api.QueryAsync<bool>("SELECT is_active FROM core.employee WHERE employee_id = $1", a.User.EmployeeId));
         Assert.Equal(1, await UsableAdminsAsync(a, b));
     }
 
@@ -97,20 +141,23 @@ public sealed class LastAdminTests(ErpApi api) : IClassFixture<ErpApi>
         """,
         keep.Select(admin => admin.User.UserId).ToArray());
 
-    /// <summary>How many of these accounts still have the Admin role and aren't locked by an Admin.</summary>
+    /// <summary>How many of these accounts still have the Admin role, aren't locked by an Admin and have an active employee.</summary>
     private Task<long> UsableAdminsAsync(params Admin[] admins) => api.QueryAsync<long>(
         """
         SELECT count(*) FROM auth.user u
         JOIN auth.user_role ur ON ur.user_id = u.id
         JOIN auth.role r ON r.id = ur.role_id AND r.name = 'Admin'
+        JOIN core.employee e ON e.employee_id = u.employee_id AND e.is_active
         WHERE u.id = ANY($1) AND (u.lockout_end IS NULL OR u.lockout_end < '9999-12-31 00:00:00+00')
         """,
         admins.Select(admin => admin.User.UserId).ToArray());
 
-    private static Task<HttpResponseMessage> TakeAwayAsync(Admin by, string how, Admin from) => how switch
+    /// <summary>Takes an Admin away: <paramref name="by"/> locks or demotes them, or HR makes their employee leave.</summary>
+    private Task<HttpResponseMessage> TakeAwayAsync(Admin by, string how, Admin from) => how switch
     {
         "lock" => by.Client.PostAsync($"/api/users/{from.User.UserId}/lock", null, Cancel),
         "demote" => by.Client.PutAsJsonAsync($"/api/users/{from.User.UserId}/roles", new RolesRequest([ErpRoles.Sales]), Cancel),
+        "leave" => hr.PostAsync($"/test/employees/{from.User.EmployeeId}/leave", null, Cancel),
         _ => throw new ArgumentOutOfRangeException(nameof(how), how, null),
     };
 

@@ -1,0 +1,265 @@
+# Backend guide
+
+How to build your cycle's module, step by step. [backend-plan.md](backend-plan.md) has the conventions and the reasons behind them; this guide shows the code. The example is P2M's material issue (MFG-14, MFG-15), because it uses most of the foundation: a lock, a running total, a stock movement through a contract, idempotency and a rule test.
+
+Before you start, read your cycle's section of [database/docs/backend-rules.md](../database/docs/backend-rules.md). Every rule marked "Backend" there needs a tagged test.
+
+## 1. Generate your entities
+
+List the tables your context maps in `src/Erp.<Module>/Data/tables.txt`: your own schemas, plus any shared tables you read (such as `core.item`). Then run:
+
+```
+scripts/scaffold.sh Manufacturing
+```
+
+It writes `Data/Generated/`. Never edit those files: CI generates them again and fails if they differ. Put additions in a partial class next to them, such as `Data/ManufacturingDbContext.cs`.
+
+## 2. Register your module
+
+Everything goes in your module's `AddServices`:
+
+```csharp
+public void AddServices(IServiceCollection services, IConfiguration configuration)
+{
+    services.AddModuleDbContext<ManufacturingDbContext>(new ModuleTables(
+        OwnedSchemas: ["engineering", "planning", "production"],
+        InsertOnly: ["production.material_movement", "production.production_receipt"])); // posted rows are final
+    services.AddConstraintErrors(ManufacturingErrors.Constraints);
+    services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
+    services.AddQueries(typeof(ManufacturingModule).Assembly);
+    services.AddScoped<IItemUnits, ItemUnits>(); // a contract you own: the real one replaces the stand-in
+}
+```
+
+`AddCommandHandlers` finds every `ICommandHandler`, and `AddQueries` every class whose name ends in `Queries`. If you registered a query class by hand (`services.AddScoped<OrderQueries>()`), `AddQueries` now does it for you.
+
+## 3. Errors and their texts
+
+One class per module, `Errors/ManufacturingErrors.cs`. Each error has a stable English code and an HTTP status:
+
+```csharp
+public static class ManufacturingErrors
+{
+    private static ErpError Error(string code, int status) => new(code, status, typeof(Messages));
+
+    public static readonly ErpError OrderNotFound = Error("production_order_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError OrderNotReleased = Error("order_not_released", StatusCodes.Status409Conflict);
+    public static readonly ErpError IssueExceedsRequirement = Error("issue_exceeds_requirement", StatusCodes.Status409Conflict);
+
+    /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
+    public static readonly ConstraintErrors Constraints = new(
+        new Dictionary<string, ErpError>
+        {
+            ["production.issued_within_required"] = IssueExceedsRequirement,
+        },
+        Unmapped:
+        [
+            "production.material_movement_movement_type_check", // always the column default or PROD_RETURN, set by the backend
+        ]);
+}
+```
+
+Add each code's text to `Resources/Messages.resx` (English) and `Resources/Messages.tr.resx` (Turkish), with the code as the key. `{0}`, `{1}` … are the arguments you pass to `ErpException`:
+
+```xml
+<data name="order_not_released" xml:space="preserve"><value>Production order {0} isn't released, so no material can be issued to it.</value></data>
+```
+
+A unit test fails if a code has no text in either file. Once your module is in `tests/complete-modules.txt`, another test fails if a check or unique constraint in your schemas is neither mapped nor listed in `Unmapped` with a reason.
+
+## 4. A command
+
+A command is a record; its handler does the work inside the transaction the command runner opened. The runner also retries deadlocks, handles the Idempotency-Key, and refuses callers whose employee isn't active.
+
+```csharp
+/// <summary>Issues material from a stock location to a production order (MFG-14, MFG-15).</summary>
+public sealed record IssueMaterial(int ProductionOrderId, int ComponentItemId, int LocationId, decimal Quantity)
+    : ICreateCommand<MaterialIssued>;
+
+public sealed record MaterialIssued(int MaterialMovementId, int MovementId);
+
+internal sealed class IssueMaterialHandler(ManufacturingDbContext db, IStockPosting stock, TimeProvider time)
+    : ICommandHandler<IssueMaterial, MaterialIssued>
+{
+    public async Task<MaterialIssued> HandleAsync(IssueMaterial command, CancellationToken cancellationToken)
+    {
+        // Lock the parent document, then check (rule 2).
+        var order = await db.ProductionOrders
+            .FromSql($"SELECT * FROM production.production_order WHERE production_order_id = {command.ProductionOrderId} FOR NO KEY UPDATE")
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new ErpException(ManufacturingErrors.OrderNotFound, command.ProductionOrderId);
+        if (order.Status is not ("RELEASED" or "IN_PROGRESS"))
+        {
+            throw new ErpException(ManufacturingErrors.OrderNotReleased, order.OrderNo); // MFG-14
+        }
+
+        // Change the running total in SQL (rule 3). issued_within_required turns too much into 409 (MFG-15).
+        await db.ProductionOrderComponents
+            .Where(c => c.ProductionOrderId == order.ProductionOrderId && c.ComponentItemId == command.ComponentItemId)
+            .ExecuteUpdateAsync(set => set.SetProperty(c => c.IssuedQuantity, c => c.IssuedQuantity + command.Quantity), cancellationToken);
+
+        // Stock only through IStockPosting. It may answer 409 insufficient_stock; then nothing above is saved either.
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var movementId = (await stock.PostAsync(
+            [new StockMovementRequest(StockMovementType.ProdIssue, command.LocationId, command.ComponentItemId, command.Quantity, today)],
+            cancellationToken))[0];
+
+        // The document points at its movement; the composite foreign key keeps the two in agreement (INV-3).
+        var issue = new MaterialMovement
+        {
+            ProductionOrderId = order.ProductionOrderId,
+            ComponentItemId = command.ComponentItemId,
+            LocationId = command.LocationId,
+            Quantity = command.Quantity,
+            MovementId = movementId,
+            MovementType = "PROD_ISSUE",
+        };
+        db.MaterialMovements.Add(issue);
+        await db.SaveChangesAsync(cancellationToken);
+        return new MaterialIssued(issue.MaterialMovementId, movementId);
+    }
+}
+```
+
+Points to keep:
+
+- **Who and when:** the employee is `ICurrentUser.EmployeeId`, never a field in the request. Today is `TimeProvider`, never `DateTime.Now` (banned at build time).
+- **Throw `ErpException`** for a broken rule. Everything the command wrote is rolled back.
+- **Never** begin or commit a transaction, and never call `DbContext.Update` or `Attach` (both banned at build time).
+- **Posted rows are final:** correct them with a reversing record, never by changing or deleting them.
+
+## 5. An endpoint
+
+Controllers only route: one command or one query per action.
+
+```csharp
+[ApiController]
+[Route("api/production-orders")]
+public sealed class ProductionOrdersController(ICommandRunner commands, ProductionOrderQueries queries) : ControllerBase
+{
+    /// <summary>Issues material to the order. 409 order_not_released, issue_exceeds_requirement or insufficient_stock.</summary>
+    [HttpPost("{id:int}/material-issues")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // it changes stock
+    public async Task<ActionResult<MaterialIssued>> IssueMaterial(int id, MaterialIssueRequest body, CancellationToken cancellationToken)
+    {
+        var issued = await commands.ExecuteAsync(new IssueMaterial(id, body.ComponentItemId!.Value, body.LocationId!.Value, body.Quantity), cancellationToken);
+        return Created($"/api/production-orders/{id}/material-issues/{issued.MaterialMovementId}", issued);
+    }
+
+    [HttpGet("{id:int}")]
+    public Task<ProductionOrderDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
+}
+
+/// <param name="ComponentItemId">The material: one of the order's components.</param>
+/// <param name="LocationId">Where it's taken from.</param>
+/// <param name="Quantity">How much, in the item's unit.</param>
+public sealed record MaterialIssueRequest([Required] int? ComponentItemId, [Required] int? LocationId, [Range(0.001, 999_999_999)] decimal Quantity);
+```
+
+- **Every writing action names a policy** (`ErpPolicies.Write<Cycle>`), or an architecture test fails. Reads need none: anyone signed in may read.
+- **`[RequiresIdempotencyKey]`** on posting actions: stock, money, running totals, status changes. Other writes may send a key too. Requests that carry a password say `[NoIdempotencyKey]`.
+- **Validation attributes on a record go on the parameter**, as above. `[property: Required]` makes MVC throw (500).
+- The XML comments become the Swagger descriptions, so write them for the person calling the API.
+
+## 6. A query
+
+A query class reads and nothing else; an architecture test fails if one saves, runs SQL that writes, or calls the command runner. Name it `<Something>Queries` and `AddQueries` registers it.
+
+```csharp
+/// <summary>Reads production orders.</summary>
+public sealed class ProductionOrderQueries(ManufacturingDbContext db)
+{
+    public async Task<ProductionOrderDetails> GetAsync(int id, CancellationToken cancellationToken) =>
+        await db.ProductionOrders.AsNoTracking()
+            .Where(order => order.ProductionOrderId == id)
+            .Select(order => new ProductionOrderDetails(order.ProductionOrderId, order.OrderNo, order.Status))
+            .SingleOrDefaultAsync(cancellationToken)
+        ?? throw new ErpException(ManufacturingErrors.OrderNotFound, id);
+
+    public Task<Paged<ProductionOrderDetails>> ListAsync(PageRequest paging, CancellationToken cancellationToken) =>
+        db.ProductionOrders.AsNoTracking()
+            .OrderBy(order => order.OrderNo) // order first, so pages don't overlap
+            .Select(order => new ProductionOrderDetails(order.ProductionOrderId, order.OrderNo, order.Status))
+            .ToPageAsync(paging, cancellationToken);
+}
+```
+
+Return response records, never entities. A list action takes `[FromQuery] PageRequest paging` (`?page=1&pageSize=50`, at most 200). A handler may use a query class too: inside a command it reads the command's own changes.
+
+## 7. Contracts with other cycles
+
+Modules never reference each other. Where one cycle needs another's data changed, it calls a contract in `src/Erp.Shared/Contracts/<OwningModule>/`. Inject it into your handler like any service; it runs in your command's transaction, and its errors roll your command back.
+
+| Contract | Owner | Used by | Rule | Today |
+|---|---|---|---|---|
+| `IStockPosting.PostAsync(movements)` | ceksioglu (Inventory) | everyone | INV-1 … INV-8 | real |
+| `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | ceksioglu (Core) | HR | CORE-9 | real |
+| `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
+| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 (Purchasing) | P2M | MFG-23 | stand-in |
+| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16 | stand-in |
+| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | stand-in |
+
+Each interface's comments say what it does, what it locks and which errors it gives.
+
+**Stand-ins.** Until its owner registers the real one, a contract has a stand-in (`Erp.Shared/Contracts/Fakes`). It changes nothing, returns an empty answer (`0`, an empty list), logs a warning naming the owner, and records the call. Your tests can check what your code asked for:
+
+```csharp
+var calls = api.Services.GetRequiredService<ContractCallLog>().CallsTo<IItemUnits>(nameof(IItemUnits.MarkShippedAsync));
+Assert.Contains(calls, call => call.Arguments[0] is int id && id == shipmentId);
+```
+
+The log is shared by your test class, so look for your own arguments rather than counting calls.
+
+**Owning a contract.** Implement it in your module (`internal sealed class SalesPlanning : ISalesPlanning`) and register it in `AddServices`: `services.AddScoped<ISalesPlanning, SalesPlanning>()`. The host adds stand-ins only for contracts no module registered. Test it through your callers' endpoints, or through a test endpoint as `tests/Erp.IntegrationTests/Foundation/TestApi` does. Changing a contract's signature is a foundation pull request, agreed with its callers.
+
+**HR:** before a command makes an employee inactive (`core.employee.is_active`, or an `hr.employment` status other than ACTIVE), call `IAdminAccounts.EnsureEmployeeCanLeaveAsync` in that command. It refuses to remove the last Admin who can sign in (409 `last_admin`).
+
+## 8. Changing the schema
+
+Never edit `database/schema/`. Add `database/migrations/NNNN-<what>.sql`, claim the number in your pull request, and add its `\ir` line to `database/install.sql` (see [database/migrations/README.md](../database/migrations/README.md)). Then run the migrator and `scripts/scaffold.sh <Module>`.
+
+## 9. Tests
+
+Every "Backend" rule of your cycle gets an HTTP-level test against the real API and PostgreSQL, tagged with its rule. A test class gets its own copy of the sample database, so it can change data freely.
+
+```csharp
+public sealed class MaterialIssueTests(ErpApi api) : IClassFixture<ErpApi>
+{
+    private readonly HttpClient production = api.LoginAs(ErpRoles.Production);
+
+    [Fact]
+    [Trait("Rule", "MFG-15")]
+    public async Task Issue_above_required_quantity_is_rejected()
+    {
+        var order = await ReleasedOrderAsync(); // your helper: creates and releases an order through the API
+        var movements = await api.QueryAsync<long>("SELECT count(*) FROM inventory.stock_movement");
+
+        var response = await production.PostWithKeyAsync($"/api/production-orders/{order.Id}/material-issues",
+            new { componentItemId = order.ComponentItemId, locationId = 1, quantity = order.RequiredQuantity + 1 });
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "issue_exceeds_requirement");
+        Assert.Equal(movements, await api.QueryAsync<long>("SELECT count(*) FROM inventory.stock_movement"));
+        await api.AssertConsistentAsync();
+    }
+}
+```
+
+- **Name tests after the rule's "Must be rejected" cases** where `backend-rules.md` has them.
+- **End every write test with `AssertConsistentAsync()`.** It fails if a running total doesn't match its documents, or a stock movement has no document. (Adjustments and reversals need none.)
+- **An endpoint that uses up a limited quantity** (stock, an ordered or required quantity, an invoice balance) gets a 20-request test with `Http.ParallelAsync`: exactly as many succeed as there is quantity for. `StockPostingTests` has one.
+- **Two requests that must take turns:** `LastAdminTests.AtOnceAsync` shows how to hold a lock from the test, so that both requests are waiting before either goes on.
+- The fixture helpers are listed in [backend-plan.md](backend-plan.md#testing-xunit).
+
+**Rule coverage.** `RuleCoverageTests` reads `backend-rules.md` and lists, per module, the "Backend" rules without a test tagged `[Trait("Rule", "<ID>")]`. The table is in each CI run's summary (the `integration` job). It fails only for modules in `tests/complete-modules.txt`, and for tags that name no rule. Add your module there in your final pull request: from then on CI fails if one of your rules loses its test, or a constraint in your schemas has no error.
+
+Run the tests with `dotnet test` (Docker must be running). One class: `dotnet test --project tests/Erp.IntegrationTests --filter-class "*MaterialIssueTests"`.
+
+## 10. Before you open a pull request
+
+- `dotnet build` has no warnings, and `dotnet test` passes.
+- Every new error code has an English and a Turkish text.
+- Every writing action names a policy; every posting action has `[RequiresIdempotencyKey]`.
+- New rules have tagged tests, and write tests end with `AssertConsistentAsync()`.
+- Schema changes are a new migration, with the entities generated again.
+- The description says which rules the pull request covers. No AI attribution lines.

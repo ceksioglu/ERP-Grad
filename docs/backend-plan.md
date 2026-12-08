@@ -44,8 +44,7 @@ Module layout (P2M shown; yours looks the same):
 ```
 src/Erp.Manufacturing/
   Controllers/                     thin: routes only, one controller per resource
-  Features/<Resource>/<UseCase>/   Request, Handler, Response — the business logic
-  Queries/                         read endpoints and reports
+  Features/<Resource>/             commands with their handlers (the business logic), and <Resource>Queries for reads
   Data/tables.txt                  the schemas and tables your context maps, for scripts/scaffold.sh
   Data/Generated/                  EF Core entities and context (generated, don't edit)
   Data/ManufacturingDbContext.cs   your partial additions to the generated context
@@ -60,7 +59,7 @@ Contracts that other modules call live in `src/Erp.Shared/Contracts/<Module>/`, 
 - **EF Core, database-first.** The SQL files in `database/` are the source of truth. List your schemas and read-only tables in `Data/tables.txt`, then generate with `scripts/scaffold.sh <Module>`. Never edit `Data/Generated/`; put additions in partial classes. CI re-generates every module and fails if the result differs from what's committed.
 - **Register your context in your module's `AddServices`:** `services.AddModuleDbContext<SalesDbContext>(new ModuleTables(OwnedSchemas: ["sales"], InsertOnly: [...]))`. It then shares the request's connection and transaction.
 - **Your context writes only your own schemas.** It may read shared tables such as `core.item` and `inventory.stock_balance`. Saving changes anywhere else, or changing a row of an `InsertOnly` table, throws before any SQL runs. (`ExecuteUpdateAsync` isn't checked; the database still blocks changes to posted records.)
-- **Stock changes only through `IStockPosting`** from `Erp.Inventory`. Never insert `stock_movement` yourself.
+- **Stock changes only through `IStockPosting`** (`Erp.Shared/Contracts/Inventory`). Never insert `stock_movement` yourself.
 - **Read `database/docs/backend-rules.md` before coding.** Your cycle's rules marked "Backend" are your to-do list.
 - **Every write runs through `ICommandRunner`,** which handles the transaction, retries and idempotency.
 - **In a handler: lock first, then check, then write.** Lock the parent document with raw SQL (`SELECT … FOR NO KEY UPDATE`), then its lines in id order.
@@ -75,17 +74,18 @@ Contracts that other modules call live in `src/Erp.Shared/Contracts/<Module>/`, 
 
 ## Cross-cycle contracts
 
-When your cycle must change another cycle's data, call that module's contract. Until it exists, code against the provided fake.
+When your cycle must change another cycle's data, call that module's contract. Until its owner registers the real one, a stand-in takes its place: it changes nothing, records the call and logs a warning (see [backend-guide.md](backend-guide.md#7-contracts-with-other-cycles)).
 
 Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, and the owning module implements and registers it. Modules never reference each other: P2M calls Sales (`ISalesPlanning`) and Sales calls P2M (`IItemUnits`), and two projects can't reference each other. An architecture test fails if one module uses another directly.
 
 | Contract | Owner | Used by | Rule |
 |---|---|---|---|
-| `IStockPosting.Post(batch)` | foundation | everyone | INV-1 … INV-8 |
-| `ISalesPlanning.AddPlannedQuantity(orderLineId, qty)` | gmgunel | P2M | MFG-8 |
-| `IRequisitionService.CreateForShortages(planId, lines)` | ziyad-21 | P2M | MFG-23 |
-| `IItemUnits.MarkShipped(shipmentId, serials)` | ceksioglu | Sales | SAL-16 |
-| `IProductionOrderQueries.OpenOrdersFor(employeeId)` | ceksioglu | HR | HR-7 |
+| `IStockPosting.PostAsync(movements)` | foundation | everyone | INV-1 … INV-8 |
+| `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | foundation | HR | CORE-9 |
+| `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel | P2M | MFG-8 |
+| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 | P2M | MFG-23 |
+| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu | Sales | SAL-16 |
+| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu | HR | HR-7 |
 
 ## API conventions
 
@@ -173,7 +173,7 @@ To start over: `docker compose down -v`, then run the same commands again.
 | `api.ExecuteAsync(sql, …)` | Changes your class's database behind the API's back |
 | `api.AssertConsistentAsync()` | Runs the database consistency checks |
 
-- **Coverage:** when your module is finished, add it to `tests/complete-modules.txt`. From then on, CI fails if a constraint in your schemas has no error in your catalogue (and, later, if one of your rules has no tagged test).
+- **Coverage:** every CI run's summary shows, per module, which "Backend" rules have no tagged test yet. When your module is finished, add it to `tests/complete-modules.txt`. From then on, CI fails if one of your rules has no tagged test, or a constraint in your schemas has no error in your catalogue.
 
 ## Pull requests
 
@@ -186,4 +186,4 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 - `database/docs/backend-rules.md`: every rule the backend must enforce.
 - `database/docs/data-dictionary.md`: every table, column and constraint.
-- `docs/backend-guide.md` (arrives at kick-off): step-by-step how to add a command, a query, a migration and a rule test, with P2M examples.
+- [docs/backend-guide.md](backend-guide.md): step by step, how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.

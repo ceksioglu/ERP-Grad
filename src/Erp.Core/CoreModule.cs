@@ -5,6 +5,7 @@ using Erp.Shared.Commands;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Modules;
+using Erp.Shared.Queries;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -21,6 +22,7 @@ public sealed class CoreModule : IModule
         services.AddModuleDbContext<AuthDbContext>(new ModuleTables(OwnedSchemas: [AuthDbContext.Schema]));
         services.AddConstraintErrors(CoreErrors.Constraints);
         services.AddCommandHandlers(typeof(CoreModule).Assembly);
+        services.AddQueries(typeof(CoreModule).Assembly);
         services.AddAccounts(configuration);
     }
 }

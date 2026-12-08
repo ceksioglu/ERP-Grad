@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The movement type codes, to check them against inventory.movement_type -->
+    <InternalsVisibleTo Include="Erp.IntegrationTests" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,107 @@
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using Erp.IntegrationTests.Infrastructure;
+using Erp.Tests;
+
+namespace Erp.IntegrationTests.Foundation;
+
+/// <summary>
+/// Every rule database/docs/backend-rules.md gives to the backend needs an HTTP-level test, tagged
+/// <c>[Trait("Rule", "MFG-15")]</c>. The report covers every module and goes to the CI job summary; only the modules
+/// in tests/complete-modules.txt must be complete. Needs no database.
+/// </summary>
+public sealed partial class RuleCoverageTests
+{
+    private static readonly Dictionary<string, string> ModuleByPrefix = new()
+    {
+        ["CORE"] = "Foundation",
+        ["INV"] = "Foundation",
+        ["SAL"] = "Sales",
+        ["PUR"] = "Purchasing",
+        ["MFG"] = "Manufacturing",
+        ["HR"] = "HR",
+    };
+
+    /// <summary>A rule from a table row; Backend if its "After rebuild" column names the backend.</summary>
+    private sealed record Rule(string Id, string Module, bool Backend);
+
+    [GeneratedRegex(@"^(?<prefix>[A-Z]+)-\d+$")]
+    private static partial Regex RuleId();
+
+    // Rows look like: | ID | Rule | Today | After rebuild | Must be rejected |
+    private static IReadOnlyList<Rule> Rules() =>
+    [
+        .. File.ReadLines(Repository.PathTo("database", "docs", "backend-rules.md"))
+            .Where(line => line.StartsWith('|'))
+            .Select(line => line.Split('|').Select(cell => cell.Trim()).ToArray())
+            .Where(cells => cells.Length >= 6 && RuleId().Match(cells[1]) is { Success: true } id && ModuleByPrefix.ContainsKey(id.Groups["prefix"].Value))
+            .Select(cells => new Rule(
+                cells[1],
+                ModuleByPrefix[RuleId().Match(cells[1]).Groups["prefix"].Value],
+                cells[4].Contains("backend", StringComparison.OrdinalIgnoreCase))),
+    ];
+
+    /// <summary>Rule id to the tests tagged with it, from this assembly's [Trait("Rule", ...)] on tests or their classes.</summary>
+    private static ILookup<string, string> TaggedTests() =>
+        typeof(RuleCoverageTests).Assembly.GetTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(method => method.GetCustomAttributes<FactAttribute>().Any())
+                .SelectMany(method => method.GetCustomAttributes<TraitAttribute>().Concat(type.GetCustomAttributes<TraitAttribute>())
+                    .Where(trait => trait.Name == "Rule")
+                    .Select(trait => (Rule: trait.Value, Test: $"{type.Name}.{method.Name}"))))
+            .Distinct()
+            .ToLookup(tag => tag.Rule, tag => tag.Test);
+
+    [Fact]
+    public void The_rules_are_read()
+    {
+        var rules = Rules();
+
+        Assert.Contains(rules, rule => rule is { Id: "CORE-9", Module: "Foundation", Backend: true });
+        Assert.Contains(rules, rule => rule is { Id: "INV-6", Backend: false }); // "DB function"
+        Assert.Equal(rules.Count, rules.Select(rule => rule.Id).Distinct().Count());
+        Assert.All(ModuleByPrefix.Values.Distinct(), module => Assert.Contains(rules, rule => rule.Module == module && rule.Backend));
+    }
+
+    [Fact]
+    public void Every_tag_names_a_rule()
+    {
+        var known = Rules().Select(rule => rule.Id).ToHashSet();
+
+        var unknown = TaggedTests().Where(tag => !known.Contains(tag.Key)).Select(tag => $"{tag.Key} on {string.Join(", ", tag)}");
+
+        Assert.Empty(unknown);
+    }
+
+    [Fact]
+    public void Complete_modules_test_every_backend_rule()
+    {
+        var tagged = TaggedTests();
+        var complete = CompleteModules.Read();
+        var modules = Rules().Where(rule => rule.Backend).GroupBy(rule => rule.Module)
+            .OrderBy(group => CompleteModules.Known.ToList().IndexOf(group.Key))
+            .Select(group => (Module: group.Key, Rules: group.ToList(), Missing: group.Where(rule => !tagged.Contains(rule.Id)).Select(rule => rule.Id).ToList()))
+            .ToList();
+
+        var report = new StringBuilder()
+            .AppendLine("### Backend rules with a tagged test")
+            .AppendLine()
+            .AppendLine("| Module | Tested | Must be complete | Missing |")
+            .AppendLine("| --- | --- | --- | --- |");
+        foreach (var (module, rules, missing) in modules)
+        {
+            report.AppendLine($"| {module} | {rules.Count - missing.Count} of {rules.Count} | {(complete.Contains(module) ? "yes" : "no")} | {string.Join(", ", missing)} |");
+        }
+        TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
+        {
+            File.AppendAllText(summary, report + Environment.NewLine);
+        }
+
+        var failing = modules.Where(entry => complete.Contains(entry.Module) && entry.Missing.Count > 0)
+            .Select(entry => $"{entry.Module}: {string.Join(", ", entry.Missing)}");
+        Assert.True(!failing.Any(),
+            $"These rules of finished modules have no test tagged [Trait(\"Rule\", \"<ID>\")]: {string.Join("; ", failing)}.");
+    }
+}
