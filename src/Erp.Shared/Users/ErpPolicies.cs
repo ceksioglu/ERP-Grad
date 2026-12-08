@@ -17,6 +17,9 @@ public static class ErpPolicies
     public const string WriteManufacturing = "Write.Manufacturing";
     public const string WriteHR = "Write.HR";
 
+    /// <summary>Stock counts, transfers between locations and their reversals: the people who run the warehouse.</summary>
+    public const string WriteInventory = "Write.Inventory";
+
     /// <summary>CORE-8: only HR and Admin read salaries.</summary>
     public const string ReadSalaries = "Read.Salaries";
 
@@ -28,6 +31,7 @@ public static class ErpPolicies
         [WritePurchasing] = [ErpRoles.Purchasing, ErpRoles.Admin],
         [WriteManufacturing] = [ErpRoles.Production, ErpRoles.Admin],
         [WriteHR] = [ErpRoles.HR, ErpRoles.Admin],
+        [WriteInventory] = [ErpRoles.Production, ErpRoles.Purchasing, ErpRoles.Admin],
         [ReadSalaries] = [ErpRoles.HR, ErpRoles.Admin],
     };
 

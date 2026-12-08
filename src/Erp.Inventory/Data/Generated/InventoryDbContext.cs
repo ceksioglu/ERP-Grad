@@ -11,6 +11,10 @@ public partial class InventoryDbContext : DbContext
     {
     }
 
+    public virtual DbSet<Employee> Employees { get; set; }
+
+    public virtual DbSet<Item> Items { get; set; }
+
     public virtual DbSet<MovementType> MovementTypes { get; set; }
 
     public virtual DbSet<StockBalance> StockBalances { get; set; }
@@ -21,9 +25,97 @@ public partial class InventoryDbContext : DbContext
 
     public virtual DbSet<StockTransfer> StockTransfers { get; set; }
 
+    public virtual DbSet<UnitOfMeasure> UnitOfMeasures { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("btree_gist");
+
+        modelBuilder.Entity<Employee>(entity =>
+        {
+            entity.HasKey(e => e.EmployeeId).HasName("employee_pkey");
+
+            entity.ToTable("employee", "core");
+
+            entity.HasIndex(e => e.Email, "employee_email_key").IsUnique();
+
+            entity.HasIndex(e => e.EmployeeNo, "employee_employee_no_key").IsUnique();
+
+            entity.Property(e => e.EmployeeId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("employee_id");
+            entity.Property(e => e.Email)
+                .HasMaxLength(120)
+                .HasColumnName("email");
+            entity.Property(e => e.EmployeeNo)
+                .HasMaxLength(10)
+                .HasColumnName("employee_no");
+            entity.Property(e => e.FirstName)
+                .HasMaxLength(50)
+                .HasColumnName("first_name");
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true)
+                .HasColumnName("is_active");
+            entity.Property(e => e.LastName)
+                .HasMaxLength(50)
+                .HasColumnName("last_name");
+            entity.Property(e => e.Phone)
+                .HasMaxLength(20)
+                .HasColumnName("phone");
+        });
+
+        modelBuilder.Entity<Item>(entity =>
+        {
+            entity.HasKey(e => e.ItemId).HasName("item_pkey");
+
+            entity.ToTable("item", "core");
+
+            entity.HasIndex(e => e.ItemCode, "item_item_code_key").IsUnique();
+
+            entity.HasIndex(e => e.CategoryCode, "ix_item_category");
+
+            entity.HasIndex(e => e.UnitCode, "ix_item_unit");
+
+            entity.Property(e => e.ItemId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("item_id");
+            entity.Property(e => e.CategoryCode)
+                .HasMaxLength(20)
+                .HasColumnName("category_code");
+            entity.Property(e => e.Description).HasColumnName("description");
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true)
+                .HasColumnName("is_active");
+            entity.Property(e => e.IsConsumable).HasColumnName("is_consumable");
+            entity.Property(e => e.IsManufacturable).HasColumnName("is_manufacturable");
+            entity.Property(e => e.IsPurchasable).HasColumnName("is_purchasable");
+            entity.Property(e => e.IsSellable).HasColumnName("is_sellable");
+            entity.Property(e => e.IsSerialized).HasColumnName("is_serialized");
+            entity.Property(e => e.ItemCode)
+                .HasMaxLength(20)
+                .HasColumnName("item_code");
+            entity.Property(e => e.ItemName)
+                .HasMaxLength(150)
+                .HasColumnName("item_name");
+            entity.Property(e => e.LeadTimeDays).HasColumnName("lead_time_days");
+            entity.Property(e => e.ListPrice)
+                .HasPrecision(12, 2)
+                .HasColumnName("list_price");
+            entity.Property(e => e.ReorderLevel)
+                .HasPrecision(12, 3)
+                .HasColumnName("reorder_level");
+            entity.Property(e => e.StandardCost)
+                .HasPrecision(12, 2)
+                .HasColumnName("standard_cost");
+            entity.Property(e => e.UnitCode)
+                .HasMaxLength(10)
+                .HasColumnName("unit_code");
+
+            entity.HasOne(d => d.UnitCodeNavigation).WithMany(p => p.Items)
+                .HasForeignKey(d => d.UnitCode)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("item_unit_code_fkey");
+        });
 
         modelBuilder.Entity<MovementType>(entity =>
         {
@@ -56,6 +148,11 @@ public partial class InventoryDbContext : DbContext
                 .HasPrecision(15, 3)
                 .HasColumnName("quantity_on_hand");
 
+            entity.HasOne(d => d.Item).WithMany(p => p.StockBalances)
+                .HasForeignKey(d => d.ItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_balance_item_id_fkey");
+
             entity.HasOne(d => d.Location).WithMany(p => p.StockBalances)
                 .HasForeignKey(d => d.LocationId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -73,6 +170,9 @@ public partial class InventoryDbContext : DbContext
             entity.Property(e => e.LocationId)
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("location_id");
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true)
+                .HasColumnName("is_active");
             entity.Property(e => e.LocationCode)
                 .HasMaxLength(24)
                 .HasColumnName("location_code");
@@ -130,6 +230,11 @@ public partial class InventoryDbContext : DbContext
                 .HasColumnName("reverses_direction");
             entity.Property(e => e.ReversesMovementId).HasColumnName("reverses_movement_id");
 
+            entity.HasOne(d => d.Item).WithMany(p => p.StockMovements)
+                .HasForeignKey(d => d.ItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_movement_item_id_fkey");
+
             entity.HasOne(d => d.Location).WithMany(p => p.StockMovements)
                 .HasForeignKey(d => d.LocationId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -139,6 +244,11 @@ public partial class InventoryDbContext : DbContext
                 .HasForeignKey(d => d.MovementType)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("stock_movement_movement_type_fkey");
+
+            entity.HasOne(d => d.RecordedByNavigation).WithMany(p => p.StockMovements)
+                .HasForeignKey(d => d.RecordedBy)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_movement_recorded_by_fkey");
 
             entity.HasOne(d => d.MovementType1).WithMany(p => p.StockMovementMovementType1s)
                 .HasPrincipalKey(p => new { p.MovementType1, p.Direction })
@@ -192,6 +302,21 @@ public partial class InventoryDbContext : DbContext
                 .HasForeignKey(d => new { d.OutMovementId, d.OutType, d.FromLocationId, d.ItemId, d.Quantity })
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("transfer_matches_out");
+        });
+
+        modelBuilder.Entity<UnitOfMeasure>(entity =>
+        {
+            entity.HasKey(e => e.UnitCode).HasName("unit_of_measure_pkey");
+
+            entity.ToTable("unit_of_measure", "core");
+
+            entity.Property(e => e.UnitCode)
+                .HasMaxLength(10)
+                .HasColumnName("unit_code");
+            entity.Property(e => e.AllowsFractions).HasColumnName("allows_fractions");
+            entity.Property(e => e.UnitName)
+                .HasMaxLength(50)
+                .HasColumnName("unit_name");
         });
 
         OnModelCreatingPartial(modelBuilder);

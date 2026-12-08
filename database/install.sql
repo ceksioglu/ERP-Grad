@@ -16,6 +16,7 @@ BEGIN;
 \ir schema/07-api.sql
 \ir schema/08-auth.sql
 -- Later changes, one numbered file each in database/migrations, go here in order.
+\ir migrations/0001-stock-location-active.sql
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql

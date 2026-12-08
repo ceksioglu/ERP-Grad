@@ -1,15 +1,23 @@
+using System.Globalization;
 using Erp.Inventory.Data;
+using Erp.Inventory.Errors;
 using Erp.Shared.Contracts.Inventory;
+using Erp.Shared.Data;
+using Erp.Shared.Errors;
+using Erp.Shared.Rules;
 using Erp.Shared.Users;
+using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Inventory.Posting;
 
 /// <summary>
-/// The real <see cref="IStockPosting"/>. The database does the rest: the update_stock_balance trigger changes the
-/// balance and refuses to let it go below zero (stock_not_negative, 409 insufficient_stock), and constraints check
-/// quantities, reasons and reversals.
+/// The real <see cref="IStockPosting"/>. The database does part of the work: the update_stock_balance trigger changes
+/// the balance and refuses to let it go below zero today (stock_not_negative, 409 insufficient_stock), and constraints
+/// check quantities, reasons and reversals. This class checks the rest: dates, whole quantities, inactive locations,
+/// earlier days (INV-5) and, before the command commits, documents (INV-2).
 /// </summary>
-internal sealed class StockPosting(InventoryDbContext inventory, ICurrentUser user) : IStockPosting
+internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork unit, ICurrentUser user, IPostingRules rules, TimeProvider time)
+    : IStockPosting
 {
     /// <summary>Each movement type's code in inventory.movement_type.</summary>
     internal static readonly IReadOnlyDictionary<StockMovementType, string> Codes = new Dictionary<StockMovementType, string>
@@ -29,32 +37,176 @@ internal sealed class StockPosting(InventoryDbContext inventory, ICurrentUser us
         [StockMovementType.ReversalIn] = "REVERSAL_IN",
     };
 
+    /// <summary>
+    /// INV-2: the document each movement type needs, as in database/tests/consistency-checks.sql. Adjustments and
+    /// reversals need none. A test checks this list against the foreign keys that point at stock_movement.
+    /// </summary>
+    internal static readonly IReadOnlyList<(string Table, string Column, string[] Types)> Documents =
+    [
+        ("sales.shipment", "movement_id", ["SALE_ISSUE"]),
+        ("sales.sales_return", "movement_id", ["SALE_RETURN"]),
+        ("production.material_movement", "movement_id", ["PROD_ISSUE", "PROD_RETURN"]),
+        ("production.production_receipt", "movement_id", ["PROD_RECEIPT"]),
+        ("purchasing.goods_receipt_line", "movement_id", ["RECEIPT"]),
+        ("purchasing.purchase_return", "movement_id", ["PURCHASE_RETURN"]),
+        ("inventory.stock_transfer", "out_movement_id", ["TRANSFER_OUT"]),
+        ("inventory.stock_transfer", "in_movement_id", ["TRANSFER_IN"]),
+    ];
+
+    private static readonly string MissingDocumentsSql =
+        """
+        SELECT m.movement_id AS "Value" FROM inventory.stock_movement m
+        WHERE m.movement_id = ANY ({0})
+          AND m.movement_type NOT IN ('ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'REVERSAL_IN', 'REVERSAL_OUT')
+          AND NOT (
+        """
+        + string.Join("\n     OR ", Documents.Select(document =>
+            $"(m.movement_type IN ({string.Join(", ", document.Types.Select(type => $"'{type}'"))}) "
+            + $"AND EXISTS (SELECT 1 FROM {document.Table} d WHERE d.{document.Column} = m.movement_id))"))
+        + ")\nORDER BY m.movement_id";
+
+    private static readonly HashSet<StockMovementType> Outgoing =
+    [
+        StockMovementType.PurchaseReturn, StockMovementType.SaleIssue, StockMovementType.ProdIssue,
+        StockMovementType.TransferOut, StockMovementType.AdjustmentOut,
+    ];
+
+    // The movements this command posted, for the INV-2 check before it commits.
+    private readonly List<int> posted = [];
+
+    private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
     public async Task<IReadOnlyList<int>> PostAsync(IReadOnlyList<StockMovementRequest> movements, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(movements);
-        var ids = new int[movements.Count];
+        if (movements.Any(movement => movement.Type is StockMovementType.ReversalIn or StockMovementType.ReversalOut))
+        {
+            throw new ArgumentException("Reversals are posted with IStockPosting.ReverseAsync.", nameof(movements));
+        }
+        foreach (var movement in movements)
+        {
+            rules.EnsureNotInFuture(movement.MovedOn); // CORE-7
+            if ((movement.Type is StockMovementType.AdjustmentIn or StockMovementType.AdjustmentOut) && string.IsNullOrWhiteSpace(movement.Reason))
+            {
+                throw new ErpException(InventoryErrors.ReasonRequired);
+            }
+        }
+        await rules.EnsureWholeQuantitiesAsync([.. movements.Select(movement => new ItemQuantity(movement.ItemId, movement.Quantity))], cancellationToken); // CORE-6
+        await EnsureActiveAsync([.. movements.Select(movement => movement.LocationId)], cancellationToken);
 
         // Rule 5: everyone writes in the same order, so the trigger locks balances in the same order. One row per
         // save keeps that order; OrderBy is stable, so movements on one balance keep the caller's order.
+        var ids = new int[movements.Count];
         foreach (var (request, index) in movements.Select((request, index) => (request, index))
                      .OrderBy(pair => pair.request.LocationId)
                      .ThenBy(pair => pair.request.ItemId))
         {
-            var movement = new StockMovement
-            {
-                MovementType = Codes[request.Type],
-                LocationId = request.LocationId,
-                ItemId = request.ItemId,
-                Quantity = request.Quantity,
-                MovedOn = request.MovedOn,
-                RecordedBy = user.EmployeeId,
-                Reason = request.Reason,
-                ReversesMovementId = request.ReversesMovementId,
-            };
-            inventory.StockMovements.Add(movement);
-            await inventory.SaveChangesAsync(cancellationToken);
-            ids[index] = movement.MovementId;
+            ids[index] = await InsertAsync(Codes[request.Type], request.LocationId, request.ItemId, request.Quantity, request.MovedOn, request.Reason, null, cancellationToken);
+        }
+
+        // INV-5: stock taken out on an earlier day may have been needed by a movement since. The trigger has locked
+        // these balances, so nobody else posts to them until this command ends.
+        foreach (var balance in movements.Where(movement => Outgoing.Contains(movement.Type) && movement.MovedOn < Today)
+                     .GroupBy(movement => (movement.LocationId, movement.ItemId))
+                     .OrderBy(group => group.Key))
+        {
+            await EnsureNeverNegativeAsync(balance.Key.LocationId, balance.Key.ItemId, balance.Min(movement => movement.MovedOn), cancellationToken);
         }
         return ids;
+    }
+
+    public async Task<int> ReverseAsync(int movementId, string reason, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new ErpException(InventoryErrors.ReasonRequired);
+        }
+        var original = await inventory.StockMovements.AsNoTracking()
+                           .Where(movement => movement.MovementId == movementId)
+                           .Select(movement => new { movement.LocationId, movement.ItemId, movement.Quantity, movement.Direction })
+                           .SingleOrDefaultAsync(cancellationToken)
+                       ?? throw new ErpException(InventoryErrors.MovementNotFound, movementId);
+        if (original.Direction is not { } direction) // only reversals have none
+        {
+            throw new ErpException(InventoryErrors.ReversalCannotBeReversed, movementId);
+        }
+        await EnsureActiveAsync([original.LocationId], cancellationToken);
+        // Dated today, so only today's balance can go negative, and the database checks that.
+        return await InsertAsync(direction > 0 ? "REVERSAL_OUT" : "REVERSAL_IN", original.LocationId, original.ItemId, original.Quantity, Today, reason, movementId, cancellationToken);
+    }
+
+    private async Task<int> InsertAsync(
+        string type, int locationId, int itemId, decimal quantity, DateOnly movedOn, string? reason, int? reverses, CancellationToken cancellationToken)
+    {
+        var movement = new StockMovement
+        {
+            MovementType = type,
+            LocationId = locationId,
+            ItemId = itemId,
+            Quantity = quantity,
+            MovedOn = movedOn,
+            RecordedBy = user.EmployeeId,
+            Reason = reason,
+            ReversesMovementId = reverses,
+        };
+        inventory.StockMovements.Add(movement);
+        await inventory.SaveChangesAsync(cancellationToken);
+        if (posted.Count == 0)
+        {
+            unit.BeforeCommit(EnsureDocumentsAsync);
+        }
+        posted.Add(movement.MovementId);
+        return movement.MovementId;
+    }
+
+    /// <summary>
+    /// Refuses an inactive location, and holds a share lock on each location until the command ends, so it can't be
+    /// deactivated meanwhile (deactivating takes an update lock and then checks the stock).
+    /// </summary>
+    private async Task EnsureActiveAsync(int[] locationIds, CancellationToken cancellationToken)
+    {
+        var ids = locationIds.Distinct().Order().ToArray();
+        var locations = await inventory.StockLocations
+            .FromSql($"SELECT * FROM inventory.stock_location WHERE location_id = ANY ({ids}) ORDER BY location_id FOR SHARE")
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+        if (locations.FirstOrDefault(location => !location.IsActive) is { } inactive)
+        {
+            throw new ErpException(InventoryErrors.LocationInactive, inactive.LocationCode);
+        }
+    }
+
+    private async Task EnsureNeverNegativeAsync(int locationId, int itemId, DateOnly from, CancellationToken cancellationToken)
+    {
+        var days = await inventory.Database.SqlQuery<DateOnly>(
+                $"""
+                SELECT d.moved_on AS "Value" FROM (
+                    SELECT m.moved_on, sum(sum(m.quantity * t.direction)) OVER (ORDER BY m.moved_on) AS balance
+                    FROM inventory.stock_movement m JOIN inventory.movement_type t ON t.movement_type = m.movement_type
+                    WHERE m.location_id = {locationId} AND m.item_id = {itemId}
+                    GROUP BY m.moved_on) d
+                WHERE d.moved_on >= {from} AND d.balance < 0
+                ORDER BY d.moved_on
+                LIMIT 1
+                """)
+            .ToListAsync(cancellationToken);
+        if (days.Count > 0)
+        {
+            var item = await inventory.Items.Where(row => row.ItemId == itemId).Select(row => row.ItemCode).SingleAsync(cancellationToken);
+            var location = await inventory.StockLocations.Where(row => row.LocationId == locationId).Select(row => row.LocationCode).SingleAsync(cancellationToken);
+            throw new ErpException(InventoryErrors.StockNegativeOnDate, item, location, days[0].ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>INV-2, just before the command commits: every movement it posted, other than an adjustment or a reversal, has its document.</summary>
+    private async Task EnsureDocumentsAsync(CancellationToken cancellationToken)
+    {
+        var missing = await inventory.Database.SqlQueryRaw<int>(MissingDocumentsSql, posted.ToArray()).ToListAsync(cancellationToken);
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"INV-2: stock movement {string.Join(", ", missing)} has no document. In the same command, insert the row that points at it "
+                + "(a shipment, goods receipt line, material movement, ...), or post an adjustment instead.");
+        }
     }
 }

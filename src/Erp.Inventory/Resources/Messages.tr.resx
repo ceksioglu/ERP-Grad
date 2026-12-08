@@ -13,4 +13,12 @@
   <data name="invalid_location_type" xml:space="preserve"><value>Lokasyon türü STORE veya WAREHOUSE olmalıdır.</value></data>
   <data name="unknown_item" xml:space="preserve"><value>Malzeme bulunamadı.</value></data>
   <data name="unknown_location" xml:space="preserve"><value>Lokasyon bulunamadı.</value></data>
+  <data name="stock_negative_on_date" xml:space="preserve"><value>{1} lokasyonundaki {0} stoku {2} tarihinde sıfırın altına düşer; sonraki hareketler bu stoku zaten kullanıyor.</value></data>
+  <data name="location_inactive" xml:space="preserve"><value>{0} stok lokasyonu pasif; bu lokasyonda stok hareketi yapılamaz.</value></data>
+  <data name="location_has_stock" xml:space="preserve"><value>{0} stok lokasyonunda hâlâ stok var. Önce stoku taşıyın veya sayımla çıkarın.</value></data>
+  <data name="location_not_found" xml:space="preserve"><value>{0} numaralı stok lokasyonu yok.</value></data>
+  <data name="movement_not_found" xml:space="preserve"><value>{0} numaralı stok hareketi yok.</value></data>
+  <data name="reversal_cannot_be_reversed" xml:space="preserve"><value>{0} numaralı hareket zaten bir ters kayıt; geri alınamaz. Bunun yerine yeni bir hareket girin.</value></data>
+  <data name="not_an_adjustment" xml:space="preserve"><value>{0} numaralı hareket bir sayım düzeltmesi değil. Kendi belgesi üzerinden düzeltin.</value></data>
+  <data name="transfer_not_found" xml:space="preserve"><value>{0} numaralı stok transferi yok.</value></data>
 </root>

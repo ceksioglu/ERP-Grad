@@ -29,6 +29,10 @@ public sealed class PolicyTestController : ControllerBase
     [Authorize(Policy = ErpPolicies.WriteHR)]
     public IActionResult WriteHR() => NoContent();
 
+    [HttpPost("write-inventory")]
+    [Authorize(Policy = ErpPolicies.WriteInventory)]
+    public IActionResult WriteInventory() => NoContent();
+
     [HttpPost("read-salaries")]
     [Authorize(Policy = ErpPolicies.ReadSalaries)]
     public IActionResult ReadSalaries() => NoContent();

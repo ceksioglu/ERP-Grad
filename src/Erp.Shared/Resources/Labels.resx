@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="unit.PIECE" xml:space="preserve"><value>Piece</value></data>
+  <data name="unit.PACK" xml:space="preserve"><value>Pack</value></data>
+  <data name="unit.SET" xml:space="preserve"><value>Set</value></data>
+  <data name="unit.KG" xml:space="preserve"><value>Kilogram</value></data>
+  <data name="unit.LT" xml:space="preserve"><value>Litre</value></data>
+  <data name="unit.M" xml:space="preserve"><value>Metre</value></data>
+  <data name="unit.M2" xml:space="preserve"><value>Square metre</value></data>
+  <data name="unit.M3" xml:space="preserve"><value>Cubic metre</value></data>
+  <data name="category.RAW_MATERIAL" xml:space="preserve"><value>Raw material</value></data>
+  <data name="category.SEMI_FINISHED" xml:space="preserve"><value>Semi-finished good</value></data>
+  <data name="category.COMPONENT" xml:space="preserve"><value>Component</value></data>
+  <data name="category.CONSUMABLE" xml:space="preserve"><value>Consumable</value></data>
+  <data name="category.FINISHED_GOOD" xml:space="preserve"><value>Finished good</value></data>
+  <data name="movement_type.RECEIPT" xml:space="preserve"><value>Goods receipt</value></data>
+  <data name="movement_type.PURCHASE_RETURN" xml:space="preserve"><value>Return to supplier</value></data>
+  <data name="movement_type.SALE_ISSUE" xml:space="preserve"><value>Shipment to customer</value></data>
+  <data name="movement_type.SALE_RETURN" xml:space="preserve"><value>Customer return</value></data>
+  <data name="movement_type.PROD_ISSUE" xml:space="preserve"><value>Issue to production</value></data>
+  <data name="movement_type.PROD_RETURN" xml:space="preserve"><value>Return from production</value></data>
+  <data name="movement_type.PROD_RECEIPT" xml:space="preserve"><value>Receipt from production</value></data>
+  <data name="movement_type.TRANSFER_OUT" xml:space="preserve"><value>Transfer out</value></data>
+  <data name="movement_type.TRANSFER_IN" xml:space="preserve"><value>Transfer in</value></data>
+  <data name="movement_type.ADJUSTMENT_OUT" xml:space="preserve"><value>Count shortage</value></data>
+  <data name="movement_type.ADJUSTMENT_IN" xml:space="preserve"><value>Count surplus</value></data>
+  <data name="movement_type.REVERSAL_OUT" xml:space="preserve"><value>Reversal of stock in</value></data>
+  <data name="movement_type.REVERSAL_IN" xml:space="preserve"><value>Reversal of stock out</value></data>
+  <data name="location_type.STORE" xml:space="preserve"><value>Store</value></data>
+  <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Warehouse</value></data>
+</root>

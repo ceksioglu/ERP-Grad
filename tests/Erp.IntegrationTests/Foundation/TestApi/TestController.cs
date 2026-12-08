@@ -37,6 +37,10 @@ public sealed class TestController(ICommandRunner commands) : ControllerBase
     public async Task<IReadOnlyList<int>> PostStock(PostStock body, CancellationToken cancellationToken) =>
         await commands.ExecuteAsync(body, cancellationToken);
 
+    [HttpPost("stock/{id:int}/reverse")]
+    public async Task<int> ReverseStock(int id, ReverseStock body, CancellationToken cancellationToken) =>
+        await commands.ExecuteAsync(body with { MovementId = id }, cancellationToken);
+
     [HttpPost("employees/{id:int}/leave")]
     public async Task<IActionResult> EmployeeLeaves(int id, CancellationToken cancellationToken)
     {
