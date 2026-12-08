@@ -16,7 +16,8 @@ internal sealed class LastAdminGuard(AuthDbContext auth, IEmployeeStatus employe
     /// 409 last_admin if this account is a usable Admin and no other is. First it locks the Admin role's row until
     /// the command ends, so these commands take turns and the second sees what the first did, even when two Admins
     /// lock each other at the same moment. Call it before locking the account's row, so the locks are always taken
-    /// in the same order.
+    /// in the same order. It reads the Admins' employees without locking them: their commands hold those rows
+    /// (IEmployeeStatus) while they wait for the Admin role, so waiting for the rows here could deadlock.
     /// </summary>
     public async Task EnsureNotLastAdminAsync(int userId, CancellationToken cancellationToken)
     {
@@ -26,22 +27,15 @@ internal sealed class LastAdminGuard(AuthDbContext auth, IEmployeeStatus employe
                 join role in auth.Roles on userRole.RoleId equals role.Id
                 join user in auth.Users on userRole.UserId equals user.Id
                 where role.Name == ErpRoles.Admin && (user.LockoutEnd == null || user.LockoutEnd < AccountLock.Indefinite)
-                orderby user.Id
                 select new { user.Id, user.EmployeeId })
             .ToListAsync(cancellationToken);
+        var active = await employees.ActiveAmongAsync([.. admins.Select(admin => admin.EmployeeId)], cancellationToken);
+        var usable = admins.Where(admin => active.Contains(admin.EmployeeId)).Select(admin => admin.Id).ToList();
 
-        var account = admins.SingleOrDefault(admin => admin.Id == userId);
-        if (account is null || !await employees.IsActiveAsync(account.EmployeeId, cancellationToken))
+        // An account that isn't a usable Admin now takes none away.
+        if (usable.Contains(userId) && usable.Count == 1)
         {
-            return; // not a usable Admin now, so the change takes none away
+            throw new ErpException(CoreErrors.LastAdmin);
         }
-        foreach (var other in admins.Where(admin => admin.Id != userId))
-        {
-            if (await employees.IsActiveAsync(other.EmployeeId, cancellationToken))
-            {
-                return;
-            }
-        }
-        throw new ErpException(CoreErrors.LastAdmin);
     }
 }

@@ -1,9 +1,12 @@
 using Erp.Inventory.Data;
 using Erp.Inventory.Errors;
+using Erp.Inventory.Posting;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Modules;
+using Erp.Shared.Queries;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,5 +25,7 @@ public sealed class InventoryModule : IModule
             ReadOnly: ["inventory.stock_balance"]));                              // INV-7: only movements change balances
         services.AddConstraintErrors(InventoryErrors.Constraints);
         services.AddCommandHandlers(typeof(InventoryModule).Assembly);
+        services.AddQueries(typeof(InventoryModule).Assembly);
+        services.AddScoped<IStockPosting, StockPosting>();
     }
 }

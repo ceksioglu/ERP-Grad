@@ -51,7 +51,7 @@ The first command tests the database's rules and saves nothing. The second has 2
 
 ## Backend
 
-A .NET 10 API on top of this database. It's being built now; read [docs/backend-plan.md](docs/backend-plan.md) for the design, owners and schedule.
+A .NET 10 API on top of this database. It's being built now; read [docs/backend-plan.md](docs/backend-plan.md) for the design, owners and schedule, and [docs/backend-guide.md](docs/backend-guide.md) for how to build a module.
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Docker or Podman for the database.
 
@@ -103,6 +103,7 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 | `scripts/scaffold.sh` | Generates a module's entities from the database |
 | `scripts/dev-secrets.sh` | Stores your development secrets (token signing key, development users' password) |
 | `docs/backend-plan.md` | Backend design, owners and schedule |
+| `docs/backend-guide.md` | How to build a module, step by step |
 | `database/schema` | Table definitions, one file per module |
 | `database/migrations` | Schema changes made after the first release, one numbered file each |
 | `database/seed` | Sample data |

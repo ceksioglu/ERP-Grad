@@ -33,6 +33,17 @@ public sealed class TestController(ICommandRunner commands) : ControllerBase
     public async Task<ActionResult<int>> PostMovement(PostMovement body, CancellationToken cancellationToken) =>
         Created("/test/stock-movements", await commands.ExecuteAsync(body, cancellationToken));
 
+    [HttpPost("stock")]
+    public async Task<IReadOnlyList<int>> PostStock(PostStock body, CancellationToken cancellationToken) =>
+        await commands.ExecuteAsync(body, cancellationToken);
+
+    [HttpPost("employees/{id:int}/leave")]
+    public async Task<IActionResult> EmployeeLeaves(int id, CancellationToken cancellationToken)
+    {
+        await commands.ExecuteAsync(new EmployeeLeaves(id), cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("locks")]
     public async Task<int> LockDepartments(LockDepartments body, CancellationToken cancellationToken) =>
         await commands.ExecuteAsync(body, cancellationToken);

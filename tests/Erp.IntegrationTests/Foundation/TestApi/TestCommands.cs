@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using Erp.Core.Data;
 using Erp.Inventory.Data;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Core;
+using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Errors;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
@@ -104,5 +106,27 @@ internal sealed class LockDepartmentsHandler(CoreDbContext core) : ICommandHandl
             }
             return everyone.Task.WaitAsync(TimeSpan.FromSeconds(10));
         }
+    }
+}
+
+/// <summary>Posts stock movements through IStockPosting, as a module's command does.</summary>
+public sealed record PostStock(IReadOnlyList<StockMovementRequest> Movements) : ICommand<IReadOnlyList<int>>;
+
+internal sealed class PostStockHandler(IStockPosting stock) : ICommandHandler<PostStock, IReadOnlyList<int>>
+{
+    public Task<IReadOnlyList<int>> HandleAsync(PostStock command, CancellationToken cancellationToken) =>
+        stock.PostAsync(command.Movements, cancellationToken);
+}
+
+/// <summary>Makes an employee inactive the way HR will: IAdminAccounts first, then the change.</summary>
+public sealed record EmployeeLeaves(int EmployeeId) : ICommand<Done>;
+
+internal sealed class EmployeeLeavesHandler(IAdminAccounts accounts, CoreDbContext core) : ICommandHandler<EmployeeLeaves, Done>
+{
+    public async Task<Done> HandleAsync(EmployeeLeaves command, CancellationToken cancellationToken)
+    {
+        await accounts.EnsureEmployeeCanLeaveAsync(command.EmployeeId, cancellationToken);
+        await core.Database.ExecuteSqlAsync($"UPDATE core.employee SET is_active = false WHERE employee_id = {command.EmployeeId}", cancellationToken);
+        return Done.Value;
     }
 }
