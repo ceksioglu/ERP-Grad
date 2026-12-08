@@ -93,6 +93,31 @@ public sealed class StockApiTests(ErpApi api) : IClassFixture<ErpApi>
         }
     }
 
+    [Theory]
+    [InlineData(3_000_000_000)]
+    [InlineData(-0.4)]
+    public async Task A_count_out_of_range_is_invalid(double counted)
+    {
+        var location = await NewLocationAsync();
+
+        var response = await production.PostWithKeyAsync("/api/stock/adjustments",
+            new { locationId = location, itemId = Pieces, countedQuantity = (decimal)counted, reason = "Stock count" });
+
+        await response.AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_request");
+    }
+
+    [Fact]
+    public async Task A_count_differing_below_the_third_decimal_matches()
+    {
+        var location = await NewLocationAsync();
+        await production.PostWithKeyAsync("/api/stock/adjustments", new { locationId = location, itemId = 1, countedQuantity = 5m, reason = "Stock count" }); // m³
+
+        var response = await production.PostWithKeyAsync("/api/stock/adjustments", new { locationId = location, itemId = 1, countedQuantity = 5.0004m, reason = "Stock count" });
+
+        var result = await response.ReadAsync<StockCountResult>();
+        Assert.Equal((null, 0m), (result.MovementId, result.Difference));
+    }
+
     [Fact]
     [Trait("Rule", "INV-5")]
     public async Task A_backdated_count_shortage_that_later_movements_needed_is_rejected()

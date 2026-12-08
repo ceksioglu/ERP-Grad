@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Core;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Erp.IntegrationTests.Foundation.TestApi;
@@ -40,6 +41,24 @@ public sealed class TestController(ICommandRunner commands) : ControllerBase
     [HttpPost("stock/{id:int}/reverse")]
     public async Task<int> ReverseStock(int id, ReverseStock body, CancellationToken cancellationToken) =>
         await commands.ExecuteAsync(body with { MovementId = id }, cancellationToken);
+
+    [HttpPost("employees")]
+    public async Task<CreatedEmployee> HireEmployee(EmployeeDetails body, CancellationToken cancellationToken) =>
+        await commands.ExecuteAsync(new HireEmployee(body), cancellationToken);
+
+    [HttpPut("employees/{id:int}")]
+    public async Task<IActionResult> ChangeEmployee(int id, EmployeeDetails body, CancellationToken cancellationToken)
+    {
+        await commands.ExecuteAsync(new ChangeEmployee(id, body), cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("employees/{id:int}/active/{active:bool}")]
+    public async Task<IActionResult> SetEmployeeActive(int id, bool active, CancellationToken cancellationToken)
+    {
+        await commands.ExecuteAsync(new SetEmployeeActive(id, active), cancellationToken);
+        return NoContent();
+    }
 
     [HttpPost("employees/{id:int}/leave")]
     public async Task<IActionResult> EmployeeLeaves(int id, CancellationToken cancellationToken)

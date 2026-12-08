@@ -1,11 +1,32 @@
-# Who is asked to review. GitHub never asks the author, and one approval from someone else is enough.
-# The whole team is asked about shared code: the foundation, database and docs.
-*                                        @ceksioglu @gmgunel @ziyad-21
+# Who is asked to review. GitHub never asks the author. The last line that matches a file wins.
+# With "Require review from Code Owners" on, a pull request needs an approval from an owner of every file it changes.
 
-# Each module asks its owner. The second name reviews the owner's own pull requests.
-/src/Erp.Sales/                          @gmgunel @ceksioglu
-/src/Erp.HR/                             @gmgunel @ceksioglu
-/src/Erp.Purchasing/                     @ziyad-21 @ceksioglu
-/tests/Erp.IntegrationTests/Sales/       @gmgunel @ceksioglu
-/tests/Erp.IntegrationTests/HR/          @gmgunel @ceksioglu
-/tests/Erp.IntegrationTests/Purchasing/  @ziyad-21 @ceksioglu
+# Shared files that aren't build or code settings: the whole team.
+*                                           @ceksioglu @gmgunel @ziyad-21
+
+# The foundation and everything shared: ceksioglu. Module owners don't change these (docs/backend-guide.md,
+# section 0); the few shared files a module pull request may touch (a new migration and its install.sql line,
+# the data dictionary, its line in tests/complete-modules.txt) need ceksioglu's approval too.
+/src/                                       @ceksioglu
+/tests/                                     @ceksioglu
+/database/                                  @ceksioglu
+/docs/                                      @ceksioglu
+/scripts/                                   @ceksioglu
+/.github/                                   @ceksioglu
+/Directory.Build.props                      @ceksioglu
+/Directory.Packages.props                   @ceksioglu
+/ERP-Grad.slnx                              @ceksioglu
+/global.json                                @ceksioglu
+/dotnet-tools.json                          @ceksioglu
+/.editorconfig                              @ceksioglu
+/docker-compose.yml                         @ceksioglu
+
+# Each module: its owner first. The other names review the owner's own pull requests.
+/src/Erp.Sales/                             @gmgunel @ceksioglu
+/src/Erp.HR/                                @gmgunel @ceksioglu
+/src/Erp.Purchasing/                        @ziyad-21 @ceksioglu
+/src/Erp.Manufacturing/                     @ceksioglu @gmgunel @ziyad-21
+/tests/Erp.IntegrationTests/Sales/          @gmgunel @ceksioglu
+/tests/Erp.IntegrationTests/HR/             @gmgunel @ceksioglu
+/tests/Erp.IntegrationTests/Purchasing/     @ziyad-21 @ceksioglu
+/tests/Erp.IntegrationTests/Manufacturing/  @ceksioglu @gmgunel @ziyad-21

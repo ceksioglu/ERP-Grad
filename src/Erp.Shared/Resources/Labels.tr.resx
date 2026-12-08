@@ -32,4 +32,6 @@
   <data name="movement_type.REVERSAL_IN" xml:space="preserve"><value>Çıkış iptali</value></data>
   <data name="location_type.STORE" xml:space="preserve"><value>Mağaza</value></data>
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Depo</value></data>
+  <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Bireysel</value></data>
+  <data name="customer_type.CORPORATE" xml:space="preserve"><value>Kurumsal</value></data>
 </root>

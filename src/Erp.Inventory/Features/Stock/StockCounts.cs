@@ -18,7 +18,7 @@ namespace Erp.Inventory.Features.Stock;
 public sealed record StockCountRequest(
     [Required] int? LocationId,
     [Required] int? ItemId,
-    [Required, Range(0, 999_999_999)] decimal? CountedQuantity,
+    [Required, Range(0d, 999_999_999d)] decimal? CountedQuantity,
     DateOnly? CountedOn,
     [Required, StringLength(500)] string? Reason);
 
@@ -40,8 +40,9 @@ internal sealed class CountStockHandler(InventoryDbContext inventory, IStockPost
     public async Task<StockCountResult> HandleAsync(CountStock command, CancellationToken cancellationToken)
     {
         var countedOn = command.CountedOn ?? DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var counted = decimal.Round(command.CountedQuantity, 3, MidpointRounding.AwayFromZero); // quantities keep 3 decimals
         rules.EnsureNotInFuture(countedOn); // CORE-7
-        await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(command.ItemId, command.CountedQuantity)], cancellationToken); // CORE-6
+        await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(command.ItemId, counted)], cancellationToken); // CORE-6
         if (!await inventory.Items.AnyAsync(item => item.ItemId == command.ItemId, cancellationToken))
         {
             throw new ErpException(InventoryErrors.UnknownItem);
@@ -66,17 +67,17 @@ internal sealed class CountStockHandler(InventoryDbContext inventory, IStockPost
                 WHERE m.location_id = {command.LocationId} AND m.item_id = {command.ItemId} AND m.moved_on <= {countedOn}
                 """)
             .SingleAsync(cancellationToken);
-        var difference = command.CountedQuantity - recorded;
+        var difference = counted - recorded;
         if (difference == 0)
         {
-            return new StockCountResult(null, null, countedOn, recorded, command.CountedQuantity, 0);
+            return new StockCountResult(null, null, countedOn, recorded, counted, 0);
         }
 
         var type = difference > 0 ? StockMovementType.AdjustmentIn : StockMovementType.AdjustmentOut;
         var ids = await stock.PostAsync(
             [new StockMovementRequest(type, command.LocationId, command.ItemId, Math.Abs(difference), countedOn, command.Reason)],
             cancellationToken);
-        return new StockCountResult(ids[0], StockPosting.Codes[type], countedOn, recorded, command.CountedQuantity, difference);
+        return new StockCountResult(ids[0], StockPosting.Codes[type], countedOn, recorded, counted, difference);
     }
 }
 

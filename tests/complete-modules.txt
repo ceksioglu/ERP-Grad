@@ -3,3 +3,4 @@
 # and that every "Backend" rule of its prefix in database/docs/backend-rules.md has a test tagged
 # [Trait("Rule", "<ID>")]. Every module's progress is in the CI job summary either way.
 # One module per line: Foundation (CORE and INV rules), Manufacturing, Sales, Purchasing or HR.
+Foundation

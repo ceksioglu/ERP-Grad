@@ -193,6 +193,38 @@ public sealed class StockPostingTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "CORE-6")]
+    public async Task A_fraction_waits_for_a_unit_change_in_progress_and_is_then_refused()
+    {
+        var location = await NewLocationAsync();
+        var item = await api.QueryAsync<int>(
+            "INSERT INTO core.item (item_code, item_name, category_code, unit_code, is_purchasable) VALUES ($1, 'Glue', 'CONSUMABLE', 'KG', true) RETURNING item_id",
+            $"T-{Random.Shared.Next(1_000_000):D6}");
+
+        // An Admin's unit change from KG to PIECE, not yet committed, as UpdateItem holds it.
+        await using var connection = new NpgsqlConnection(api.ConnectionString);
+        await connection.OpenAsync(Cancel);
+        await using var change = await connection.BeginTransactionAsync(Cancel);
+        foreach (var sql in new[] { "SELECT 1 FROM core.item WHERE item_id = $1 FOR UPDATE", "UPDATE core.item SET unit_code = 'PIECE' WHERE item_id = $1" })
+        {
+            await using var command = new NpgsqlCommand(sql, connection, change);
+            command.Parameters.Add(new NpgsqlParameter { Value = item });
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+        var posting = PostAsync(In(location, item, 2.5m));
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (await api.QueryAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") < 1)
+        {
+            Assert.False(posting.IsCompleted || DateTime.UtcNow > deadline, "The posting didn't wait for the unit change.");
+            await Task.Delay(20, Cancel);
+        }
+        await change.CommitAsync(Cancel);
+
+        await (await posting).AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        Assert.Equal(0m, await BalanceAsync(location, item));
+    }
+
+    [Fact]
     public async Task Stock_cant_move_at_an_inactive_location()
     {
         var location = await NewLocationAsync();

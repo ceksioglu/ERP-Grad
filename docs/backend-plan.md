@@ -11,16 +11,15 @@ The database is finished and merged (PR #6). The backend is built on top of it i
 | gmgunel | Order to Cash, Hire to Retire | `Erp.Sales`, `Erp.HR` |
 | ziyad-21 | Purchase to Pay | `Erp.Purchasing` |
 
-You build only your own module. If you need a change in the foundation, ask for it or open a foundation pull request.
+**You change only your own module:** its project folder, its folder under `tests/Erp.IntegrationTests/`, and new migrations for its own schemas. The foundation, the other modules, the database files, the shared tests and the build settings aren't yours to change. If you need something there, ask ceksioglu, and it comes as a small foundation pull request. [backend-guide.md, section 0](backend-guide.md#0-your-module-and-the-foundation) lists exactly which files are yours, which branch to start from, and what to do for each kind of need.
 
 ## Schedule
 
 | When | What |
 |---|---|
-| Mon 7 – Thu 10 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login |
-| **Thu 10 Dec** | **Kick-off: you start your module** |
-| Thu 10 – Fri 11 Dec | Foundation: real stock posting, inventory and master-data endpoints |
-| Thu 10 – Fri 18 Dec | Each owner builds their cycle(s) |
+| Mon 7 – Tue 8 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login, contracts, stock posting, inventory and master-data endpoints (pull requests #15 to #23, merged 8 Dec) |
+| **Tue 8 Dec** | **Kick-off: you start your module on your cycle branch** ([backend-guide.md](backend-guide.md), section 0) |
+| Tue 8 – Fri 18 Dec | Each owner builds their cycle(s); ceksioglu builds P2M |
 | Sat 19 – Mon 21 Dec | Integration: replace fakes, full-cycle test (buy wood → build table → sell → get paid), fixes |
 
 ## Architecture
@@ -82,6 +81,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
 |---|---|---|---|
 | `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | foundation | everyone | INV-1 … INV-8 |
 | `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | foundation | HR | CORE-9 |
+| `IEmployees.CreateAsync / UpdateAsync / DeactivateAsync / ReactivateAsync` | foundation | HR | CORE-2, CORE-9 |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel | P2M | MFG-8 |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 | P2M | MFG-23 |
 | `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu | Sales | SAL-16 |
@@ -121,6 +121,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
   - Anyone signed in can read. Every endpoint needs a signed-in user unless it says `[AllowAnonymous]`.
   - Writing needs your cycle's role or `Admin`: put `[Authorize(Policy = ErpPolicies.WriteSales)]` (or `WritePurchasing`, `WriteManufacturing`, `WriteHR`) on every writing action. An architecture test fails if a POST, PUT, PATCH or DELETE action doesn't say who may call it.
   - Stock counts, transfers between locations and their reversals: `Admin`, `Production` and `Purchasing` (`ErpPolicies.WriteInventory`), the people who run the warehouse.
+  - Master data: `Sales` and `Admin` manage customers, `Purchasing` and `Admin` suppliers; items, departments and stock locations are `Admin`'s. Customers, suppliers and employees get the next number (M-0001, T-0001, E-0001); item, department and location codes are typed. Nothing is deleted: `POST …/{id}/deactivate` and `/activate`.
   - Salaries can be read by `HR` and `Admin` only: `ErpPolicies.ReadSalaries`.
 - **Who did it:** take the employee from `ICurrentUser.EmployeeId`, never from the request body.
 - **Inactive employees** (inactive, on leave, suspended, gone, or not started yet) can't sign in, and the command runner refuses their writes with 403 `employee_not_active` (CORE-2, HR-9). You don't check this yourself.
@@ -178,7 +179,7 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 ## Pull requests
 
-- **Small pull requests,** one feature or a few related rules each.
+- **Small pull requests,** one feature or a few related rules each, changing only your module's files, into your cycle branch (`cycle/o2c`, `cycle/h2r`, `cycle/p2p`, `cycle/p2m`). Each cycle branch goes into `main` through one pull request per finished slice, at the latest before integration.
 - **CI must pass:** build, unit, architecture, integration and database tests.
 - **One other teammate must approve.** CODEOWNERS requests the module owner automatically. No direct pushes to `main`.
 - **No AI attribution lines** in commits or pull request descriptions.
@@ -187,4 +188,5 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 - `database/docs/backend-rules.md`: every rule the backend must enforce.
 - `database/docs/data-dictionary.md`: every table, column and constraint.
-- [docs/backend-guide.md](backend-guide.md): step by step, how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.
+- [docs/backend-guide.md](backend-guide.md): what's yours to change, then step by step how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.
+- `src/Erp.<Module>/README.md`: your module's contracts and rules.

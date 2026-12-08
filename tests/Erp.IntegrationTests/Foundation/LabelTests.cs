@@ -14,6 +14,7 @@ public sealed class LabelTests(ErpApi api) : IClassFixture<ErpApi>
         { "category", "SELECT category_code FROM core.item_category" },
         { "movement_type", "SELECT movement_type FROM inventory.movement_type" },
         { "location_type", "SELECT unnest(ARRAY['STORE', 'WAREHOUSE'])" }, // the check constraint's values
+        { "customer_type", "SELECT unnest(ARRAY['INDIVIDUAL', 'CORPORATE'])" },
     };
 
     [Theory]

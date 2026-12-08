@@ -50,16 +50,40 @@ public sealed partial class RuleCoverageTests
                 .Select(module => new Rule(cells[1], module, cells[4].Contains("backend", StringComparison.OrdinalIgnoreCase)))),
     ];
 
-    /// <summary>Rule id to the tests tagged with it, from this assembly's [Trait("Rule", ...)] on tests or their classes.</summary>
+    /// <summary>
+    /// Rule id to the tests tagged with it, from this assembly's [Trait("Rule", ...)] on tests or their classes.
+    /// Each test is named Namespace.Class.Method, so a rule several cycles check can be counted per cycle.
+    /// </summary>
     private static ILookup<string, string> TaggedTests() =>
         typeof(RuleCoverageTests).Assembly.GetTypes()
             .SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.DeclaredOnly)
                 .Where(method => method.GetCustomAttributes<FactAttribute>().Any())
                 .SelectMany(method => method.GetCustomAttributes<TraitAttribute>().Concat(type.GetCustomAttributes<TraitAttribute>())
                     .Where(trait => trait.Name == "Rule")
-                    .Select(trait => (Rule: trait.Value, Test: $"{type.Name}.{method.Name}"))))
+                    .Select(trait => (Rule: trait.Value, Test: $"{type.Namespace}.{type.Name}.{method.Name}"))))
             .Distinct()
             .ToLookup(tag => tag.Rule, tag => tag.Test);
+
+    /// <summary>
+    /// A rule is tested if a test is tagged with it. A rule several cycles check (CheckedByCycles) counts for a cycle
+    /// only by a test in that cycle's folder, such as Erp.IntegrationTests.Purchasing: Sales testing CORE-3 for its
+    /// customers says nothing about Purchasing's suppliers.
+    /// </summary>
+    private static bool IsTested(Rule rule, ILookup<string, string> tagged) =>
+        CheckedByCycles.ContainsKey(rule.Id)
+            ? tagged[rule.Id].Any(test => test.StartsWith($"Erp.IntegrationTests.{rule.Module}.", StringComparison.Ordinal))
+            : tagged.Contains(rule.Id);
+
+    [Fact]
+    public void A_rule_several_cycles_check_counts_only_for_the_cycle_that_tests_it()
+    {
+        var tagged = new[] { (Rule: "CORE-3", Test: "Erp.IntegrationTests.Sales.OrderTests.Inactive_customer_is_refused") }
+            .ToLookup(tag => tag.Rule, tag => tag.Test);
+
+        Assert.True(IsTested(new Rule("CORE-3", "Sales", true), tagged));
+        Assert.False(IsTested(new Rule("CORE-3", "Purchasing", true), tagged));
+        Assert.True(IsTested(new Rule("CORE-7", "Foundation", true), new[] { ("CORE-7", "Erp.IntegrationTests.Inventory.X.Y") }.ToLookup(tag => tag.Item1, tag => tag.Item2)));
+    }
 
     [Fact]
     public void The_rules_are_read()
@@ -91,7 +115,7 @@ public sealed partial class RuleCoverageTests
         var complete = CompleteModules.Read();
         var modules = Rules().Where(rule => rule.Backend).GroupBy(rule => rule.Module)
             .OrderBy(group => CompleteModules.Known.ToList().IndexOf(group.Key))
-            .Select(group => (Module: group.Key, Rules: group.ToList(), Missing: group.Where(rule => !tagged.Contains(rule.Id)).Select(rule => rule.Id).ToList()))
+            .Select(group => (Module: group.Key, Rules: group.ToList(), Missing: group.Where(rule => !IsTested(rule, tagged)).Select(rule => rule.Id).ToList()))
             .ToList();
 
         var report = new StringBuilder()

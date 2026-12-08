@@ -30,6 +30,14 @@ public static class CoreErrors
     public static readonly ErpError NegativeLeadTime = Error("negative_lead_time", StatusCodes.Status400BadRequest);
     public static readonly ErpError UnknownItemCategory = Error("unknown_item_category", StatusCodes.Status400BadRequest);
     public static readonly ErpError UnknownUnit = Error("unknown_unit", StatusCodes.Status400BadRequest);
+    public static readonly ErpError InvalidTaxNumber = Error("invalid_tax_number", StatusCodes.Status400BadRequest);
+    public static readonly ErpError CustomerNotFound = Error("customer_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError SupplierNotFound = Error("supplier_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError DepartmentNotFound = Error("department_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError DepartmentLoop = Error("department_loop", StatusCodes.Status400BadRequest);
+    public static readonly ErpError ItemNotFound = Error("item_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError ItemUnitInUse = Error("item_unit_in_use", StatusCodes.Status409Conflict);
+    public static readonly ErpError EmployeeNotFound = Error("employee_not_found", StatusCodes.Status404NotFound);
 
     // Accounts and sign-in
     public static readonly ErpError InvalidCredentials = Error("invalid_credentials", StatusCodes.Status401Unauthorized);
