@@ -118,6 +118,15 @@ internal sealed class PostStockHandler(IStockPosting stock) : ICommandHandler<Po
         stock.PostAsync(command.Movements, cancellationToken);
 }
 
+/// <summary>Takes a movement back through IStockPosting.ReverseAsync.</summary>
+public sealed record ReverseStock(int MovementId, string Reason) : ICommand<int>;
+
+internal sealed class ReverseStockHandler(IStockPosting stock) : ICommandHandler<ReverseStock, int>
+{
+    public Task<int> HandleAsync(ReverseStock command, CancellationToken cancellationToken) =>
+        stock.ReverseAsync(command.MovementId, command.Reason, cancellationToken);
+}
+
 /// <summary>Makes an employee inactive the way HR will: IAdminAccounts first, then the change.</summary>
 public sealed record EmployeeLeaves(int EmployeeId) : ICommand<Done>;
 

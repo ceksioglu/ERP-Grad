@@ -20,6 +20,8 @@
   <data name="idempotency_key_invalid" xml:space="preserve"><value>The Idempotency-Key header must be a single UUID.</value></data>
   <data name="idempotency_key_conflict" xml:space="preserve"><value>This Idempotency-Key was already used for a different request. Send a new key.</value></data>
   <data name="idempotency_key_not_supported" xml:space="preserve"><value>This request contains a password, so it doesn't take an Idempotency-Key header.</value></data>
+  <data name="posting_date_in_future" xml:space="preserve"><value>{0} is in the future. Record it on or after the day it happens.</value></data>
+  <data name="fractional_quantity" xml:space="preserve"><value>{0} is counted in whole units ({1}), so the quantity can't be {2}.</value></data>
   <data name="record_is_final" xml:space="preserve"><value>This record is final and can't be changed or deleted. Post a reversing record instead.</value></data>
   <data name="already_exists" xml:space="preserve"><value>A record with these values already exists.</value></data>
   <data name="invalid_reference" xml:space="preserve"><value>The request refers to a record that doesn't exist, or a record that is still in use.</value></data>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="unit.PIECE" xml:space="preserve"><value>Adet</value></data>
+  <data name="unit.PACK" xml:space="preserve"><value>Paket</value></data>
+  <data name="unit.SET" xml:space="preserve"><value>Takım</value></data>
+  <data name="unit.KG" xml:space="preserve"><value>Kilogram</value></data>
+  <data name="unit.LT" xml:space="preserve"><value>Litre</value></data>
+  <data name="unit.M" xml:space="preserve"><value>Metre</value></data>
+  <data name="unit.M2" xml:space="preserve"><value>Metrekare</value></data>
+  <data name="unit.M3" xml:space="preserve"><value>Metreküp</value></data>
+  <data name="category.RAW_MATERIAL" xml:space="preserve"><value>Hammadde</value></data>
+  <data name="category.SEMI_FINISHED" xml:space="preserve"><value>Yarı mamul</value></data>
+  <data name="category.COMPONENT" xml:space="preserve"><value>Bileşen</value></data>
+  <data name="category.CONSUMABLE" xml:space="preserve"><value>Sarf malzeme</value></data>
+  <data name="category.FINISHED_GOOD" xml:space="preserve"><value>Mamul</value></data>
+  <data name="movement_type.RECEIPT" xml:space="preserve"><value>Satın alma girişi</value></data>
+  <data name="movement_type.PURCHASE_RETURN" xml:space="preserve"><value>Tedarikçiye iade</value></data>
+  <data name="movement_type.SALE_ISSUE" xml:space="preserve"><value>Satış çıkışı</value></data>
+  <data name="movement_type.SALE_RETURN" xml:space="preserve"><value>Müşteri iadesi</value></data>
+  <data name="movement_type.PROD_ISSUE" xml:space="preserve"><value>Üretime malzeme çıkışı</value></data>
+  <data name="movement_type.PROD_RETURN" xml:space="preserve"><value>Üretimden malzeme iadesi</value></data>
+  <data name="movement_type.PROD_RECEIPT" xml:space="preserve"><value>Üretimden giriş</value></data>
+  <data name="movement_type.TRANSFER_OUT" xml:space="preserve"><value>Transfer çıkışı</value></data>
+  <data name="movement_type.TRANSFER_IN" xml:space="preserve"><value>Transfer girişi</value></data>
+  <data name="movement_type.ADJUSTMENT_OUT" xml:space="preserve"><value>Sayım eksiği</value></data>
+  <data name="movement_type.ADJUSTMENT_IN" xml:space="preserve"><value>Sayım fazlası</value></data>
+  <data name="movement_type.REVERSAL_OUT" xml:space="preserve"><value>Giriş iptali</value></data>
+  <data name="movement_type.REVERSAL_IN" xml:space="preserve"><value>Çıkış iptali</value></data>
+  <data name="location_type.STORE" xml:space="preserve"><value>Mağaza</value></data>
+  <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Depo</value></data>
+</root>

@@ -18,6 +18,14 @@ public static class InventoryErrors
     public static readonly ErpError InvalidLocationType = Error("invalid_location_type", StatusCodes.Status400BadRequest);
     public static readonly ErpError UnknownItem = Error("unknown_item", StatusCodes.Status400BadRequest);
     public static readonly ErpError UnknownLocation = Error("unknown_location", StatusCodes.Status400BadRequest);
+    public static readonly ErpError StockNegativeOnDate = Error("stock_negative_on_date", StatusCodes.Status409Conflict);
+    public static readonly ErpError LocationInactive = Error("location_inactive", StatusCodes.Status409Conflict);
+    public static readonly ErpError LocationHasStock = Error("location_has_stock", StatusCodes.Status409Conflict);
+    public static readonly ErpError LocationNotFound = Error("location_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError MovementNotFound = Error("movement_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError ReversalCannotBeReversed = Error("reversal_cannot_be_reversed", StatusCodes.Status409Conflict);
+    public static readonly ErpError NotAnAdjustment = Error("not_an_adjustment", StatusCodes.Status409Conflict);
+    public static readonly ErpError TransferNotFound = Error("transfer_not_found", StatusCodes.Status404NotFound);
 
     /// <summary>The error each inventory constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(

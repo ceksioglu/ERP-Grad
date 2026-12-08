@@ -258,6 +258,7 @@ A store or warehouse.
 | `location_code` | `character varying(24)` | Yes |  | Location code |
 | `location_name` | `character varying(100)` | Yes |  | Location name |
 | `location_type` | `character varying(12)` | Yes |  | `STORE` or `WAREHOUSE` |
+| `is_active` | `boolean` | Yes |  | Whether it can still be used |
 
 Rules:
 

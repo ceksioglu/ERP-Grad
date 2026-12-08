@@ -13,4 +13,12 @@
   <data name="invalid_location_type" xml:space="preserve"><value>The location type must be STORE or WAREHOUSE.</value></data>
   <data name="unknown_item" xml:space="preserve"><value>The item doesn't exist.</value></data>
   <data name="unknown_location" xml:space="preserve"><value>The location doesn't exist.</value></data>
+  <data name="stock_negative_on_date" xml:space="preserve"><value>{0} at {1} would fall below zero on {2}, because later movements already use that stock.</value></data>
+  <data name="location_inactive" xml:space="preserve"><value>Stock location {0} is inactive, so stock can't move there.</value></data>
+  <data name="location_has_stock" xml:space="preserve"><value>Stock location {0} still holds stock. Move it or count it out first.</value></data>
+  <data name="location_not_found" xml:space="preserve"><value>There is no stock location with id {0}.</value></data>
+  <data name="movement_not_found" xml:space="preserve"><value>There is no stock movement with id {0}.</value></data>
+  <data name="reversal_cannot_be_reversed" xml:space="preserve"><value>Movement {0} is itself a reversal and can't be reversed. Post a new movement instead.</value></data>
+  <data name="not_an_adjustment" xml:space="preserve"><value>Movement {0} isn't a stock count adjustment. Correct it through its own document.</value></data>
+  <data name="transfer_not_found" xml:space="preserve"><value>There is no stock transfer with id {0}.</value></data>
 </root>

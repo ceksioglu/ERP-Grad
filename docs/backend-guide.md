@@ -124,6 +124,9 @@ internal sealed class IssueMaterialHandler(ManufacturingDbContext db, IStockPost
 Points to keep:
 
 - **Who and when:** the employee is `ICurrentUser.EmployeeId`, never a field in the request. Today is `TimeProvider`, never `DateTime.Now` (banned at build time).
+- **Posting dates and whole quantities:** `IStockPosting` checks its own movements. For a document date or line with no stock movement (an order line, a payment), inject `IPostingRules` and call `EnsureNotInFuture(date)` (CORE-7, 400 `posting_date_in_future`) and `EnsureWholeQuantitiesAsync(lines)` (CORE-6, 400 `fractional_quantity`). Planned and due dates may be in the future; don't check those.
+- **Every movement needs its document in the same command** (INV-2), as the material movement above. If one is missing, the command fails just before it commits (500): that's a bug to fix, not a user error. Only stock count adjustments and reversals stand alone.
+- **Correcting your own document:** `IStockPosting.ReverseAsync(movementId, reason)` posts the reversal (dated today, same location, item and quantity); undo your running totals in the same command.
 - **Throw `ErpException`** for a broken rule. Everything the command wrote is rolled back.
 - **Never** begin or commit a transaction, and never call `DbContext.Update` or `Attach` (both banned at build time).
 - **Posted rows are final:** correct them with a reversing record, never by changing or deleting them.
@@ -157,7 +160,7 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
 public sealed record MaterialIssueRequest([Required] int? ComponentItemId, [Required] int? LocationId, [Range(0.001, 999_999_999)] decimal Quantity);
 ```
 
-- **Every writing action names a policy** (`ErpPolicies.Write<Cycle>`), or an architecture test fails. Reads need none: anyone signed in may read.
+- **Every writing action names a policy** (`ErpPolicies.Write<Cycle>`, `WriteInventory` for stock counts and transfers, `Admin`), or an architecture test fails. Reads need none: anyone signed in may read.
 - **`[RequiresIdempotencyKey]`** on posting actions: stock, money, running totals, status changes. Other writes may send a key too. Requests that carry a password say `[NoIdempotencyKey]`.
 - **Validation attributes on a record go on the parameter**, as above. `[property: Required]` makes MVC throw (500).
 - The XML comments become the Swagger descriptions, so write them for the person calling the API.
@@ -185,7 +188,7 @@ public sealed class ProductionOrderQueries(ManufacturingDbContext db)
 }
 ```
 
-Return response records, never entities. A list action takes `[FromQuery] PageRequest paging` (`?page=1&pageSize=50`, at most 200). A handler may use a query class too: inside a command it reads the command's own changes.
+Return response records, never entities. Reference codes go out with a label in the caller's language: `UnitCode = "PIECE"`, `UnitLabel = Labels.Unit("PIECE")` (`Erp.Shared.Resources.Labels`; add new codes to `Labels.resx` and `Labels.tr.resx`). A list action takes `[FromQuery] PageRequest paging` (`?page=1&pageSize=50`, at most 200). A handler may use a query class too: inside a command it reads the command's own changes.
 
 ## 7. Contracts with other cycles
 
@@ -193,7 +196,7 @@ Modules never reference each other. Where one cycle needs another's data changed
 
 | Contract | Owner | Used by | Rule | Today |
 |---|---|---|---|---|
-| `IStockPosting.PostAsync(movements)` | ceksioglu (Inventory) | everyone | INV-1 … INV-8 | real |
+| `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | ceksioglu (Inventory) | everyone | INV-1 … INV-8 | real |
 | `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | ceksioglu (Core) | HR | CORE-9 | real |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 (Purchasing) | P2M | MFG-23 | stand-in |

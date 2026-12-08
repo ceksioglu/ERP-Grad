@@ -12,4 +12,10 @@ public interface IUnitOfWork
 
     /// <summary>The command's transaction, or null outside a command (plain reads).</summary>
     NpgsqlTransaction? Transaction { get; }
+
+    /// <summary>
+    /// Runs <paramref name="check"/> after the handler, just before the command commits, for checks over everything
+    /// the command wrote (IStockPosting uses it for INV-2). Throwing rolls the whole command back.
+    /// </summary>
+    void BeforeCommit(Func<CancellationToken, Task> check);
 }

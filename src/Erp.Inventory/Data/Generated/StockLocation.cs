@@ -13,6 +13,8 @@ public partial class StockLocation
 
     public string LocationType { get; set; } = null!;
 
+    public bool IsActive { get; set; }
+
     public virtual ICollection<StockBalance> StockBalances { get; set; } = new List<StockBalance>();
 
     public virtual ICollection<StockMovement> StockMovements { get; set; } = new List<StockMovement>();
