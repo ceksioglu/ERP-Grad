@@ -5,6 +5,7 @@
     <Project Path="src/Erp.HR/Erp.HR.csproj" />
     <Project Path="src/Erp.Inventory/Erp.Inventory.csproj" />
     <Project Path="src/Erp.Manufacturing/Erp.Manufacturing.csproj" />
+    <Project Path="src/Erp.Migrator/Erp.Migrator.csproj" />
     <Project Path="src/Erp.Purchasing/Erp.Purchasing.csproj" />
     <Project Path="src/Erp.Sales/Erp.Sales.csproj" />
     <Project Path="src/Erp.Shared/Erp.Shared.csproj" />

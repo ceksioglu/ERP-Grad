@@ -1,5 +1,5 @@
 # Runs on every pull request and on main. All jobs must pass before a pull request can merge.
-# Later foundation pull requests add the "integration" (F3) and "database" (F2) jobs.
+# A later foundation pull request adds the "integration" job (F3).
 name: CI
 
 on:
@@ -29,3 +29,42 @@ jobs:
         run: dotnet build --no-restore --configuration Release
       - name: Test
         run: dotnet test --no-build --configuration Release
+
+  database:
+    name: database
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: erp
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: erp_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U erp -d erp"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Used by psql, createdb and the concurrency test.
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: erp
+      PGPASSWORD: erp_ci
+      PGDATABASE: erp
+      ERP_DB_CONNECTION: Host=localhost;Port=5432;Database=erp;Username=erp;Password=erp_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the database with the migrator
+        run: dotnet run --project src/Erp.Migrator -- --seed
+      - name: A second run changes nothing
+        run: dotnet run --project src/Erp.Migrator -- --seed | tee second-run.log && grep -q "Nothing to run" second-run.log
+      - name: Database tests
+        run: psql -X -q -v ON_ERROR_STOP=1 -f database/tests/run-all.sql
+      - name: Concurrency test (installs its own database with install.sql)
+        run: bash database/tests/concurrency-test.sh
