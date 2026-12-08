@@ -122,9 +122,11 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
         var customers = await admin.GetFromJsonAsync<Paged<CustomerDetails>>("/api/customers?search=M-000&pageSize=200&includeInactive=true", Cancel);
         var suppliers = await admin.GetFromJsonAsync<Paged<SupplierDetails>>("/api/suppliers?search=T-000&pageSize=200&includeInactive=true", Cancel);
 
-        Assert.All(customers!.Items.Where(customer => customer.TaxNumber is not null), customer =>
+        // Only the samples: other tests here add customers, one of them with an old invalid number on purpose.
+        Assert.Equal(6, customers!.Items.Count(customer => string.CompareOrdinal(customer.CustomerCode, "M-0006") <= 0));
+        Assert.All(customers.Items.Where(customer => string.CompareOrdinal(customer.CustomerCode, "M-0006") <= 0 && customer.TaxNumber is not null), customer =>
             Assert.True(customer.CustomerType == "INDIVIDUAL" ? TaxNumbers.IsValidTckn(customer.TaxNumber!) : TaxNumbers.IsValidVkn(customer.TaxNumber!), customer.CustomerCode));
-        Assert.All(suppliers!.Items.Where(supplier => supplier.TaxNumber is not null), supplier =>
+        Assert.All(suppliers!.Items.Where(supplier => string.CompareOrdinal(supplier.SupplierCode, "T-0006") <= 0 && supplier.TaxNumber is not null), supplier =>
             Assert.True(TaxNumbers.IsValidVkn(supplier.TaxNumber!), supplier.SupplierCode));
     }
 
