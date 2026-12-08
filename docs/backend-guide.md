@@ -54,7 +54,7 @@ gh pr create --base backend/f5b-core
 
 When the foundation moves on, merge it into your branch (`git merge origin/backend/f5b-core`); don't rebase a branch that's in review. Once the foundation is on `main`, branch from `main`, and retarget open pull requests to it. If you started on an older foundation branch (`backend/f4a-auth`, `backend/f4b-contracts`), merge `origin/backend/f5b-core` into your branch now. One change affects callers of `IStockPosting`: reversals go through `ReverseAsync`, and `StockMovementRequest` no longer has `ReversesMovementId`.
 
-**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. Your module's reviewer is asked automatically (`.github/CODEOWNERS`).
+**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. `.github/CODEOWNERS` asks the reviewers automatically: your module's second reviewer for your module's files, and ceksioglu for any shared file, including a new migration, the data dictionary and `tests/complete-modules.txt`.
 
 ## 1. Generate your entities
 
