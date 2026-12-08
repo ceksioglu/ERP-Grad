@@ -6,7 +6,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/HR/`. Don't change files 
 
 ## Start
 
-1. Branch from `backend/f5b-core` until the foundation is on `main` (guide, section 0).
+1. Work from `cycle/h2r`: branch each feature from it and open a pull request into it (guide, section 0).
 2. Read [docs/backend-guide.md](../../docs/backend-guide.md) and the Hire to Retire section of [backend-rules.md](../../database/docs/backend-rules.md).
 3. In `Data/tables.txt`, list `schema hr` and the shared tables you read (`table core.employee`, `table core.department`, …), then run `scripts/scaffold.sh HR`.
 4. Register your context, errors, handlers and queries in `HrModule.AddServices` (guide, section 2).

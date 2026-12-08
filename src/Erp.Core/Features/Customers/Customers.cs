@@ -6,6 +6,7 @@ using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Erp.Shared.Resources;
+using Erp.Shared.Validation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Core.Features.Customers;
@@ -43,9 +44,9 @@ public sealed record CustomerRequest(
     [Required, StringLength(150)] string? CustomerName,
     [Required, AllowedValues("INDIVIDUAL", "CORPORATE")] string? CustomerType,
     [StringLength(60)] string? TaxOffice,
-    [StringLength(11)] string? TaxNumber,
+    [StringLength(20)] string? TaxNumber, // trimmed, then checked exactly by TaxNumbers
     [StringLength(100)] string? ContactPerson,
-    [EmailAddress, StringLength(120)] string? Email,
+    [OptionalEmail, StringLength(120)] string? Email,
     [StringLength(20)] string? Phone,
     [StringLength(250)] string? Address,
     [StringLength(50)] string? City)
@@ -54,13 +55,13 @@ public sealed record CustomerRequest(
     {
         customer.CustomerName = CustomerName!;
         customer.CustomerType = CustomerType!;
-        customer.TaxOffice = TaxOffice;
+        customer.TaxOffice = Input.OrNull(TaxOffice);
         customer.TaxNumber = TaxNumbers.Clean(TaxNumber);
-        customer.ContactPerson = ContactPerson;
-        customer.Email = Email;
-        customer.Phone = Phone;
-        customer.Address = Address;
-        customer.City = City;
+        customer.ContactPerson = Input.OrNull(ContactPerson);
+        customer.Email = Input.OrNull(Email);
+        customer.Phone = Input.OrNull(Phone);
+        customer.Address = Input.OrNull(Address);
+        customer.City = Input.OrNull(City);
     }
 }
 
@@ -116,9 +117,10 @@ public sealed class CustomerQueries(CoreDbContext core)
     /// <summary>Customers by code; <paramref name="search"/> matches part of the code or name, ignoring case.</summary>
     public async Task<Paged<CustomerDetails>> ListAsync(string? search, bool includeInactive, PageRequest paging, CancellationToken cancellationToken)
     {
+        var pattern = Search.Contains(search);
         var page = await core.Customers.AsNoTracking()
             .Where(customer => (includeInactive || customer.IsActive)
-                               && (search == null || EF.Functions.ILike(customer.CustomerName, $"%{search}%") || EF.Functions.ILike(customer.CustomerCode, $"%{search}%")))
+                               && (pattern == null || EF.Functions.ILike(customer.CustomerName, pattern, Search.Escape) || EF.Functions.ILike(customer.CustomerCode, pattern, Search.Escape)))
             .OrderBy(customer => customer.CustomerCode)
             .ToPageAsync(paging, cancellationToken);
         return new Paged<CustomerDetails>([.. page.Items.Select(Details)], page.Page, page.PageSize, page.Total);

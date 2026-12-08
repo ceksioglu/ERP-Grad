@@ -1,5 +1,6 @@
 using Erp.Core.Errors;
 using Erp.Shared.Errors;
+using Erp.Shared.Validation;
 
 namespace Erp.Core.Features.MasterData;
 
@@ -49,5 +50,5 @@ public static class TaxNumbers
     }
 
     /// <summary>An empty or blank number means none.</summary>
-    internal static string? Clean(string? number) => string.IsNullOrWhiteSpace(number) ? null : number.Trim();
+    internal static string? Clean(string? number) => Input.OrNull(number);
 }

@@ -5,6 +5,7 @@ using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Erp.Shared.Resources;
+using Erp.Shared.Validation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Core.Features.Items;
@@ -67,7 +68,7 @@ public sealed record ItemRequest(
     {
         item.ItemCode = ItemCode!;
         item.ItemName = ItemName!;
-        item.Description = Description;
+        item.Description = Input.OrNull(Description);
         item.CategoryCode = CategoryCode!;
         item.UnitCode = UnitCode!;
         item.IsPurchasable = IsPurchasable;
@@ -169,10 +170,11 @@ public sealed class ItemQueries(CoreDbContext core)
     /// <summary>Items by code; <paramref name="search"/> matches part of the code or name, ignoring case.</summary>
     public async Task<Paged<ItemDetails>> ListAsync(string? search, string? categoryCode, bool includeInactive, PageRequest paging, CancellationToken cancellationToken)
     {
+        var pattern = Search.Contains(search);
         var page = await core.Items.AsNoTracking()
             .Where(item => (includeInactive || item.IsActive)
                            && (categoryCode == null || item.CategoryCode == categoryCode)
-                           && (search == null || EF.Functions.ILike(item.ItemName, $"%{search}%") || EF.Functions.ILike(item.ItemCode, $"%{search}%")))
+                           && (pattern == null || EF.Functions.ILike(item.ItemName, pattern, Search.Escape) || EF.Functions.ILike(item.ItemCode, pattern, Search.Escape)))
             .OrderBy(item => item.ItemCode)
             .ToPageAsync(paging, cancellationToken);
         return new Paged<ItemDetails>([.. page.Items.Select(Details)], page.Page, page.PageSize, page.Total);

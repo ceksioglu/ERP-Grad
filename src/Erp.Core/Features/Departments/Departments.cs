@@ -4,6 +4,7 @@ using Erp.Core.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
+using Erp.Shared.Validation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Core.Features.Departments;
@@ -37,8 +38,8 @@ public sealed record DepartmentRequest(
     {
         department.DepartmentCode = DepartmentCode!;
         department.DepartmentName = DepartmentName!;
-        department.Description = Description;
-        department.Location = Location;
+        department.Description = Input.OrNull(Description);
+        department.Location = Input.OrNull(Location);
         department.ParentDepartmentId = ParentDepartmentId;
     }
 }

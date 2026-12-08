@@ -130,6 +130,34 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
             Assert.True(TaxNumbers.IsValidVkn(supplier.TaxNumber!), supplier.SupplierCode));
     }
 
+    [Fact]
+    public async Task Blank_optional_fields_are_saved_as_empty_and_a_tax_number_is_trimmed()
+    {
+        var number = NewTckn();
+
+        var response = await sales.PostAsJsonAsync("/api/customers",
+            Customer("INDIVIDUAL", $" {number}  ") with { Email = "", Phone = " ", TaxOffice = "" }, Cancel);
+
+        var customer = await response.ReadAsync<CustomerDetails>();
+        Assert.Equal((number, null, null, null), (customer.TaxNumber, customer.Email, customer.Phone, customer.TaxOffice));
+        await (await sales.PostAsJsonAsync("/api/customers", Customer() with { Email = "not-an-email" }, Cancel))
+            .AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_request");
+    }
+
+    [Fact]
+    public async Task Search_takes_percent_and_underscore_literally()
+    {
+        var tag = $"Q{Random.Shared.Next(100_000):D5}";
+        await admin.PostAsJsonAsync("/api/items", Item($"T-{tag}A") with { ItemName = $"{tag} 50% oak" }, Cancel);
+        await admin.PostAsJsonAsync("/api/items", Item($"T-{tag}B") with { ItemName = $"{tag} 5000 oak" }, Cancel);
+
+        var percent = await admin.GetFromJsonAsync<Paged<ItemDetails>>($"/api/items?search={Uri.EscapeDataString(tag + " 50%")}", Cancel);
+        var underscore = await admin.GetFromJsonAsync<Paged<ItemDetails>>($"/api/items?search={Uri.EscapeDataString(tag + "_")}", Cancel);
+
+        Assert.Equal([$"T-{tag}A"], percent!.Items.Select(item => item.ItemCode));
+        Assert.Empty(underscore!.Items);
+    }
+
     [Theory]
     [InlineData(ErpRoles.Purchasing, "/api/customers")]
     [InlineData(ErpRoles.Production, "/api/customers")]

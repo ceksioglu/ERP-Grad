@@ -6,7 +6,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 ## Start
 
-1. Branch from `backend/f5b-core` until the foundation is on `main` (guide, section 0).
+1. Work from `cycle/o2c`: branch each feature from it and open a pull request into it (guide, section 0).
 2. Read [docs/backend-guide.md](../../docs/backend-guide.md) and the Order to Cash section of [backend-rules.md](../../database/docs/backend-rules.md).
 3. In `Data/tables.txt`, list `schema sales` and the shared tables you read (`table core.customer`, `table core.item`, …), then run `scripts/scaffold.sh Sales`.
 4. Register your context, errors, handlers, queries and `ISalesPlanning` in `SalesModule.AddServices` (guide, section 2).

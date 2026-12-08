@@ -51,20 +51,32 @@ internal sealed class PostingRules(IUnitOfWork unit, TimeProvider time) : IPosti
         {
             await unit.Connection.OpenAsync(cancellationToken);
         }
+        var itemIds = fractional.Select(line => line.ItemId).Distinct().ToArray();
+        if (unit.Transaction is not null)
+        {
+            // Wait for any unit change in progress (it holds the item FOR UPDATE), so the read below sees its result.
+            // A separate statement: a lock inside the read would re-check the join against the old unit.
+            await using var lockItems = new NpgsqlCommand("SELECT 1 FROM core.item WHERE item_id = ANY ($1) FOR KEY SHARE", unit.Connection, unit.Transaction);
+            lockItems.Parameters.Add(new NpgsqlParameter { Value = itemIds });
+            await lockItems.ExecuteNonQueryAsync(cancellationToken);
+        }
         await using var command = new NpgsqlCommand(
             """
-            SELECT i.item_id, i.item_code, i.unit_code
+            SELECT i.item_id, i.item_code, i.unit_code, u.allows_fractions
             FROM core.item i JOIN core.unit_of_measure u ON u.unit_code = i.unit_code
-            WHERE i.item_id = ANY ($1) AND NOT u.allows_fractions
+            WHERE i.item_id = ANY ($1)
             """,
             unit.Connection, unit.Transaction);
-        command.Parameters.Add(new NpgsqlParameter { Value = fractional.Select(line => line.ItemId).Distinct().ToArray() });
+        command.Parameters.Add(new NpgsqlParameter { Value = itemIds });
         var whole = new Dictionary<int, (string Code, string Unit)>();
         await using (var rows = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await rows.ReadAsync(cancellationToken))
             {
-                whole[rows.GetInt32(0)] = (rows.GetString(1), rows.GetString(2));
+                if (!rows.GetBoolean(3))
+                {
+                    whole[rows.GetInt32(0)] = (rows.GetString(1), rows.GetString(2));
+                }
             }
         }
         if (fractional.FirstOrDefault(line => whole.ContainsKey(line.ItemId)) is { } line)

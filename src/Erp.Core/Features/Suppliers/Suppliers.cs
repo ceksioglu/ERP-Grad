@@ -5,6 +5,7 @@ using Erp.Core.Features.MasterData;
 using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
+using Erp.Shared.Validation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Core.Features.Suppliers;
@@ -38,9 +39,9 @@ public sealed record SupplierDetails(
 public sealed record SupplierRequest(
     [Required, StringLength(150)] string? SupplierName,
     [StringLength(60)] string? TaxOffice,
-    [StringLength(11)] string? TaxNumber,
+    [StringLength(20)] string? TaxNumber, // trimmed, then checked exactly by TaxNumbers
     [StringLength(100)] string? ContactPerson,
-    [EmailAddress, StringLength(120)] string? Email,
+    [OptionalEmail, StringLength(120)] string? Email,
     [StringLength(20)] string? Phone,
     [StringLength(250)] string? Address,
     [StringLength(50)] string? City,
@@ -49,13 +50,13 @@ public sealed record SupplierRequest(
     internal void ApplyTo(Supplier supplier)
     {
         supplier.SupplierName = SupplierName!;
-        supplier.TaxOffice = TaxOffice;
+        supplier.TaxOffice = Input.OrNull(TaxOffice);
         supplier.TaxNumber = TaxNumbers.Clean(TaxNumber);
-        supplier.ContactPerson = ContactPerson;
-        supplier.Email = Email;
-        supplier.Phone = Phone;
-        supplier.Address = Address;
-        supplier.City = City;
+        supplier.ContactPerson = Input.OrNull(ContactPerson);
+        supplier.Email = Input.OrNull(Email);
+        supplier.Phone = Input.OrNull(Phone);
+        supplier.Address = Input.OrNull(Address);
+        supplier.City = Input.OrNull(City);
         supplier.PaymentTermsDays = PaymentTermsDays;
     }
 }
@@ -112,9 +113,10 @@ public sealed class SupplierQueries(CoreDbContext core)
     /// <summary>Suppliers by code; <paramref name="search"/> matches part of the code or name, ignoring case.</summary>
     public async Task<Paged<SupplierDetails>> ListAsync(string? search, bool includeInactive, PageRequest paging, CancellationToken cancellationToken)
     {
+        var pattern = Search.Contains(search);
         var page = await core.Suppliers.AsNoTracking()
             .Where(supplier => (includeInactive || supplier.IsActive)
-                               && (search == null || EF.Functions.ILike(supplier.SupplierName, $"%{search}%") || EF.Functions.ILike(supplier.SupplierCode, $"%{search}%")))
+                               && (pattern == null || EF.Functions.ILike(supplier.SupplierName, pattern, Search.Escape) || EF.Functions.ILike(supplier.SupplierCode, pattern, Search.Escape)))
             .OrderBy(supplier => supplier.SupplierCode)
             .ToPageAsync(paging, cancellationToken);
         return new Paged<SupplierDetails>([.. page.Items.Select(Details)], page.Page, page.PageSize, page.Total);

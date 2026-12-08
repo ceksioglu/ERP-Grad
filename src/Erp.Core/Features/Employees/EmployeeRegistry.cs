@@ -4,6 +4,7 @@ using Erp.Core.Features.MasterData;
 using Erp.Shared.Contracts.Core;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
+using Erp.Shared.Validation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Core.Features.Employees;
@@ -43,8 +44,8 @@ internal sealed class EmployeeRegistry(CoreDbContext core, IAdminAccounts admins
     {
         employee.FirstName = details.FirstName;
         employee.LastName = details.LastName;
-        employee.Email = string.IsNullOrWhiteSpace(details.Email) ? null : details.Email;
-        employee.Phone = details.Phone;
+        employee.Email = Input.OrNull(details.Email);
+        employee.Phone = Input.OrNull(details.Phone);
     }
 
     private async Task<Employee> LockAsync(int employeeId, CancellationToken cancellationToken) =>
@@ -66,13 +67,16 @@ public sealed record EmployeeView(int EmployeeId, string EmployeeNo, string Firs
 public sealed class EmployeeQueries(CoreDbContext core)
 {
     /// <summary>Employees by number; <paramref name="search"/> matches part of the number or name, ignoring case.</summary>
-    public Task<Paged<EmployeeView>> ListAsync(string? search, bool includeInactive, PageRequest paging, CancellationToken cancellationToken) =>
-        Project(core.Employees
+    public Task<Paged<EmployeeView>> ListAsync(string? search, bool includeInactive, PageRequest paging, CancellationToken cancellationToken)
+    {
+        var pattern = Search.Contains(search);
+        return Project(core.Employees
                 .Where(employee => (includeInactive || employee.IsActive)
-                                   && (search == null || EF.Functions.ILike(employee.EmployeeNo, $"%{search}%")
-                                                      || EF.Functions.ILike(employee.FirstName + " " + employee.LastName, $"%{search}%")))
+                                   && (pattern == null || EF.Functions.ILike(employee.EmployeeNo, pattern, Search.Escape)
+                                                       || EF.Functions.ILike(employee.FirstName + " " + employee.LastName, pattern, Search.Escape)))
                 .OrderBy(employee => employee.EmployeeNo))
             .ToPageAsync(paging, cancellationToken);
+    }
 
     /// <summary>One employee, or 404 employee_not_found.</summary>
     public async Task<EmployeeView> GetAsync(int employeeId, CancellationToken cancellationToken) =>

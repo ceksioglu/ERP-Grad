@@ -6,7 +6,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/Purchasing/`. Don't chang
 
 ## Start
 
-1. Branch from `backend/f5b-core` until the foundation is on `main` (guide, section 0).
+1. Work from `cycle/p2p`: branch each feature from it and open a pull request into it (guide, section 0).
 2. Read [docs/backend-guide.md](../../docs/backend-guide.md) and the Purchase to Pay section of [backend-rules.md](../../database/docs/backend-rules.md).
 3. In `Data/tables.txt`, list `schema purchasing` and the shared tables you read (`table core.supplier`, `table core.item`, `table core.department`, …), then run `scripts/scaffold.sh Purchasing`.
 4. Register your context, errors, handlers, queries and `IRequisitionService` in `PurchasingModule.AddServices` (guide, section 2).
