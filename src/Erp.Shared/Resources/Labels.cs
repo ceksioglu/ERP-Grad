@@ -19,6 +19,8 @@ public sealed class Labels
 
     public static string LocationType(string code) => Get("location_type", code);
 
+    public static string CustomerType(string code) => Get("customer_type", code);
+
     /// <summary>The label of <c>kind.code</c>, such as movement_type.SALE_ISSUE.</summary>
     public static string Get(string kind, string code) => Texts.GetString($"{kind}.{code}", CultureInfo.CurrentUICulture) ?? code;
 }

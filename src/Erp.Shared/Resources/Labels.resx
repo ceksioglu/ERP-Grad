@@ -32,4 +32,6 @@
   <data name="movement_type.REVERSAL_IN" xml:space="preserve"><value>Reversal of stock out</value></data>
   <data name="location_type.STORE" xml:space="preserve"><value>Store</value></data>
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Warehouse</value></data>
+  <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Individual</value></data>
+  <data name="customer_type.CORPORATE" xml:space="preserve"><value>Corporate</value></data>
 </root>

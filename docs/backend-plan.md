@@ -82,6 +82,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
 |---|---|---|---|
 | `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | foundation | everyone | INV-1 … INV-8 |
 | `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | foundation | HR | CORE-9 |
+| `IEmployees.CreateAsync / UpdateAsync / DeactivateAsync / ReactivateAsync` | foundation | HR | CORE-2, CORE-9 |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel | P2M | MFG-8 |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 | P2M | MFG-23 |
 | `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu | Sales | SAL-16 |
@@ -121,6 +122,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
   - Anyone signed in can read. Every endpoint needs a signed-in user unless it says `[AllowAnonymous]`.
   - Writing needs your cycle's role or `Admin`: put `[Authorize(Policy = ErpPolicies.WriteSales)]` (or `WritePurchasing`, `WriteManufacturing`, `WriteHR`) on every writing action. An architecture test fails if a POST, PUT, PATCH or DELETE action doesn't say who may call it.
   - Stock counts, transfers between locations and their reversals: `Admin`, `Production` and `Purchasing` (`ErpPolicies.WriteInventory`), the people who run the warehouse.
+  - Master data: `Sales` and `Admin` manage customers, `Purchasing` and `Admin` suppliers; items, departments and stock locations are `Admin`'s. Customers, suppliers and employees get the next number (M-0001, T-0001, E-0001); item, department and location codes are typed. Nothing is deleted: `POST …/{id}/deactivate` and `/activate`.
   - Salaries can be read by `HR` and `Admin` only: `ErpPolicies.ReadSalaries`.
 - **Who did it:** take the employee from `ICurrentUser.EmployeeId`, never from the request body.
 - **Inactive employees** (inactive, on leave, suspended, gone, or not started yet) can't sign in, and the command runner refuses their writes with 403 `employee_not_active` (CORE-2, HR-9). You don't check this yourself.

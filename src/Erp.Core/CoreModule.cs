@@ -1,7 +1,9 @@
 using Erp.Core.Accounts;
 using Erp.Core.Data;
 using Erp.Core.Errors;
+using Erp.Core.Features.Employees;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Core;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Modules;
@@ -24,5 +26,6 @@ public sealed class CoreModule : IModule
         services.AddCommandHandlers(typeof(CoreModule).Assembly);
         services.AddQueries(typeof(CoreModule).Assembly);
         services.AddAccounts(configuration);
+        services.AddScoped<IEmployees, EmployeeRegistry>();
     }
 }
