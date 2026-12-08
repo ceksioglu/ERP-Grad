@@ -25,4 +25,17 @@
   <data name="negative_lead_time" xml:space="preserve"><value>Tedarik süresi negatif olamaz.</value></data>
   <data name="unknown_item_category" xml:space="preserve"><value>Malzeme kategorisi bulunamadı.</value></data>
   <data name="unknown_unit" xml:space="preserve"><value>Ölçü birimi bulunamadı.</value></data>
+  <data name="invalid_credentials" xml:space="preserve"><value>Kullanıcı adı veya parola hatalı.</value></data>
+  <data name="account_locked" xml:space="preserve"><value>Bu hesap kilitli. Birkaç dakika sonra yeniden deneyin ya da bir yöneticiden kilidi açmasını isteyin.</value></data>
+  <data name="password_too_weak" xml:space="preserve"><value>Parola en az 8 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir.</value></data>
+  <data name="current_password_wrong" xml:space="preserve"><value>Mevcut parola hatalı.</value></data>
+  <data name="username_taken" xml:space="preserve"><value>Bu kullanıcı adı başka bir hesaba ait.</value></data>
+  <data name="invalid_username" xml:space="preserve"><value>Kullanıcı adı yalnızca İngilizce harfler, rakamlar ve - . _ @ + karakterlerini içerebilir.</value></data>
+  <data name="employee_has_account" xml:space="preserve"><value>Bu çalışanın zaten bir hesabı var.</value></data>
+  <data name="unknown_employee" xml:space="preserve"><value>{0} numaralı çalışan yok.</value></data>
+  <data name="unknown_role" xml:space="preserve"><value>{0} bir rol değil. Roller: Admin, Sales, Purchasing, Production ve HR.</value></data>
+  <data name="user_not_found" xml:space="preserve"><value>{0} numaralı hesap yok.</value></data>
+  <data name="cannot_lock_own_account" xml:space="preserve"><value>Kendi hesabınızı kilitleyemezsiniz.</value></data>
+  <data name="cannot_remove_own_admin_role" xml:space="preserve"><value>Admin rolünü kendinizden alamazsınız.</value></data>
+  <data name="last_admin" xml:space="preserve"><value>Bu değişiklikten sonra oturum açabilen bir Admin kalmaz. Önce başka bir etkin hesaba Admin rolünü verin.</value></data>
 </root>

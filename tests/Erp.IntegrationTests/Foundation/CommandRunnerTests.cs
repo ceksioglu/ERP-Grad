@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Erp.IntegrationTests.Foundation.TestApi;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Commands;
+using Erp.Shared.Users;
 
 namespace Erp.IntegrationTests.Foundation;
 
@@ -12,7 +13,7 @@ namespace Erp.IntegrationTests.Foundation;
 /// </summary>
 public sealed class CommandRunnerTests(ErpApi api) : IClassFixture<ErpApi>
 {
-    private readonly HttpClient client = api.Client(employeeId: 1);
+    private readonly HttpClient client = api.LoginAs(ErpRoles.Admin);
 
     private static NewDepartment Department(string code) => new(code, $"Test {code}");
 
@@ -78,7 +79,7 @@ public sealed class CommandRunnerTests(ErpApi api) : IClassFixture<ErpApi>
         var key = Guid.NewGuid();
         await client.PostWithKeyAsync("/test/posted-departments", Department("MINE"), key);
 
-        var response = await api.Client(employeeId: 2).PostWithKeyAsync("/test/posted-departments", Department("MINE"), key);
+        var response = await api.LoginAs(ErpRoles.Sales).PostWithKeyAsync("/test/posted-departments", Department("MINE"), key);
 
         await response.AssertProblemAsync(HttpStatusCode.Conflict, "idempotency_key_conflict");
     }
@@ -113,7 +114,7 @@ public sealed class CommandRunnerTests(ErpApi api) : IClassFixture<ErpApi>
     [Fact]
     public async Task Posting_without_signing_in_is_rejected()
     {
-        var response = await api.Client(employeeId: null).PostWithKeyAsync("/test/posted-departments", Department("ANON"));
+        var response = await api.Anonymous().PostWithKeyAsync("/test/posted-departments", Department("ANON"));
 
         await response.AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthorized");
         Assert.Equal(0, await CountDepartmentsAsync("ANON"));

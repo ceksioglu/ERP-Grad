@@ -2,12 +2,14 @@ using System.Globalization;
 using System.Reflection;
 using Erp.Api.Localization;
 using Erp.Shared.Resources;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 
 namespace Erp.Api.Controllers;
 
 [ApiController]
+[AllowAnonymous]
 [Route("api/system")]
 [Tags("System")]
 public sealed class SystemController(IStringLocalizer<SharedMessages> messages, IHostEnvironment environment) : ControllerBase

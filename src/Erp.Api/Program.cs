@@ -4,9 +4,11 @@ using Erp.Api.Errors;
 using Erp.Api.Health;
 using Erp.Api.Localization;
 using Erp.Api.OpenApi;
+using Erp.Core.Accounts;
 using Erp.Shared.Commands;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
+using Erp.Shared.Users;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -33,8 +35,13 @@ foreach (var module in ErpModules.All)
 builder.Services.AddLocalization();
 builder.Services.AddErpProblemDetails();
 builder.Services.AddExceptionHandler<ErpExceptionHandler>();
-builder.Services.AddAuthentication(); // F4 adds JWT sign-in
-builder.Services.AddAuthorization();
+// Sign-in (JWT access tokens) is registered by the Core module, which owns the accounts.
+// Every endpoint needs a signed-in user unless it says [AllowAnonymous]; writes name a policy.
+builder.Services.AddAuthorization(ErpPolicies.Configure);
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddDevelopmentUsers(builder.Configuration); // admin, sales, production, purchasing, hr
+}
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.AddOpenApi(options =>
 {
@@ -44,6 +51,8 @@ builder.Services.AddOpenApi(options =>
         document.Info.Description = "Backend for the ERP-Grad furniture company: O2C, P2P, P2M and H2R on one shared database.";
         return Task.CompletedTask;
     });
+    options.AddDocumentTransformer<BearerSecurity>();
+    options.AddOperationTransformer<BearerSecurity>();
     options.AddOperationTransformer<AcceptLanguageHeader>();
     options.AddOperationTransformer<IdempotencyKeyHeader>();
 });
@@ -58,19 +67,20 @@ app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     app.UseSwaggerUI(options =>
     {
         options.SwaggerEndpoint("/openapi/v1.json", "ERP-Grad API v1");
         options.DocumentTitle = "ERP-Grad API";
+        options.EnablePersistAuthorization(); // the pasted token survives a page reload
     });
-    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
 }
 
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
 
 app.Run();

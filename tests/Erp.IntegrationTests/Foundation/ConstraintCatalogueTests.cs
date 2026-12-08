@@ -13,7 +13,7 @@ namespace Erp.IntegrationTests.Foundation;
 /// </summary>
 public sealed class ConstraintCatalogueTests(ErpApi api) : IClassFixture<ErpApi>
 {
-    private static readonly string[] FoundationSchemas = ["core", "inventory", "api"];
+    private static readonly string[] FoundationSchemas = ["core", "inventory", "api", "auth"];
 
     private static readonly Dictionary<string, string[]> ModuleSchemas = new()
     {

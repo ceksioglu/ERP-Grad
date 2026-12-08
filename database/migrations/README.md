@@ -1,6 +1,6 @@
 # Migrations
 
-Every schema change is a new file here: `NNNN-<what>.sql`, starting at `0001`. Don't edit the files in `database/schema`: the migrator runs each file only once, so databases that are already built would never get the change. The one exception is `schema/08-auth.sql`, a new file the foundation adds for login.
+Every schema change is a new file here: `NNNN-<what>.sql`, starting at `0001`. Don't edit the files in `database/schema`: the migrator runs each file only once, so databases that are already built would never get the change. The last files added there were the foundation's `07-api.sql` and `08-auth.sql`.
 
 - Claim the number in your pull request, so two people don't take the same one.
 - Never edit a file once it's on `main`; fix it with a new one.

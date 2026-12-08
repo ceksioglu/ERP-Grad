@@ -31,7 +31,22 @@ public static class CoreErrors
     public static readonly ErpError UnknownItemCategory = Error("unknown_item_category", StatusCodes.Status400BadRequest);
     public static readonly ErpError UnknownUnit = Error("unknown_unit", StatusCodes.Status400BadRequest);
 
-    /// <summary>The error each core constraint turns into (backend-rules.md rule 6).</summary>
+    // Accounts and sign-in
+    public static readonly ErpError InvalidCredentials = Error("invalid_credentials", StatusCodes.Status401Unauthorized);
+    public static readonly ErpError AccountLocked = Error("account_locked", StatusCodes.Status403Forbidden);
+    public static readonly ErpError PasswordTooWeak = Error("password_too_weak", StatusCodes.Status400BadRequest);
+    public static readonly ErpError CurrentPasswordWrong = Error("current_password_wrong", StatusCodes.Status400BadRequest);
+    public static readonly ErpError UsernameTaken = Error("username_taken", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvalidUsername = Error("invalid_username", StatusCodes.Status400BadRequest);
+    public static readonly ErpError EmployeeHasAccount = Error("employee_has_account", StatusCodes.Status409Conflict);
+    public static readonly ErpError UnknownEmployee = Error("unknown_employee", StatusCodes.Status400BadRequest);
+    public static readonly ErpError UnknownRole = Error("unknown_role", StatusCodes.Status400BadRequest);
+    public static readonly ErpError UserNotFound = Error("user_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError CannotLockOwnAccount = Error("cannot_lock_own_account", StatusCodes.Status409Conflict);
+    public static readonly ErpError CannotRemoveOwnAdminRole = Error("cannot_remove_own_admin_role", StatusCodes.Status409Conflict);
+    public static readonly ErpError LastAdmin = Error("last_admin", StatusCodes.Status409Conflict);
+
+    /// <summary>The error each core and auth constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>
         {
@@ -56,5 +71,12 @@ public static class CoreErrors
             ["core.item_lead_time_days_check"] = NegativeLeadTime,
             ["core.item_category_code_fkey"] = UnknownItemCategory,
             ["core.item_unit_code_fkey"] = UnknownUnit,
-        });
+            ["auth.user_normalized_user_name_key"] = UsernameTaken,
+            ["auth.user_employee_id_key"] = EmployeeHasAccount,
+            ["auth.user_employee_id_fkey"] = UnknownEmployee,
+        },
+        Unmapped:
+        [
+            "auth.role_normalized_name_key", // roles are fixed; only SQL scripts add them
+        ]);
 }

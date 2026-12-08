@@ -22,12 +22,13 @@ public static class CommandServices
         return services;
     }
 
-    /// <summary>The command runner and the caller. Called once, by the API host.</summary>
+    /// <summary>The command runner, the caller and the active-employee check. Called once, by the API host.</summary>
     public static IServiceCollection AddErpCommands(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
         services.AddOptions<CommandRunnerOptions>();
         services.TryAddScoped<ICurrentUser, HttpCurrentUser>();
+        services.TryAddScoped<IEmployeeStatus, EmployeeStatus>();
         services.AddScoped<ICommandRunner, CommandRunner>();
         return services;
     }

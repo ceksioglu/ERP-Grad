@@ -2,13 +2,14 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Foundation.TestApi;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Shared.Users;
 
 namespace Erp.IntegrationTests.Foundation;
 
 /// <summary>Database constraint violations and validation failures become translated ProblemDetails with a code.</summary>
 public sealed class ErrorTests(ErpApi api) : IClassFixture<ErpApi>
 {
-    private readonly HttpClient client = api.Client(employeeId: 1);
+    private readonly HttpClient client = api.LoginAs(ErpRoles.Admin);
 
     private Task<HttpResponseMessage> RunSqlAsync(string sql, string language = "en-US") =>
         client.PostWithKeyAsync("/test/sql", new RunSql(sql), language: language);

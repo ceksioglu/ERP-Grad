@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- The web host: loads every module, serves Swagger, maps errors. Owner: ceksioglu. -->
+  <PropertyGroup>
+    <!-- Development secrets (JWT signing key, development users' password) live outside the repository: scripts/dev-secrets.sh. -->
+    <UserSecretsId>erp-grad-api</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />

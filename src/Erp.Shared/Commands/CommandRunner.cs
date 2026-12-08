@@ -65,7 +65,11 @@ internal sealed class CommandRunner(
             return JsonSerializer.Deserialize<TResponse>(body, json.Value.JsonSerializerOptions)!;
         }
 
-        // TODO F4: check here that the caller is an active employee (CORE-2, HR-9).
+        // CORE-2, HR-9: only an active employee records anything. A replay above records nothing new, so it's allowed.
+        if (!await scope.ServiceProvider.GetRequiredService<IEmployeeStatus>().IsActiveAsync(user.EmployeeId, cancellationToken))
+        {
+            throw new ErpException(SharedErrors.EmployeeNotActive);
+        }
         var invoker = (HandlerInvoker<TResponse>)Invokers.GetOrAdd(command.GetType(), type =>
             Activator.CreateInstance(typeof(HandlerInvoker<,>).MakeGenericType(type, typeof(TResponse)))!);
         var response = await invoker.InvokeAsync(scope.ServiceProvider, command, cancellationToken);

@@ -25,4 +25,17 @@
   <data name="negative_lead_time" xml:space="preserve"><value>The lead time can't be negative.</value></data>
   <data name="unknown_item_category" xml:space="preserve"><value>The item category doesn't exist.</value></data>
   <data name="unknown_unit" xml:space="preserve"><value>The unit of measure doesn't exist.</value></data>
+  <data name="invalid_credentials" xml:space="preserve"><value>The username or password is wrong.</value></data>
+  <data name="account_locked" xml:space="preserve"><value>This account is locked. Try again in a few minutes, or ask an Admin to unlock it.</value></data>
+  <data name="password_too_weak" xml:space="preserve"><value>The password needs at least 8 characters, with an upper-case letter, a lower-case letter and a digit.</value></data>
+  <data name="current_password_wrong" xml:space="preserve"><value>The current password is wrong.</value></data>
+  <data name="username_taken" xml:space="preserve"><value>Another account already has this username.</value></data>
+  <data name="invalid_username" xml:space="preserve"><value>A username may contain only English letters, digits and the characters - . _ @ +</value></data>
+  <data name="employee_has_account" xml:space="preserve"><value>This employee already has an account.</value></data>
+  <data name="unknown_employee" xml:space="preserve"><value>There is no employee with id {0}.</value></data>
+  <data name="unknown_role" xml:space="preserve"><value>{0} is not a role. The roles are Admin, Sales, Purchasing, Production and HR.</value></data>
+  <data name="user_not_found" xml:space="preserve"><value>There is no account with id {0}.</value></data>
+  <data name="cannot_lock_own_account" xml:space="preserve"><value>You can't lock your own account.</value></data>
+  <data name="cannot_remove_own_admin_role" xml:space="preserve"><value>You can't take the Admin role away from yourself.</value></data>
+  <data name="last_admin" xml:space="preserve"><value>After this change no Admin could sign in. Give the Admin role to another active account first.</value></data>
 </root>

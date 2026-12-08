@@ -58,9 +58,12 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), a
 ```
 docker compose up -d                              # PostgreSQL 18 on localhost:5433 (with Podman: podman compose up -d)
 dotnet run --project src/Erp.Migrator -- --seed   # builds the database, with sample data
+scripts/dev-secrets.sh                            # once: stores a token signing key and a password of your choice
 dotnet run --project src/Erp.Api                  # then open http://localhost:5080/swagger
 dotnet test                                       # all backend tests; Docker must be running
 ```
+
+To sign in from Swagger, call `POST /api/auth/login` as `admin`, `sales`, `production`, `purchasing` or `hr` with the password you gave `scripts/dev-secrets.sh`, click **Authorize** and paste the `accessToken`. The secrets are kept in `dotnet user-secrets`, outside the repository; outside Development, set `Jwt__SigningKey` instead.
 
 The integration tests start their own PostgreSQL 18 container, so they don't touch your compose database. After a schema change, regenerate the affected module's entities with `scripts/scaffold.sh <Module>` (it runs `dotnet ef` from the repository's tool manifest).
 
@@ -98,6 +101,7 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 | `src` | Backend: `Erp.Api` (host), `Erp.Shared`, `Erp.Migrator`, and one project per module |
 | `tests` | Backend tests: `Erp.UnitTests`, `Erp.ArchitectureTests`, `Erp.IntegrationTests` |
 | `scripts/scaffold.sh` | Generates a module's entities from the database |
+| `scripts/dev-secrets.sh` | Stores your development secrets (token signing key, development users' password) |
 | `docs/backend-plan.md` | Backend design, owners and schedule |
 | `database/schema` | Table definitions, one file per module |
 | `database/migrations` | Schema changes made after the first release, one numbered file each |
