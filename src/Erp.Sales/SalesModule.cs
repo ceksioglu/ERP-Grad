@@ -1,4 +1,8 @@
+using Erp.Sales.Data;
+using Erp.Shared.Commands;
+using Erp.Shared.Data;
 using Erp.Shared.Modules;
+using Erp.Shared.Queries;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +15,10 @@ public sealed class SalesModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-        // Stub: gmgunel adds this module's services here, starting at kick-off.
+        services.AddModuleDbContext<SalesDbContext>(new ModuleTables(
+            OwnedSchemas: ["sales"],
+            InsertOnly: ["sales.shipment", "sales.sales_return", "sales.customer_payment"]));
+        services.AddCommandHandlers(typeof(SalesModule).Assembly);
+        services.AddQueries(typeof(SalesModule).Assembly);
     }
 }
