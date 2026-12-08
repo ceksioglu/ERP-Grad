@@ -88,6 +88,37 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact, Trait("Rule", "CORE-6")]
+    public async Task Whole_unit_lines_refuse_fractions_on_create_and_edit_without_changing_the_order()
+    {
+        var order = await NewOrderAsync();
+        var piece = await api.QueryAsync<int>("SELECT item_id FROM core.item WHERE is_active AND is_sellable AND unit_code='PIECE' ORDER BY item_id LIMIT 1");
+        var input = new OrderLineInput(piece, 1m, 50m, 20m);
+        var fraction = input with { Quantity = 1.5m };
+        using var refusedAdd = await client.PostAsJsonAsync($"{Orders}/{order.OrderId}/lines", fraction, Ct);
+        await refusedAdd.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.sales_order_line WHERE order_id=$1", order.OrderId));
+
+        var line = await AddAsync(order.OrderId, input);
+        using var refusedEdit = await client.PutAsJsonAsync($"{Orders}/{order.OrderId}/lines/{line.OrderLineId}", fraction, Ct);
+        await refusedEdit.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        Assert.Equal(1m, await api.QueryAsync<decimal>("SELECT quantity FROM sales.sales_order_line WHERE order_line_id=$1", line.OrderLineId));
+
+        var fractionalItem = await api.QueryAsync<int>("""
+            INSERT INTO core.item(item_code,item_name,category_code,unit_code,is_sellable,list_price)
+            VALUES ($1,'Sales fractional test item','RAW_MATERIAL','M3',true,50) RETURNING item_id
+            """, $"TEST-FRAC-{Guid.NewGuid():N}"[..20]);
+        using var allowedEdit = await client.PutAsJsonAsync($"{Orders}/{order.OrderId}/lines/{line.OrderLineId}", fraction with { ItemId = fractionalItem }, Ct);
+        Assert.Equal(1.5m, (await allowedEdit.ReadAsync<OrderLineView>()).Quantity);
+        Assert.Equal(1.5m, await api.QueryAsync<decimal>("SELECT quantity FROM sales.sales_order_line WHERE order_line_id=$1", line.OrderLineId));
+
+        var allowedAdd = await AddAsync(order.OrderId, fraction with { ItemId = fractionalItem });
+        Assert.Equal(1.5m, allowedAdd.Quantity);
+        using var confirmed = await ConfirmAsync(order.OrderId);
+        Assert.Equal("CONFIRMED", (await confirmed.ReadAsync<OrderHeader>()).Status);
+        await api.AssertConsistentAsync();
+    }
+
     [Fact, Trait("Rule", "SAL-4")]
     public async Task Inactive_and_unsellable_items_are_rejected()
     {

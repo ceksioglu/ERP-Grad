@@ -2,12 +2,13 @@ using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Errors;
+using Erp.Shared.Rules;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user)
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules)
     : ICommandHandler<CreateOrder, OrderHeader>,
       ICommandHandler<AddOrderLine, OrderLineView>,
       ICommandHandler<EditOrderLine, OrderLineView>,
@@ -122,6 +123,7 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user)
             || decimal.Round(input.TaxRate, 2) != input.TaxRate)
             throw new ErpException(SalesErrors.InvalidPrecision);
         await CheckFlagsAsync(order, lineOrderId, input.ItemId, ct);
+        await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(input.ItemId, input.Quantity)], ct); // CORE-6
     }
 
     private async Task CheckFlagsAsync(SalesOrder order, int? lineOrderId, int itemId, CancellationToken ct)
