@@ -282,6 +282,28 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact, Trait("Rule", "SAL-6"), Trait("Rule", "CORE-6")]
+    public async Task Shared_stock_rules_reject_fractional_shipments_and_today_is_required()
+    {
+        var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        using var confirmation = await ConfirmAsync(order.OrderId);
+        Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
+        var path = $"{Orders}/{order.OrderId}/shipments";
+        using var fractional = await client.PostWithKeyAsync(path, input with { Quantity = 1.5m });
+        await fractional.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        using var past = await client.PostWithKeyAsync(path, input with { ShippedOn = input.ShippedOn.AddDays(-1) });
+        await past.AssertProblemAsync(HttpStatusCode.BadRequest, "shipment_posting_date");
+        using var future = await client.PostWithKeyAsync(path, input with { ShippedOn = input.ShippedOn.AddDays(1) });
+        await future.AssertProblemAsync(HttpStatusCode.BadRequest, "shipment_posting_date");
+        Assert.Equal(10m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", input.LocationId, item));
+        Assert.Equal(0m, await api.QueryAsync<decimal>(
+            "SELECT shipped_quantity FROM sales.sales_order_line WHERE order_line_id=$1", input.OrderLineId));
+        Assert.Equal(0L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM sales.shipment WHERE order_line_id=$1", input.OrderLineId));
+        await api.AssertConsistentAsync();
+    }
+
     [Fact, Trait("Rule", "SAL-8")]
     public async Task Concurrent_distinct_shipments_cannot_exceed_the_ordered_quantity()
     {
@@ -316,7 +338,7 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var order = await created.ReadAsync<OrderHeader>();
         var item = await api.QueryAsync<int>(
-            "SELECT item_id FROM core.item WHERE is_active AND is_sellable AND NOT is_serialized ORDER BY item_id LIMIT 1");
+            "SELECT item_id FROM core.item WHERE is_active AND is_sellable AND NOT is_serialized AND unit_code='PIECE' ORDER BY item_id LIMIT 1");
         var line = await AddAsync(order.OrderId, new(item, quantity, 50m, 20m));
         var location = await api.QueryAsync<int>(
             "INSERT INTO inventory.stock_location(location_code, location_name, location_type) VALUES ($1,'Shipment test','STORE') RETURNING location_id",

@@ -111,7 +111,7 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         var input = command.Input;
         if (order.Status != "CONFIRMED")
             throw new ErpException(SalesErrors.ShipmentOrderNotConfirmed);
-        // The first version accepts only today's posting date. Historical stock validation is not yet in F4b.
+        // Keep historical shipments disabled until historical balances and order-date limits are verified together.
         if (input.ShippedOn < order.OrderedOn
             || input.ShippedOn != DateOnly.FromDateTime(time.GetLocalNow().DateTime))
             throw new ErpException(SalesErrors.ShipmentDate);
@@ -122,18 +122,16 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
             .Select(item => item.IsSerialized).SingleAsync(ct);
         if (serialized)
             throw new ErpException(SalesErrors.SerializedShipmentUnavailable);
-        var fractions = await db.Database.SqlQuery<bool>($"""
-            SELECT u.allows_fractions AS "Value"
-            FROM core.item i JOIN core.unit_of_measure u USING (unit_code)
-            WHERE i.item_id = {line.ItemId}
-            """).SingleAsync(ct);
-        if (!fractions && decimal.Truncate(input.Quantity) != input.Quantity)
-            throw new ErpException(SalesErrors.ShipmentFraction);
         if (input.Quantity > line.Quantity - line.ShippedQuantity)
             throw new ErpException(SalesErrors.ShipmentOverOrder);
         var ids = await stock.PostAsync(
             [new(StockMovementType.SaleIssue, input.LocationId, line.ItemId, input.Quantity, input.ShippedOn)], ct);
-        line.ShippedQuantity += input.Quantity;
+        // Atomic increment on the current database value; a late limit failure rolls back the shared stock posting.
+        var updated = await db.SalesOrderLines.Where(row => row.OrderId == order.OrderId
+                && row.OrderLineId == line.OrderLineId && row.ShippedQuantity + input.Quantity <= row.Quantity)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.ShippedQuantity, row => row.ShippedQuantity + input.Quantity), ct);
+        if (updated != 1)
+            throw new ErpException(SalesErrors.ShipmentOverOrder);
         var shipment = new Shipment
         {
             OrderLineId = line.OrderLineId,
