@@ -17,8 +17,8 @@ The database is finished and merged (PR #6). The backend is built on top of it i
 
 | When | What |
 |---|---|
-| Mon 7 – Tue 8 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login, contracts, stock posting, inventory and master-data endpoints (pull requests #15 to #23, in review) |
-| **Tue 8 Dec** | **Kick-off: you start your module** ([backend-guide.md](backend-guide.md), section 0) |
+| Mon 7 – Tue 8 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login, contracts, stock posting, inventory and master-data endpoints (pull requests #15 to #23, merged 8 Dec) |
+| **Tue 8 Dec** | **Kick-off: you start your module on your cycle branch** ([backend-guide.md](backend-guide.md), section 0) |
 | Tue 8 – Fri 18 Dec | Each owner builds their cycle(s); ceksioglu builds P2M |
 | Sat 19 – Mon 21 Dec | Integration: replace fakes, full-cycle test (buy wood → build table → sell → get paid), fixes |
 
@@ -179,7 +179,7 @@ To start over: `docker compose down -v`, then run the same commands again.
 
 ## Pull requests
 
-- **Small pull requests,** one feature or a few related rules each, changing only your module's files.
+- **Small pull requests,** one feature or a few related rules each, changing only your module's files, into your cycle branch (`cycle/o2c`, `cycle/h2r`, `cycle/p2p`, `cycle/p2m`). Each cycle branch goes into `main` through one pull request per finished slice, at the latest before integration.
 - **CI must pass:** build, unit, architecture, integration and database tests.
 - **One other teammate must approve.** CODEOWNERS requests the module owner automatically. No direct pushes to `main`.
 - **No AI attribution lines** in commits or pull request descriptions.

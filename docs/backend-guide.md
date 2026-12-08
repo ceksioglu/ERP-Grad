@@ -42,17 +42,28 @@ Three people build on one foundation at the same time. To keep it working for ev
 
 Don't change a foundation file in your branch "for now". The change hides inside your module's pull request, and the next foundation update conflicts with it. If a test fails because of the foundation, report it with the request that fails.
 
-**Your branch.** Until the foundation pull requests (#15 to #23) are merged into `main`, the newest foundation is the branch `backend/f5b-core`. Start from it and open your pull requests against it:
+**Your branch.** Each cycle has its own branch, made from `main`:
+
+| Branch | Cycle | Owner |
+|---|---|---|
+| `cycle/o2c` | Order to Cash (`Erp.Sales`) | gmgunel |
+| `cycle/h2r` | Hire to Retire (`Erp.HR`) | gmgunel |
+| `cycle/p2p` | Purchase to Pay (`Erp.Purchasing`) | ziyad-21 |
+| `cycle/p2m` | Plan to Manufacture (`Erp.Manufacturing`) | ceksioglu |
+
+Branch each feature from your cycle branch and open a small pull request into it. CI runs, and your module's second reviewer approves:
 
 ```
 git fetch origin
-git switch -c sales/orders origin/backend/f5b-core   # <module>/<feature>
+git switch -c o2c/shipments origin/cycle/o2c   # <cycle>/<feature>
 # ... commit your work ...
-git push -u origin sales/orders
-gh pr create --base backend/f5b-core
+git push -u origin o2c/shipments
+gh pr create --base cycle/o2c
 ```
 
-When the foundation moves on, merge it into your branch (`git merge origin/backend/f5b-core`); don't rebase a branch that's in review. Once the foundation is on `main`, branch from `main`, and retarget open pull requests to it. If you started on an older foundation branch (`backend/f4a-auth`, `backend/f4b-contracts`), merge `origin/backend/f5b-core` into your branch now. One change affects callers of `IStockPosting`: reversals go through `ReverseAsync`, and `StockMovementRequest` no longer has `ReversesMovementId`.
+When a slice of your cycle is finished, and at the latest before integration on 19 December, open one pull request from your cycle branch into `main`.
+
+**Foundation updates arrive on `main`.** To pick them up, merge `main` into your cycle branch: `git switch cycle/o2c && git merge origin/main && git push`. `main` holds only reviewed work, so this needs no pull request of its own. Merge, don't rebase: others branch from your cycle branch. If your work started from an old foundation branch (`backend/f4a-auth`, `backend/f4b-contracts`, `backend/f5b-core`), merge `origin/cycle/<yours>` into it and point its pull request at your cycle branch. One change affects callers of `IStockPosting`: reversals go through `ReverseAsync`, and `StockMovementRequest` no longer has `ReversesMovementId`.
 
 **Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. `.github/CODEOWNERS` asks the reviewers automatically: your module's second reviewer for your module's files, and ceksioglu for any shared file, including a new migration, the data dictionary and `tests/complete-modules.txt`.
 
@@ -271,7 +282,7 @@ The log is shared by your test class, so look for your own arguments rather than
 
 **HR:** `core.employee` belongs to Core, so HR changes it through `IEmployees`, inside its own hire and leave commands: `CreateAsync` gives the next E- number, and `DeactivateAsync` refuses to remove the last Admin who can sign in (409 `last_admin`). When a command changes only an `hr.employment` status (on leave, suspended), call `IAdminAccounts.EnsureEmployeeCanLeaveAsync` first, for the same check.
 
-**Sales and Purchasing:** a new order must refuse an inactive customer or supplier (CORE-3). The rule-coverage report lists CORE-3 for both cycles.
+**Sales and Purchasing:** a new order must refuse an inactive customer or supplier (CORE-3). The rule-coverage report lists CORE-3 for both cycles, and counts a CORE-3 test only for the cycle whose test folder it's in.
 
 ## 8. Changing the schema
 
@@ -317,7 +328,7 @@ Run the tests with `dotnet test` (Docker must be running). One class: `dotnet te
 
 ## 10. Before you open a pull request
 
-- It changes only your module's files (section 0). `git diff --stat origin/backend/f5b-core` shows nothing outside them.
+- It changes only your module's files (section 0): `git diff --stat origin/main...HEAD` shows nothing outside them.
 - `dotnet build` has no warnings, and `dotnet test` passes.
 - Every new error code has an English and a Turkish text.
 - Every writing action names a policy; every posting action has `[RequiresIdempotencyKey]`.
