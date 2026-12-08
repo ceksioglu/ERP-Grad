@@ -9,6 +9,7 @@ internal static class SalesErrors
     internal static readonly ErpError OrderNotFound = new("sales_order_not_found", 404, typeof(Messages));
     internal static readonly ErpError LineNotFound = new("sales_order_line_not_found", 404, typeof(Messages));
     internal static readonly ErpError CustomerNotFound = new("sales_customer_not_found", 404, typeof(Messages));
+    internal static readonly ErpError CustomerInactive = new("sales_customer_inactive", 409, typeof(Messages));
     internal static readonly ErpError ItemNotFound = new("sales_item_not_found", 404, typeof(Messages));
     internal static readonly ErpError OrderNotDraft = new("sales_order_not_draft", 409, typeof(Messages));
     internal static readonly ErpError EmptyOrder = new("empty_sales_order", 409, typeof(Messages));
