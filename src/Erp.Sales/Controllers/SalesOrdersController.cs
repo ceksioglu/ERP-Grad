@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Erp.Sales.Features.Orders;
 using Erp.Shared.Commands;
 using Erp.Shared.Users;
@@ -10,8 +11,13 @@ namespace Erp.Sales.Controllers;
 [Route("api/sales-orders")]
 public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries queries) : ControllerBase
 {
+    [HttpGet]
+    public Task<OrderPage> List(CancellationToken ct,
+        [FromQuery, Range(1, 100)] int pageSize = 25, [FromQuery, Range(1, int.MaxValue)] int? beforeId = null) =>
+        queries.ListAsync(pageSize, beforeId, ct);
+
     [HttpGet("{id:int}")]
-    public Task<OrderHeader> Get(int id, CancellationToken ct) => queries.GetAsync(id, ct);
+    public Task<OrderDetail> Get(int id, CancellationToken ct) => queries.GetAsync(id, ct);
 
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost]

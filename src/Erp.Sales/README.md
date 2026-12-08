@@ -22,6 +22,15 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 Customers are master data: Sales and Admin manage them through `/api/customers`, so you don't write `core.customer` yourself.
 
+## Read endpoints
+
+Signed-in users can list sales orders with `GET /api/sales-orders`. Results contain order headers, newest
+ID first. Use `pageSize` (1–100, default 25) and pass a non-null `nextBeforeId` from the response as
+`beforeId` to continue. A null cursor means there are no more orders.
+
+`GET /api/sales-orders/{id}` returns the same order header fields plus `lines`, sorted by line number.
+An order without lines returns an empty array; an unknown order returns 404.
+
 ## Rules you test
 
 Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.

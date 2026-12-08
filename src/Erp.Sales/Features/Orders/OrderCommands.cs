@@ -18,6 +18,12 @@ public sealed record OrderLineInput(
 public sealed record OrderHeader(int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status);
 public sealed record OrderLineView(int OrderLineId, int OrderId, int LineNo, int ItemId, decimal Quantity, decimal UnitPrice, decimal TaxRate);
 
+public sealed record OrderDetail(
+    int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status,
+    IReadOnlyList<OrderLineView> Lines);
+
+public sealed record OrderPage(IReadOnlyList<OrderHeader> Items, int? NextBeforeId);
+
 public sealed record CreateOrder(NewOrder Input) : ICreateCommand<OrderHeader>;
 public sealed record AddOrderLine(int OrderId, OrderLineInput Input) : ICreateCommand<OrderLineView>;
 public sealed record EditOrderLine(int OrderId, int OrderLineId, OrderLineInput Input) : ICommand<OrderLineView>;
