@@ -118,6 +118,43 @@ internal sealed class PostStockHandler(IStockPosting stock) : ICommandHandler<Po
         stock.PostAsync(command.Movements, cancellationToken);
 }
 
+/// <summary>Takes a movement back through IStockPosting.ReverseAsync.</summary>
+public sealed record ReverseStock(int MovementId, string Reason) : ICommand<int>;
+
+internal sealed class ReverseStockHandler(IStockPosting stock) : ICommandHandler<ReverseStock, int>
+{
+    public Task<int> HandleAsync(ReverseStock command, CancellationToken cancellationToken) =>
+        stock.ReverseAsync(command.MovementId, command.Reason, cancellationToken);
+}
+
+/// <summary>Uses IEmployees the way HR's hire and leave commands will.</summary>
+public sealed record HireEmployee(EmployeeDetails Details) : ICommand<CreatedEmployee>;
+
+public sealed record ChangeEmployee(int EmployeeId, EmployeeDetails Details) : ICommand<Done>;
+
+public sealed record SetEmployeeActive(int EmployeeId, bool Active) : ICommand<Done>;
+
+internal sealed class EmployeeContractHandlers(IEmployees employees)
+    : ICommandHandler<HireEmployee, CreatedEmployee>, ICommandHandler<ChangeEmployee, Done>, ICommandHandler<SetEmployeeActive, Done>
+{
+    public Task<CreatedEmployee> HandleAsync(HireEmployee command, CancellationToken cancellationToken) =>
+        employees.CreateAsync(command.Details, cancellationToken);
+
+    public async Task<Done> HandleAsync(ChangeEmployee command, CancellationToken cancellationToken)
+    {
+        await employees.UpdateAsync(command.EmployeeId, command.Details, cancellationToken);
+        return Done.Value;
+    }
+
+    public async Task<Done> HandleAsync(SetEmployeeActive command, CancellationToken cancellationToken)
+    {
+        await (command.Active
+            ? employees.ReactivateAsync(command.EmployeeId, cancellationToken)
+            : employees.DeactivateAsync(command.EmployeeId, cancellationToken));
+        return Done.Value;
+    }
+}
+
 /// <summary>Makes an employee inactive the way HR will: IAdminAccounts first, then the change.</summary>
 public sealed record EmployeeLeaves(int EmployeeId) : ICommand<Done>;
 

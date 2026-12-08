@@ -18,6 +18,12 @@ public static class SharedErrors
     public static readonly ErpError IdempotencyKeyConflict = Error("idempotency_key_conflict", StatusCodes.Status409Conflict);
     public static readonly ErpError IdempotencyKeyNotSupported = Error("idempotency_key_not_supported", StatusCodes.Status400BadRequest);
 
+    /// <summary>CORE-7: a posting date after today. Argument: the date.</summary>
+    public static readonly ErpError PostingDateInFuture = Error("posting_date_in_future", StatusCodes.Status400BadRequest);
+
+    /// <summary>CORE-6: a fraction of an item counted in whole units. Arguments: item code, unit code, quantity.</summary>
+    public static readonly ErpError FractionalQuantity = Error("fractional_quantity", StatusCodes.Status400BadRequest);
+
     /// <summary>A posted record was changed or deleted (backend-rules.md rule 4).</summary>
     public static readonly ErpError RecordIsFinal = Error("record_is_final", StatusCodes.Status409Conflict);
 

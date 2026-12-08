@@ -1,3 +1,7 @@
 # Tables InventoryDbContext maps, for scripts/scaffold.sh.
 # "schema x": every table in a schema this module owns. "table x.y": a table it only reads.
 schema inventory
+# Read only: names for stock reads, and the CORE-6 unit check
+table core.item
+table core.unit_of_measure
+table core.employee

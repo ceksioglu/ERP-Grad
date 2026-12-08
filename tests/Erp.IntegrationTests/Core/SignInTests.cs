@@ -69,6 +69,36 @@ public sealed class SignInTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Wrong_passwords_sent_at_once_all_count_and_a_lockout_reveals_nothing_without_the_password()
+    {
+        var (user, _) = await api.CreateUserAsync(ErpRoles.Sales);
+
+        var guesses = await Http.ParallelAsync(10, _ => LoginAsync(user.UserName, "Wrong-password-1"));
+        var anotherGuess = await LoginAsync(user.UserName, "Wrong-password-1");
+        var owner = await LoginAsync(user.UserName, ErpApi.Password);
+
+        Assert.All(guesses, guess => Assert.Equal(HttpStatusCode.Unauthorized, guess.StatusCode));
+        await anotherGuess.AssertProblemAsync(HttpStatusCode.Unauthorized, "invalid_credentials"); // as for an unknown username
+        await owner.AssertProblemAsync(HttpStatusCode.Forbidden, "account_locked"); // the parallel guesses locked it
+    }
+
+    [Fact]
+    public async Task Guessing_the_current_password_locks_the_account_too()
+    {
+        var (user, client) = await api.CreateUserAsync(ErpRoles.Sales);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await (await client.PostAsJsonAsync("/api/auth/password", new { currentPassword = "Wrong-password-1", newPassword = "New-password-1" }, Cancel))
+                .AssertProblemAsync(HttpStatusCode.BadRequest, "current_password_wrong");
+        }
+        var right = await client.PostAsJsonAsync("/api/auth/password", new { currentPassword = ErpApi.Password, newPassword = "New-password-1" }, Cancel);
+
+        await right.AssertProblemAsync(HttpStatusCode.Forbidden, "account_locked");
+        await (await LoginAsync(user.UserName, ErpApi.Password)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_locked");
+    }
+
+    [Fact]
     public async Task Five_wrong_passwords_lock_the_account_until_an_admin_unlocks_it_or_time_passes()
     {
         var (user, _) = await api.CreateUserAsync(ErpRoles.Sales);
@@ -79,7 +109,7 @@ public sealed class SignInTests(ErpApi api) : IClassFixture<ErpApi>
             attempts.Add((int)(await LoginAsync(user.UserName, "Wrong-password-1")).StatusCode);
         }
 
-        Assert.Equal([401, 401, 401, 401, 403], attempts);
+        Assert.Equal([401, 401, 401, 401, 401], attempts); // even the attempt that locks it: only the right password learns of a lockout
         await (await LoginAsync(user.UserName, ErpApi.Password)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_locked");
         var admin = api.LoginAs(ErpRoles.Admin);
         var locked = await admin.GetFromJsonAsync<UserDetails>($"/api/users/{user.UserId}", Cancel);

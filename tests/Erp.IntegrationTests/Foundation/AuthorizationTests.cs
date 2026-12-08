@@ -21,6 +21,7 @@ public sealed class AuthorizationTests(ErpApi api) : IClassFixture<ErpApi>
         ["write-purchasing"] = [ErpRoles.Purchasing, ErpRoles.Admin],
         ["write-manufacturing"] = [ErpRoles.Production, ErpRoles.Admin],
         ["write-hr"] = [ErpRoles.HR, ErpRoles.Admin],
+        ["write-inventory"] = [ErpRoles.Production, ErpRoles.Purchasing, ErpRoles.Admin],
         ["read-salaries"] = [ErpRoles.HR, ErpRoles.Admin], // CORE-8
     };
 
