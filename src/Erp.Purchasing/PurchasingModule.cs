@@ -1,6 +1,8 @@
 using Erp.Purchasing.Data;
 using Erp.Purchasing.Errors;
+using Erp.Purchasing.Features.Requisitions;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Purchasing;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Modules;
@@ -31,5 +33,7 @@ public sealed class PurchasingModule : IModule
         services.AddConstraintErrors(PurchasingErrors.Constraints);
         services.AddCommandHandlers(typeof(PurchasingModule).Assembly);
         services.AddQueries(typeof(PurchasingModule).Assembly);
+        services.AddScoped<RequisitionHandlers>(); // RequisitionService reuses its create
+        services.AddScoped<IRequisitionService, RequisitionService>(); // MFG-23: replaces the stand-in
     }
 }
