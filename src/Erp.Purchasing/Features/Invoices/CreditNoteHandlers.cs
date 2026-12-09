@@ -1,0 +1,110 @@
+using Erp.Purchasing.Data;
+using Erp.Purchasing.Errors;
+using Erp.Shared.Commands;
+using Erp.Shared.Errors;
+using Erp.Shared.Rules;
+using Erp.Shared.Users;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Purchasing.Features.Invoices;
+
+internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser user, TimeProvider time, IPostingRules rules, InvoiceQueries queries)
+    : ICommandHandler<IssueCreditNote, CreditNoteDetails>,
+      ICommandHandler<ReverseCreditNote, CreditNoteDetails>
+{
+    public async Task<CreditNoteDetails> HandleAsync(IssueCreditNote command, CancellationToken cancellationToken)
+    {
+        var request = command.Request;
+        var invoice = await LockAsync(command.InvoiceId, cancellationToken);
+        if (invoice.Status == "CANCELLED")
+        {
+            throw new ErpException(PurchasingErrors.InvoiceStatusInvalid, invoice.InvoiceNo, invoice.Status, "credited");
+        }
+        rules.EnsureNotInFuture(request.IssuedOn!.Value);
+        var amount = request.SubtotalAmount + request.TaxAmount;
+        if (amount <= 0)
+        {
+            throw new ErpException(PurchasingErrors.AmountInvalid);
+        }
+        var creditNoteNo = request.CreditNoteNo!.Trim();
+        if (await db.SupplierCreditNotes.AnyAsync(c => c.InvoiceId == invoice.InvoiceId && c.CreditNoteNo == creditNoteNo, cancellationToken))
+        {
+            throw new ErpException(PurchasingErrors.CreditNoteNumberTaken, creditNoteNo);
+        }
+        // PUR-19: credit notes never add up to more than the invoice total; credited_within_total catches a race.
+        var updated = await db.SupplierInvoices
+            .Where(i => i.InvoiceId == invoice.InvoiceId && i.CreditedAmount + amount <= i.SubtotalAmount + i.TaxAmount)
+            .ExecuteUpdateAsync(set => set.SetProperty(i => i.CreditedAmount, i => i.CreditedAmount + amount), cancellationToken);
+        if (updated != 1)
+        {
+            throw new ErpException(PurchasingErrors.CreditNoteExceedsTotal);
+        }
+        var note = new SupplierCreditNote
+        {
+            CreditNoteNo = creditNoteNo,
+            InvoiceId = invoice.InvoiceId,
+            OrderId = invoice.OrderId,
+            IssuedOn = request.IssuedOn!.Value,
+            Reason = request.Reason!.Trim(),
+            SubtotalAmount = request.SubtotalAmount,
+            TaxAmount = request.TaxAmount,
+            RecordedBy = user.EmployeeId,
+        };
+        db.SupplierCreditNotes.Add(note);
+        await db.SaveChangesAsync(cancellationToken);
+
+        // Link the returns this note settles: unlinked ones on the same order only.
+        foreach (var returnId in (request.ReturnIds ?? []).Distinct().Order())
+        {
+            var linked = await db.PurchaseReturns
+                .Where(r => r.ReturnId == returnId && r.OrderId == invoice.OrderId && r.CreditNoteId == null)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreditNoteId, note.CreditNoteId), cancellationToken);
+            if (linked != 1)
+            {
+                throw new ErpException(PurchasingErrors.CreditNoteReturnInvalid, returnId);
+            }
+        }
+        return await queries.GetCreditNoteAsync(invoice.InvoiceId, note.CreditNoteId, cancellationToken);
+    }
+
+    public async Task<CreditNoteDetails> HandleAsync(ReverseCreditNote command, CancellationToken cancellationToken)
+    {
+        var invoice = await LockAsync(command.InvoiceId, cancellationToken);
+        var original = await db.SupplierCreditNotes.AsNoTracking()
+            .SingleOrDefaultAsync(c => c.CreditNoteId == command.CreditNoteId && c.InvoiceId == invoice.InvoiceId, cancellationToken)
+            ?? throw new ErpException(PurchasingErrors.CreditNoteNotFound, command.CreditNoteId);
+        if (original.ReversesCreditNoteId is not null)
+        {
+            throw new ErpException(PurchasingErrors.CreditNoteReversalFinal, original.CreditNoteNo);
+        }
+        if (await db.SupplierCreditNotes.AnyAsync(c => c.ReversesCreditNoteId == original.CreditNoteId, cancellationToken))
+        {
+            throw new ErpException(PurchasingErrors.CreditNoteAlreadyReversed);
+        }
+        var amount = original.SubtotalAmount + original.TaxAmount;
+        await db.SupplierInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
+            .ExecuteUpdateAsync(set => set.SetProperty(i => i.CreditedAmount, i => i.CreditedAmount - amount), cancellationToken);
+        var reversal = new SupplierCreditNote
+        {
+            CreditNoteNo = original.CreditNoteNo + "-R",
+            InvoiceId = invoice.InvoiceId,
+            OrderId = invoice.OrderId,
+            IssuedOn = DateOnly.FromDateTime(time.GetLocalNow().DateTime),
+            Reason = $"Reversal of {original.CreditNoteNo}",
+            SubtotalAmount = original.SubtotalAmount,
+            TaxAmount = original.TaxAmount,
+            RecordedBy = user.EmployeeId,
+            ReversesCreditNoteId = original.CreditNoteId,
+        };
+        db.SupplierCreditNotes.Add(reversal);
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetCreditNoteAsync(invoice.InvoiceId, reversal.CreditNoteId, cancellationToken);
+    }
+
+    private async Task<SupplierInvoice> LockAsync(int invoiceId, CancellationToken cancellationToken) =>
+        await db.SupplierInvoices
+            .FromSql($"SELECT * FROM purchasing.supplier_invoice WHERE invoice_id = {invoiceId} FOR NO KEY UPDATE")
+            .AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken)
+        ?? throw new ErpException(PurchasingErrors.InvoiceNotFound, invoiceId);
+}

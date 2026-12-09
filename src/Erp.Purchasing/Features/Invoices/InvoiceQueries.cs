@@ -86,6 +86,30 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
         return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines);
     }
 
+    /// <summary>The invoice's credit notes and their reversals, oldest first.</summary>
+    public async Task<IReadOnlyList<CreditNoteDetails>> ListCreditNotesAsync(int invoiceId, CancellationToken cancellationToken)
+    {
+        if (!await db.SupplierInvoices.AnyAsync(i => i.InvoiceId == invoiceId, cancellationToken))
+        {
+            throw new ErpException(PurchasingErrors.InvoiceNotFound, invoiceId);
+        }
+        return await CreditNotes(invoiceId).ToListAsync(cancellationToken);
+    }
+
+    public async Task<CreditNoteDetails> GetCreditNoteAsync(int invoiceId, int creditNoteId, CancellationToken cancellationToken) =>
+        await CreditNotes(invoiceId, creditNoteId).SingleOrDefaultAsync(cancellationToken)
+        ?? throw new ErpException(PurchasingErrors.CreditNoteNotFound, creditNoteId);
+
+    private IQueryable<CreditNoteDetails> CreditNotes(int invoiceId, int? creditNoteId = null) =>
+        db.SupplierCreditNotes.AsNoTracking()
+            .Where(c => c.InvoiceId == invoiceId && (creditNoteId == null || c.CreditNoteId == creditNoteId))
+            .OrderBy(c => c.CreditNoteId)
+            .Select(c => new CreditNoteDetails(
+                c.CreditNoteId, c.CreditNoteNo, c.InvoiceId, c.IssuedOn, c.Reason, c.SubtotalAmount, c.TaxAmount, c.SubtotalAmount + c.TaxAmount,
+                c.RecordedBy, c.ReversesCreditNoteId,
+                db.SupplierCreditNotes.Where(r => r.ReversesCreditNoteId == c.CreditNoteId).Select(r => (int?)r.CreditNoteId).FirstOrDefault(),
+                c.PurchaseReturns.OrderBy(r => r.ReturnId).Select(r => r.ReturnId).ToList()));
+
     /// <summary>What is still owed: total - credited - paid + refunded (PUR-19).</summary>
     internal static decimal BalanceDue(decimal total, decimal credited, decimal paid, decimal refunded) => total - credited - paid + refunded;
 }

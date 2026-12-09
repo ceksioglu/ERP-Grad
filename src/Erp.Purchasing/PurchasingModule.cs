@@ -28,6 +28,8 @@ public sealed class PurchasingModule : IModule
                 "purchasing.supplier_invoice_line",
                 "purchasing.supplier_credit_note",
                 "purchasing.supplier_payment_allocation",
+                "purchasing.supplier_payment", // allocated_amount is set once, when the payment is recorded
+                "purchasing.purchase_return", // credit_note_id is linked later with ExecuteUpdate
             ],
             ReadOnly: ["purchasing.item_supplier"])); // price lists come from SQL scripts for now
         services.AddConstraintErrors(PurchasingErrors.Constraints);

@@ -86,4 +86,32 @@ public sealed class SupplierInvoicesController(ICommandRunner commands, InvoiceQ
     [RequiresIdempotencyKey]
     public Task<InvoiceDetails> Cancel(int id, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new ChangeInvoiceStatus(id, InvoiceAction.Cancel), cancellationToken);
+
+    /// <summary>The invoice's credit notes and their reversals. 404 supplier_invoice_not_found.</summary>
+    [HttpGet("{id:int}/credit-notes")]
+    public Task<IReadOnlyList<CreditNoteDetails>> CreditNotes(int id, CancellationToken cancellationToken) =>
+        queries.ListCreditNotesAsync(id, cancellationToken);
+
+    /// <summary>
+    /// Records the supplier's credit note: it lowers the balance due. Credit notes can't exceed the invoice total (PUR-19).
+    /// 409 credit_note_exceeds_total, credit_note_number_taken, credit_note_return_invalid.
+    /// </summary>
+    [HttpPost("{id:int}/credit-notes")]
+    [Authorize(Policy = ErpPolicies.WritePurchasing)]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<CreditNoteDetails>> IssueCreditNote(int id, CreditNoteRequest body, CancellationToken cancellationToken)
+    {
+        var note = await commands.ExecuteAsync(new IssueCreditNote(id, body), cancellationToken);
+        return CreatedAtAction(nameof(CreditNotes), new { id }, note);
+    }
+
+    /// <summary>Cancels a credit note with a reversing one dated today. 409 credit_note_already_reversed, credit_note_reversal_final.</summary>
+    [HttpPost("{id:int}/credit-notes/{creditNoteId:int}/reverse")]
+    [Authorize(Policy = ErpPolicies.WritePurchasing)]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<CreditNoteDetails>> ReverseCreditNote(int id, int creditNoteId, CancellationToken cancellationToken)
+    {
+        var note = await commands.ExecuteAsync(new ReverseCreditNote(id, creditNoteId), cancellationToken);
+        return CreatedAtAction(nameof(CreditNotes), new { id }, note);
+    }
 }
