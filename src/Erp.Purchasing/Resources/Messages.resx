@@ -45,23 +45,23 @@
   <data name="receipt_line_repeated" xml:space="preserve"><value>Order line {0} appears more than once in this receipt.</value></data>
   <data name="receipt_line_empty" xml:space="preserve"><value>Each receipt line needs an accepted or rejected quantity.</value></data>
   <data name="rejection_reason_required" xml:space="preserve"><value>Rejected goods need a reason.</value></data>
-  <data name="receipt_exceeds_ordered" xml:space="preserve"><value>Only {1} more of order line {0} can be accepted.</value></data>
+  <data name="receipt_exceeds_ordered" xml:space="preserve"><value>No more can be accepted than was ordered on the line.</value></data>
   <data name="supplier_invoice_not_found" xml:space="preserve"><value>Supplier invoice {0} doesn't exist.</value></data>
-  <data name="supplier_invoice_number_taken" xml:space="preserve"><value>This supplier already has an invoice numbered {0}.</value></data>
+  <data name="supplier_invoice_number_taken" xml:space="preserve"><value>This supplier already has an invoice with that number.</value></data>
   <data name="supplier_invoice_due_before_issue" xml:space="preserve"><value>The due date can't be before the invoice date.</value></data>
   <data name="supplier_invoice_not_open" xml:space="preserve"><value>Supplier invoice {0} is {1}. Lines can only be added before approval.</value></data>
   <data name="supplier_invoice_empty" xml:space="preserve"><value>Supplier invoice {0} has no lines yet, so it can't be approved.</value></data>
   <data name="supplier_invoice_status_invalid" xml:space="preserve"><value>Supplier invoice {0} is {1}, so it can't be {2}.</value></data>
   <data name="supplier_invoice_has_settlements" xml:space="preserve"><value>Supplier invoice {0} already has payments or credit notes, so it can't be cancelled.</value></data>
-  <data name="invoice_line_not_on_order" xml:space="preserve"><value>Receipt line {0} doesn't belong to this invoice's purchase order.</value></data>
-  <data name="invoice_exceeds_accepted" xml:space="preserve"><value>Only {1} more of receipt line {0} can be billed: invoices can't bill more than was accepted.</value></data>
+  <data name="invoice_line_not_on_order" xml:space="preserve"><value>A receipt line of another purchase order can't be billed on this invoice.</value></data>
+  <data name="invoice_exceeds_accepted" xml:space="preserve"><value>Invoices can't bill more of a receipt line than was accepted.</value></data>
   <data name="three_way_match_failed" xml:space="preserve"><value>Supplier invoice {0} doesn't match its order and receipts: {1}. Dispute it or correct it.</value></data>
-  <data name="invoice_not_approved" xml:space="preserve"><value>Supplier invoice {0} is {1}. Only approved invoices can be paid.</value></data>
+  <data name="invoice_not_approved" xml:space="preserve"><value>Only approved invoices can be paid.</value></data>
   <data name="invoice_disputed" xml:space="preserve"><value>Supplier invoice {0} is disputed, so it can't be paid.</value></data>
-  <data name="payment_supplier_mismatch" xml:space="preserve"><value>Supplier invoice {0} belongs to another supplier or currency than this payment.</value></data>
+  <data name="payment_supplier_mismatch" xml:space="preserve"><value>Every invoice must belong to the payment's supplier and currency.</value></data>
   <data name="payment_before_invoice" xml:space="preserve"><value>The payment date {0} is before the date of supplier invoice {1}.</value></data>
-  <data name="payment_exceeds_balance" xml:space="preserve"><value>Only {1} is due on supplier invoice {0}.</value></data>
-  <data name="refund_exceeds_overpaid" xml:space="preserve"><value>Only {1} was overpaid on supplier invoice {0}, so no more can be refunded.</value></data>
+  <data name="payment_exceeds_balance" xml:space="preserve"><value>The payment is more than the balance due on the invoice.</value></data>
+  <data name="refund_exceeds_overpaid" xml:space="preserve"><value>The refund is more than was overpaid on the invoice.</value></data>
   <data name="allocation_exceeds_payment" xml:space="preserve"><value>The amounts assigned to invoices add up to more than the payment.</value></data>
   <data name="payment_allocations_required" xml:space="preserve"><value>Assign the payment to at least one invoice.</value></data>
   <data name="payment_invoice_repeated" xml:space="preserve"><value>Supplier invoice {0} appears more than once in this payment.</value></data>
@@ -71,12 +71,12 @@
   <data name="supplier_payment_already_reversed" xml:space="preserve"><value>This supplier payment has already been reversed.</value></data>
   <data name="supplier_payment_reversal_final" xml:space="preserve"><value>Payment {0} is itself a reversal, so it can't be reversed. Record a new payment instead.</value></data>
   <data name="credit_note_not_found" xml:space="preserve"><value>Credit note {0} isn't on this supplier invoice.</value></data>
-  <data name="credit_note_number_taken" xml:space="preserve"><value>This invoice already has a credit note numbered {0}.</value></data>
+  <data name="credit_note_number_taken" xml:space="preserve"><value>This invoice already has a credit note with that number.</value></data>
   <data name="credit_note_exceeds_total" xml:space="preserve"><value>Credit notes can't add up to more than the invoice total.</value></data>
   <data name="credit_note_already_reversed" xml:space="preserve"><value>This credit note has already been reversed.</value></data>
   <data name="credit_note_reversal_final" xml:space="preserve"><value>Credit note {0} is itself a reversal, so it can't be reversed.</value></data>
   <data name="credit_note_return_invalid" xml:space="preserve"><value>Purchase return {0} isn't an unlinked return on this invoice's order.</value></data>
-  <data name="return_exceeds_accepted" xml:space="preserve"><value>Only {1} of receipt line {0} can still be returned.</value></data>
+  <data name="return_exceeds_accepted" xml:space="preserve"><value>Only accepted goods that haven't been returned yet can be returned.</value></data>
   <data name="return_nothing_accepted" xml:space="preserve"><value>Receipt line {0} has no accepted goods to return.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>Purchase return {0} doesn't exist.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Goods can't be returned on {0}, before they were received on {1}.</value></data>

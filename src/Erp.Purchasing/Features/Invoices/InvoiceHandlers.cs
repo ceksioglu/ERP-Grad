@@ -35,7 +35,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
         var invoiceNo = request.InvoiceNo!.Trim();
         if (await db.SupplierInvoices.AnyAsync(i => i.SupplierId == order.SupplierId && i.InvoiceNo == invoiceNo, cancellationToken))
         {
-            throw new ErpException(PurchasingErrors.InvoiceNumberTaken, invoiceNo); // PUR-9; the unique key catches a race
+            throw new ErpException(PurchasingErrors.InvoiceNumberTaken); // PUR-9; the unique key catches a race
         }
         var invoice = new SupplierInvoice
         {
@@ -134,7 +134,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
                 .Where(r => r.ReceiptLineId == receiptLineId && r.OrderId == invoice.OrderId)
                 .Select(r => new { r.ItemId, r.AcceptedQuantity, r.BilledQuantity, r.PurchaseOrderLine.UnitPrice })
                 .SingleOrDefaultAsync(cancellationToken)
-                ?? throw new ErpException(PurchasingErrors.InvoiceLineNotOnOrder, receiptLineId); // PUR-11
+                ?? throw new ErpException(PurchasingErrors.InvoiceLineNotOnOrder); // PUR-11
             await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(billed.ItemId, line.Quantity)], cancellationToken); // CORE-6
 
             // PUR-11: the billed quantity grows in SQL, never above what was accepted.
@@ -143,9 +143,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
                 .ExecuteUpdateAsync(set => set.SetProperty(r => r.BilledQuantity, r => r.BilledQuantity + line.Quantity), cancellationToken);
             if (updated != 1)
             {
-                var left = await db.GoodsReceiptLines.Where(r => r.ReceiptLineId == receiptLineId)
-                    .Select(r => r.AcceptedQuantity - r.BilledQuantity).SingleAsync(cancellationToken);
-                throw new ErpException(PurchasingErrors.InvoiceExceedsAccepted, receiptLineId, left.ToString(CultureInfo.InvariantCulture));
+                throw new ErpException(PurchasingErrors.InvoiceExceedsAccepted);
             }
             db.SupplierInvoiceLines.Add(new SupplierInvoiceLine
             {

@@ -38,11 +38,11 @@ internal sealed class ReturnHandlers(PurchasingDbContext db, TimeProvider time, 
             .ExecuteUpdateAsync(set => set.SetProperty(l => l.ReturnedQuantity, l => l.ReturnedQuantity + request.Quantity), cancellationToken);
         if (updated != 1)
         {
-            var left = await db.GoodsReceiptLines.Where(l => l.ReceiptLineId == line.ReceiptLineId)
-                .Select(l => new { l.AcceptedQuantity, Left = l.AcceptedQuantity - l.ReturnedQuantity }).SingleAsync(cancellationToken);
-            throw left.AcceptedQuantity == 0
+            var accepted = await db.GoodsReceiptLines.Where(l => l.ReceiptLineId == line.ReceiptLineId)
+                .Select(l => l.AcceptedQuantity).SingleAsync(cancellationToken);
+            throw accepted == 0
                 ? new ErpException(PurchasingErrors.ReturnNothingAccepted, line.ReceiptLineId)
-                : new ErpException(PurchasingErrors.ReturnExceedsAccepted, line.ReceiptLineId, left.Left.ToString(CultureInfo.InvariantCulture));
+                : new ErpException(PurchasingErrors.ReturnExceedsAccepted);
         }
 
         // The goods leave stock where they came in. 409 insufficient_stock if they're no longer there.

@@ -75,8 +75,7 @@ internal sealed class ReceiptHandlers(
                 .ExecuteUpdateAsync(set => set.SetProperty(l => l.ReceivedQuantity, l => l.ReceivedQuantity + line.AcceptedQuantity), cancellationToken);
             if (updated != 1)
             {
-                throw new ErpException(PurchasingErrors.ReceiptExceedsOrdered, orderLine.LineNo,
-                    (orderLine.Quantity - orderLine.ReceivedQuantity).ToString(CultureInfo.InvariantCulture));
+                throw new ErpException(PurchasingErrors.ReceiptExceedsOrdered);
             }
         }
 

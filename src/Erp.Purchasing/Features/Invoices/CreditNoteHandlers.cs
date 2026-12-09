@@ -29,7 +29,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         var creditNoteNo = request.CreditNoteNo!.Trim();
         if (await db.SupplierCreditNotes.AnyAsync(c => c.InvoiceId == invoice.InvoiceId && c.CreditNoteNo == creditNoteNo, cancellationToken))
         {
-            throw new ErpException(PurchasingErrors.CreditNoteNumberTaken, creditNoteNo);
+            throw new ErpException(PurchasingErrors.CreditNoteNumberTaken);
         }
         // PUR-19: credit notes never add up to more than the invoice total; credited_within_total catches a race.
         var updated = await db.SupplierInvoices

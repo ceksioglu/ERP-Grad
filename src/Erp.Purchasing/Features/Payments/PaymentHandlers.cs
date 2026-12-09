@@ -50,7 +50,7 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
             var invoice = invoices[allocation.InvoiceId!.Value];
             if (invoice.SupplierId != request.SupplierId || invoice.CurrencyCode != request.CurrencyCode)
             {
-                throw new ErpException(PurchasingErrors.PaymentSupplierMismatch, invoice.InvoiceNo); // PUR-14
+                throw new ErpException(PurchasingErrors.PaymentSupplierMismatch); // PUR-14
             }
             if (paidOn < invoice.IssuedOn)
             {
@@ -65,12 +65,12 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 }
                 if (invoice.Status != "APPROVED")
                 {
-                    throw new ErpException(PurchasingErrors.InvoiceNotApproved, invoice.InvoiceNo, invoice.Status); // PUR-13
+                    throw new ErpException(PurchasingErrors.InvoiceNotApproved); // PUR-13
                 }
                 var due = InvoiceQueries.BalanceDue(total, invoice.CreditedAmount, invoice.PaidAmount, invoice.RefundedAmount);
                 if (allocation.Amount > due)
                 {
-                    throw new ErpException(PurchasingErrors.PaymentExceedsBalance, invoice.InvoiceNo, Amount(due)); // PUR-15, PUR-19
+                    throw new ErpException(PurchasingErrors.PaymentExceedsBalance); // PUR-15, PUR-19
                 }
                 await db.SupplierInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
                     .ExecuteUpdateAsync(set => set.SetProperty(i => i.PaidAmount, i => i.PaidAmount + allocation.Amount), cancellationToken);
@@ -80,7 +80,7 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 var overpaid = invoice.PaidAmount + invoice.CreditedAmount - total - invoice.RefundedAmount;
                 if (allocation.Amount > overpaid)
                 {
-                    throw new ErpException(PurchasingErrors.RefundExceedsOverpaid, invoice.InvoiceNo, Amount(Math.Max(overpaid, 0))); // PUR-19
+                    throw new ErpException(PurchasingErrors.RefundExceedsOverpaid); // PUR-19
                 }
                 await db.SupplierInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
                     .ExecuteUpdateAsync(set => set.SetProperty(i => i.RefundedAmount, i => i.RefundedAmount + allocation.Amount), cancellationToken);
@@ -170,6 +170,4 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
     }
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private static string Amount(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 }

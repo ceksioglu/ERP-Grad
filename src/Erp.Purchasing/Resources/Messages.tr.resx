@@ -45,23 +45,23 @@
   <data name="receipt_line_repeated" xml:space="preserve"><value>{0} numaralı sipariş satırı bu kabulde birden fazla kez geçiyor.</value></data>
   <data name="receipt_line_empty" xml:space="preserve"><value>Her kabul satırında kabul edilen veya reddedilen bir miktar olmalıdır.</value></data>
   <data name="rejection_reason_required" xml:space="preserve"><value>Reddedilen mallar için bir gerekçe gereklidir.</value></data>
-  <data name="receipt_exceeds_ordered" xml:space="preserve"><value>{0} numaralı sipariş satırından en fazla {1} daha kabul edilebilir.</value></data>
+  <data name="receipt_exceeds_ordered" xml:space="preserve"><value>Sipariş satırında sipariş edilenden fazlası kabul edilemez.</value></data>
   <data name="supplier_invoice_not_found" xml:space="preserve"><value>{0} numaralı tedarikçi faturası yok.</value></data>
-  <data name="supplier_invoice_number_taken" xml:space="preserve"><value>Bu tedarikçinin {0} numaralı bir faturası zaten var.</value></data>
+  <data name="supplier_invoice_number_taken" xml:space="preserve"><value>Bu tedarikçinin bu numaralı bir faturası zaten var.</value></data>
   <data name="supplier_invoice_due_before_issue" xml:space="preserve"><value>Vade tarihi fatura tarihinden önce olamaz.</value></data>
   <data name="supplier_invoice_not_open" xml:space="preserve"><value>{0} tedarikçi faturasının durumu {1}. Satırlar yalnızca onaydan önce eklenebilir.</value></data>
   <data name="supplier_invoice_empty" xml:space="preserve"><value>{0} tedarikçi faturasında henüz satır yok; onaylanamaz.</value></data>
   <data name="supplier_invoice_status_invalid" xml:space="preserve"><value>{0} tedarikçi faturasının durumu {1}; {2} yapılamaz.</value></data>
   <data name="supplier_invoice_has_settlements" xml:space="preserve"><value>{0} tedarikçi faturasının ödemeleri veya alacak dekontları var; iptal edilemez.</value></data>
-  <data name="invoice_line_not_on_order" xml:space="preserve"><value>{0} numaralı kabul satırı bu faturanın satın alma siparişine ait değil.</value></data>
-  <data name="invoice_exceeds_accepted" xml:space="preserve"><value>{0} numaralı kabul satırından en fazla {1} daha faturalanabilir; kabul edilenden fazlası faturalanamaz.</value></data>
+  <data name="invoice_line_not_on_order" xml:space="preserve"><value>Başka bir satın alma siparişinin kabul satırı bu faturada faturalanamaz.</value></data>
+  <data name="invoice_exceeds_accepted" xml:space="preserve"><value>Faturalar bir kabul satırında kabul edilenden fazlasını faturalayamaz.</value></data>
   <data name="three_way_match_failed" xml:space="preserve"><value>{0} tedarikçi faturası sipariş ve kabullerle eşleşmiyor: {1}. İtiraz edin veya düzeltin.</value></data>
-  <data name="invoice_not_approved" xml:space="preserve"><value>{0} tedarikçi faturasının durumu {1}. Yalnızca onaylı faturalar ödenebilir.</value></data>
+  <data name="invoice_not_approved" xml:space="preserve"><value>Yalnızca onaylı faturalar ödenebilir.</value></data>
   <data name="invoice_disputed" xml:space="preserve"><value>{0} tedarikçi faturası itirazlı; ödenemez.</value></data>
-  <data name="payment_supplier_mismatch" xml:space="preserve"><value>{0} tedarikçi faturası bu ödemeden farklı bir tedarikçiye veya para birimine ait.</value></data>
+  <data name="payment_supplier_mismatch" xml:space="preserve"><value>Her fatura ödemenin tedarikçisine ve para birimine ait olmalıdır.</value></data>
   <data name="payment_before_invoice" xml:space="preserve"><value>{0} ödeme tarihi, {1} tedarikçi faturasının tarihinden önce.</value></data>
-  <data name="payment_exceeds_balance" xml:space="preserve"><value>{0} tedarikçi faturasında yalnızca {1} borç kaldı.</value></data>
-  <data name="refund_exceeds_overpaid" xml:space="preserve"><value>{0} tedarikçi faturasında yalnızca {1} fazla ödendi; daha fazlası iade alınamaz.</value></data>
+  <data name="payment_exceeds_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcundan fazla.</value></data>
+  <data name="refund_exceeds_overpaid" xml:space="preserve"><value>İade, faturada fazla ödenen tutardan fazla.</value></data>
   <data name="allocation_exceeds_payment" xml:space="preserve"><value>Faturalara dağıtılan tutarlar ödeme tutarını aşıyor.</value></data>
   <data name="payment_allocations_required" xml:space="preserve"><value>Ödemeyi en az bir faturaya dağıtın.</value></data>
   <data name="payment_invoice_repeated" xml:space="preserve"><value>{0} tedarikçi faturası bu ödemede birden fazla kez geçiyor.</value></data>
@@ -71,12 +71,12 @@
   <data name="supplier_payment_already_reversed" xml:space="preserve"><value>Bu tedarikçi ödemesi zaten ters kayıtla geri alınmış.</value></data>
   <data name="supplier_payment_reversal_final" xml:space="preserve"><value>{0} ödemesi zaten bir ters kayıt; geri alınamaz. Bunun yerine yeni bir ödeme kaydedin.</value></data>
   <data name="credit_note_not_found" xml:space="preserve"><value>{0} numaralı alacak dekontu bu tedarikçi faturasında yok.</value></data>
-  <data name="credit_note_number_taken" xml:space="preserve"><value>Bu faturada {0} numaralı bir alacak dekontu zaten var.</value></data>
+  <data name="credit_note_number_taken" xml:space="preserve"><value>Bu faturada bu numaralı bir alacak dekontu zaten var.</value></data>
   <data name="credit_note_exceeds_total" xml:space="preserve"><value>Alacak dekontları fatura toplamını aşamaz.</value></data>
   <data name="credit_note_already_reversed" xml:space="preserve"><value>Bu alacak dekontu zaten ters kayıtla geri alınmış.</value></data>
   <data name="credit_note_reversal_final" xml:space="preserve"><value>{0} alacak dekontu zaten bir ters kayıt; geri alınamaz.</value></data>
   <data name="credit_note_return_invalid" xml:space="preserve"><value>{0} numaralı iade, bu faturanın siparişine ait bağlanmamış bir iade değil.</value></data>
-  <data name="return_exceeds_accepted" xml:space="preserve"><value>{0} numaralı kabul satırından yalnızca {1} daha iade edilebilir.</value></data>
+  <data name="return_exceeds_accepted" xml:space="preserve"><value>Yalnızca kabul edilmiş ve henüz iade edilmemiş mallar iade edilebilir.</value></data>
   <data name="return_nothing_accepted" xml:space="preserve"><value>{0} numaralı kabul satırında iade edilecek kabul edilmiş mal yok.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>{0} numaralı satın alma iadesi yok.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Mallar, teslim alındıkları {1} tarihinden önce, {0} tarihinde iade edilemez.</value></data>
