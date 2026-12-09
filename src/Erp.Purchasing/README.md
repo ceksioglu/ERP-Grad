@@ -26,3 +26,49 @@ Supplier invoices, their approval, payments and the three-way match are built in
 ## Rules you test
 
 Every "Backend" rule starting with PUR, plus CORE-3: a new order refuses an inactive supplier. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Purchasing` to `tests/complete-modules.txt` in your final pull request.
+
+## Status
+
+Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modules.txt`: each "Backend" PUR rule and CORE-3 has a tagged test, and every constraint in the `purchasing` schema has an error. No foundation file, schema file or migration was changed.
+
+| Step | Endpoints | Rules |
+|---|---|---|
+| Purchase requisitions | `GET/POST /api/purchase-requisitions`, `GET /{id}`, `POST/DELETE /{id}/lines`, `POST /{id}/submit`, `/approve`, `/reject`, `/cancel` | PUR-1, PUR-3, CORE-6 |
+| Shortages from P2M | `IRequisitionService` (`Features/Requisitions/RequisitionService.cs`): one SUBMITTED, HIGH priority requisition for the production department (URT) | MFG-23 |
+| Purchase orders | `GET/POST /api/purchase-orders`, `POST /api/purchase-requisitions/{id}/purchase-orders`, `POST/PUT/DELETE /{id}/lines`, `POST /{id}/approve`, `/send`, `/cancel`, `/close` | CORE-3, PUR-1, PUR-2, PUR-3, PUR-17 |
+| Goods receipts | `POST /api/purchase-orders/{id}/receipts`, `GET /api/goods-receipts`, `GET /{id}` | PUR-1, PUR-5 to PUR-8, CORE-7 |
+| Supplier invoices | `GET/POST /api/supplier-invoices`, `POST /{id}/lines`, `/approve`, `/dispute`, `/resolve`, `/cancel` | PUR-9 to PUR-11, PUR-17 |
+| Three-way match | `GET /api/supplier-invoices/{id}/three-way-match`; approval requires a full match | PUR-12 |
+| Credit notes | `GET/POST /api/supplier-invoices/{id}/credit-notes`, `POST /{id}/credit-notes/{noteId}/reverse` | PUR-19 |
+| Returns to suppliers | `POST /api/goods-receipts/{id}/lines/{lineId}/returns`, `GET /api/purchase-returns`, `GET /{id}` | PUR-18 |
+| Payments and refunds | `GET/POST /api/supplier-payments`, `GET /{id}`, `POST /{id}/reverse` | PUR-13 to PUR-16, PUR-19 |
+
+Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
+
+### Code
+
+| Folder | Contents |
+|---|---|
+| `Controllers/` | One controller per document; they only route |
+| `Features/<Document>/` | The command records, their handlers and the `*Queries` class |
+| `Features/Common/` | Document numbers (`PR-`, `PO-`, `GR-`, `PAY-YYYY-NNNN`, under an advisory lock), master data checks (CORE-3, PUR-1), invoice rounding |
+| `Errors/PurchasingErrors.cs` | Error codes and the constraint catalogue; texts in `Resources/Messages.resx` and `Messages.tr.resx` |
+| `Demo/p2p-demo.sh` | The whole cycle through the running API |
+
+### Demo
+
+With the API running on a database built with `--seed`:
+
+```
+src/Erp.Purchasing/Demo/p2p-demo.sh <password>   # the password you gave scripts/dev-secrets.sh
+```
+
+It raises a requisition for 10 HM-0002 boards, orders it from T-0002, receives 8 accepted and 2 rejected into DEPO-ANA (stock rises by 8 only), records and matches the invoice, approves and pays it.
+
+## Next steps
+
+- **Integration (by 19 December):** open a pull request from `cycle/p2p` into `main`. Manufacturing's MFG-23 command now reaches the real `IRequisitionService` instead of the stand-in; its owner may want an end-to-end test from a production plan.
+- **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
+- **Turkish labels for statuses:** the API returns codes such as `APPROVED`. Labels live in `Erp.Shared/Resources/Labels.resx`, which is foundation: ask ceksioglu.
+- **Reports:** supplier balances and order fulfilment (received, rejected, billed and open per order line) can be added as query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
+- **Frontend:** the screens can follow the endpoints above, in the order of the demo script.
