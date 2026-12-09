@@ -1,0 +1,123 @@
+using System.Net;
+using System.Net.Http.Json;
+using Erp.IntegrationTests.Infrastructure;
+using Erp.Purchasing.Features.Orders;
+using Erp.Purchasing.Features.Requisitions;
+using Erp.Shared.Contracts.Purchasing;
+using Microsoft.Extensions.DependencyInjection;
+using static Erp.IntegrationTests.Purchasing.PurchasingData;
+
+namespace Erp.IntegrationTests.Purchasing;
+
+/// <summary>Requisitions and purchase orders: from a department's request to an approved order.</summary>
+public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
+{
+    private const int PurchasingDepartment = 3; // STN
+    private const int PurchasingEmployee = 4; // the purchasing development user
+
+    private readonly PurchasingData data = new(api);
+
+    private Task<HttpResponseMessage> RequestAsync(int itemId, decimal quantity) =>
+        data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions",
+            new { departmentId = PurchasingDepartment, requiredBy = Today.AddDays(10), lines = new[] { new { itemId, quantity } } }, Cancel);
+
+    private async Task<RequisitionDetails> ApprovedRequisitionAsync(int itemId = Board, decimal quantity = 5)
+    {
+        var requisition = await (await RequestAsync(itemId, quantity)).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/submit", new { })).ReadAsync<RequisitionDetails>();
+        return await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/approve", new { })).ReadAsync<RequisitionDetails>();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-3")]
+    public async Task A_requisition_becomes_an_approved_order_with_its_approvers()
+    {
+        var requisition = await ApprovedRequisitionAsync();
+
+        var created = await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders", new { supplierId = BoardSupplier });
+        var order = await created.ReadAsync<OrderDetails>();
+        var approved = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/approve", new { })).ReadAsync<OrderDetails>();
+        var closed = await (await data.Purchasing.GetAsync($"/api/purchase-requisitions/{requisition.RequisitionId}", Cancel)).ReadAsync<RequisitionDetails>();
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(("APPROVED", PurchasingEmployee), (requisition.Status, requisition.ApprovedBy));
+        Assert.Equal(("APPROVED", PurchasingEmployee), (approved.Status, approved.ApprovedBy));
+        Assert.Equal("CLOSED", closed.Status);
+        var line = Assert.Single(approved.Lines);
+        Assert.Equal((Board, 5m, BoardPrice, requisition.Lines[0].RequisitionLineId), (line.ItemId, line.Quantity, line.UnitPrice, line.RequisitionLineId));
+        Assert.Matches(@"^PO-\d{4}-\d{4}$", approved.OrderNo);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-1")]
+    public async Task Items_that_are_not_purchasable_or_inactive_are_refused()
+    {
+        var semiFinished = await RequestAsync(6, 1); // YM-0001 is made, not bought
+        var order = await data.CreateOrderAsync(BoardSupplier, 6, 1, 10);
+        await api.ExecuteAsync("UPDATE core.item SET is_active = false WHERE item_id = 1");
+        var inactive = await RequestAsync(1, 1);
+
+        await semiFinished.AssertProblemAsync(HttpStatusCode.Conflict, "item_not_purchasable");
+        await order.AssertProblemAsync(HttpStatusCode.Conflict, "item_not_purchasable");
+        await inactive.AssertProblemAsync(HttpStatusCode.Conflict, "purchasing_item_inactive");
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task An_order_line_keeps_its_requisition_lines_item()
+    {
+        var requisition = await ApprovedRequisitionAsync();
+        var order = await (await data.CreateOrderAsync(BoardSupplier, Board, 1)).ReadAsync<OrderDetails>();
+
+        var response = await data.Purchasing.PostAsJsonAsync($"/api/purchase-orders/{order.OrderId}/lines",
+            new { itemId = 3, quantity = 5, unitPrice = 18, requisitionLineId = requisition.Lines[0].RequisitionLineId }, Cancel);
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "order_item_differs_from_requisition");
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-3")]
+    public async Task A_new_order_refuses_an_inactive_supplier()
+    {
+        await api.ExecuteAsync("UPDATE core.supplier SET is_active = false WHERE supplier_id = 4");
+
+        var response = await data.CreateOrderAsync(4, Board, 1, 1000);
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "purchasing_supplier_inactive");
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-17")]
+    public async Task An_approved_order_can_no_longer_be_edited()
+    {
+        var order = await data.ApprovedOrderAsync();
+
+        var change = await data.Purchasing.PutAsJsonAsync($"/api/purchase-orders/{order.OrderId}/lines/{order.Lines[0].OrderLineId}", new { quantity = 1, unitPrice = 1 }, Cancel);
+        var add = await data.Purchasing.PostAsJsonAsync($"/api/purchase-orders/{order.OrderId}/lines", new { itemId = Board, quantity = 1 }, Cancel);
+        var remove = await data.Purchasing.DeleteAsync($"/api/purchase-orders/{order.OrderId}/lines/{order.Lines[0].OrderLineId}", Cancel);
+
+        await change.AssertProblemAsync(HttpStatusCode.Conflict, "purchase_order_not_draft");
+        await add.AssertProblemAsync(HttpStatusCode.Conflict, "purchase_order_not_draft");
+        await remove.AssertProblemAsync(HttpStatusCode.Conflict, "purchase_order_not_draft");
+    }
+
+    [Fact]
+    public async Task Only_submitted_requisitions_are_approved_and_only_purchasing_writes()
+    {
+        var requisition = await (await RequestAsync(Board, 2)).ReadAsync<RequisitionDetails>();
+
+        var early = await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/approve", new { });
+        var sales = await api.LoginAs(Erp.Shared.Users.ErpRoles.Sales).PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/submit", new { });
+
+        await early.AssertProblemAsync(HttpStatusCode.Conflict, "requisition_not_submitted");
+        Assert.Equal(HttpStatusCode.Forbidden, sales.StatusCode);
+    }
+
+    [Fact]
+    public void Purchasing_serves_the_requisition_contract_instead_of_the_stand_in()
+    {
+        using var scope = api.Services.CreateScope();
+        Assert.Equal("RequisitionService", scope.ServiceProvider.GetRequiredService<IRequisitionService>().GetType().Name);
+    }
+}
