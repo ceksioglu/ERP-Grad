@@ -23,6 +23,9 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
     internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
 
+    internal static readonly ErpError PlannedWithinOrdered = new("planned_within_ordered", 409, typeof(Messages));
+    internal static readonly ErpError InvalidPlannedQuantityPrecision = new("sales_planned_quantity_invalid_precision", 400, typeof(Messages));
+
     internal static void Ensure(SalesOrderRules.Rejection? rejection)
     {
         if (rejection is null)

@@ -49,4 +49,6 @@
   <data name="shipment_posting_date" xml:space="preserve"><value>Sevkiyat tarihi bugün olmalı ve sipariş tarihinden önce olmamalıdır.</value></data>
   <data name="shipment_over_order" xml:space="preserve"><value>Sevkiyat miktarı siparişte kalan miktarı aşıyor.</value></data>
   <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Seri numaralı ürünler bu sevkiyat akışında henüz desteklenmiyor.</value></data>
+  <data name="planned_within_ordered" xml:space="preserve"><value>Planlanan miktar sıfır ile sipariş edilen miktar arasında olmalıdır.</value></data>
+  <data name="sales_planned_quantity_invalid_precision" xml:space="preserve"><value>Planlanan miktar değişimi için en fazla üç ondalık basamak kullanın.</value></data>
 </root>
