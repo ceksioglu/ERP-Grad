@@ -36,6 +36,7 @@ public static class PurchasingErrors
     public static readonly ErpError OrderNotDraft = Error("purchase_order_not_draft", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotApproved = Error("purchase_order_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotOpen = Error("purchase_order_not_open", StatusCodes.Status409Conflict);
+    public static readonly ErpError InspectorNotActive = Error("receipt_inspector_not_active", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderEmpty = Error("purchase_order_empty", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderHasReceipts = Error("purchase_order_has_receipts", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderHasInvoices = Error("purchase_order_has_invoices", StatusCodes.Status409Conflict);

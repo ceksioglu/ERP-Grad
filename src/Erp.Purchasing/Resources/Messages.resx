@@ -83,4 +83,5 @@
   <data name="requisition_line_already_ordered" xml:space="preserve"><value>Requisition line {0} of {1} is already on purchase order {2}.</value></data>
   <data name="purchase_order_has_invoices" xml:space="preserve"><value>Purchase order {0} has supplier invoices that aren't cancelled, so it can't be cancelled. Cancel the invoices first.</value></data>
   <data name="reversal_leaves_refund" xml:space="preserve"><value>Supplier invoice {0} has a refund that this reversal would leave larger than the overpayment. Reverse the refund first.</value></data>
+  <data name="receipt_inspector_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be recorded as the inspector.</value></data>
 </root>
