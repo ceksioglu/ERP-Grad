@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="unknown_item" xml:space="preserve"><value>There's no item with id {0}.</value></data>
+  <data name="item_inactive" xml:space="preserve"><value>Item {0} is no longer in use.</value></data>
+  <data name="item_not_manufacturable" xml:space="preserve"><value>Item {0} isn't made in production, so it can't have a BOM or a routing.</value></data>
+  <data name="component_not_consumable" xml:space="preserve"><value>Item {0} isn't used up in production, so it can't be a component.</value></data>
+  <data name="bom_not_found" xml:space="preserve"><value>There's no BOM with id {0}.</value></data>
+  <data name="bom_line_not_found" xml:space="preserve"><value>BOM {0} has no line with id {1}.</value></data>
+  <data name="bom_cycle" xml:space="preserve"><value>{0} can't go into the BOM of {1}: {1} would become a component of itself.</value></data>
+  <data name="bom_not_draft" xml:space="preserve"><value>Revision {1} of the BOM for {0} isn't a draft, so it can't change. Create a new revision instead.</value></data>
+  <data name="bom_not_approved" xml:space="preserve"><value>Revision {1} of the BOM for {0} isn't approved.</value></data>
+  <data name="bom_has_no_lines" xml:space="preserve"><value>Revision {1} of the BOM for {0} has no lines, so it can't be approved.</value></data>
+  <data name="bom_overlap" xml:space="preserve"><value>Another approved revision of this item's BOM is in effect on some of these dates. Approved revisions of one item can't overlap.</value></data>
+  <data name="bom_in_use" xml:space="preserve"><value>Revision {1} of the BOM for {0} can't be ended or retired: production order {2} still needs it.</value></data>
+  <data name="bom_component_duplicate" xml:space="preserve"><value>The BOM already has a line for this component. Change that line instead.</value></data>
+  <data name="invalid_bom_dates" xml:space="preserve"><value>A BOM can't stop being in effect before it starts.</value></data>
+  <data name="quantity_must_be_positive" xml:space="preserve"><value>Quantities must be greater than zero.</value></data>
+  <data name="invalid_scrap_percent" xml:space="preserve"><value>Scrap must be at least 0% and less than 100%.</value></data>
+</root>
