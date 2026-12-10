@@ -179,7 +179,10 @@ public sealed class GoodsReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         await api.ExecuteAsync("UPDATE core.employee SET is_active = false WHERE employee_id = $1", inactive);
         Task<HttpResponseMessage> ReceiveAsync(int inspectedBy) => data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/receipts", new
         {
-            locationId = location, deliveryNoteNo = "IRS-TEST", inspectedBy, lines = new[] { new { orderLineId = order.Lines[0].OrderLineId, acceptedQuantity = 1m } },
+            locationId = location,
+            deliveryNoteNo = "IRS-TEST",
+            inspectedBy,
+            lines = new[] { new { orderLineId = order.Lines[0].OrderLineId, acceptedQuantity = 1m } },
         });
 
         await (await ReceiveAsync(inactive)).AssertProblemAsync(HttpStatusCode.Conflict, "receipt_inspector_not_active");

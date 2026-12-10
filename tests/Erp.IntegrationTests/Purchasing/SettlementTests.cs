@@ -252,7 +252,12 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{second.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
         await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{first.InvoiceId}/credit-notes", new
         {
-            creditNoteNo = "CN-RET", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId },
+            creditNoteNo = "CN-RET",
+            issuedOn = Today,
+            reason = "Returned goods",
+            subtotalAmount = 2400,
+            taxAmount = 480,
+            returnIds = new[] { returned.ReturnId },
         })).ReadAsync<CreditNoteDetails>();
         var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
 
