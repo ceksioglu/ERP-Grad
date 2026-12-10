@@ -261,4 +261,19 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-17")]
+    public async Task An_order_with_a_live_invoice_is_not_cancelled()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 2);
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId)).ReadAsync<InvoiceDetails>(); // before the goods
+
+        var refused = await PostAsync($"/api/purchase-orders/{order.OrderId}/cancel");
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/cancel")).ReadAsync<InvoiceDetails>();
+        var cancelled = await PostAsync($"/api/purchase-orders/{order.OrderId}/cancel");
+
+        await refused.AssertProblemAsync(HttpStatusCode.Conflict, "purchase_order_has_invoices");
+        Assert.Equal("CANCELLED", (await cancelled.ReadAsync<OrderDetails>()).Status);
+    }
 }

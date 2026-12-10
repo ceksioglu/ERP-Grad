@@ -19,7 +19,11 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
     public async Task<InvoiceDetails> HandleAsync(RecordInvoice command, CancellationToken cancellationToken)
     {
         var request = command.Request;
-        var order = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(o => o.OrderId == request.OrderId, cancellationToken)
+        // FOR SHARE: the order can't be cancelled between this check and the commit.
+        var order = await db.PurchaseOrders
+            .FromSql($"SELECT * FROM purchasing.purchase_order WHERE order_id = {request.OrderId} FOR SHARE")
+            .AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.OrderNotFound, request.OrderId!.Value);
         if (order.Status is "DRAFT" or "CANCELLED")
         {

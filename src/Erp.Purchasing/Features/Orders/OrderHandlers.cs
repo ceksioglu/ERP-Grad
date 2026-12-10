@@ -119,6 +119,10 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
                 {
                     throw new ErpException(PurchasingErrors.OrderHasReceipts, order.OrderNo);
                 }
+                if (await db.SupplierInvoices.AnyAsync(i => i.OrderId == order.OrderId && i.Status != "CANCELLED", cancellationToken))
+                {
+                    throw new ErpException(PurchasingErrors.OrderHasInvoices, order.OrderNo); // an invoice can arrive before the goods
+                }
                 order.Status = "CANCELLED";
                 break;
             case OrderAction.Close:

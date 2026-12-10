@@ -38,6 +38,7 @@ public static class PurchasingErrors
     public static readonly ErpError OrderNotOpen = Error("purchase_order_not_open", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderEmpty = Error("purchase_order_empty", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderHasReceipts = Error("purchase_order_has_receipts", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderHasInvoices = Error("purchase_order_has_invoices", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderCannotBeClosed = Error("purchase_order_cannot_be_closed", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderCannotBeCancelled = Error("purchase_order_cannot_be_cancelled", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderDatesInvalid = Error("purchase_order_dates_invalid", StatusCodes.Status400BadRequest);
