@@ -50,6 +50,26 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task A_requisition_line_is_ordered_once_unless_its_order_is_cancelled()
+    {
+        var requisition = await ApprovedRequisitionAsync();
+        var requisitionLineId = requisition.Lines[0].RequisitionLineId;
+        var first = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders", new { supplierId = BoardSupplier }))
+            .ReadAsync<OrderDetails>();
+        var orderAgain = () => data.Purchasing.PostAsJsonAsync("/api/purchase-orders",
+            new { supplierId = BoardSupplier, expectedOn = Today.AddDays(7), lines = new[] { new { quantity = 5m, requisitionLineId } } }, Cancel);
+
+        var twice = await orderAgain();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{first.OrderId}/cancel", new { })).ReadAsync<OrderDetails>();
+        var afterCancel = await orderAgain();
+
+        await twice.AssertProblemAsync(HttpStatusCode.Conflict, "requisition_line_already_ordered");
+        Assert.Equal(HttpStatusCode.Created, afterCancel.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "PUR-1")]
     public async Task Items_that_are_not_purchasable_or_inactive_are_refused()
     {

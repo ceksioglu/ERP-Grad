@@ -80,4 +80,5 @@
   <data name="return_nothing_accepted" xml:space="preserve"><value>Receipt line {0} has no accepted goods to return.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>Purchase return {0} doesn't exist.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Goods can't be returned on {0}, before they were received on {1}.</value></data>
+  <data name="requisition_line_already_ordered" xml:space="preserve"><value>Requisition line {0} of {1} is already on purchase order {2}.</value></data>
 </root>

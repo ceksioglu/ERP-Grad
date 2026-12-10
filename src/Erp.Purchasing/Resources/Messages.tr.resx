@@ -80,4 +80,5 @@
   <data name="return_nothing_accepted" xml:space="preserve"><value>{0} numaralı kabul satırında iade edilecek kabul edilmiş mal yok.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>{0} numaralı satın alma iadesi yok.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Mallar, teslim alındıkları {1} tarihinden önce, {0} tarihinde iade edilemez.</value></data>
+  <data name="requisition_line_already_ordered" xml:space="preserve"><value>{1} talebinin {0} numaralı satırı zaten {2} satın alma siparişinde.</value></data>
 </root>

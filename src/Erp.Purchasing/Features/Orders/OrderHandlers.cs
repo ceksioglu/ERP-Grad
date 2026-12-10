@@ -168,6 +168,10 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         var resolved = new List<(OrderLineRequest Line, int ItemId)>();
         foreach (var line in lines)
         {
+            if (line.RequisitionLineId is { } repeated && lines.Count(other => other.RequisitionLineId == repeated) > 1)
+            {
+                throw new ErpException(PurchasingErrors.RequisitionLineAlreadyOrdered, repeated, "?", order.OrderNo);
+            }
             resolved.Add((line, await ItemOfAsync(line, cancellationToken)));
         }
         await db.EnsurePurchasableAsync(resolved.Select(r => r.ItemId), cancellationToken); // PUR-1
@@ -197,12 +201,24 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         }
         var source = await db.PurchaseRequisitionLines.AsNoTracking()
             .Where(l => l.RequisitionLineId == requisitionLineId)
-            .Select(l => new { l.ItemId, l.Requisition.RequisitionNo, l.Requisition.Status })
+            .Select(l => new { l.ItemId, l.RequisitionId, l.Requisition.RequisitionNo, l.Requisition.Status })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.RequisitionLineNotFound, requisitionLineId);
         if (source.Status is not ("APPROVED" or "CLOSED"))
         {
             throw new ErpException(PurchasingErrors.RequisitionNotApproved, source.RequisitionNo, source.Status);
+        }
+        // Each requisition line is ordered once, unless its order was cancelled. Orders for the same requisition take
+        // turns on its row, so two can't both pass this check.
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM purchasing.purchase_requisition WHERE requisition_id = {source.RequisitionId} FOR NO KEY UPDATE", cancellationToken);
+        var orderedOn = await db.PurchaseOrderLines.AsNoTracking()
+            .Where(l => l.RequisitionLineId == requisitionLineId && l.Order.Status != "CANCELLED")
+            .Select(l => l.Order.OrderNo)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (orderedOn is not null)
+        {
+            throw new ErpException(PurchasingErrors.RequisitionLineAlreadyOrdered, requisitionLineId, source.RequisitionNo, orderedOn);
         }
         if (line.ItemId is { } itemId && itemId != source.ItemId)
         {
