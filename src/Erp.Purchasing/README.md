@@ -43,6 +43,8 @@ Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modu
 | Returns to suppliers | `POST /api/goods-receipts/{id}/lines/{lineId}/returns`, `GET /api/purchase-returns`, `GET /{id}` | PUR-18 |
 | Payments and refunds | `GET/POST /api/supplier-payments`, `GET /{id}`, `POST /{id}/reverse` | PUR-13 to PUR-16, PUR-19 |
 
+Statuses, priorities, payment types and payment methods go out with a label in the caller's language next to the code (`status` and `statusLabel`); the labels are in `Erp.Shared/Resources/Labels.resx` and `Labels.tr.resx`.
+
 Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
 
 ### Code
@@ -69,6 +71,5 @@ It raises a requisition for 10 HM-0002 boards, orders it from T-0002, receives 8
 
 - **Integration (by 19 December):** open a pull request from `cycle/p2p` into `main`. Manufacturing's MFG-23 command now reaches the real `IRequisitionService` instead of the stand-in; its owner may want an end-to-end test from a production plan.
 - **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
-- **Turkish labels for statuses:** the API returns codes such as `APPROVED`. Labels live in `Erp.Shared/Resources/Labels.resx`, which is foundation: ask ceksioglu.
 - **Reports:** supplier balances and order fulfilment (received, rejected, billed and open per order line) can be added as query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
 - **Frontend:** the screens can follow the endpoints above, in the order of the demo script.

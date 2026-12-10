@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Resources;
 
 namespace Erp.Purchasing.Features.Invoices;
 
@@ -35,11 +36,19 @@ public sealed record InvoiceLineDetails(
 public sealed record InvoiceDetails(
     int InvoiceId, string InvoiceNo, int OrderId, string OrderNo, int SupplierId, string CurrencyCode, DateOnly IssuedOn, DateOnly DueOn,
     decimal SubtotalAmount, decimal TaxAmount, decimal TotalAmount, decimal PaidAmount, decimal CreditedAmount, decimal RefundedAmount,
-    decimal BalanceDue, string Status, int RecordedBy, int? ApprovedBy, IReadOnlyList<InvoiceLineDetails> Lines);
+    decimal BalanceDue, string Status, int RecordedBy, int? ApprovedBy, IReadOnlyList<InvoiceLineDetails> Lines)
+{
+    /// <summary>Status in the caller's language.</summary>
+    public string StatusLabel => Labels.Get("supplier_invoice_status", Status);
+}
 
 public sealed record InvoiceSummary(
     int InvoiceId, string InvoiceNo, int OrderId, int SupplierId, string CurrencyCode, DateOnly IssuedOn, DateOnly DueOn, decimal TotalAmount,
-    decimal BalanceDue, string Status);
+    decimal BalanceDue, string Status)
+{
+    /// <summary>Status in the caller's language.</summary>
+    public string StatusLabel => Labels.Get("supplier_invoice_status", Status);
+}
 
 /// <summary>
 /// One invoice line compared with the stored order and receipt (PUR-12). Nobody types these figures in.

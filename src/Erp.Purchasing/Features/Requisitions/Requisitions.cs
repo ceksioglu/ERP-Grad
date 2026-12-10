@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Resources;
 
 namespace Erp.Purchasing.Features.Requisitions;
 
@@ -37,9 +38,23 @@ public sealed record RequisitionDetails(
     string Status,
     int? ApprovedBy,
     string? Notes,
-    IReadOnlyList<RequisitionLineDetails> Lines);
+    IReadOnlyList<RequisitionLineDetails> Lines)
+{
+    /// <summary>Priority in the caller's language.</summary>
+    public string PriorityLabel => Labels.Get("requisition_priority", Priority);
 
-public sealed record RequisitionSummary(int RequisitionId, string RequisitionNo, int DepartmentId, DateOnly RequestedOn, DateOnly RequiredBy, string Priority, string Status);
+    /// <summary>Status in the caller's language.</summary>
+    public string StatusLabel => Labels.Get("purchase_requisition_status", Status);
+}
+
+public sealed record RequisitionSummary(int RequisitionId, string RequisitionNo, int DepartmentId, DateOnly RequestedOn, DateOnly RequiredBy, string Priority, string Status)
+{
+    /// <summary>Priority in the caller's language.</summary>
+    public string PriorityLabel => Labels.Get("requisition_priority", Priority);
+
+    /// <summary>Status in the caller's language.</summary>
+    public string StatusLabel => Labels.Get("purchase_requisition_status", Status);
+}
 
 /// <summary>Creates a draft requisition, requested today by the caller.</summary>
 public sealed record CreateRequisition(int DepartmentId, DateOnly RequiredBy, string Priority, string? Notes, IReadOnlyList<RequisitionLineRequest> Lines)
