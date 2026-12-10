@@ -24,13 +24,17 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         if (string.IsNullOrWhiteSpace(input.OrderNo) || input.OrderedOn == default)
             throw new ErpException(SalesErrors.InvalidOrder);
         // Keep the customer active through commit if deactivation races with a new order (CORE-3).
-        var customerStates = await db.Database.SqlQuery<bool>($"""
-            SELECT is_active AS "Value" FROM core.customer
+        var lockedCustomer = await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS "Value" FROM core.customer
             WHERE customer_id = {input.CustomerId} FOR SHARE
             """).ToListAsync(ct);
-        if (customerStates.Count == 0)
+        if (lockedCustomer.Count == 0)
             throw new ErpException(SalesErrors.CustomerNotFound);
-        if (!customerStates[0])
+        var customerIsActive = await db.Customers.AsNoTracking()
+            .Where(customer => customer.CustomerId == input.CustomerId)
+            .Select(customer => customer.IsActive)
+            .SingleAsync(ct);
+        if (!customerIsActive)
             throw new ErpException(SalesErrors.CustomerInactive);
         var order = new SalesOrder
         {
