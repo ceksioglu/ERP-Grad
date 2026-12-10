@@ -1,3 +1,4 @@
 schema sales
 table core.item
 table core.customer
+table inventory.stock_movement

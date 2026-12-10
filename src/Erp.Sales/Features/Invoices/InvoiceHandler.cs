@@ -42,15 +42,16 @@ internal sealed class InvoiceHandler(SalesDbContext db, ICurrentUser user, IPost
             throw new ErpException(SalesErrors.LineNotFound);
         // Shipments have no date column; use their original stock posting's date. Reversed
         // postings are not billable. Read Inventory only; never post or adjust stock here.
-        var posted = (await db.Database.SqlQuery<PostedLine>($"""
-            SELECT s.order_line_id AS "OrderLineId", SUM(s.quantity) AS "QuantityAll",
-                   COALESCE(SUM(s.quantity) FILTER (WHERE m.moved_on <= {input.IssuedOn}), 0) AS "QuantityOnDate"
-            FROM sales.shipment s
-            JOIN inventory.stock_movement m USING (movement_id)
-            WHERE s.order_line_id = ANY ({lineIds})
-              AND NOT EXISTS (SELECT 1 FROM inventory.stock_movement r WHERE r.reverses_movement_id = m.movement_id)
-            GROUP BY s.order_line_id
-            """).ToListAsync(ct)).ToDictionary(row => row.OrderLineId);
+        var stockMovements = db.StockMovements.AsNoTracking();
+        var posted = await (
+            from shipment in db.Shipments.AsNoTracking()
+            join movement in stockMovements on shipment.MovementId equals movement.MovementId
+            where lineIds.Contains(shipment.OrderLineId)
+                && !stockMovements.Any(reversal => reversal.ReversesMovementId == movement.MovementId)
+            group new { shipment.Quantity, movement.MovedOn } by shipment.OrderLineId into shipments
+            select new PostedLine(shipments.Key, shipments.Sum(row => row.Quantity),
+                shipments.Sum(row => row.MovedOn <= input.IssuedOn ? row.Quantity : 0m)))
+            .ToDictionaryAsync(row => row.OrderLineId, ct);
 
         var invoice = new CustomerInvoice
         {

@@ -34,6 +34,8 @@ public sealed class SalesInvoiceTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(0.02m, invoice.TaxAmount);
         Assert.Equal(0.12m, invoice.TotalAmount);
         Assert.Equal("TRY", invoice.CurrencyCode);
+        Assert.Equal("ISSUED", invoice.Status);
+        Assert.Equal("Issued", invoice.StatusLabel);
         Assert.Equal(2, invoice.Lines.Length);
         Assert.All(invoice.Lines, line => Assert.Equal(0.01m, line.TaxAmount));
         Assert.Equal(0.12m, await api.QueryAsync<decimal>("SELECT total_amount FROM sales.customer_invoice WHERE invoice_id=$1", invoice.InvoiceId));
@@ -42,6 +44,14 @@ public sealed class SalesInvoiceTests(ErpApi api) : IClassFixture<ErpApi>
         var read = await detail.ReadAsync<InvoiceView>();
         Assert.Equal(invoice.InvoiceId, read.InvoiceId);
         Assert.Equal(invoice.Lines, read.Lines);
+        Assert.Equal("ISSUED", read.Status);
+        Assert.Equal("Issued", read.StatusLabel);
+        using var turkishRequest = new HttpRequestMessage(HttpMethod.Get, created.Headers.Location);
+        turkishRequest.Headers.AcceptLanguage.ParseAdd("tr-TR");
+        using var turkishDetail = await client.SendAsync(turkishRequest, Ct);
+        var turkishRead = await turkishDetail.ReadAsync<InvoiceView>();
+        Assert.Equal("ISSUED", turkishRead.Status);
+        Assert.Equal("Düzenlendi", turkishRead.StatusLabel);
         using var second = await client.PostWithKeyAsync(Path(scenario), Input([new(scenario.LineIds[0], 1m)]));
         Assert.Equal(HttpStatusCode.Created, second.StatusCode);
         using var over = await client.PostWithKeyAsync(Path(scenario), Input([new(scenario.LineIds[0], 1m)]));

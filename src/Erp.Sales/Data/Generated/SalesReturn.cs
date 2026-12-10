@@ -26,4 +26,6 @@ public partial class SalesReturn
     public virtual CreditNote CreditNote { get; set; } = null!;
 
     public virtual SalesOrderLine SalesOrderLine { get; set; } = null!;
+
+    public virtual StockMovement StockMovement { get; set; } = null!;
 }

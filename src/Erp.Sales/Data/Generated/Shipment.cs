@@ -20,4 +20,6 @@ public partial class Shipment
     public string MovementType { get; set; } = null!;
 
     public virtual SalesOrderLine SalesOrderLine { get; set; } = null!;
+
+    public virtual StockMovement StockMovement { get; set; } = null!;
 }

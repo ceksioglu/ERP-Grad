@@ -1,6 +1,7 @@
 using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Errors;
+using Erp.Shared.Resources;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,6 +22,7 @@ public sealed class InvoiceQueries(SalesDbContext db, ICurrentUser user)
     internal static InvoiceView ToView(CustomerInvoice invoice, string currency) =>
         new(invoice.InvoiceId, invoice.InvoiceNo, invoice.OrderId, invoice.IssuedOn, invoice.DueOn, currency,
             invoice.SubtotalAmount, invoice.TaxAmount, invoice.SubtotalAmount + invoice.TaxAmount, invoice.Status,
+            Labels.Get("customer_invoice_status", invoice.Status),
             [.. invoice.CustomerInvoiceLines.OrderBy(row => row.LineNo).Select(ToLineView)]);
 
     internal static InvoiceLineView ToLineView(CustomerInvoiceLine row)
