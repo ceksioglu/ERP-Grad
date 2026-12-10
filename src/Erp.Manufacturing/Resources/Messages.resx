@@ -55,4 +55,18 @@
   <data name="shortage_cannot_be_supplied" xml:space="preserve"><value>Not enough {0} is in stock for {1}, and it can neither be bought nor made then.</value></data>
   <data name="plan_not_approved" xml:space="preserve"><value>Production plan {0} isn't approved.</value></data>
   <data name="plan_has_open_orders" xml:space="preserve"><value>Production plan {0} can't be closed: production order {1} isn't finished.</value></data>
+  <data name="production_order_not_found" xml:space="preserve"><value>There's no production order with id {0}.</value></data>
+  <data name="unknown_plan_line" xml:space="preserve"><value>There's no production plan line with id {0}.</value></data>
+  <data name="order_exceeds_plan_line" xml:space="preserve"><value>Production orders can't add up to more than their plan line's quantity.</value></data>
+  <data name="invalid_order_dates" xml:space="preserve"><value>A production order can't finish before it starts.</value></data>
+  <data name="responsible_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be responsible for a production order.</value></data>
+  <data name="order_not_planned" xml:space="preserve"><value>Production order {0} isn't planned, so it can't be released.</value></data>
+  <data name="order_not_released" xml:space="preserve"><value>Production order {0} isn't released, so it can't start.</value></data>
+  <data name="order_not_in_progress" xml:space="preserve"><value>Production order {0} isn't in progress.</value></data>
+  <data name="order_finished" xml:space="preserve"><value>Production order {0} is already completed or cancelled.</value></data>
+  <data name="nothing_received" xml:space="preserve"><value>Nothing has been received from production order {0} yet, so it can't be completed.</value></data>
+  <data name="finish_before_start" xml:space="preserve"><value>A production order can't finish before it started.</value></data>
+  <data name="order_operation_not_found" xml:space="preserve"><value>Production order {0} has no operation with id {1}.</value></data>
+  <data name="operation_not_waiting" xml:space="preserve"><value>Operation {0} has already started.</value></data>
+  <data name="operation_not_started" xml:space="preserve"><value>Operation {0} hasn't started, or is already completed.</value></data>
 </root>

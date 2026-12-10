@@ -1,0 +1,302 @@
+using System.Net;
+using System.Net.Http.Json;
+using Erp.Core.Features.Items;
+using Erp.IntegrationTests.Infrastructure;
+using Erp.Manufacturing.Features.Boms;
+using Erp.Manufacturing.Features.Orders;
+using Erp.Manufacturing.Features.Plans;
+using Erp.Shared.Contracts.Manufacturing;
+using Erp.Shared.Users;
+
+namespace Erp.IntegrationTests.Manufacturing;
+
+/// <summary>
+/// Production orders: created from approved plans (MFG-9 to MFG-12), statuses in a fixed order (MFG-13), operations,
+/// and handing orders over (HR-7, through IProductionOrderQueries).
+/// </summary>
+public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
+{
+    private readonly HttpClient production = api.LoginAs(ErpRoles.Production);
+    private readonly HttpClient admin = api.LoginAs(ErpRoles.Admin);
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// A table made of half a pack of screws and 0.1 m3 of wood (10% scrap), cut and assembled; its BOM and routing are
+    /// approved from January 2027. An approved plan makes 10 tables from 1 to 10 February 2027.
+    /// </summary>
+    private async Task<(ItemDetails Table, int BomId, int PlanId, int LineId)> ApprovedPlanAsync()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var screws = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "PACK");
+        var wood = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
+        var bom = await production.NewBomAsync(table.ItemId, new DateOnly(2027, 1, 1));
+        await (await production.AddLineAsync(bom.BomId, screws.ItemId, 0.5m)).ReadAsync<BomDetails>();
+        await (await production.AddLineAsync(bom.BomId, wood.ItemId, 0.1m, 10)).ReadAsync<BomDetails>();
+        await (await production.ApproveAsync(bom.BomId)).ReadAsync<BomDetails>();
+        await production.RoutingAsync(table.ItemId, [await WorkCenterAsync("WC-KESIM"), await WorkCenterAsync("WC-MONTAJ")], approve: true);
+        var plan = await production.NewPlanAsync();
+        var line = (await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 10)).ReadAsync<PlanDetails>()).Lines.Single();
+        await (await production.PostWithKeyAsync($"/api/production-plans/{plan.PlanId}/approve", new { })).ReadAsync<PlanDetails>();
+        return (table, bom.BomId, plan.PlanId, line.PlanLineId);
+    }
+
+    [Fact]
+    public async Task Production_creates_an_order_for_part_of_an_approved_plan_line()
+    {
+        var (table, bomId, planId, lineId) = await ApprovedPlanAsync();
+
+        var created = await CreateAsync(lineId, 3);
+        var order = await created.ReadAsync<ProductionOrderDetails>();
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal($"/api/production-orders/{order.ProductionOrderId}", created.Headers.Location?.AbsolutePath);
+        Assert.Matches("^UE-2027-[0-9]{4}$", order.OrderNo);
+        Assert.Equal(("PLANNED", "Planned", planId, table.ItemId, bomId, "A"), (order.Status, order.StatusLabel, order.PlanId, order.ItemId, order.BomId, order.RoutingRevision));
+        Assert.Equal((new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 10), await EmployeeIdAsync()), (order.PlannedStartDate, order.PlannedFinishDate, order.ResponsibleEmployeeId));
+        // 3 tables need 1.5 packs of screws, rounded up to whole packs, and 3 x 0.1 x 1.1 = 0.33 m3 of wood (MFG-15).
+        Assert.Equal([("PACK", 2m, 0m), ("M3", 0.33m, 0m)], order.Components.Select(component => (component.UnitCode, component.RequiredQuantity, component.IssuedQuantity)));
+        // Each step: 15 minutes to set up, 4.5 minutes a table.
+        Assert.Equal([(10, 15m, 13.5m, "WAITING", "Waiting"), (20, 15m, 13.5m, "WAITING", "Waiting")],
+            order.Operations.Select(operation => (operation.OperationNo, operation.PlannedSetupMinutes, operation.PlannedRunMinutes, operation.Status, operation.StatusLabel)));
+        Assert.Equal(3m, await AssignedAsync(lineId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task The_quantity_is_whole_for_pieces_and_the_line_must_exist()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+
+        await (await CreateAsync(lineId, 2.5m)).AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        await (await CreateAsync(999_999, 1)).AssertProblemAsync(HttpStatusCode.BadRequest, "unknown_plan_line");
+        Assert.Equal(0m, await AssignedAsync(lineId));
+    }
+
+    // MFG-12: production starts only from an approved plan.
+
+    [Fact]
+    [Trait("Rule", "MFG-12")]
+    public async Task Production_order_from_a_plan_that_is_not_approved()
+    {
+        var (table, _, planId, _) = await ApprovedPlanAsync();
+        var draft = await production.NewPlanAsync();
+        var draftLine = (await (await production.AddPlanLineAsync(draft.PlanId, table.ItemId, 5)).ReadAsync<PlanDetails>()).Lines.Single();
+        var closedLine = (await production.GetPlanAsync(planId)).Lines.Single();
+        await (await production.PostWithKeyAsync($"/api/production-plans/{planId}/close", new { })).ReadAsync<PlanDetails>();
+
+        await (await CreateAsync(draftLine.PlanLineId, 1)).AssertProblemAsync(HttpStatusCode.Conflict, "plan_not_approved");
+        await (await CreateAsync(closedLine.PlanLineId, 1)).AssertProblemAsync(HttpStatusCode.Conflict, "plan_not_approved");
+        await api.AssertConsistentAsync();
+    }
+
+    // MFG-10: production orders that aren't cancelled can't exceed the plan line quantity.
+
+    [Fact]
+    [Trait("Rule", "MFG-10")]
+    public async Task Production_orders_above_plan_line_quantity()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+
+        await (await CreateAsync(lineId, 7)).ReadAsync<ProductionOrderDetails>();
+        var tooMany = await CreateAsync(lineId, 4);
+
+        await tooMany.AssertProblemAsync(HttpStatusCode.Conflict, "order_exceeds_plan_line");
+        Assert.Equal(7m, await AssignedAsync(lineId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-10")]
+    public async Task Orders_at_once_take_no_more_than_the_plan_line_has()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync(); // 10 tables
+
+        var responses = await Http.ParallelAsync(20, _ => CreateAsync(lineId, 1));
+
+        var created = responses.Where(response => response.StatusCode == HttpStatusCode.Created).ToList();
+        Assert.Equal(10, created.Count);
+        foreach (var refused in responses.Except(created))
+        {
+            await refused.AssertProblemAsync(HttpStatusCode.Conflict, "order_exceeds_plan_line");
+        }
+        Assert.Equal(10, (await Task.WhenAll(created.Select(response => response.ReadAsync<ProductionOrderDetails>()))).Select(order => order.OrderNo).Distinct().Count());
+        Assert.Equal(10m, await AssignedAsync(lineId));
+        await api.AssertConsistentAsync();
+    }
+
+    // MFG-9: an order uses an approved routing and a BOM approved and in effect on its planned start.
+
+    [Fact]
+    [Trait("Rule", "MFG-9")]
+    public async Task Production_order_with_a_draft_BOM()
+    {
+        var (_, bomId, _, lineId) = await ApprovedPlanAsync();
+        await (await production.MakeObsoleteAsync(bomId)).ReadAsync<BomDetails>(); // no order needs it yet
+        await (await production.NewRevisionAsync(bomId, new DateOnly(2027, 1, 1))).ReadAsync<BomDetails>(); // a draft only
+
+        var response = await CreateAsync(lineId, 1);
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
+        Assert.Equal(0m, await AssignedAsync(lineId));
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-9")]
+    public async Task Production_order_without_an_approved_routing_or_before_its_BOM()
+    {
+        var (table, _, _, lineId) = await ApprovedPlanAsync();
+
+        var beforeBom = await CreateAsync(lineId, 1, start: new DateOnly(2026, 12, 20)); // the BOM is in effect from January
+        var routing = await api.QueryAsync<int>("SELECT routing_id FROM engineering.routing WHERE item_id = $1 AND status = 'APPROVED'", table.ItemId);
+        await (await production.MakeRoutingObsoleteAsync(routing)).ReadAsync<object>();
+        var noRouting = await CreateAsync(lineId, 1);
+
+        await beforeBom.AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
+        await noRouting.AssertProblemAsync(HttpStatusCode.Conflict, "no_approved_routing");
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-9")]
+    public async Task The_BOM_an_order_uses_is_neither_ended_nor_retired()
+    {
+        var (_, bomId, _, lineId) = await ApprovedPlanAsync();
+        await (await CreateAsync(lineId, 2)).ReadAsync<ProductionOrderDetails>(); // starts 1 February 2027
+
+        var retire = await production.MakeObsoleteAsync(bomId);
+        var next = await (await production.NewRevisionAsync(bomId, new DateOnly(2027, 1, 15))).ReadAsync<BomDetails>();
+        var replace = await production.ApproveAsync(next.BomId); // would end A on 14 January
+
+        await retire.AssertProblemAsync(HttpStatusCode.Conflict, "bom_in_use");
+        await replace.AssertProblemAsync(HttpStatusCode.Conflict, "bom_in_use");
+    }
+
+    // MFG-13: statuses change in a fixed order; starting needs a start date and completing a finish date.
+
+    [Fact]
+    [Trait("Rule", "MFG-13")]
+    public async Task Status_changes_follow_a_fixed_order()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+        var order = await (await CreateAsync(lineId, 2)).ReadAsync<ProductionOrderDetails>();
+        var id = order.ProductionOrderId;
+
+        await (await Act(id, "start")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_released");
+        await (await Act(id, "complete")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_in_progress");
+        var released = await (await Act(id, "release")).ReadAsync<ProductionOrderDetails>();
+        await (await Act(id, "release")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_planned");
+        await (await Act(id, "start", new DateOnly(2099, 1, 1))).AssertProblemAsync(HttpStatusCode.BadRequest, "posting_date_in_future");
+        var started = await (await Act(id, "start", new DateOnly(2026, 12, 1))).ReadAsync<ProductionOrderDetails>();
+        // Completing needs something received: receipts come with M3c, which tests completing an order.
+        await (await Act(id, "complete")).AssertProblemAsync(HttpStatusCode.Conflict, "nothing_received");
+
+        Assert.Equal(("RELEASED", "Released"), (released.Status, released.StatusLabel));
+        Assert.Equal(("IN_PROGRESS", (DateOnly?)new DateOnly(2026, 12, 1)), (started.Status, started.ActualStartDate));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-13")]
+    public async Task A_completed_order_is_not_reopened()
+    {
+        // Sample data: UE-2026-0001 is completed.
+        var id = await api.QueryAsync<int>("SELECT production_order_id FROM production.production_order WHERE order_no = 'UE-2026-0001'");
+
+        await (await Act(id, "release")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_planned");
+        await (await Act(id, "start")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_released");
+        await (await Act(id, "complete")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_in_progress");
+    }
+
+    [Fact]
+    public async Task Operations_are_started_and_completed_once_the_order_is_in_progress()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+        var order = await (await CreateAsync(lineId, 2)).ReadAsync<ProductionOrderDetails>();
+        var (id, cut) = (order.ProductionOrderId, order.Operations[0].OrderOperationId);
+
+        await (await Operation(id, cut, "start")).AssertProblemAsync(HttpStatusCode.Conflict, "order_not_in_progress");
+        await (await Act(id, "release")).ReadAsync<ProductionOrderDetails>();
+        await (await Act(id, "start")).ReadAsync<ProductionOrderDetails>();
+        await (await Operation(id, cut, "complete")).AssertProblemAsync(HttpStatusCode.Conflict, "operation_not_started");
+        var started = (await (await Operation(id, cut, "start")).ReadAsync<ProductionOrderDetails>()).Operations[0];
+        await (await Operation(id, cut, "start")).AssertProblemAsync(HttpStatusCode.Conflict, "operation_not_waiting");
+        var completed = (await (await Operation(id, cut, "complete")).ReadAsync<ProductionOrderDetails>()).Operations[0];
+        await (await Operation(id, 999_999, "start")).AssertProblemAsync(HttpStatusCode.NotFound, "order_operation_not_found");
+
+        Assert.Equal(("IN_PROGRESS", "In progress", (int?)await EmployeeIdAsync()), (started.Status, started.StatusLabel, started.OperatorId));
+        Assert.Equal("COMPLETED", completed.Status);
+        await api.AssertConsistentAsync();
+    }
+
+    // HR-7 is HR's rule: these tests check what P2M gives HR for it.
+
+    [Fact]
+    public async Task HR_sees_an_employees_open_orders_and_production_hands_them_over()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+        var leaving = await api.CreateEmployeeAsync();
+        var successor = await api.CreateEmployeeAsync();
+        var order = await (await CreateAsync(lineId, 2, responsible: leaving)).ReadAsync<ProductionOrderDetails>();
+
+        var before = await OpenOrdersAsync(leaving);
+        var handedOver = await (await production.PutAsJsonAsync($"/api/production-orders/{order.ProductionOrderId}/responsible",
+            new ResponsibleRequest(successor), Cancel)).ReadAsync<ProductionOrderDetails>();
+
+        Assert.Equal([(order.ProductionOrderId, order.OrderNo, "PLANNED")], before.Select(open => (open.Id, open.OrderNo, open.Status)));
+        Assert.Equal(successor, handedOver.ResponsibleEmployeeId);
+        Assert.Empty(await OpenOrdersAsync(leaving));
+        Assert.Equal([order.ProductionOrderId], (await OpenOrdersAsync(successor)).Select(open => open.Id));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Orders_go_only_to_active_employees_and_finished_ones_stay_put()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+        var inactive = await api.CreateEmployeeAsync(isActive: false, employmentStatus: "SUSPENDED"); // inactive, consistently with HR
+        var order = await (await CreateAsync(lineId, 2)).ReadAsync<ProductionOrderDetails>();
+        var completed = await api.QueryAsync<int>("SELECT production_order_id FROM production.production_order WHERE order_no = 'UE-2026-0001'");
+
+        await (await CreateAsync(lineId, 1, responsible: inactive)).AssertProblemAsync(HttpStatusCode.Conflict, "responsible_not_active");
+        await (await production.PutAsJsonAsync($"/api/production-orders/{order.ProductionOrderId}/responsible", new ResponsibleRequest(inactive), Cancel))
+            .AssertProblemAsync(HttpStatusCode.Conflict, "responsible_not_active");
+        await (await production.PutAsJsonAsync($"/api/production-orders/{completed}/responsible", new ResponsibleRequest(await EmployeeIdAsync()), Cancel))
+            .AssertProblemAsync(HttpStatusCode.Conflict, "order_finished");
+        Assert.Equal(2m, await AssignedAsync(lineId));
+    }
+
+    [Theory]
+    [InlineData(ErpRoles.Sales)]
+    [InlineData(ErpRoles.HR)]
+    public async Task Only_production_and_admins_write_production_orders(string role)
+    {
+        var client = api.LoginAs(role);
+
+        var write = await client.PostWithKeyAsync("/api/production-orders", new NewOrderRequest(1, 1, null, null, null));
+        var read = await client.GetAsync("/api/production-orders?status=PLANNED", Cancel);
+
+        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
+    private Task<HttpResponseMessage> CreateAsync(int lineId, decimal quantity, DateOnly? start = null, int? responsible = null) =>
+        production.PostWithKeyAsync("/api/production-orders", new NewOrderRequest(lineId, quantity, start, start?.AddDays(5), responsible));
+
+    private Task<HttpResponseMessage> Act(int orderId, string action, DateOnly? on = null) =>
+        production.PostWithKeyAsync($"/api/production-orders/{orderId}/{action}", new OrderDateRequest(on));
+
+    private Task<HttpResponseMessage> Operation(int orderId, int operationId, string action) =>
+        production.PostWithKeyAsync($"/api/production-orders/{orderId}/operations/{operationId}/{action}", new { });
+
+    private async Task<IReadOnlyList<OpenProductionOrder>> OpenOrdersAsync(int employeeId) =>
+        (await production.GetFromJsonAsync<IReadOnlyList<OpenProductionOrder>>($"/test/manufacturing/open-orders/{employeeId}", Cancel))!;
+
+    private Task<decimal> AssignedAsync(int lineId) =>
+        api.QueryAsync<decimal>("SELECT assigned_quantity FROM planning.production_plan_line WHERE production_plan_line_id = $1", lineId);
+
+    private Task<int> WorkCenterAsync(string code) =>
+        api.QueryAsync<int>("SELECT work_center_id FROM engineering.work_center WHERE work_center_code = $1", code);
+
+    private Task<int> EmployeeIdAsync() =>
+        api.QueryAsync<int>("SELECT employee_id FROM core.employee WHERE employee_no = $1", Erp.Core.Accounts.DevelopmentUsers.For(ErpRoles.Production).EmployeeNo);
+}

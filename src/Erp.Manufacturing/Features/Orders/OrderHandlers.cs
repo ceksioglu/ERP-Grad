@@ -1,0 +1,276 @@
+using System.Globalization;
+using Erp.Manufacturing.Data;
+using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Engineering;
+using Erp.Manufacturing.Features.Plans;
+using Erp.Shared.Commands;
+using Erp.Shared.Errors;
+using Erp.Shared.Rules;
+using Erp.Shared.Users;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Manufacturing.Features.Orders;
+
+/// <summary>Statuses of production orders and their operations.</summary>
+internal static class OrderStatus
+{
+    public const string Planned = "PLANNED";
+    public const string Released = "RELEASED";
+    public const string InProgress = "IN_PROGRESS";
+    public const string Completed = "COMPLETED";
+    public const string Cancelled = "CANCELLED";
+
+    public const string Waiting = "WAITING";
+
+    public static string Label(string status) => Erp.Shared.Resources.Labels.Get("production_order_status", status);
+
+    public static string OperationLabel(string status) => Erp.Shared.Resources.Labels.Get("operation_status", status);
+}
+
+/// <summary>
+/// Production orders: creating them from approved plans (MFG-9 to MFG-12), their statuses in a fixed order (MFG-13),
+/// their operations, and handing them over (HR-7).
+/// </summary>
+internal sealed class OrderHandlers(
+    ManufacturingDbContext db, ProductionOrderQueries queries, ICurrentUser user, IEmployeeStatus employees, IPostingRules rules, TimeProvider time) :
+    ICommandHandler<CreateOrder, ProductionOrderDetails>,
+    ICommandHandler<ReleaseOrder, ProductionOrderDetails>,
+    ICommandHandler<StartOrder, ProductionOrderDetails>,
+    ICommandHandler<CompleteOrder, ProductionOrderDetails>,
+    ICommandHandler<HandOverOrder, ProductionOrderDetails>,
+    ICommandHandler<StartOperation, ProductionOrderDetails>,
+    ICommandHandler<CompleteOperation, ProductionOrderDetails>
+{
+    private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    public async Task<ProductionOrderDetails> HandleAsync(CreateOrder command, CancellationToken cancellationToken)
+    {
+        var request = command.Order;
+        var line = await db.ProductionPlanLines.AsNoTracking()
+                .SingleOrDefaultAsync(line => line.ProductionPlanLineId == request.ProductionPlanLineId, cancellationToken)
+            ?? throw new ErpException(ManufacturingErrors.UnknownPlanLine, request.ProductionPlanLineId!.Value);
+        // MFG-12: production starts only from an approved plan. FOR SHARE: the plan can't be closed meanwhile.
+        var plan = (await db.ProductionPlans
+                .FromSql($"SELECT * FROM planning.production_plan WHERE production_plan_id = {line.ProductionPlanId} FOR SHARE")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)).Single();
+        if (plan.Status != PlanStatus.Approved)
+        {
+            throw new ErpException(ManufacturingErrors.PlanNotApproved, plan.PlanNo);
+        }
+        var item = await db.ManufacturableItemAsync(line.ItemId, cancellationToken); // MFG-1
+        await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(item.ItemId, request.PlannedQuantity)], cancellationToken); // CORE-6
+        var (start, finish) = (request.PlannedStartDate ?? line.PlannedStartDate, request.PlannedFinishDate ?? line.PlannedFinishDate);
+        if (finish < start)
+        {
+            throw new ErpException(ManufacturingErrors.InvalidOrderDates);
+        }
+        var responsible = request.ResponsibleEmployeeId ?? user.EmployeeId;
+        if (request.ResponsibleEmployeeId is { } named && !await employees.IsActiveAsync(named, cancellationToken))
+        {
+            throw new ErpException(ManufacturingErrors.ResponsibleNotActive, named);
+        }
+
+        // MFG-9: the BOM approved and in effect on the planned start, and the item's approved routing. FOR SHARE: they
+        // can't be ended, retired or replaced until this commits; after that, they refuse while the order needs them.
+        var bom = (await db.Boms
+                .FromSql($"""
+                    SELECT * FROM engineering.bom
+                    WHERE item_id = {item.ItemId} AND status = 'APPROVED' AND effective_from <= {start} AND (effective_to IS NULL OR effective_to >= {start})
+                    FOR SHARE
+                    """)
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)).SingleOrDefault()
+            ?? throw new ErpException(ManufacturingErrors.NoBomInEffect, item.ItemCode, Quantities.Day(start));
+        var routing = (await db.Routings
+                .FromSql($"SELECT * FROM engineering.routing WHERE item_id = {item.ItemId} AND status = 'APPROVED' ORDER BY routing_id FOR SHARE")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)).FirstOrDefault()
+            ?? throw new ErpException(ManufacturingErrors.NoApprovedRouting, item.ItemCode);
+
+        // MFG-10: the plan line's running total, in SQL. assigned_within_planned turns too much into 409.
+        await db.ProductionPlanLines.Where(row => row.ProductionPlanLineId == line.ProductionPlanLineId)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.AssignedQuantity, row => row.AssignedQuantity + request.PlannedQuantity), cancellationToken);
+
+        // MFG-11 and MFG-15: components and operations come from the order's own BOM and routing.
+        var parts = await db.BomLines.AsNoTracking().Where(part => part.BomId == bom.BomId).OrderBy(part => part.LineNo)
+            .Select(part => new { part.ComponentItemId, part.QuantityPer, part.ScrapPercent, part.ComponentItem })
+            .ToListAsync(cancellationToken);
+        var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
+        var steps = await db.RoutingOperations.AsNoTracking().Where(step => step.RoutingId == routing.RoutingId).OrderBy(step => step.OperationNo)
+            .ToListAsync(cancellationToken);
+        var order = new ProductionOrder
+        {
+            OrderNo = await NextOrderNoAsync(start.Year, cancellationToken),
+            ProductionPlanLineId = line.ProductionPlanLineId,
+            ItemId = item.ItemId,
+            BomId = bom.BomId,
+            RoutingId = routing.RoutingId,
+            PlannedQuantity = request.PlannedQuantity,
+            Status = OrderStatus.Planned,
+            PlannedStartDate = start,
+            PlannedFinishDate = finish,
+            ResponsibleEmployeeId = responsible,
+            ProductionOrderComponents = [.. parts.Select(part => new ProductionOrderComponent
+            {
+                BomId = bom.BomId,
+                ComponentItemId = part.ComponentItemId,
+                RequiredQuantity = Quantities.RoundUp(
+                    request.PlannedQuantity / bom.BaseQuantity * part.QuantityPer * (1 + part.ScrapPercent / 100), part.ComponentItem, fractions),
+            })],
+            ProductionOrderOperations = [.. steps.Select(step => new ProductionOrderOperation
+            {
+                RoutingId = routing.RoutingId,
+                RoutingOperationId = step.RoutingOperationId,
+                PlannedSetupMinutes = step.SetupMinutes,
+                PlannedRunMinutes = decimal.Round(step.RunMinutesPerUnit * request.PlannedQuantity, 2, MidpointRounding.AwayFromZero),
+                Status = OrderStatus.Waiting,
+            })],
+        };
+        db.ProductionOrders.Add(order);
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    public async Task<ProductionOrderDetails> HandleAsync(ReleaseOrder command, CancellationToken cancellationToken)
+    {
+        var order = await LockOrderAsync(command.ProductionOrderId, cancellationToken);
+        Ensure(order, OrderStatus.Planned, ManufacturingErrors.OrderNotPlanned); // MFG-13
+        order.Status = OrderStatus.Released;
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    public async Task<ProductionOrderDetails> HandleAsync(StartOrder command, CancellationToken cancellationToken)
+    {
+        var order = await LockOrderAsync(command.ProductionOrderId, cancellationToken);
+        Ensure(order, OrderStatus.Released, ManufacturingErrors.OrderNotReleased); // MFG-13
+        var startedOn = command.StartedOn ?? Today;
+        rules.EnsureNotInFuture(startedOn); // CORE-7
+        order.Status = OrderStatus.InProgress;
+        order.ActualStartDate = startedOn; // starting needs a start date
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    public async Task<ProductionOrderDetails> HandleAsync(CompleteOrder command, CancellationToken cancellationToken)
+    {
+        var order = await LockOrderAsync(command.ProductionOrderId, cancellationToken); // receipts lock it too, so none slips in
+        Ensure(order, OrderStatus.InProgress, ManufacturingErrors.OrderNotInProgress); // MFG-13: completed orders aren't reopened
+        if (order.ReceivedQuantity == 0)
+        {
+            throw new ErpException(ManufacturingErrors.NothingReceived, order.OrderNo);
+        }
+        var finishedOn = command.FinishedOn ?? Today;
+        rules.EnsureNotInFuture(finishedOn); // CORE-7
+        if (finishedOn < order.ActualStartDate)
+        {
+            throw new ErpException(ManufacturingErrors.FinishBeforeStart);
+        }
+        order.Status = OrderStatus.Completed;
+        order.ActualFinishDate = finishedOn; // completing needs a finish date
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    public async Task<ProductionOrderDetails> HandleAsync(HandOverOrder command, CancellationToken cancellationToken)
+    {
+        var order = await LockOrderAsync(command.ProductionOrderId, cancellationToken);
+        if (!ProductionOrderStatus.Unfinished.Contains(order.Status))
+        {
+            throw new ErpException(ManufacturingErrors.OrderFinished, order.OrderNo);
+        }
+        if (!await employees.IsActiveAsync(command.EmployeeId, cancellationToken)) // locks the employee, so HR can't make them leave meanwhile
+        {
+            throw new ErpException(ManufacturingErrors.ResponsibleNotActive, command.EmployeeId);
+        }
+        order.ResponsibleEmployeeId = command.EmployeeId;
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    public async Task<ProductionOrderDetails> HandleAsync(StartOperation command, CancellationToken cancellationToken)
+    {
+        var (order, operation) = await OperationAsync(command.ProductionOrderId, command.OrderOperationId, cancellationToken);
+        if (operation.Status != OrderStatus.Waiting)
+        {
+            throw new ErpException(ManufacturingErrors.OperationNotWaiting, await OperationNameAsync(operation, cancellationToken));
+        }
+        operation.Status = OrderStatus.InProgress;
+        operation.OperatorId = user.EmployeeId;
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    public async Task<ProductionOrderDetails> HandleAsync(CompleteOperation command, CancellationToken cancellationToken)
+    {
+        var (order, operation) = await OperationAsync(command.ProductionOrderId, command.OrderOperationId, cancellationToken);
+        if (operation.Status != OrderStatus.InProgress)
+        {
+            throw new ErpException(ManufacturingErrors.OperationNotStarted, await OperationNameAsync(operation, cancellationToken));
+        }
+        operation.Status = OrderStatus.Completed;
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
+    }
+
+    /// <summary>
+    /// An operation of an order in progress, locked for changing. The order is locked FOR SHARE, so it can't be
+    /// completed meanwhile. Operations are only recorded: they don't hold up receipts or completing the order.
+    /// </summary>
+    private async Task<(ProductionOrder Order, ProductionOrderOperation Operation)> OperationAsync(int orderId, int operationId, CancellationToken cancellationToken)
+    {
+        var order = (await db.ProductionOrders
+                .FromSql($"SELECT * FROM production.production_order WHERE production_order_id = {orderId} FOR SHARE")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken)).SingleOrDefault()
+            ?? throw new ErpException(ManufacturingErrors.ProductionOrderNotFound, orderId);
+        var operation = (await db.ProductionOrderOperations
+                .FromSql($"SELECT * FROM production.production_order_operation WHERE production_order_operation_id = {operationId} AND production_order_id = {orderId} FOR NO KEY UPDATE")
+                .ToListAsync(cancellationToken)).SingleOrDefault()
+            ?? throw new ErpException(ManufacturingErrors.OrderOperationNotFound, orderId, operationId);
+        Ensure(order, OrderStatus.InProgress, ManufacturingErrors.OrderNotInProgress);
+        return (order, operation);
+    }
+
+    private Task<string> OperationNameAsync(ProductionOrderOperation operation, CancellationToken cancellationToken) =>
+        db.RoutingOperations.Where(step => step.RoutingOperationId == operation.RoutingOperationId).Select(step => step.OperationName).SingleAsync(cancellationToken);
+
+    private static void Ensure(ProductionOrder order, string status, ErpError otherwise)
+    {
+        if (order.Status != status)
+        {
+            throw new ErpException(otherwise, order.OrderNo);
+        }
+    }
+
+    private async Task<ProductionOrder> LockOrderAsync(int orderId, CancellationToken cancellationToken) =>
+        await db.LockOrderAsync(orderId, cancellationToken);
+
+    /// <summary>
+    /// The next order number of the planned start's year: UE-2027-0001, UE-2027-0002, … continuing the sample data's
+    /// series. Orders being created take turns, so two never get the same number.
+    /// </summary>
+    private async Task<string> NextOrderNoAsync(int year, CancellationToken cancellationToken)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext('production.order numbers'))", cancellationToken);
+        var prefix = $"UE-{year:D4}-";
+        var used = await db.ProductionOrders.Where(order => order.OrderNo.StartsWith(prefix)).Select(order => order.OrderNo).ToListAsync(cancellationToken);
+        var last = used
+            .Where(no => no.Length == prefix.Length + 4 && no[prefix.Length..].All(char.IsAsciiDigit))
+            .Select(no => int.Parse(no[prefix.Length..], CultureInfo.InvariantCulture))
+            .DefaultIfEmpty(0)
+            .Max();
+        return $"{prefix}{last + 1:D4}";
+    }
+}
+
+internal static class OrderRows
+{
+    /// <summary>Loads a production order for changing and locks it until the command ends. 404 production_order_not_found.</summary>
+    public static async Task<ProductionOrder> LockOrderAsync(this ManufacturingDbContext db, int orderId, CancellationToken cancellationToken) =>
+        (await db.ProductionOrders
+            .FromSql($"SELECT * FROM production.production_order WHERE production_order_id = {orderId} FOR NO KEY UPDATE")
+            .ToListAsync(cancellationToken)).SingleOrDefault()
+        ?? throw new ErpException(ManufacturingErrors.ProductionOrderNotFound, orderId);
+}
