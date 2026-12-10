@@ -36,4 +36,7 @@
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Warehouse</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Individual</value></data>
   <data name="customer_type.CORPORATE" xml:space="preserve"><value>Corporate</value></data>
+  <data name="sales_order_status.DRAFT" xml:space="preserve"><value>Draft</value></data>
+  <data name="sales_order_status.CONFIRMED" xml:space="preserve"><value>Confirmed</value></data>
+  <data name="sales_order_status.CANCELLED" xml:space="preserve"><value>Cancelled</value></data>
 </root>
