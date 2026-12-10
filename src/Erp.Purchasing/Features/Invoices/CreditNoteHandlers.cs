@@ -82,6 +82,10 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             throw new ErpException(PurchasingErrors.CreditNoteAlreadyReversed);
         }
         var amount = original.SubtotalAmount + original.TaxAmount;
+        if (invoice.RefundedAmount > Math.Max(invoice.PaidAmount + invoice.CreditedAmount - amount - invoice.SubtotalAmount - invoice.TaxAmount, 0))
+        {
+            throw new ErpException(PurchasingErrors.ReversalLeavesRefund, invoice.InvoiceNo); // PUR-19
+        }
         await db.SupplierInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.CreditedAmount, i => i.CreditedAmount - amount), cancellationToken);
         var reversal = new SupplierCreditNote

@@ -142,6 +142,15 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
             var invoice = db.SupplierInvoices.Where(i => i.InvoiceId == allocation.InvoiceId);
             if (original.PaymentType == "PAYMENT")
             {
+                // A refund only gives back an overpayment: taking the payment back first would leave it unexplained.
+                var current = await db.SupplierInvoices
+                    .FromSql($"SELECT * FROM purchasing.supplier_invoice WHERE invoice_id = {allocation.InvoiceId} FOR NO KEY UPDATE")
+                    .AsNoTracking()
+                    .SingleAsync(cancellationToken);
+                if (current.RefundedAmount > Math.Max(current.PaidAmount - allocation.Amount + current.CreditedAmount - current.SubtotalAmount - current.TaxAmount, 0))
+                {
+                    throw new ErpException(PurchasingErrors.ReversalLeavesRefund, current.InvoiceNo);
+                }
                 await invoice.ExecuteUpdateAsync(set => set.SetProperty(i => i.PaidAmount, i => i.PaidAmount - allocation.Amount), cancellationToken);
             }
             else

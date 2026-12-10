@@ -276,4 +276,26 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await refused.AssertProblemAsync(HttpStatusCode.Conflict, "purchase_order_has_invoices");
         Assert.Equal("CANCELLED", (await cancelled.ReadAsync<OrderDetails>()).Status);
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-19")]
+    public async Task A_refunded_overpayment_is_reversed_before_what_caused_it()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var invoice = await data.ApprovedInvoiceAsync(receipt); // 1440.00
+        var payment = await (await data.PayAsync(invoice.InvoiceId, 1440)).ReadAsync<PaymentDetails>();
+        var note = await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes",
+            new { creditNoteNo = "CN-1", issuedOn = Today, reason = "Price", subtotalAmount = 100, taxAmount = 20 })).ReadAsync<CreditNoteDetails>();
+        var refund = await (await data.PayAsync(invoice.InvoiceId, 120, type: "REFUND")).ReadAsync<PaymentDetails>();
+
+        var paymentFirst = await PostAsync($"/api/supplier-payments/{payment.PaymentId}/reverse");
+        var noteFirst = await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes/{note.CreditNoteId}/reverse");
+        await (await PostAsync($"/api/supplier-payments/{refund.PaymentId}/reverse")).ReadAsync<PaymentDetails>();
+        var noteAfter = await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes/{note.CreditNoteId}/reverse");
+
+        await paymentFirst.AssertProblemAsync(HttpStatusCode.Conflict, "reversal_leaves_refund");
+        await noteFirst.AssertProblemAsync(HttpStatusCode.Conflict, "reversal_leaves_refund");
+        Assert.Equal(HttpStatusCode.Created, noteAfter.StatusCode);
+        await api.AssertConsistentAsync();
+    }
 }

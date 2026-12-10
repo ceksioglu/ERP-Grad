@@ -76,6 +76,7 @@ public static class PurchasingErrors
     public static readonly ErpError PaymentTypeInvalid = Error("payment_type_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError PaymentNotFound = Error("supplier_payment_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError PaymentAlreadyReversed = Error("supplier_payment_already_reversed", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReversalLeavesRefund = Error("reversal_leaves_refund", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentReversalFinal = Error("supplier_payment_reversal_final", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteNotFound = Error("credit_note_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError CreditNoteNumberTaken = Error("credit_note_number_taken", StatusCodes.Status409Conflict);

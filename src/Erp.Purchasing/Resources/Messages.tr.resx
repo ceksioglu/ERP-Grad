@@ -82,4 +82,5 @@
   <data name="return_before_receipt" xml:space="preserve"><value>Mallar, teslim alındıkları {1} tarihinden önce, {0} tarihinde iade edilemez.</value></data>
   <data name="requisition_line_already_ordered" xml:space="preserve"><value>{1} talebinin {0} numaralı satırı zaten {2} satın alma siparişinde.</value></data>
   <data name="purchase_order_has_invoices" xml:space="preserve"><value>{0} satın alma siparişinin iptal edilmemiş tedarikçi faturaları var; sipariş iptal edilemez. Önce faturaları iptal edin.</value></data>
+  <data name="reversal_leaves_refund" xml:space="preserve"><value>{0} tedarikçi faturasında, bu iptalden sonra fazla ödemeyi aşacak bir iade var. Önce iadeyi iptal edin.</value></data>
 </root>
