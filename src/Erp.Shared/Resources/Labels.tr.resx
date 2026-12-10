@@ -30,6 +30,8 @@
   <data name="movement_type.ADJUSTMENT_IN" xml:space="preserve"><value>Sayım fazlası</value></data>
   <data name="movement_type.REVERSAL_OUT" xml:space="preserve"><value>Giriş iptali</value></data>
   <data name="movement_type.REVERSAL_IN" xml:space="preserve"><value>Çıkış iptali</value></data>
+  <data name="customer_invoice_status.ISSUED" xml:space="preserve"><value>Düzenlendi</value></data>
+  <data name="customer_invoice_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
   <data name="location_type.STORE" xml:space="preserve"><value>Mağaza</value></data>
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Depo</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Bireysel</value></data>
