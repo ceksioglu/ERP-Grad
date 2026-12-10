@@ -72,6 +72,27 @@ public sealed class SalesInvoiceTests(ErpApi api) : IClassFixture<ErpApi>
         await AssertTotalsAsync(scenario, 1, 0.5m);
     }
 
+    [Fact, Trait("Rule", "SAL-11")]
+    public async Task A_shipped_zero_priced_line_can_be_invoiced_for_zero()
+    {
+        var scenario = await CreateOrderAsync(1, unitPrice: 0m, tax: 20m);
+        await ShipAsync(scenario, 0, 1m);
+
+        using var response = await client.PostWithKeyAsync(Path(scenario), Input([new(scenario.LineIds[0], 1m)]));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var invoice = await response.ReadAsync<InvoiceView>();
+        Assert.Equal("ISSUED", invoice.Status);
+        Assert.Equal(0m, invoice.SubtotalAmount);
+        Assert.Equal(0m, invoice.TaxAmount);
+        Assert.Equal(0m, invoice.TotalAmount);
+        var line = Assert.Single(invoice.Lines);
+        Assert.Equal(scenario.LineIds[0], line.OrderLineId);
+        Assert.Equal(1m, line.Quantity);
+        Assert.Equal(0m, await api.QueryAsync<decimal>(
+            "SELECT total_amount FROM sales.customer_invoice WHERE invoice_id=$1", invoice.InvoiceId));
+        await AssertTotalsAsync(scenario, 1, 1m);
+    }
+
     [Fact, Trait("Rule", "SAL-9"), Trait("Rule", "SAL-11")]
     public async Task Unshipped_goods_and_issue_dates_before_the_order_or_shipment_are_refused()
     {
