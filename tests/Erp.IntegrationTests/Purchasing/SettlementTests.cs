@@ -298,4 +298,24 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.Created, noteAfter.StatusCode);
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-18")]
+    public async Task A_return_can_be_credited_again_after_its_credit_note_is_reversed()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 2);
+        var invoice = await data.ApprovedInvoiceAsync(receipt);
+        var returned = await (await data.Purchasing.PostWithKeyAsync(
+            $"/api/goods-receipts/{receipt.ReceiptId}/lines/{receipt.Lines[0].ReceiptLineId}/returns", new { quantity = 1, reason = "Scratched" })).ReadAsync<ReturnDetails>();
+        var url = $"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes";
+        var note = await (await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = "CN-A", issuedOn = Today, reason = "Returned", subtotalAmount = 1200, taxAmount = 240, returnIds = new[] { returned.ReturnId } })).ReadAsync<CreditNoteDetails>();
+
+        await (await PostAsync($"{url}/{note.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
+        var again = await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = "CN-B", issuedOn = Today, reason = "Returned", subtotalAmount = 1200, taxAmount = 240, returnIds = new[] { returned.ReturnId } });
+
+        Assert.Equal([returned.ReturnId], (await again.ReadAsync<CreditNoteDetails>()).ReturnIds);
+        await api.AssertConsistentAsync();
+    }
 }

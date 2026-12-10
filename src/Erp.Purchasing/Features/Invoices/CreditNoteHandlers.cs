@@ -102,6 +102,9 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         };
         db.SupplierCreditNotes.Add(reversal);
         await db.SaveChangesAsync(cancellationToken);
+        // Its returns are no longer settled: a new credit note can take them (and the three-way match counts them again).
+        await db.PurchaseReturns.Where(r => r.CreditNoteId == original.CreditNoteId)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreditNoteId, (int?)null), cancellationToken);
         return await queries.GetCreditNoteAsync(invoice.InvoiceId, reversal.CreditNoteId, cancellationToken);
     }
 
