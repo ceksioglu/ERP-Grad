@@ -20,4 +20,22 @@
   <data name="invalid_bom_dates" xml:space="preserve"><value>Ürün ağacının geçerlilik bitişi başlangıcından önce olamaz.</value></data>
   <data name="quantity_must_be_positive" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
   <data name="invalid_scrap_percent" xml:space="preserve"><value>Fire oranı %0 veya daha fazla, %100'den az olmalıdır.</value></data>
+  <data name="work_center_not_found" xml:space="preserve"><value>{0} numaralı iş merkezi yok.</value></data>
+  <data name="work_center_code_taken" xml:space="preserve"><value>Bu kodu kullanan başka bir iş merkezi var.</value></data>
+  <data name="work_center_inactive" xml:space="preserve"><value>{0} iş merkezi artık kullanılmıyor.</value></data>
+  <data name="work_center_in_use" xml:space="preserve"><value>{0} iş merkezi kullanımdan kaldırılamaz: {1} rotasının {2} revizyonu hâlâ onu kullanıyor.</value></data>
+  <data name="unknown_department" xml:space="preserve"><value>{0} numaralı departman yok.</value></data>
+  <data name="department_inactive" xml:space="preserve"><value>{0} departmanı artık kullanılmıyor.</value></data>
+  <data name="invalid_capacity" xml:space="preserve"><value>İş merkezinin kapasitesi günde 0 saatten fazla, en çok 24 saat olmalıdır.</value></data>
+  <data name="invalid_hourly_rate" xml:space="preserve"><value>Saatlik ücret negatif olamaz.</value></data>
+  <data name="routing_not_found" xml:space="preserve"><value>{0} numaralı rota yok.</value></data>
+  <data name="operation_not_found" xml:space="preserve"><value>{0} numaralı rotada {1} numaralı operasyon yok.</value></data>
+  <data name="routing_not_draft" xml:space="preserve"><value>{0} rotasının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
+  <data name="routing_not_approved" xml:space="preserve"><value>{0} rotasının {1} revizyonu onaylı değil.</value></data>
+  <data name="routing_has_no_operations" xml:space="preserve"><value>{0} rotasının {1} revizyonunda operasyon yok; onaylanamaz.</value></data>
+  <data name="routing_in_use" xml:space="preserve"><value>{0} rotasının {1} revizyonu kullanımdan kaldırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
+  <data name="operation_no_taken" xml:space="preserve"><value>Rotada bu numaralı bir operasyon zaten var.</value></data>
+  <data name="invalid_operation_no" xml:space="preserve"><value>Operasyon numaraları sıfırdan büyük olmalıdır.</value></data>
+  <data name="invalid_minutes" xml:space="preserve"><value>Hazırlık ve işlem süreleri negatif olamaz.</value></data>
+  <data name="unknown_work_center" xml:space="preserve"><value>{0} numaralı iş merkezi yok.</value></data>
 </root>
