@@ -69,4 +69,10 @@
   <data name="order_operation_not_found" xml:space="preserve"><value>Production order {0} has no operation with id {1}.</value></data>
   <data name="operation_not_waiting" xml:space="preserve"><value>Operation {0} has already started.</value></data>
   <data name="operation_not_started" xml:space="preserve"><value>Operation {0} hasn't started, or is already completed.</value></data>
+  <data name="order_not_open_for_material" xml:space="preserve"><value>Material is issued to and returned from released or in-progress orders only, and production order {0} isn't one.</value></data>
+  <data name="material_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so material can't be issued or returned before that.</value></data>
+  <data name="component_not_in_order" xml:space="preserve"><value>That item isn't a component of this production order.</value></data>
+  <data name="issue_exceeds_requirement" xml:space="preserve"><value>That would issue more material than the production order requires.</value></data>
+  <data name="return_exceeds_issued" xml:space="preserve"><value>More {0} would come back than was issued to the order.</value></data>
+  <data name="order_has_receipts" xml:space="preserve"><value>Goods have been received from production order {0}, so it can't be cancelled. Complete it instead.</value></data>
 </root>

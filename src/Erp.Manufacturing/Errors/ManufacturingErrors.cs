@@ -88,6 +88,14 @@ public static class ManufacturingErrors
     public static readonly ErpError OperationNotWaiting = Error("operation_not_waiting", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNotStarted = Error("operation_not_started", StatusCodes.Status409Conflict);
 
+    // Material issues and returns, cancelling (MFG-14, MFG-15, MFG-21)
+    public static readonly ErpError OrderNotOpenForMaterial = Error("order_not_open_for_material", StatusCodes.Status409Conflict);
+    public static readonly ErpError MaterialBeforeStart = Error("material_before_start", StatusCodes.Status409Conflict);
+    public static readonly ErpError ComponentNotInOrder = Error("component_not_in_order", StatusCodes.Status400BadRequest);
+    public static readonly ErpError IssueExceedsRequirement = Error("issue_exceeds_requirement", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReturnExceedsIssued = Error("return_exceeds_issued", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderHasReceipts = Error("order_has_receipts", StatusCodes.Status409Conflict);
+
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>
@@ -113,6 +121,8 @@ public static class ManufacturingErrors
             ["production.production_order_planned_quantity_check"] = QuantityMustBePositive,
             ["production.order_planned_dates"] = InvalidOrderDates,
             ["production.order_actual_dates"] = FinishBeforeStart,
+            ["production.issued_within_required"] = IssueExceedsRequirement, // MFG-15
+            ["production.material_matches_order"] = ComponentNotInOrder,
         },
         Unmapped:
         [
@@ -149,5 +159,7 @@ public static class ManufacturingErrors
             "production.production_order_operation_planned_run_minutes_check", // worked out from the routing
             "production.production_order_operation_status_check", // statuses change only through start and complete
             "production.production_order_operation_production_order_id_routing_oper_key", // copied from a routing, which lists an operation once
+            "production.material_movement_movement_type_check", // always PROD_ISSUE or PROD_RETURN, set by the backend
+            "production.material_movement_movement_id_key", // IStockPosting posts a new movement for each issue and return
         ]);
 }
