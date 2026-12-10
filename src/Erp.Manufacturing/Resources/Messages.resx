@@ -20,4 +20,22 @@
   <data name="invalid_bom_dates" xml:space="preserve"><value>A BOM can't stop being in effect before it starts.</value></data>
   <data name="quantity_must_be_positive" xml:space="preserve"><value>Quantities must be greater than zero.</value></data>
   <data name="invalid_scrap_percent" xml:space="preserve"><value>Scrap must be at least 0% and less than 100%.</value></data>
+  <data name="work_center_not_found" xml:space="preserve"><value>There's no work centre with id {0}.</value></data>
+  <data name="work_center_code_taken" xml:space="preserve"><value>Another work centre already has this code.</value></data>
+  <data name="work_center_inactive" xml:space="preserve"><value>Work centre {0} is no longer in use.</value></data>
+  <data name="work_center_in_use" xml:space="preserve"><value>Work centre {0} can't be retired: revision {2} of the routing for {1} still uses it.</value></data>
+  <data name="unknown_department" xml:space="preserve"><value>There's no department with id {0}.</value></data>
+  <data name="department_inactive" xml:space="preserve"><value>Department {0} is no longer in use.</value></data>
+  <data name="invalid_capacity" xml:space="preserve"><value>A work centre's capacity must be more than 0 and at most 24 hours a day.</value></data>
+  <data name="invalid_hourly_rate" xml:space="preserve"><value>The hourly rate can't be negative.</value></data>
+  <data name="routing_not_found" xml:space="preserve"><value>There's no routing with id {0}.</value></data>
+  <data name="operation_not_found" xml:space="preserve"><value>Routing {0} has no operation with id {1}.</value></data>
+  <data name="routing_not_draft" xml:space="preserve"><value>Revision {1} of the routing for {0} isn't a draft, so it can't change. Create a new revision instead.</value></data>
+  <data name="routing_not_approved" xml:space="preserve"><value>Revision {1} of the routing for {0} isn't approved.</value></data>
+  <data name="routing_has_no_operations" xml:space="preserve"><value>Revision {1} of the routing for {0} has no operations, so it can't be approved.</value></data>
+  <data name="routing_in_use" xml:space="preserve"><value>Revision {1} of the routing for {0} can't be retired: production order {2} still needs it.</value></data>
+  <data name="operation_no_taken" xml:space="preserve"><value>The routing already has an operation with this number.</value></data>
+  <data name="invalid_operation_no" xml:space="preserve"><value>Operation numbers must be greater than zero.</value></data>
+  <data name="invalid_minutes" xml:space="preserve"><value>Setup and run times can't be negative.</value></data>
+  <data name="unknown_work_center" xml:space="preserve"><value>There's no work centre with id {0}.</value></data>
 </root>

@@ -19,5 +19,7 @@ public partial class WorkCenter
 
     public bool IsActive { get; set; }
 
+    public virtual Department Department { get; set; } = null!;
+
     public virtual ICollection<RoutingOperation> RoutingOperations { get; set; } = new List<RoutingOperation>();
 }

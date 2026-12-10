@@ -1,5 +1,6 @@
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Engineering;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Erp.Shared.Resources;
@@ -26,7 +27,7 @@ public sealed class BomQueries(ManufacturingDbContext db)
             .ToPageAsync(paging, cancellationToken);
         return new Paged<BomSummary>(
             [.. page.Items.Select(bom => new BomSummary(
-                bom.BomId, bom.ItemId, bom.ItemCode, bom.ItemName, bom.Revision, bom.Status, StatusLabel(bom.Status),
+                bom.BomId, bom.ItemId, bom.ItemCode, bom.ItemName, bom.Revision, bom.Status, EngineeringStatus.Label(bom.Status),
                 bom.BaseQuantity, bom.EffectiveFrom, bom.EffectiveTo, bom.LineCount))],
             page.Page, page.PageSize, page.Total);
     }
@@ -49,13 +50,10 @@ public sealed class BomQueries(ManufacturingDbContext db)
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(ManufacturingErrors.BomNotFound, bomId);
         return new BomDetails(
-            bom.BomId, bom.ItemId, bom.ItemCode, bom.ItemName, bom.Revision, bom.Status, StatusLabel(bom.Status),
+            bom.BomId, bom.ItemId, bom.ItemCode, bom.ItemName, bom.Revision, bom.Status, EngineeringStatus.Label(bom.Status),
             bom.BaseQuantity, bom.EffectiveFrom, bom.EffectiveTo, bom.ApprovedBy,
             [.. bom.Lines.Select(line => new BomLineDetails(
                 line.BomLineId, line.LineNo, line.ComponentItemId, line.ItemCode, line.ItemName, line.UnitCode, Labels.Unit(line.UnitCode),
                 line.QuantityPer, line.ScrapPercent))]);
     }
-
-    /// <summary>DRAFT, APPROVED or OBSOLETE in the caller's language. Routings use the same statuses.</summary>
-    internal static string StatusLabel(string status) => Labels.Get("engineering_status", status);
 }

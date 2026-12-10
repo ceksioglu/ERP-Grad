@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Manufacturing.Features.Boms;
+using Erp.Manufacturing.Features.Routings;
+using Erp.Manufacturing.Features.WorkCenters;
 
 namespace Erp.IntegrationTests.Manufacturing;
 
@@ -48,6 +50,45 @@ internal static class EngineeringData
 
     public static async Task<BomDetails> GetBomAsync(this HttpClient client, int bomId) =>
         await (await client.GetAsync($"/api/boms/{bomId}", Cancel)).ReadAsync<BomDetails>();
+
+    /// <summary>A new work centre in the department.</summary>
+    public static async Task<WorkCenterDetails> NewWorkCenterAsync(this HttpClient client, int departmentId)
+    {
+        var response = await client.PostAsJsonAsync("/api/work-centers", new WorkCenterRequest(NewCode(), "Test bench", departmentId, 8, 250), Cancel);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await response.ReadAsync<WorkCenterDetails>();
+    }
+
+    /// <summary>A new draft routing for the item.</summary>
+    public static async Task<RoutingDetails> NewRoutingAsync(this HttpClient client, int itemId)
+    {
+        var response = await client.PostAsJsonAsync("/api/routings", new NewRoutingRequest(itemId), Cancel);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await response.ReadAsync<RoutingDetails>();
+    }
+
+    public static Task<HttpResponseMessage> AddOperationAsync(this HttpClient client, int routingId, int workCenterId, int? operationNo = null) =>
+        client.PostAsJsonAsync($"/api/routings/{routingId}/operations", new OperationRequest(operationNo, "Cut", workCenterId, 15, 4.5m), Cancel);
+
+    public static Task<HttpResponseMessage> ApproveRoutingAsync(this HttpClient client, int routingId) =>
+        client.PostWithKeyAsync($"/api/routings/{routingId}/approve", new { });
+
+    public static Task<HttpResponseMessage> MakeRoutingObsoleteAsync(this HttpClient client, int routingId) =>
+        client.PostWithKeyAsync($"/api/routings/{routingId}/obsolete", new { });
+
+    public static async Task<RoutingDetails> GetRoutingAsync(this HttpClient client, int routingId) =>
+        await (await client.GetAsync($"/api/routings/{routingId}", Cancel)).ReadAsync<RoutingDetails>();
+
+    /// <summary>A routing for the item with one operation per work centre, approved if asked.</summary>
+    public static async Task<RoutingDetails> RoutingAsync(this HttpClient client, int itemId, int[] workCenters, bool approve = false)
+    {
+        var routing = await client.NewRoutingAsync(itemId);
+        foreach (var workCenter in workCenters)
+        {
+            await (await client.AddOperationAsync(routing.RoutingId, workCenter)).ReadAsync<RoutingDetails>();
+        }
+        return approve ? await (await client.ApproveRoutingAsync(routing.RoutingId)).ReadAsync<RoutingDetails>() : await client.GetRoutingAsync(routing.RoutingId);
+    }
 
     /// <summary>A BOM for the parent with one line per component, approved if asked.</summary>
     public static async Task<BomDetails> BomAsync(this HttpClient client, int parentId, int[] components, bool approve = false, DateOnly? from = null)

@@ -29,6 +29,28 @@ public static class ManufacturingErrors
     public static readonly ErpError QuantityMustBePositive = Error("quantity_must_be_positive", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidScrapPercent = Error("invalid_scrap_percent", StatusCodes.Status400BadRequest);
 
+    // Work centres
+    public static readonly ErpError WorkCenterNotFound = Error("work_center_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError UnknownWorkCenter = Error("unknown_work_center", StatusCodes.Status400BadRequest);
+    public static readonly ErpError WorkCenterCodeTaken = Error("work_center_code_taken", StatusCodes.Status409Conflict);
+    public static readonly ErpError WorkCenterInactive = Error("work_center_inactive", StatusCodes.Status409Conflict);
+    public static readonly ErpError WorkCenterInUse = Error("work_center_in_use", StatusCodes.Status409Conflict);
+    public static readonly ErpError UnknownDepartment = Error("unknown_department", StatusCodes.Status400BadRequest);
+    public static readonly ErpError DepartmentInactive = Error("department_inactive", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvalidCapacity = Error("invalid_capacity", StatusCodes.Status400BadRequest);
+    public static readonly ErpError InvalidHourlyRate = Error("invalid_hourly_rate", StatusCodes.Status400BadRequest);
+
+    // Routings
+    public static readonly ErpError RoutingNotFound = Error("routing_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError OperationNotFound = Error("operation_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError RoutingNotDraft = Error("routing_not_draft", StatusCodes.Status409Conflict);
+    public static readonly ErpError RoutingNotApproved = Error("routing_not_approved", StatusCodes.Status409Conflict);
+    public static readonly ErpError RoutingHasNoOperations = Error("routing_has_no_operations", StatusCodes.Status409Conflict);
+    public static readonly ErpError RoutingInUse = Error("routing_in_use", StatusCodes.Status409Conflict);
+    public static readonly ErpError OperationNoTaken = Error("operation_no_taken", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvalidOperationNo = Error("invalid_operation_no", StatusCodes.Status400BadRequest);
+    public static readonly ErpError InvalidMinutes = Error("invalid_minutes", StatusCodes.Status400BadRequest);
+
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>
@@ -39,6 +61,13 @@ public static class ManufacturingErrors
             ["engineering.bom_line_quantity_per_check"] = QuantityMustBePositive,
             ["engineering.bom_line_scrap_percent_check"] = InvalidScrapPercent,
             ["engineering.bom_line_bom_id_component_item_id_key"] = BomComponentDuplicate,
+            ["engineering.work_center_work_center_code_key"] = WorkCenterCodeTaken,
+            ["engineering.work_center_capacity_hours_per_day_check"] = InvalidCapacity,
+            ["engineering.work_center_hourly_rate_check"] = InvalidHourlyRate,
+            ["engineering.routing_operation_routing_id_operation_no_key"] = OperationNoTaken,
+            ["engineering.routing_operation_operation_no_check"] = InvalidOperationNo,
+            ["engineering.routing_operation_setup_minutes_check"] = InvalidMinutes,
+            ["engineering.routing_operation_run_minutes_per_unit_check"] = InvalidMinutes,
         },
         Unmapped:
         [
@@ -49,5 +78,9 @@ public static class ManufacturingErrors
             "engineering.bom_bom_id_item_id_key", // only a target for production orders' order_matches_bom; bom_id is unique anyway
             "engineering.bom_line_line_no_check", // line numbers are given out from 1
             "engineering.bom_line_bom_id_line_no_key", // line numbers are given out while the BOM is locked
+            "engineering.routing_status_check", // statuses change only through draft, approve and retire
+            "engineering.routing_item_id_revision_key", // revisions are numbered under a lock on the item's routings
+            "engineering.routing_routing_id_item_id_key", // only a target for production orders' order_matches_routing; routing_id is unique anyway
+            "engineering.routing_operation_routing_operation_id_routing_id_key", // only a target for production order operations; the id is unique anyway
         ]);
 }
