@@ -187,5 +187,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
     private static string Describe(ThreeWayMatch match) => string.Join("; ", match.Lines.Where(l => !l.Matched).Select(l =>
         l.PriceVariance != 0
             ? string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) price {l.InvoicePrice} vs order {l.OrderPrice}")
-            : string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) billed {l.BilledQuantity} vs kept {l.AcceptedQuantity - l.ReturnedQuantity}")));
+            : l.QuantityVariance > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) billed {l.BilledQuantity} vs kept {l.AcceptedQuantity - l.ReturnedQuantity}")
+                : string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) order line billed {l.OrderLineBilledQuantity} vs ordered {l.OrderedQuantity}")));
 }

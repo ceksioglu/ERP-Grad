@@ -234,4 +234,31 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((1440m, 120m, 120m, 0m), (after.PaidAmount, after.CreditedAmount, after.RefundedAmount, after.BalanceDue));
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Replacement_goods_are_not_billed_again_until_the_return_is_credited()
+    {
+        var (order, receipt, location) = await data.ReceivedOrderAsync(quantity: 3);
+        var first = await data.ApprovedInvoiceAsync(receipt); // bills all 3
+        var returned = await (await data.Purchasing.PostWithKeyAsync(
+                $"/api/goods-receipts/{receipt.ReceiptId}/lines/{receipt.Lines[0].ReceiptLineId}/returns",
+                new { quantity = 2, reason = "Scratched", replacementExpected = true }))
+            .ReadAsync<ReturnDetails>();
+        var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 2)).ReadAsync<ReceiptDetails>();
+        var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], 2)])).ReadAsync<InvoiceDetails>();
+
+        var billedTwice = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
+        var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{second.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{first.InvoiceId}/credit-notes", new
+        {
+            creditNoteNo = "CN-RET", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId },
+        })).ReadAsync<CreditNoteDetails>();
+        var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
+
+        await billedTwice.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
+        Assert.Equal((5m, 3m, false), (match.Lines[0].OrderLineBilledQuantity, match.Lines[0].OrderedQuantity, match.Matched));
+        Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
+        await api.AssertConsistentAsync();
+    }
 }
