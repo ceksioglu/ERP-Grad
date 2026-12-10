@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Resources;
 
 namespace Erp.Sales.Features.Orders;
 
@@ -15,14 +16,18 @@ public sealed record OrderLineInput(
     [Range(typeof(decimal), "0", "9999999999.99")] decimal UnitPrice,
     [Range(typeof(decimal), "0", "100")] decimal TaxRate);
 
-public sealed record OrderHeader(int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status);
+public sealed record OrderHeader(int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status)
+{
+    public string StatusLabel => Labels.Get("sales_order_status", Status);
+}
 public sealed record OrderLineView(int OrderLineId, int OrderId, int LineNo, int ItemId, decimal Quantity, decimal UnitPrice, decimal TaxRate);
 
 public sealed record OrderDetail(
     int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status,
-    IReadOnlyList<OrderLineView> Lines);
-
-public sealed record OrderPage(IReadOnlyList<OrderHeader> Items, int? NextBeforeId);
+    IReadOnlyList<OrderLineView> Lines)
+{
+    public string StatusLabel => Labels.Get("sales_order_status", Status);
+}
 
 public sealed record CreateOrder(NewOrder Input) : ICreateCommand<OrderHeader>;
 public sealed record AddOrderLine(int OrderId, OrderLineInput Input) : ICreateCommand<OrderLineView>;

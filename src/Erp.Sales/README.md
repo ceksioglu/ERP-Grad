@@ -25,8 +25,9 @@ Customers are master data: Sales and Admin manage them through `/api/customers`,
 ## Read endpoints
 
 Signed-in users can list sales orders with `GET /api/sales-orders`. Results contain order headers, newest
-ID first. Use `pageSize` (1–100, default 25) and pass a non-null `nextBeforeId` from the response as
-`beforeId` to continue. A null cursor means there are no more orders.
+ID first. Use `page` (default 1) and `pageSize` (default 50, maximum 200). The response contains
+`items`, `page`, `pageSize`, and `total`; a page beyond the last result has empty `items`.
+Order headers and details include both the `status` code and the localized `statusLabel`.
 
 `GET /api/sales-orders/{id}` returns the same order header fields plus `lines`, sorted by line number.
 An order without lines returns an empty array; an unknown order returns 404.

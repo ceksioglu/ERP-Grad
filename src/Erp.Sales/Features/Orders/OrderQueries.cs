@@ -1,6 +1,7 @@
 using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Errors;
+using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,25 +9,13 @@ namespace Erp.Sales.Features.Orders;
 
 public sealed class OrderQueries(SalesDbContext db, ICurrentUser user)
 {
-    public async Task<OrderPage> ListAsync(int pageSize, int? beforeId, CancellationToken ct)
+    public Task<Paged<OrderHeader>> ListAsync(PageRequest paging, CancellationToken ct)
     {
         _ = user.EmployeeId;
-        var orders = db.SalesOrders.AsNoTracking();
-        if (beforeId is int cursor)
-        {
-            orders = orders.Where(order => order.OrderId < cursor);
-        }
-
-        var items = await orders.OrderByDescending(order => order.OrderId)
-            .Select(order => new OrderHeader(order.OrderId, order.OrderNo, order.CustomerId, order.OrderedOn, order.CurrencyCode, order.Status))
-            .Take(pageSize + 1).ToListAsync(ct);
-        if (items.Count <= pageSize)
-        {
-            return new OrderPage(items, null);
-        }
-
-        items.RemoveAt(pageSize);
-        return new OrderPage(items, items[^1].OrderId);
+        return db.SalesOrders.AsNoTracking().OrderByDescending(order => order.OrderId)
+            .Select(order => new OrderHeader(order.OrderId, order.OrderNo, order.CustomerId, order.OrderedOn,
+                order.CurrencyCode, order.Status))
+            .ToPageAsync(paging, ct);
     }
 
     public async Task<OrderDetail> GetAsync(int id, CancellationToken ct)
