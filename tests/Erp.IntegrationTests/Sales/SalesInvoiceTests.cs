@@ -126,9 +126,10 @@ public sealed class SalesInvoiceTests(ErpApi api) : IClassFixture<ErpApi>
     {
         var scenario = await CreateOrderAsync(1);
         await ShipAsync(scenario, 0, 3m);
-        var results = await Http.ParallelAsync(5, _ =>
+        var results = await Http.ParallelAsync(20, _ =>
             client.PostWithKeyAsync(Path(scenario), Input([new(scenario.LineIds[0], 1m)])));
         Assert.Equal(3, results.Count(response => response.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(17, results.Count(response => response.StatusCode == HttpStatusCode.Conflict));
         foreach (var response in results)
         {
             using (response)
