@@ -1,16 +1,27 @@
+using Erp.Manufacturing.Data;
+using Erp.Manufacturing.Errors;
+using Erp.Shared.Commands;
+using Erp.Shared.Data;
+using Erp.Shared.Errors;
 using Erp.Shared.Modules;
+using Erp.Shared.Queries;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.Manufacturing;
 
-/// <summary>Manufacturing module. Owns the engineering, planning, production schemas. Owner: ceksioglu.</summary>
+/// <summary>Manufacturing module (P2M). Owns the engineering, planning and production schemas. Owner: ceksioglu.</summary>
 public sealed class ManufacturingModule : IModule
 {
     public string Name => "Manufacturing";
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-        // Services are added as this module is built.
+        services.AddModuleDbContext<ManufacturingDbContext>(new ModuleTables(
+            OwnedSchemas: ["engineering", "planning", "production"],
+            InsertOnly: ["production.material_movement", "production.production_receipt"])); // MFG-20: posted rows are final
+        services.AddConstraintErrors(ManufacturingErrors.Constraints);
+        services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
+        services.AddQueries(typeof(ManufacturingModule).Assembly);
     }
 }

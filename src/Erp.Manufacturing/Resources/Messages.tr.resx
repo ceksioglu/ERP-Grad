@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="unknown_item" xml:space="preserve"><value>{0} numaralı malzeme yok.</value></data>
+  <data name="item_inactive" xml:space="preserve"><value>{0} malzemesi artık kullanılmıyor.</value></data>
+  <data name="item_not_manufacturable" xml:space="preserve"><value>{0} malzemesi üretimde yapılmıyor; ürün ağacı veya rota tanımlanamaz.</value></data>
+  <data name="component_not_consumable" xml:space="preserve"><value>{0} malzemesi üretimde tüketilmiyor; bileşen olamaz.</value></data>
+  <data name="bom_not_found" xml:space="preserve"><value>{0} numaralı ürün ağacı yok.</value></data>
+  <data name="bom_line_not_found" xml:space="preserve"><value>{0} numaralı ürün ağacında {1} numaralı satır yok.</value></data>
+  <data name="bom_cycle" xml:space="preserve"><value>{0}, {1} ürün ağacına eklenemez: {1} kendi bileşeni olur.</value></data>
+  <data name="bom_not_draft" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
+  <data name="bom_not_approved" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu onaylı değil.</value></data>
+  <data name="bom_has_no_lines" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonunda satır yok; onaylanamaz.</value></data>
+  <data name="bom_overlap" xml:space="preserve"><value>Bu malzemenin onaylı başka bir ürün ağacı revizyonu bu tarihlerin bir kısmında geçerli. Bir malzemenin onaylı revizyonları çakışamaz.</value></data>
+  <data name="bom_in_use" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu sonlandırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
+  <data name="bom_component_duplicate" xml:space="preserve"><value>Ürün ağacında bu bileşen için zaten bir satır var. O satırı değiştirin.</value></data>
+  <data name="invalid_bom_dates" xml:space="preserve"><value>Ürün ağacının geçerlilik bitişi başlangıcından önce olamaz.</value></data>
+  <data name="quantity_must_be_positive" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
+  <data name="invalid_scrap_percent" xml:space="preserve"><value>Fire oranı %0 veya daha fazla, %100'den az olmalıdır.</value></data>
+</root>

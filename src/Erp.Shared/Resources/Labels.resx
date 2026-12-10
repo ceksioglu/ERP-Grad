@@ -34,4 +34,7 @@
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Warehouse</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Individual</value></data>
   <data name="customer_type.CORPORATE" xml:space="preserve"><value>Corporate</value></data>
+  <data name="engineering_status.DRAFT" xml:space="preserve"><value>Draft</value></data>
+  <data name="engineering_status.APPROVED" xml:space="preserve"><value>Approved</value></data>
+  <data name="engineering_status.OBSOLETE" xml:space="preserve"><value>Obsolete</value></data>
 </root>
