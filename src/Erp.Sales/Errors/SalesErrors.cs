@@ -1,0 +1,41 @@
+using Erp.Sales.Features.Orders;
+using Erp.Sales.Resources;
+using Erp.Shared.Errors;
+
+namespace Erp.Sales.Errors;
+
+internal static class SalesErrors
+{
+    internal static readonly ErpError OrderNotFound = new("sales_order_not_found", 404, typeof(Messages));
+    internal static readonly ErpError LineNotFound = new("sales_order_line_not_found", 404, typeof(Messages));
+    internal static readonly ErpError CustomerNotFound = new("sales_customer_not_found", 404, typeof(Messages));
+    internal static readonly ErpError CustomerInactive = new("sales_customer_inactive", 409, typeof(Messages));
+    internal static readonly ErpError ItemNotFound = new("sales_item_not_found", 404, typeof(Messages));
+    internal static readonly ErpError OrderNotDraft = new("sales_order_not_draft", 409, typeof(Messages));
+    internal static readonly ErpError EmptyOrder = new("empty_sales_order", 409, typeof(Messages));
+    internal static readonly ErpError ItemInactive = new("sales_item_inactive", 409, typeof(Messages));
+    internal static readonly ErpError ItemNotSellable = new("sales_item_not_sellable", 409, typeof(Messages));
+    internal static readonly ErpError InvalidPrecision = new("sales_line_invalid_precision", 400, typeof(Messages));
+    internal static readonly ErpError InvalidOrder = new("sales_order_invalid", 400, typeof(Messages));
+
+    internal static readonly ErpError ShipmentOrderNotConfirmed = new("shipment_order_not_confirmed", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentDate = new("shipment_posting_date", 400, typeof(Messages));
+    internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
+    internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
+
+    internal static void Ensure(SalesOrderRules.Rejection? rejection)
+    {
+        if (rejection is null)
+            return;
+        throw new ErpException(rejection switch
+        {
+            SalesOrderRules.Rejection.MustStartAsDraft => InvalidOrder,
+            SalesOrderRules.Rejection.OrderIsNotDraft => OrderNotDraft,
+            SalesOrderRules.Rejection.EmptyOrder => EmptyOrder,
+            SalesOrderRules.Rejection.LineBelongsToAnotherOrder => LineNotFound,
+            SalesOrderRules.Rejection.ItemIsInactive => ItemInactive,
+            SalesOrderRules.Rejection.ItemIsNotSellable => ItemNotSellable,
+            _ => throw new ArgumentOutOfRangeException(nameof(rejection)),
+        });
+    }
+}
