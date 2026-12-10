@@ -16,6 +16,7 @@ public sealed class LabelTests(ErpApi api) : IClassFixture<ErpApi>
         { "location_type", "SELECT unnest(ARRAY['STORE', 'WAREHOUSE'])" }, // the check constraint's values
         { "customer_type", "SELECT unnest(ARRAY['INDIVIDUAL', 'CORPORATE'])" },
         { "engineering_status", "SELECT unnest(ARRAY['DRAFT', 'APPROVED', 'OBSOLETE'])" }, // BOMs and routings
+        { "plan_status", "SELECT unnest(ARRAY['DRAFT', 'APPROVED', 'CLOSED'])" },
     };
 
     [Theory]

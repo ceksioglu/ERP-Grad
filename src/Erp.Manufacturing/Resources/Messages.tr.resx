@@ -38,4 +38,14 @@
   <data name="invalid_operation_no" xml:space="preserve"><value>Operasyon numaraları sıfırdan büyük olmalıdır.</value></data>
   <data name="invalid_minutes" xml:space="preserve"><value>Hazırlık ve işlem süreleri negatif olamaz.</value></data>
   <data name="unknown_work_center" xml:space="preserve"><value>{0} numaralı iş merkezi yok.</value></data>
+  <data name="plan_not_found" xml:space="preserve"><value>{0} numaralı üretim planı yok.</value></data>
+  <data name="plan_line_not_found" xml:space="preserve"><value>{0} numaralı üretim planında {1} numaralı satır yok.</value></data>
+  <data name="plan_not_draft" xml:space="preserve"><value>{0} üretim planı taslak değil, değiştirilemez. Yeni ihtiyaçları yeni bir plana ekleyin.</value></data>
+  <data name="invalid_plan_period" xml:space="preserve"><value>Plan döneminin bitişi başlangıcından önce olamaz.</value></data>
+  <data name="invalid_plan_line_dates" xml:space="preserve"><value>Plan satırının bitişi başlangıcından önce olamaz.</value></data>
+  <data name="plan_line_outside_period" xml:space="preserve"><value>Plan satırları plan dönemi içinde ({0} – {1}) başlayıp bitmelidir.</value></data>
+  <data name="unknown_sales_order_line" xml:space="preserve"><value>{0} numaralı satış siparişi satırı yok.</value></data>
+  <data name="plan_line_item_mismatch" xml:space="preserve"><value>Bir satış siparişi satırı için plan satırı, siparişteki malzemeyi üretmelidir.</value></data>
+  <data name="sales_order_not_confirmed" xml:space="preserve"><value>{0} satış siparişi onaylı değil; bu sipariş için üretim planlanamaz.</value></data>
+  <data name="plan_line_before_order" xml:space="preserve"><value>{0} satış siparişinin tarihi {1}; bu sipariş için üretim daha önce başlayamaz.</value></data>
 </root>

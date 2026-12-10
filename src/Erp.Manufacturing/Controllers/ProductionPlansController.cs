@@ -1,0 +1,91 @@
+using System.ComponentModel.DataAnnotations;
+using Erp.Manufacturing.Features.Plans;
+using Erp.Shared.Commands;
+using Erp.Shared.Queries;
+using Erp.Shared.Users;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Erp.Manufacturing.Controllers;
+
+/// <summary>
+/// Production plans: what to make in a period, for customer orders or for stock. Anyone signed in reads them;
+/// Production and Admins write. Only drafts change.
+/// </summary>
+[ApiController]
+[Route("api/production-plans")]
+public sealed class ProductionPlansController(ICommandRunner commands, PlanQueries queries) : ControllerBase
+{
+    /// <summary>Plans, the latest period first.</summary>
+    /// <param name="paging">Which page.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <param name="status">Only DRAFT, APPROVED or CLOSED ones.</param>
+    [HttpGet]
+    public Task<Paged<PlanSummary>> List(
+        [FromQuery] PageRequest paging, CancellationToken cancellationToken, [AllowedValues(null, "DRAFT", "APPROVED", "CLOSED")] string? status = null) =>
+        queries.ListAsync(status, paging, cancellationToken);
+
+    /// <summary>One plan with its lines. 404 plan_not_found.</summary>
+    [HttpGet("{id:int}")]
+    public Task<PlanDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
+
+    /// <summary>Starts a draft plan; its number (PP-2026-0001, …) is given out. 400 invalid_plan_period.</summary>
+    [HttpPost]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    public async Task<ActionResult<PlanDetails>> Create(PlanRequest body, CancellationToken cancellationToken)
+    {
+        var plan = await commands.ExecuteAsync(new CreatePlan(body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id = plan.PlanId }, plan);
+    }
+
+    /// <summary>
+    /// Renames a draft or changes its period. 400 invalid_plan_period; 409 plan_not_draft, or plan_line_outside_period
+    /// when a line would fall outside the new period (MFG-5).
+    /// </summary>
+    [HttpPut("{id:int}")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    public Task<PlanDetails> Update(int id, PlanRequest body, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new UpdatePlan(id, body), cancellationToken);
+
+    /// <summary>Deletes a draft and its lines, giving back their customer orders' planned quantities. 409 plan_not_draft.</summary>
+    [HttpDelete("{id:int}")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        await commands.ExecuteAsync(new DeletePlan(id), cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Adds a line to a draft. For a customer order line, its quantity counts toward the order line's planned
+    /// quantity right away (MFG-8). 400 unknown_item, unknown_sales_order_line, invalid_plan_line_dates or
+    /// fractional_quantity (CORE-6); 409 plan_not_draft, plan_line_outside_period (MFG-5), item_inactive or
+    /// item_not_manufacturable (MFG-1), plan_line_item_mismatch (MFG-6), sales_order_not_confirmed or
+    /// plan_line_before_order (MFG-7), or Sales' error when the order line would be planned above its quantity (MFG-8).
+    /// </summary>
+    [HttpPost("{id:int}/lines")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // adds to the order line's planned quantity, a running total
+    public async Task<ActionResult<PlanDetails>> AddLine(int id, PlanLineRequest body, CancellationToken cancellationToken)
+    {
+        var plan = await commands.ExecuteAsync(new AddPlanLine(id, body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id }, plan);
+    }
+
+    /// <summary>
+    /// Changes a draft's line; the customer order lines' planned quantities move with it. Same errors as adding one,
+    /// and 404 plan_line_not_found. Sending the same change again changes nothing.
+    /// </summary>
+    [HttpPut("{id:int}/lines/{lineId:int}")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    public Task<PlanDetails> ChangeLine(int id, int lineId, PlanLineRequest body, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ChangePlanLine(id, lineId, body), cancellationToken);
+
+    /// <summary>Removes a line from a draft, giving back its customer order's planned quantity. 404 plan_line_not_found, 409 plan_not_draft.</summary>
+    [HttpDelete("{id:int}/lines/{lineId:int}")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    public Task<PlanDetails> RemoveLine(int id, int lineId, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new RemovePlanLine(id, lineId), cancellationToken);
+}

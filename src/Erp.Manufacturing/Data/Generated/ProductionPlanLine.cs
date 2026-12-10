@@ -30,4 +30,6 @@ public partial class ProductionPlanLine
     public virtual ICollection<ProductionOrder> ProductionOrders { get; set; } = new List<ProductionOrder>();
 
     public virtual ProductionPlan ProductionPlan { get; set; } = null!;
+
+    public virtual SalesOrderLine? SalesOrderLine { get; set; }
 }

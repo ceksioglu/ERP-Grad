@@ -38,4 +38,14 @@
   <data name="invalid_operation_no" xml:space="preserve"><value>Operation numbers must be greater than zero.</value></data>
   <data name="invalid_minutes" xml:space="preserve"><value>Setup and run times can't be negative.</value></data>
   <data name="unknown_work_center" xml:space="preserve"><value>There's no work centre with id {0}.</value></data>
+  <data name="plan_not_found" xml:space="preserve"><value>There's no production plan with id {0}.</value></data>
+  <data name="plan_line_not_found" xml:space="preserve"><value>Production plan {0} has no line with id {1}.</value></data>
+  <data name="plan_not_draft" xml:space="preserve"><value>Production plan {0} isn't a draft, so it can't change. Put new needs into a new plan.</value></data>
+  <data name="invalid_plan_period" xml:space="preserve"><value>A plan period can't end before it starts.</value></data>
+  <data name="invalid_plan_line_dates" xml:space="preserve"><value>A plan line can't finish before it starts.</value></data>
+  <data name="plan_line_outside_period" xml:space="preserve"><value>Plan lines must start and finish within the plan period, {0} to {1}.</value></data>
+  <data name="unknown_sales_order_line" xml:space="preserve"><value>There's no sales order line with id {0}.</value></data>
+  <data name="plan_line_item_mismatch" xml:space="preserve"><value>A plan line for a sales order line must make the item that was ordered.</value></data>
+  <data name="sales_order_not_confirmed" xml:space="preserve"><value>Sales order {0} isn't confirmed, so production can't be planned for it.</value></data>
+  <data name="plan_line_before_order" xml:space="preserve"><value>Sales order {0} is dated {1}, so production for it can't start earlier.</value></data>
 </root>
