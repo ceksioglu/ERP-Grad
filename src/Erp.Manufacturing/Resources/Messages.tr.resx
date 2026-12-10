@@ -75,4 +75,14 @@
   <data name="issue_exceeds_requirement" xml:space="preserve"><value>Bu, üretim emrinin ihtiyacından fazla malzeme çıkışı olur.</value></data>
   <data name="return_exceeds_issued" xml:space="preserve"><value>Emre çıkılandan daha fazla {0} iade edilmiş olur.</value></data>
   <data name="order_has_receipts" xml:space="preserve"><value>{0} üretim emrinden ürün alındı; iptal edilemez. Bunun yerine tamamlayın.</value></data>
+  <data name="order_not_started_for_receipt" xml:space="preserve"><value>Ürün yalnızca devam eden veya tamamlanmış üretim emirlerinden alınır; {0} üretim emri bunlardan değil.</value></data>
+  <data name="receipt_before_start" xml:space="preserve"><value>{0} üretim emri {1} tarihinde başladı; bu tarihten önce ürün alınamaz.</value></data>
+  <data name="receipt_exceeds_planned" xml:space="preserve"><value>Bu, üretim emrinin planlanan miktarından fazla ürün alınması olur.</value></data>
+  <data name="material_not_issued" xml:space="preserve"><value>{0} üretim emrine o kadar birim için yeterli {1} henüz çıkılmadı.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>Seri numaralı bir ürünün girişinde alınan her birim için bir seri numarası verilir: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} seri numaralı değil; girişlerinde seri numarası olmaz.</value></data>
+  <data name="duplicate_serial_number" xml:space="preserve"><value>{0} seri numarası iki kez yazılmış.</value></data>
+  <data name="serial_number_taken" xml:space="preserve"><value>Bu seri numaralarından biri bu malzeme için zaten kullanılıyor.</value></data>
+  <data name="item_unit_not_in_stock" xml:space="preserve"><value>Bu malzemenin {0} numaralı birimi stokta değil.</value></data>
+  <data name="invalid_serial_number" xml:space="preserve"><value>&quot;{0}&quot; seri numarası 1 ile 40 karakter arasında olmalıdır.</value></data>
 </root>

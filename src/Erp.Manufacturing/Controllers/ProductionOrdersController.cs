@@ -101,6 +101,23 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     }
 
     /// <summary>
+    /// Receives finished goods into stock from an in-progress or completed order, not before it started (MFG-16), never
+    /// more than planned (MFG-17), and only as much as the issued material covers (MFG-18). A serialized item lists one
+    /// serial number per unit (MFG-19). The signed-in employee is the inspector. 400 serial_numbers_mismatch,
+    /// serial_numbers_not_allowed, duplicate_serial_number, invalid_serial_number, fractional_quantity or
+    /// posting_date_in_future; 409 order_not_started_for_receipt, receipt_before_start, receipt_exceeds_planned,
+    /// material_not_issued, serial_number_taken or location_inactive.
+    /// </summary>
+    [HttpPost("{id:int}/receipts")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // it moves stock
+    public async Task<ActionResult<ReceiptPosted>> Receive(int id, ReceiptRequest body, CancellationToken cancellationToken)
+    {
+        var received = await commands.ExecuteAsync(new ReceiveGoods(id, body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id }, received);
+    }
+
+    /// <summary>
     /// Returns material the order didn't use to a location. Same errors as issuing, and 409 return_exceeds_issued.
     /// </summary>
     [HttpPost("{id:int}/material-returns")]

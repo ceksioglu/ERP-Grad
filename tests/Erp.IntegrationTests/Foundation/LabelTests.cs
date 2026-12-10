@@ -19,6 +19,7 @@ public sealed class LabelTests(ErpApi api) : IClassFixture<ErpApi>
         { "plan_status", "SELECT unnest(ARRAY['DRAFT', 'APPROVED', 'CLOSED'])" },
         { "production_order_status", "SELECT unnest(ARRAY['PLANNED', 'RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'])" },
         { "operation_status", "SELECT unnest(ARRAY['WAITING', 'IN_PROGRESS', 'COMPLETED'])" }, // production order operations
+        { "item_unit_status", "SELECT unnest(ARRAY['IN_STOCK', 'SHIPPED', 'SCRAPPED'])" }, // serialized units
     };
 
     [Theory]

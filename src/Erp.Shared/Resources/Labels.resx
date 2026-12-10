@@ -48,4 +48,7 @@
   <data name="operation_status.WAITING" xml:space="preserve"><value>Waiting</value></data>
   <data name="operation_status.IN_PROGRESS" xml:space="preserve"><value>In progress</value></data>
   <data name="operation_status.COMPLETED" xml:space="preserve"><value>Completed</value></data>
+  <data name="item_unit_status.IN_STOCK" xml:space="preserve"><value>In stock</value></data>
+  <data name="item_unit_status.SHIPPED" xml:space="preserve"><value>Shipped</value></data>
+  <data name="item_unit_status.SCRAPPED" xml:space="preserve"><value>Scrapped</value></data>
 </root>

@@ -26,5 +26,6 @@ public sealed class ManufacturingModule : IModule
         services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
         services.AddQueries(typeof(ManufacturingModule).Assembly);
         services.AddScoped<IProductionOrderQueries, OpenProductionOrders>(); // HR-7, for HR: replaces the stand-in
+        services.AddScoped<IItemUnits, ItemUnitRegistry>(); // SAL-16, for Sales: replaces the stand-in
     }
 }

@@ -15,11 +15,12 @@ internal static class ProductionData
 
     /// <summary>
     /// A table made of half a pack of screws and 0.1 m3 of wood (10% scrap), cut and assembled; its BOM and routing are
-    /// approved from January 2027. An approved plan makes 10 tables from 1 to 10 February 2027.
+    /// approved from January 2027. An approved plan makes 10 tables from 1 to 10 February 2027. Each table can have its own
+    /// serial number.
     /// </summary>
-    public static async Task<Factory> ApprovedPlanAsync(this ErpApi api, HttpClient admin, HttpClient production)
+    public static async Task<Factory> ApprovedPlanAsync(this ErpApi api, HttpClient admin, HttpClient production, bool serializedTables = false)
     {
-        var table = await admin.NewItemAsync(consumable: false);
+        var table = await admin.NewItemAsync(consumable: false, serialized: serializedTables);
         var screws = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "PACK");
         var wood = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
         var bom = await production.NewBomAsync(table.ItemId, new DateOnly(2027, 1, 1));

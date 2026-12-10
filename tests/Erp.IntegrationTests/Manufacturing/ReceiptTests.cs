@@ -1,0 +1,228 @@
+using System.Net;
+using System.Net.Http.Json;
+using Erp.IntegrationTests.Infrastructure;
+using Erp.IntegrationTests.Manufacturing.TestApi;
+using Erp.Manufacturing.Features.Orders;
+using Erp.Shared.Queries;
+using Erp.Shared.Users;
+
+namespace Erp.IntegrationTests.Manufacturing;
+
+/// <summary>
+/// Finished goods received from production orders (MFG-16 to MFG-19), completing an order, and shipping serialized
+/// units through IItemUnits (SAL-16).
+/// </summary>
+public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
+{
+    private const int Main = 1; // DEPO-ANA
+    private static readonly DateOnly Started = new(2026, 12, 1);
+    private static readonly DateOnly OpeningCount = new(2026, 10, 1);
+
+    private readonly HttpClient production = api.LoginAs(ErpRoles.Production);
+    private readonly HttpClient admin = api.LoginAs(ErpRoles.Admin);
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// An order for 4 tables of the shared factory, released and (unless asked not to) started on 1 December 2026, with
+    /// all its material issued: 2 packs of screws and 0.44 m3 of wood, unless asked to issue less.
+    /// </summary>
+    private async Task<(ProductionData.Factory Factory, ProductionOrderDetails Order)> OrderAsync(
+        bool start = true, decimal screws = 2, decimal wood = 0.44m, bool serialized = false)
+    {
+        var factory = await api.ApprovedPlanAsync(admin, production, serialized);
+        await production.CountAsync(Main, factory.Screws.ItemId, 10, OpeningCount);
+        await production.CountAsync(Main, factory.Wood.ItemId, 2, OpeningCount);
+        var order = await (await production.CreateOrderAsync(factory.LineId, 4)).ReadAsync<ProductionOrderDetails>();
+        await (await production.OrderActionAsync(order.ProductionOrderId, "release")).ReadAsync<ProductionOrderDetails>();
+        if (!start)
+        {
+            return (factory, order);
+        }
+        await (await production.OrderActionAsync(order.ProductionOrderId, "start", Started)).ReadAsync<ProductionOrderDetails>();
+        foreach (var (item, quantity) in new[] { (factory.Screws.ItemId, screws), (factory.Wood.ItemId, wood) }.Where(issue => issue.Item2 > 0))
+        {
+            await (await production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-issues",
+                new MaterialRequest(item, Main, quantity, Started))).ReadAsync<MaterialPosted>();
+        }
+        return (factory, order);
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-13")]
+    public async Task Goods_go_into_stock_and_the_order_completes_short_with_late_receipts_still_allowed()
+    {
+        var (factory, order) = await OrderAsync();
+
+        var response = await ReceiveAsync(order, 2, new DateOnly(2026, 12, 5));
+        var received = await response.ReadAsync<ReceiptPosted>();
+        var completed = await (await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 6))).ReadAsync<ProductionOrderDetails>();
+        var late = await (await ReceiveAsync(order, 1, new DateOnly(2026, 12, 7))).ReadAsync<ReceiptPosted>();
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal((2m, 4m), (received.ReceivedQuantity, received.PlannedQuantity));
+        Assert.Equal(("COMPLETED", "Completed", (DateOnly?)new DateOnly(2026, 12, 6)), (completed.Status, completed.StatusLabel, completed.ActualFinishDate));
+        Assert.Equal(3m, late.ReceivedQuantity);
+        Assert.Equal(3m, await api.StockAsync(Main, factory.Table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task An_order_goods_came_from_is_not_cancelled()
+    {
+        var (_, order) = await OrderAsync();
+        await (await ReceiveAsync(order, 1)).ReadAsync<ReceiptPosted>();
+
+        var response = await production.OrderActionAsync(order.ProductionOrderId, "cancel");
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "order_has_receipts");
+        await api.AssertConsistentAsync();
+    }
+
+    // MFG-16: goods are received only from in-progress or completed orders, and not before the actual start.
+
+    [Fact]
+    [Trait("Rule", "MFG-16")]
+    public async Task Receipt_from_a_not_started_order()
+    {
+        var (factory, order) = await OrderAsync(start: false);
+
+        var response = await ReceiveAsync(order, 1);
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "order_not_started_for_receipt");
+        Assert.Equal(0m, await api.StockAsync(Main, factory.Table.ItemId));
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-16")]
+    public async Task Receipt_before_order_start()
+    {
+        var (_, order) = await OrderAsync();
+
+        var response = await ReceiveAsync(order, 1, Started.AddDays(-1));
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_before_start");
+    }
+
+    // MFG-17: received goods can't exceed the planned quantity.
+
+    [Fact]
+    [Trait("Rule", "MFG-17")]
+    public async Task Receipt_above_planned_quantity()
+    {
+        var (factory, order) = await OrderAsync(); // 4 tables
+
+        var tooMany = await ReceiveAsync(order, 5);
+        await (await ReceiveAsync(order, 4)).ReadAsync<ReceiptPosted>();
+        var oneMore = await ReceiveAsync(order, 1);
+
+        await tooMany.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_exceeds_planned");
+        await oneMore.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_exceeds_planned");
+        Assert.Equal(4m, await api.StockAsync(Main, factory.Table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-17")]
+    public async Task Receipts_at_once_take_no_more_than_planned()
+    {
+        var (factory, order) = await OrderAsync();
+
+        var responses = await Http.ParallelAsync(20, _ => ReceiveAsync(order, 1));
+
+        Assert.Equal(4, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+        foreach (var refused in responses.Where(response => response.StatusCode != HttpStatusCode.Created))
+        {
+            await refused.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_exceeds_planned");
+        }
+        Assert.Equal(4m, await api.StockAsync(Main, factory.Table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    // MFG-18: materials are issued before finished goods are received, in proportion.
+
+    [Fact]
+    [Trait("Rule", "MFG-18")]
+    public async Task Goods_are_received_only_as_far_as_the_issued_material_goes()
+    {
+        var (factory, order) = await OrderAsync(screws: 1); // half the screws: enough for 2 of the 4 tables
+        var (_, nothingIssued) = await OrderAsync(screws: 0, wood: 0);
+
+        var three = await ReceiveAsync(order, 3);
+        var two = await ReceiveAsync(order, 2);
+        await (await production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-issues",
+            new MaterialRequest(factory.Screws.ItemId, Main, 1, null))).ReadAsync<MaterialPosted>();
+        var theRest = await ReceiveAsync(order, 2);
+        var none = await ReceiveAsync(nothingIssued, 1);
+
+        await three.AssertProblemAsync(HttpStatusCode.Conflict, "material_not_issued");
+        Assert.Equal(HttpStatusCode.Created, two.StatusCode);
+        Assert.Equal(4m, (await theRest.ReadAsync<ReceiptPosted>()).ReceivedQuantity);
+        await none.AssertProblemAsync(HttpStatusCode.Conflict, "material_not_issued");
+        await api.AssertConsistentAsync();
+    }
+
+    // MFG-19: there can't be more serial numbers than units received.
+
+    [Fact]
+    [Trait("Rule", "MFG-19")]
+    public async Task More_serial_numbers_than_units_received()
+    {
+        var (_, order) = await OrderAsync(serialized: true);
+
+        var tooMany = await ReceiveAsync(order, 2, serials: ["S-1", "S-2", "S-3"]);
+        var tooFew = await ReceiveAsync(order, 2, serials: ["S-1"]);
+        var twice = await ReceiveAsync(order, 2, serials: ["S-1", "S-1"]);
+        var received = await (await ReceiveAsync(order, 2, serials: ["S-1", "S-2"])).ReadAsync<ReceiptPosted>();
+        var taken = await ReceiveAsync(order, 1, serials: ["S-2"]);
+
+        await tooMany.AssertProblemAsync(HttpStatusCode.BadRequest, "serial_numbers_mismatch");
+        await tooFew.AssertProblemAsync(HttpStatusCode.BadRequest, "serial_numbers_mismatch");
+        await twice.AssertProblemAsync(HttpStatusCode.BadRequest, "duplicate_serial_number");
+        Assert.Equal(["S-1", "S-2"], received.SerialNumbers);
+        await taken.AssertProblemAsync(HttpStatusCode.Conflict, "serial_number_taken");
+        Assert.Equal([("S-1", "IN_STOCK", "In stock"), ("S-2", "IN_STOCK", "In stock")], (await UnitsAsync(order)).Select(unit => (unit.SerialNumber, unit.Status, unit.StatusLabel)));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Items_without_serial_numbers_take_none()
+    {
+        var (_, order) = await OrderAsync();
+
+        var response = await ReceiveAsync(order, 1, serials: ["S-1"]);
+
+        await response.AssertProblemAsync(HttpStatusCode.BadRequest, "serial_numbers_not_allowed");
+    }
+
+    // SAL-16 is Sales' rule: this checks what P2M gives Sales for it.
+
+    [Fact]
+    public async Task Sales_ships_serialized_units_that_are_in_stock()
+    {
+        var (factory, order) = await OrderAsync(serialized: true);
+        await (await ReceiveAsync(order, 2, serials: ["S-1", "S-2"])).ReadAsync<ReceiptPosted>();
+        var sale = await api.NewSalesOrderLineAsync(factory.Table.ItemId, 2);
+
+        var shipped = await ShipAsync(sale, factory.Table.ItemId, "S-1");
+        var again = await ShipAsync(sale, factory.Table.ItemId, "S-1");
+        var unknown = await ShipAsync(sale, factory.Table.ItemId, "S-9");
+
+        Assert.Equal(HttpStatusCode.Created, shipped.StatusCode);
+        var shipment = await shipped.ReadAsync<int>();
+        await again.AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_not_in_stock");
+        await unknown.AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_not_in_stock");
+        Assert.Equal([("S-1", "SHIPPED", (int?)shipment), ("S-2", "IN_STOCK", (int?)null)], (await UnitsAsync(order)).Select(unit => (unit.SerialNumber, unit.Status, unit.ShipmentId)));
+        Assert.Equal(1m, await api.StockAsync(Main, factory.Table.ItemId)); // the refused shipments moved nothing
+        await api.AssertConsistentAsync();
+    }
+
+    private Task<HttpResponseMessage> ReceiveAsync(ProductionOrderDetails order, decimal quantity, DateOnly? on = null, string[]? serials = null) =>
+        production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/receipts", new ReceiptRequest(Main, quantity, on, serials, null));
+
+    private Task<HttpResponseMessage> ShipAsync(int orderLineId, int itemId, params string[] serials) =>
+        production.PostAsJsonAsync("/test/manufacturing/shipments", new ShipUnits(orderLineId, itemId, Main, serials), Cancel);
+
+    private async Task<IReadOnlyList<ItemUnitDetails>> UnitsAsync(ProductionOrderDetails order) =>
+        (await production.GetFromJsonAsync<Paged<ItemUnitDetails>>($"/api/item-units?productionOrderId={order.ProductionOrderId}", Cancel))!.Items;
+}

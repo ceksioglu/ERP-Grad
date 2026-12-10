@@ -23,12 +23,13 @@ internal static class EngineeringData
     /// bought only if it's neither made nor used up (every item needs a role, CORE-1).
     /// </summary>
     public static async Task<ItemDetails> NewItemAsync(
-        this HttpClient admin, bool manufacturable = true, bool consumable = true, bool? purchasable = null, string unit = "PIECE", int? leadTimeDays = null)
+        this HttpClient admin, bool manufacturable = true, bool consumable = true, bool? purchasable = null, string unit = "PIECE", int? leadTimeDays = null,
+        bool serialized = false)
     {
         var response = await admin.PostAsJsonAsync("/api/items", new ItemRequest(
             NewCode(), "Test part", null, "SEMI_FINISHED", unit,
             purchasable ?? (!manufacturable && !consumable),
-            manufacturable, consumable, IsSellable: false, IsSerialized: false, null, null, null, leadTimeDays), Cancel);
+            manufacturable, consumable, IsSellable: false, IsSerialized: serialized, null, null, null, leadTimeDays), Cancel);
         return await response.ReadAsync<ItemDetails>();
     }
 

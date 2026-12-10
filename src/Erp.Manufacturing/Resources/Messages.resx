@@ -75,4 +75,14 @@
   <data name="issue_exceeds_requirement" xml:space="preserve"><value>That would issue more material than the production order requires.</value></data>
   <data name="return_exceeds_issued" xml:space="preserve"><value>More {0} would come back than was issued to the order.</value></data>
   <data name="order_has_receipts" xml:space="preserve"><value>Goods have been received from production order {0}, so it can't be cancelled. Complete it instead.</value></data>
+  <data name="order_not_started_for_receipt" xml:space="preserve"><value>Goods are received only from in-progress or completed orders, and production order {0} isn't one.</value></data>
+  <data name="receipt_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so nothing can be received from it before that.</value></data>
+  <data name="receipt_exceeds_planned" xml:space="preserve"><value>That would receive more than the production order's planned quantity.</value></data>
+  <data name="material_not_issued" xml:space="preserve"><value>Not enough {1} has been issued to production order {0} for that many units yet.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>A receipt of a serialized item lists one serial number for each unit received: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} isn't serialized, so its receipts have no serial numbers.</value></data>
+  <data name="duplicate_serial_number" xml:space="preserve"><value>Serial number {0} is listed twice.</value></data>
+  <data name="serial_number_taken" xml:space="preserve"><value>One of these serial numbers is already used for this item.</value></data>
+  <data name="item_unit_not_in_stock" xml:space="preserve"><value>Unit {0} of this item isn't in stock.</value></data>
+  <data name="invalid_serial_number" xml:space="preserve"><value>Serial number &quot;{0}&quot; must have 1 to 40 characters.</value></data>
 </root>
