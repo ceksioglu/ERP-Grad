@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Resources;
 
 namespace Erp.Purchasing.Features.Receipts;
 
@@ -33,7 +34,11 @@ public sealed record ReceiptLineDetails(
 
 public sealed record ReceiptDetails(
     int ReceiptId, string ReceiptNo, int OrderId, string OrderNo, int LocationId, string DeliveryNoteNo, DateOnly ReceivedOn,
-    int ReceivedBy, int? InspectedBy, string? Notes, string OrderStatus, IReadOnlyList<ReceiptLineDetails> Lines);
+    int ReceivedBy, int? InspectedBy, string? Notes, string OrderStatus, IReadOnlyList<ReceiptLineDetails> Lines)
+{
+    /// <summary>OrderStatus in the caller's language.</summary>
+    public string OrderStatusLabel => Labels.Get("purchase_order_status", OrderStatus);
+}
 
 public sealed record ReceiptSummary(int ReceiptId, string ReceiptNo, int OrderId, string OrderNo, int LocationId, string DeliveryNoteNo, DateOnly ReceivedOn);
 

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Resources;
 
 namespace Erp.Purchasing.Features.Orders;
 
@@ -56,9 +57,17 @@ public sealed record OrderLineDetails(
 public sealed record OrderDetails(
     int OrderId, string OrderNo, int SupplierId, string SupplierName, DateOnly OrderedOn, DateOnly ExpectedOn,
     int PaymentTermsDays, string CurrencyCode, string Status, int CreatedBy, int? ApprovedBy, string? ShippingAddress,
-    string? Notes, decimal NetAmount, IReadOnlyList<OrderLineDetails> Lines);
+    string? Notes, decimal NetAmount, IReadOnlyList<OrderLineDetails> Lines)
+{
+    /// <summary>Status in the caller's language.</summary>
+    public string StatusLabel => Labels.Get("purchase_order_status", Status);
+}
 
-public sealed record OrderSummary(int OrderId, string OrderNo, int SupplierId, string SupplierName, DateOnly OrderedOn, DateOnly ExpectedOn, string CurrencyCode, string Status);
+public sealed record OrderSummary(int OrderId, string OrderNo, int SupplierId, string SupplierName, DateOnly OrderedOn, DateOnly ExpectedOn, string CurrencyCode, string Status)
+{
+    /// <summary>Status in the caller's language.</summary>
+    public string StatusLabel => Labels.Get("purchase_order_status", Status);
+}
 
 /// <summary>Creates a DRAFT purchase order, created by the caller.</summary>
 public sealed record CreateOrder(OrderRequest Request) : ICreateCommand<OrderDetails>;

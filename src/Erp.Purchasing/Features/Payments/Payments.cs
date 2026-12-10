@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
+using Erp.Shared.Resources;
 
 namespace Erp.Purchasing.Features.Payments;
 
@@ -32,10 +33,21 @@ public sealed record AllocationDetails(int AllocationId, int InvoiceId, string I
 public sealed record PaymentDetails(
     int PaymentId, string PaymentNo, int SupplierId, string PaymentType, DateOnly PaidOn, string PaymentMethod, string? BankReference,
     string CurrencyCode, decimal Amount, decimal AllocatedAmount, int RecordedBy, int? ReversesPaymentId, int? ReversedByPaymentId,
-    IReadOnlyList<AllocationDetails> Allocations);
+    IReadOnlyList<AllocationDetails> Allocations)
+{
+    /// <summary>PaymentType in the caller's language.</summary>
+    public string PaymentTypeLabel => Labels.Get("supplier_payment_type", PaymentType);
+
+    /// <summary>PaymentMethod in the caller's language.</summary>
+    public string PaymentMethodLabel => Labels.Get("payment_method", PaymentMethod);
+}
 
 public sealed record PaymentSummary(
-    int PaymentId, string PaymentNo, int SupplierId, string PaymentType, DateOnly PaidOn, string CurrencyCode, decimal Amount, int? ReversesPaymentId);
+    int PaymentId, string PaymentNo, int SupplierId, string PaymentType, DateOnly PaidOn, string CurrencyCode, decimal Amount, int? ReversesPaymentId)
+{
+    /// <summary>PaymentType in the caller's language.</summary>
+    public string PaymentTypeLabel => Labels.Get("supplier_payment_type", PaymentType);
+}
 
 /// <summary>Records a payment to a supplier, or a refund from one, and assigns it to invoices.</summary>
 public sealed record RecordPayment(PaymentRequest Request) : ICreateCommand<PaymentDetails>;
