@@ -51,6 +51,18 @@ public static class ManufacturingErrors
     public static readonly ErpError InvalidOperationNo = Error("invalid_operation_no", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidMinutes = Error("invalid_minutes", StatusCodes.Status400BadRequest);
 
+    // Production plans (MFG-5 to MFG-8)
+    public static readonly ErpError PlanNotFound = Error("plan_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError PlanLineNotFound = Error("plan_line_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError PlanNotDraft = Error("plan_not_draft", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvalidPlanPeriod = Error("invalid_plan_period", StatusCodes.Status400BadRequest);
+    public static readonly ErpError InvalidPlanLineDates = Error("invalid_plan_line_dates", StatusCodes.Status400BadRequest);
+    public static readonly ErpError PlanLineOutsidePeriod = Error("plan_line_outside_period", StatusCodes.Status409Conflict);
+    public static readonly ErpError UnknownSalesOrderLine = Error("unknown_sales_order_line", StatusCodes.Status400BadRequest);
+    public static readonly ErpError PlanLineItemMismatch = Error("plan_line_item_mismatch", StatusCodes.Status409Conflict);
+    public static readonly ErpError SalesOrderNotConfirmed = Error("sales_order_not_confirmed", StatusCodes.Status409Conflict);
+    public static readonly ErpError PlanLineBeforeOrder = Error("plan_line_before_order", StatusCodes.Status409Conflict);
+
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>
@@ -68,6 +80,10 @@ public static class ManufacturingErrors
             ["engineering.routing_operation_operation_no_check"] = InvalidOperationNo,
             ["engineering.routing_operation_setup_minutes_check"] = InvalidMinutes,
             ["engineering.routing_operation_run_minutes_per_unit_check"] = InvalidMinutes,
+            ["planning.plan_period"] = InvalidPlanPeriod,
+            ["planning.plan_line_dates"] = InvalidPlanLineDates,
+            ["planning.production_plan_line_planned_quantity_check"] = QuantityMustBePositive,
+            ["planning.plan_line_matches_sale"] = PlanLineItemMismatch, // MFG-6
         },
         Unmapped:
         [
@@ -82,5 +98,11 @@ public static class ManufacturingErrors
             "engineering.routing_item_id_revision_key", // revisions are numbered under a lock on the item's routings
             "engineering.routing_routing_id_item_id_key", // only a target for production orders' order_matches_routing; routing_id is unique anyway
             "engineering.routing_operation_routing_operation_id_routing_id_key", // only a target for production order operations; the id is unique anyway
+            "planning.production_plan_status_check", // statuses change only through draft, approve and close
+            "planning.approved_plan_has_approver", // approval always records the signed-in employee
+            "planning.production_plan_plan_no_key", // plan numbers are given out under a lock
+            "planning.production_plan_line_line_no_check", // line numbers are given out from 1
+            "planning.production_plan_line_production_plan_id_line_no_key", // line numbers are given out while the plan is locked
+            "planning.production_plan_line_production_plan_line_id_item_id_key", // only a target for production orders' order_matches_plan_line; the id is unique anyway
         ]);
 }
