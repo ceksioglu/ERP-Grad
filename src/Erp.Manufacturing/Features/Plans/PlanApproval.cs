@@ -1,0 +1,126 @@
+using Erp.Manufacturing.Data;
+using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Engineering;
+using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Purchasing;
+using Erp.Shared.Errors;
+using Erp.Shared.Users;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Manufacturing.Features.Plans;
+
+/// <summary>A plan's material requirements: a preview while it's a draft, what approval saved once it's approved.</summary>
+/// <param name="PlanId">The plan's id.</param>
+/// <param name="PlanNo">Its number.</param>
+/// <param name="Status">DRAFT, APPROVED or CLOSED.</param>
+/// <param name="StatusLabel">The status, in the caller's language.</param>
+/// <param name="IsPreview">True for a draft: what approving it now would do. Stock may change before it's approved.</param>
+/// <param name="Components">Each component the plan needs, by date.</param>
+/// <param name="LinesToAdd">For a draft, the lines approval would add for sub-assemblies it has to make. Empty once approved: they're plan lines then.</param>
+public sealed record PlanRequirements(
+    int PlanId, string PlanNo, string Status, string StatusLabel, bool IsPreview,
+    IReadOnlyList<ComponentRequirement> Components, IReadOnlyList<SubAssemblyLine> LinesToAdd);
+
+/// <summary>One component across the whole plan.</summary>
+/// <param name="ItemId">The component.</param>
+/// <param name="ItemCode">Its code.</param>
+/// <param name="ItemName">Its name.</param>
+/// <param name="UnitCode">The unit the quantities are in.</param>
+/// <param name="UnitLabel">That unit, in the caller's language.</param>
+/// <param name="GrossRequirement">How much the plan's lines need, scrap included.</param>
+/// <param name="OnHand">Stock on hand across all locations: now for a draft, when it was approved otherwise.</param>
+/// <param name="PlannedProduction">How much the plan makes of it, for stock.</param>
+/// <param name="ToBuy">What has to be bought: the rest, rounded up. Approval asks Purchasing for it (MFG-23).</param>
+/// <param name="NeededBy">When the first line that needs it starts.</param>
+public sealed record ComponentRequirement(
+    int ItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel,
+    decimal GrossRequirement, decimal OnHand, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy);
+
+/// <summary>A line approval adds, to make a sub-assembly the plan is short of.</summary>
+/// <param name="ItemId">The sub-assembly.</param>
+/// <param name="ItemCode">Its code.</param>
+/// <param name="ItemName">Its name.</param>
+/// <param name="PlannedQuantity">How much to make.</param>
+/// <param name="PlannedStartDate">When it starts: its lead time before it finishes.</param>
+/// <param name="PlannedFinishDate">The day before the first line that needs it starts.</param>
+public sealed record SubAssemblyLine(int ItemId, string ItemCode, string ItemName, decimal PlannedQuantity, DateOnly PlannedStartDate, DateOnly PlannedFinishDate);
+
+/// <summary>
+/// Approves a draft: adds lines for the sub-assemblies it has to make, saves its requirements and stock snapshot, and
+/// asks Purchasing for what it has to buy (MFG-23).
+/// </summary>
+public sealed record ApprovePlan(int PlanId) : ICommand<PlanDetails>;
+
+/// <summary>Closes an approved plan once none of its production orders is unfinished.</summary>
+public sealed record ClosePlan(int PlanId) : ICommand<PlanDetails>;
+
+internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQueries queries, ICurrentUser user, IRequisitionService requisitions) :
+    ICommandHandler<ApprovePlan, PlanDetails>,
+    ICommandHandler<ClosePlan, PlanDetails>
+{
+    public async Task<PlanDetails> HandleAsync(ApprovePlan command, CancellationToken cancellationToken)
+    {
+        var plan = await db.LockDraftPlanAsync(command.PlanId, cancellationToken); // its lines can't change meanwhile
+        // The approved BOMs and routings the explosion reads stay as they are until this commits: ending, retiring or
+        // replacing one waits for it.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM engineering.bom WHERE status = 'APPROVED' ORDER BY bom_id FOR SHARE", cancellationToken);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM engineering.routing WHERE status = 'APPROVED' ORDER BY routing_id FOR SHARE", cancellationToken);
+        var lines = await db.ProductionPlanLines.Where(line => line.ProductionPlanId == plan.ProductionPlanId).ToListAsync(cancellationToken);
+        foreach (var itemId in lines.Select(line => line.ItemId).Distinct().Order())
+        {
+            await db.ManufacturableItemAsync(itemId, cancellationToken); // MFG-1, with the item locked FOR SHARE
+        }
+
+        var explosion = await new PlanExplosion(db).RunAsync(plan, lines, cancellationToken);
+        db.ProductionPlanLines.AddRange(explosion.NewLines);
+        db.MaterialRequirements.AddRange(explosion.Requirements.Select(requirement => new MaterialRequirement
+        {
+            ProductionPlanLine = requirement.Line,
+            ComponentItemId = requirement.ComponentItemId,
+            GrossRequirement = requirement.Gross,
+            NeededByDate = requirement.NeededBy,
+        }));
+        db.PlanStockSnapshots.AddRange(explosion.Components.Select(component => new PlanStockSnapshot
+        {
+            ProductionPlanId = plan.ProductionPlanId,
+            ItemId = component.Item.ItemId,
+            OnHandQuantity = component.OnHand,
+        }));
+        plan.Status = PlanStatus.Approved;
+        plan.ApprovedBy = user.EmployeeId;
+        await db.SaveChangesAsync(cancellationToken);
+
+        // MFG-23: one requisition for everything the plan has to buy, needed when the first of it is.
+        var toBuy = explosion.Components.Where(component => component.ToBuy > 0).ToList();
+        if (toBuy.Count > 0)
+        {
+            await requisitions.CreateForShortagesAsync(
+                plan.ProductionPlanId,
+                [.. toBuy.Select(component => new ShortageLine(component.Item.ItemId, component.ToBuy))],
+                toBuy.Min(component => component.NeededBy),
+                cancellationToken);
+        }
+        return await queries.GetAsync(plan.ProductionPlanId, cancellationToken);
+    }
+
+    public async Task<PlanDetails> HandleAsync(ClosePlan command, CancellationToken cancellationToken)
+    {
+        var plan = await db.LockPlanAsync(command.PlanId, cancellationToken);
+        if (plan.Status != PlanStatus.Approved)
+        {
+            throw new ErpException(ManufacturingErrors.PlanNotApproved, plan.PlanNo);
+        }
+        var open = await db.ProductionOrders
+            .Where(order => order.ProductionPlanLine.ProductionPlanId == plan.ProductionPlanId && ProductionOrderStatus.Unfinished.Contains(order.Status))
+            .OrderBy(order => order.OrderNo)
+            .Select(order => order.OrderNo)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (open is not null)
+        {
+            throw new ErpException(ManufacturingErrors.PlanHasOpenOrders, plan.PlanNo, open);
+        }
+        plan.Status = PlanStatus.Closed;
+        await db.SaveChangesAsync(cancellationToken);
+        return await queries.GetAsync(plan.ProductionPlanId, cancellationToken);
+    }
+}

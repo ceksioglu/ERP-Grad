@@ -48,4 +48,11 @@
   <data name="plan_line_item_mismatch" xml:space="preserve"><value>Bir satış siparişi satırı için plan satırı, siparişteki malzemeyi üretmelidir.</value></data>
   <data name="sales_order_not_confirmed" xml:space="preserve"><value>{0} satış siparişi onaylı değil; bu sipariş için üretim planlanamaz.</value></data>
   <data name="plan_line_before_order" xml:space="preserve"><value>{0} satış siparişinin tarihi {1}; bu sipariş için üretim daha önce başlayamaz.</value></data>
+  <data name="plan_has_no_lines" xml:space="preserve"><value>{0} üretim planında satır yok; onaylanamaz.</value></data>
+  <data name="no_bom_in_effect" xml:space="preserve"><value>{0} için {1} tarihinde geçerli onaylı ürün ağacı yok; o tarihte üretilemez.</value></data>
+  <data name="no_approved_routing" xml:space="preserve"><value>{0} için onaylı rota yok; üretilemez.</value></data>
+  <data name="sub_assembly_before_period" xml:space="preserve"><value>{0} zamanında hazır olmak için {1} tarihinde başlamalı; bu, {2} tarihinde başlayan plan döneminden önce. Ona ihtiyaç duyan satırları daha geç başlatın veya önceki bir planda planlayın.</value></data>
+  <data name="shortage_cannot_be_supplied" xml:space="preserve"><value>{1} tarihi için yeterli {0} stokta yok; bu malzeme o tarihte ne satın alınabilir ne de üretilebilir.</value></data>
+  <data name="plan_not_approved" xml:space="preserve"><value>{0} üretim planı onaylı değil.</value></data>
+  <data name="plan_has_open_orders" xml:space="preserve"><value>{0} üretim planı kapatılamaz: {1} numaralı üretim emri bitmedi.</value></data>
 </root>
