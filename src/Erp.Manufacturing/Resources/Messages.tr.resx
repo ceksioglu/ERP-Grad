@@ -71,4 +71,10 @@
   <data name="operation_not_started" xml:space="preserve"><value>{0} operasyonu başlamadı veya zaten tamamlandı.</value></data>
   <data name="previous_operation_not_started" xml:space="preserve"><value>{1} operasyonu başlamadan {0} operasyonu başlayamaz.</value></data>
   <data name="previous_operation_not_completed" xml:space="preserve"><value>{1} operasyonu tamamlanmadan {0} operasyonu tamamlanamaz.</value></data>
+  <data name="order_not_open_for_material" xml:space="preserve"><value>Malzeme yalnızca serbest bırakılmış veya devam eden üretim emirlerine çıkılır ve onlardan iade alınır; {0} üretim emri bunlardan değil.</value></data>
+  <data name="material_before_start" xml:space="preserve"><value>{0} üretim emri {1} tarihinde başladı; malzeme bu tarihten önce çıkılamaz veya iade alınamaz.</value></data>
+  <data name="component_not_in_order" xml:space="preserve"><value>Bu malzeme bu üretim emrinin bileşeni değil.</value></data>
+  <data name="issue_exceeds_requirement" xml:space="preserve"><value>Bu, üretim emrinin ihtiyacından fazla malzeme çıkışı olur.</value></data>
+  <data name="return_exceeds_issued" xml:space="preserve"><value>Emre çıkılandan daha fazla {0} iade edilmiş olur.</value></data>
+  <data name="order_has_receipts" xml:space="preserve"><value>{0} üretim emrinden ürün alındı; iptal edilemez. Bunun yerine tamamlayın.</value></data>
 </root>

@@ -76,6 +76,43 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
         commands.ExecuteAsync(new CompleteOrder(id, body?.Date), cancellationToken);
 
     /// <summary>
+    /// Cancels an order nothing has been received from, on the given day or today. Everything issued to it goes back to
+    /// the locations it came from (MFG-21), and its plan line gets the quantity back. 409 order_finished,
+    /// order_has_receipts or material_before_start.
+    /// </summary>
+    [HttpPost("{id:int}/cancel")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change that moves stock
+    public Task<ProductionOrderDetails> Cancel(int id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] OrderDateRequest? body, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new CancelOrder(id, body?.Date), cancellationToken);
+
+    /// <summary>
+    /// Issues material from a location to a released or in-progress order (MFG-14), up to its required quantity
+    /// (MFG-15). 400 component_not_in_order, fractional_quantity or posting_date_in_future; 409
+    /// order_not_open_for_material, material_before_start, issue_exceeds_requirement, insufficient_stock or location_inactive.
+    /// </summary>
+    [HttpPost("{id:int}/material-issues")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // it moves stock
+    public async Task<ActionResult<MaterialPosted>> IssueMaterial(int id, MaterialRequest body, CancellationToken cancellationToken)
+    {
+        var issued = await commands.ExecuteAsync(new IssueMaterial(id, body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id }, issued);
+    }
+
+    /// <summary>
+    /// Returns material the order didn't use to a location. Same errors as issuing, and 409 return_exceeds_issued.
+    /// </summary>
+    [HttpPost("{id:int}/material-returns")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // it moves stock
+    public async Task<ActionResult<MaterialPosted>> ReturnMaterial(int id, MaterialRequest body, CancellationToken cancellationToken)
+    {
+        var returned = await commands.ExecuteAsync(new ReturnMaterial(id, body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id }, returned);
+    }
+
+    /// <summary>
     /// Hands an unfinished order to another active employee, for example before its responsible employee leaves (HR-7).
     /// 409 order_finished or responsible_not_active.
     /// </summary>
