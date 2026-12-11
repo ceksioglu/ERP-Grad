@@ -27,6 +27,8 @@ public static class PurchasingErrors
     public static readonly ErpError RequisitionNotSubmitted = Error("requisition_not_submitted", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionNotApproved = Error("requisition_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionLineAlreadyOrdered = Error("requisition_line_already_ordered", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderRequisitionLineRepeated = Error("order_requisition_line_repeated", StatusCodes.Status400BadRequest);
+    public static readonly ErpError RequisitionNothingLeftToOrder = Error("requisition_nothing_left_to_order", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionCannotBeCancelled = Error("requisition_cannot_be_cancelled", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionEmpty = Error("requisition_empty", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionDatesInvalid = Error("requisition_dates_invalid", StatusCodes.Status400BadRequest);

@@ -70,6 +70,40 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task A_requisition_orders_only_the_lines_not_yet_ordered_by_hand()
+    {
+        var requisition = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions", new
+        {
+            departmentId = PurchasingDepartment,
+            requiredBy = Today.AddDays(10),
+            lines = new[] { new { itemId = Board, quantity = 5m }, new { itemId = Board, quantity = 2m } },
+        }, Cancel)).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/submit", new { })).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/approve", new { })).ReadAsync<RequisitionDetails>();
+        var (first, second) = (requisition.Lines[0].RequisitionLineId, requisition.Lines[1].RequisitionLineId);
+        var repeated = await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            expectedOn = Today.AddDays(7),
+            lines = new[] { new { quantity = 5m, requisitionLineId = first }, new { quantity = 5m, requisitionLineId = first } },
+        }, Cancel);
+        await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders",
+            new { supplierId = BoardSupplier, expectedOn = Today.AddDays(7), lines = new[] { new { quantity = 5m, requisitionLineId = first } } }, Cancel)).ReadAsync<OrderDetails>();
+        var url = $"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders";
+
+        var rest = await (await data.Purchasing.PostWithKeyAsync(url, new { supplierId = BoardSupplier })).ReadAsync<OrderDetails>();
+        var closed = await (await data.Purchasing.GetAsync($"/api/purchase-requisitions/{requisition.RequisitionId}", Cancel)).ReadAsync<RequisitionDetails>();
+        var nothingLeft = await data.Purchasing.PostWithKeyAsync(url, new { supplierId = BoardSupplier });
+
+        await repeated.AssertProblemAsync(HttpStatusCode.BadRequest, "order_requisition_line_repeated");
+        Assert.Equal(second, Assert.Single(rest.Lines).RequisitionLineId);
+        Assert.Equal("CLOSED", closed.Status);
+        await nothingLeft.AssertProblemAsync(HttpStatusCode.Conflict, "requisition_nothing_left_to_order");
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "PUR-1")]
     public async Task Items_that_are_not_purchasable_or_inactive_are_refused()
     {

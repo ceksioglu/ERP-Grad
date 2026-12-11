@@ -37,22 +37,27 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
             .FromSql($"SELECT * FROM purchasing.purchase_requisition WHERE requisition_id = {command.RequisitionId} FOR NO KEY UPDATE")
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.RequisitionNotFound, command.RequisitionId);
-        if (requisition.Status != "APPROVED")
+        // CLOSED too: a line whose order was cancelled can be ordered again.
+        if (requisition.Status is not ("APPROVED" or "CLOSED"))
         {
             throw new ErpException(PurchasingErrors.RequisitionNotApproved, requisition.RequisitionNo, requisition.Status);
+        }
+        // Lines a buyer already put on an order by hand are left out.
+        var lines = await db.PurchaseRequisitionLines.AsNoTracking()
+            .Where(l => l.RequisitionId == requisition.RequisitionId
+                && !l.PurchaseOrderLines.Any(o => o.Order.Status != "CANCELLED"))
+            .OrderBy(l => l.LineNo)
+            .Select(l => new OrderLineRequest(l.ItemId, l.Quantity, null, l.RequisitionLineId))
+            .ToListAsync(cancellationToken);
+        if (lines.Count == 0)
+        {
+            throw new ErpException(PurchasingErrors.RequisitionNothingLeftToOrder, requisition.RequisitionNo);
         }
         var orderedOn = Today();
         var expectedOn = request.ExpectedOn ?? (requisition.RequiredBy > orderedOn ? requisition.RequiredBy : orderedOn);
         var order = await NewOrderAsync(request.SupplierId!.Value, orderedOn, expectedOn, request.CurrencyCode,
             request.PaymentTermsDays, request.ShippingAddress, $"From requisition {requisition.RequisitionNo}", cancellationToken);
-        var lines = await db.PurchaseRequisitionLines.AsNoTracking()
-            .Where(l => l.RequisitionId == requisition.RequisitionId)
-            .OrderBy(l => l.LineNo)
-            .Select(l => new OrderLineRequest(l.ItemId, l.Quantity, null, l.RequisitionLineId))
-            .ToListAsync(cancellationToken);
-        await AddLinesAsync(order, 0, lines, cancellationToken);
-        requisition.Status = "CLOSED"; // fully ordered
-        await db.SaveChangesAsync(cancellationToken);
+        await AddLinesAsync(order, 0, lines, cancellationToken); // closes the requisition: every line is now ordered
         return await queries.GetAsync(order.OrderId, cancellationToken);
     }
 
@@ -174,7 +179,7 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         {
             if (line.RequisitionLineId is { } repeated && lines.Count(other => other.RequisitionLineId == repeated) > 1)
             {
-                throw new ErpException(PurchasingErrors.RequisitionLineAlreadyOrdered, repeated, "?", order.OrderNo);
+                throw new ErpException(PurchasingErrors.OrderRequisitionLineRepeated, repeated);
             }
             resolved.Add((line, await ItemOfAsync(line, cancellationToken)));
         }
@@ -194,6 +199,17 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
             });
         }
         await db.SaveChangesAsync(cancellationToken);
+
+        // A requisition is CLOSED once every one of its lines is on an order that isn't cancelled, however it got there.
+        var requisitionLineIds = resolved.Where(r => r.Line.RequisitionLineId is not null).Select(r => r.Line.RequisitionLineId!.Value).ToList();
+        if (requisitionLineIds.Count > 0)
+        {
+            await db.PurchaseRequisitions
+                .Where(r => r.PurchaseRequisitionLines.Any(l => requisitionLineIds.Contains(l.RequisitionLineId))
+                    && r.Status == "APPROVED"
+                    && r.PurchaseRequisitionLines.All(l => l.PurchaseOrderLines.Any(o => o.Order.Status != "CANCELLED")))
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "CLOSED"), cancellationToken);
+        }
     }
 
     /// <summary>The line's item; for a requisition line, checks the requisition is approved and the item the same (PUR-2).</summary>
