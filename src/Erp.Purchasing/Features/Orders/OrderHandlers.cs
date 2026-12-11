@@ -37,22 +37,27 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
             .FromSql($"SELECT * FROM purchasing.purchase_requisition WHERE requisition_id = {command.RequisitionId} FOR NO KEY UPDATE")
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.RequisitionNotFound, command.RequisitionId);
-        if (requisition.Status != "APPROVED")
+        // CLOSED too: a line whose order was cancelled can be ordered again.
+        if (requisition.Status is not ("APPROVED" or "CLOSED"))
         {
             throw new ErpException(PurchasingErrors.RequisitionNotApproved, requisition.RequisitionNo, requisition.Status);
+        }
+        // Lines a buyer already put on an order by hand are left out.
+        var lines = await db.PurchaseRequisitionLines.AsNoTracking()
+            .Where(l => l.RequisitionId == requisition.RequisitionId
+                && !l.PurchaseOrderLines.Any(o => o.Order.Status != "CANCELLED"))
+            .OrderBy(l => l.LineNo)
+            .Select(l => new OrderLineRequest(l.ItemId, l.Quantity, null, l.RequisitionLineId))
+            .ToListAsync(cancellationToken);
+        if (lines.Count == 0)
+        {
+            throw new ErpException(PurchasingErrors.RequisitionNothingLeftToOrder, requisition.RequisitionNo);
         }
         var orderedOn = Today();
         var expectedOn = request.ExpectedOn ?? (requisition.RequiredBy > orderedOn ? requisition.RequiredBy : orderedOn);
         var order = await NewOrderAsync(request.SupplierId!.Value, orderedOn, expectedOn, request.CurrencyCode,
             request.PaymentTermsDays, request.ShippingAddress, $"From requisition {requisition.RequisitionNo}", cancellationToken);
-        var lines = await db.PurchaseRequisitionLines.AsNoTracking()
-            .Where(l => l.RequisitionId == requisition.RequisitionId)
-            .OrderBy(l => l.LineNo)
-            .Select(l => new OrderLineRequest(l.ItemId, l.Quantity, null, l.RequisitionLineId))
-            .ToListAsync(cancellationToken);
-        await AddLinesAsync(order, 0, lines, cancellationToken);
-        requisition.Status = "CLOSED"; // fully ordered
-        await db.SaveChangesAsync(cancellationToken);
+        await AddLinesAsync(order, 0, lines, cancellationToken); // closes the requisition: every line is now ordered
         return await queries.GetAsync(order.OrderId, cancellationToken);
     }
 
@@ -119,6 +124,10 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
                 {
                     throw new ErpException(PurchasingErrors.OrderHasReceipts, order.OrderNo);
                 }
+                if (await db.SupplierInvoices.AnyAsync(i => i.OrderId == order.OrderId && i.Status != "CANCELLED", cancellationToken))
+                {
+                    throw new ErpException(PurchasingErrors.OrderHasInvoices, order.OrderNo); // an invoice can arrive before the goods
+                }
                 order.Status = "CANCELLED";
                 break;
             case OrderAction.Close:
@@ -168,6 +177,10 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         var resolved = new List<(OrderLineRequest Line, int ItemId)>();
         foreach (var line in lines)
         {
+            if (line.RequisitionLineId is { } repeated && lines.Count(other => other.RequisitionLineId == repeated) > 1)
+            {
+                throw new ErpException(PurchasingErrors.OrderRequisitionLineRepeated, repeated);
+            }
             resolved.Add((line, await ItemOfAsync(line, cancellationToken)));
         }
         await db.EnsurePurchasableAsync(resolved.Select(r => r.ItemId), cancellationToken); // PUR-1
@@ -186,6 +199,17 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
             });
         }
         await db.SaveChangesAsync(cancellationToken);
+
+        // A requisition is CLOSED once every one of its lines is on an order that isn't cancelled, however it got there.
+        var requisitionLineIds = resolved.Where(r => r.Line.RequisitionLineId is not null).Select(r => r.Line.RequisitionLineId!.Value).ToList();
+        if (requisitionLineIds.Count > 0)
+        {
+            await db.PurchaseRequisitions
+                .Where(r => r.PurchaseRequisitionLines.Any(l => requisitionLineIds.Contains(l.RequisitionLineId))
+                    && r.Status == "APPROVED"
+                    && r.PurchaseRequisitionLines.All(l => l.PurchaseOrderLines.Any(o => o.Order.Status != "CANCELLED")))
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "CLOSED"), cancellationToken);
+        }
     }
 
     /// <summary>The line's item; for a requisition line, checks the requisition is approved and the item the same (PUR-2).</summary>
@@ -197,12 +221,24 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         }
         var source = await db.PurchaseRequisitionLines.AsNoTracking()
             .Where(l => l.RequisitionLineId == requisitionLineId)
-            .Select(l => new { l.ItemId, l.Requisition.RequisitionNo, l.Requisition.Status })
+            .Select(l => new { l.ItemId, l.RequisitionId, l.Requisition.RequisitionNo, l.Requisition.Status })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.RequisitionLineNotFound, requisitionLineId);
         if (source.Status is not ("APPROVED" or "CLOSED"))
         {
             throw new ErpException(PurchasingErrors.RequisitionNotApproved, source.RequisitionNo, source.Status);
+        }
+        // Each requisition line is ordered once, unless its order was cancelled. Orders for the same requisition take
+        // turns on its row, so two can't both pass this check.
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM purchasing.purchase_requisition WHERE requisition_id = {source.RequisitionId} FOR NO KEY UPDATE", cancellationToken);
+        var orderedOn = await db.PurchaseOrderLines.AsNoTracking()
+            .Where(l => l.RequisitionLineId == requisitionLineId && l.Order.Status != "CANCELLED")
+            .Select(l => l.Order.OrderNo)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (orderedOn is not null)
+        {
+            throw new ErpException(PurchasingErrors.RequisitionLineAlreadyOrdered, requisitionLineId, source.RequisitionNo, orderedOn);
         }
         if (line.ItemId is { } itemId && itemId != source.ItemId)
         {

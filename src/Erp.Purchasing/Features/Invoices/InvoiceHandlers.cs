@@ -19,7 +19,11 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
     public async Task<InvoiceDetails> HandleAsync(RecordInvoice command, CancellationToken cancellationToken)
     {
         var request = command.Request;
-        var order = await db.PurchaseOrders.AsNoTracking().SingleOrDefaultAsync(o => o.OrderId == request.OrderId, cancellationToken)
+        // FOR SHARE: the order can't be cancelled between this check and the commit.
+        var order = await db.PurchaseOrders
+            .FromSql($"SELECT * FROM purchasing.purchase_order WHERE order_id = {request.OrderId} FOR SHARE")
+            .AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.OrderNotFound, request.OrderId!.Value);
         if (order.Status is "DRAFT" or "CANCELLED")
         {
@@ -79,8 +83,11 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
                 {
                     throw new ErpException(PurchasingErrors.InvoiceEmpty, invoice.InvoiceNo);
                 }
-                // PUR-12: compare the stored order, receipts and invoice. The receipt lines are locked, so a return
+                // PUR-12: compare the stored order, receipts and invoice. The order is held FOR SHARE first (a credit
+                // note reversal can't change what it is billed for), then the receipt lines are locked, so a return
                 // can't slip in between the match and the commit.
+                await db.Database.ExecuteSqlAsync(
+                    $"SELECT 1 FROM purchasing.purchase_order WHERE order_id = {invoice.OrderId} FOR SHARE", cancellationToken);
                 await db.Database.ExecuteSqlAsync(
                     $"""
                     SELECT 1 FROM purchasing.goods_receipt_line
@@ -185,7 +192,20 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
     }
 
     private static string Describe(ThreeWayMatch match) => string.Join("; ", match.Lines.Where(l => !l.Matched).Select(l =>
-        l.PriceVariance != 0
-            ? string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) price {l.InvoicePrice} vs order {l.OrderPrice}")
-            : string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) billed {l.BilledQuantity} vs kept {l.AcceptedQuantity - l.ReturnedQuantity}")));
+    {
+        var reasons = new List<string>();
+        if (l.PriceVariance != 0)
+        {
+            reasons.Add(string.Create(CultureInfo.InvariantCulture, $"price {l.InvoicePrice} vs order {l.OrderPrice}"));
+        }
+        if (l.QuantityVariance > 0)
+        {
+            reasons.Add(string.Create(CultureInfo.InvariantCulture, $"billed {l.BilledQuantity} vs kept {l.AcceptedQuantity - l.ReturnedQuantity}"));
+        }
+        if (l.OrderLineBilledQuantity > l.OrderedQuantity)
+        {
+            reasons.Add(string.Create(CultureInfo.InvariantCulture, $"order line billed {l.OrderLineBilledQuantity} vs ordered {l.OrderedQuantity}"));
+        }
+        return string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) {string.Join(", ", reasons)}");
+    }));
 }

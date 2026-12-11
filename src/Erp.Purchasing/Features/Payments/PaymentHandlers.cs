@@ -11,7 +11,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Purchasing.Features.Payments;
 
-internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user, TimeProvider time, IPostingRules rules, PaymentQueries queries)
+internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user, TimeProvider time, IPostingRules rules, PaymentQueries queries,
+    InvoiceQueries invoiceQueries)
     : ICommandHandler<RecordPayment, PaymentDetails>,
       ICommandHandler<ReversePayment, PaymentDetails>
 {
@@ -45,6 +46,11 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 .SingleOrDefaultAsync(cancellationToken)
                 ?? throw new ErpException(PurchasingErrors.InvoiceNotFound, invoiceId);
         }
+        // Their orders FOR SHARE, so a credit note reversal can't change what the orders are billed for until this commits.
+        foreach (var orderId in invoices.Values.Select(i => i.OrderId).Distinct().Order())
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM purchasing.purchase_order WHERE order_id = {orderId} FOR SHARE", cancellationToken);
+        }
         foreach (var allocation in allocations)
         {
             var invoice = invoices[allocation.InvoiceId!.Value];
@@ -66,6 +72,16 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 if (invoice.Status != "APPROVED")
                 {
                     throw new ErpException(PurchasingErrors.InvoiceNotApproved); // PUR-13
+                }
+                // PUR-12: a reversed credit note can leave the order billed for more than was ordered (replacement goods).
+                var overbilled = (await invoiceQueries.MatchAsync(invoice.InvoiceId, cancellationToken)).Lines
+                    .Where(l => l.OrderLineBilledQuantity > l.OrderedQuantity)
+                    .Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.ItemCode} billed {l.OrderLineBilledQuantity} vs ordered {l.OrderedQuantity}"))
+                    .Distinct()
+                    .ToList();
+                if (overbilled.Count > 0)
+                {
+                    throw new ErpException(PurchasingErrors.InvoiceOrderLineOverbilled, invoice.InvoiceNo, string.Join("; ", overbilled));
                 }
                 var due = InvoiceQueries.BalanceDue(total, invoice.CreditedAmount, invoice.PaidAmount, invoice.RefundedAmount);
                 if (allocation.Amount > due)
@@ -142,6 +158,15 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
             var invoice = db.SupplierInvoices.Where(i => i.InvoiceId == allocation.InvoiceId);
             if (original.PaymentType == "PAYMENT")
             {
+                // A refund only gives back an overpayment: taking the payment back first would leave it unexplained.
+                var current = await db.SupplierInvoices
+                    .FromSql($"SELECT * FROM purchasing.supplier_invoice WHERE invoice_id = {allocation.InvoiceId} FOR NO KEY UPDATE")
+                    .AsNoTracking()
+                    .SingleAsync(cancellationToken);
+                if (current.RefundedAmount > Math.Max(current.PaidAmount - allocation.Amount + current.CreditedAmount - current.SubtotalAmount - current.TaxAmount, 0))
+                {
+                    throw new ErpException(PurchasingErrors.ReversalLeavesRefund, current.InvoiceNo);
+                }
                 await invoice.ExecuteUpdateAsync(set => set.SetProperty(i => i.PaidAmount, i => i.PaidAmount - allocation.Amount), cancellationToken);
             }
             else

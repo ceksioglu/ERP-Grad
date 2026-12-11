@@ -80,4 +80,11 @@
   <data name="return_nothing_accepted" xml:space="preserve"><value>{0} numaralı kabul satırında iade edilecek kabul edilmiş mal yok.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>{0} numaralı satın alma iadesi yok.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Mallar, teslim alındıkları {1} tarihinden önce, {0} tarihinde iade edilemez.</value></data>
+  <data name="requisition_line_already_ordered" xml:space="preserve"><value>{1} talebinin {0} numaralı satırı zaten {2} satın alma siparişinde.</value></data>
+  <data name="purchase_order_has_invoices" xml:space="preserve"><value>{0} satın alma siparişinin iptal edilmemiş tedarikçi faturaları var; sipariş iptal edilemez. Önce faturaları iptal edin.</value></data>
+  <data name="reversal_leaves_refund" xml:space="preserve"><value>{0} tedarikçi faturasında, bu iptalden sonra fazla ödemeyi aşacak bir iade var. Önce iadeyi iptal edin.</value></data>
+  <data name="receipt_inspector_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; muayene eden olarak kaydedilemez.</value></data>
+  <data name="order_requisition_line_repeated" xml:space="preserve"><value>{0} numaralı talep satırı bu siparişte birden fazla kez geçiyor.</value></data>
+  <data name="requisition_nothing_left_to_order" xml:space="preserve"><value>{0} satın alma talebinin tüm satırları zaten bir satın alma siparişinde.</value></data>
+  <data name="invoice_order_line_overbilled" xml:space="preserve"><value>{0} tedarikçi faturası ödenemez: siparişe sipariş edilenden fazla fatura kesilmiş ({1}). Önce iade edilen mallar için bir alacak dekontu kaydedin.</value></data>
 </root>

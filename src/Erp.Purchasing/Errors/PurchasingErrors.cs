@@ -26,6 +26,9 @@ public static class PurchasingErrors
     public static readonly ErpError RequisitionNotDraft = Error("requisition_not_draft", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionNotSubmitted = Error("requisition_not_submitted", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionNotApproved = Error("requisition_not_approved", StatusCodes.Status409Conflict);
+    public static readonly ErpError RequisitionLineAlreadyOrdered = Error("requisition_line_already_ordered", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderRequisitionLineRepeated = Error("order_requisition_line_repeated", StatusCodes.Status400BadRequest);
+    public static readonly ErpError RequisitionNothingLeftToOrder = Error("requisition_nothing_left_to_order", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionCannotBeCancelled = Error("requisition_cannot_be_cancelled", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionEmpty = Error("requisition_empty", StatusCodes.Status409Conflict);
     public static readonly ErpError RequisitionDatesInvalid = Error("requisition_dates_invalid", StatusCodes.Status400BadRequest);
@@ -35,8 +38,10 @@ public static class PurchasingErrors
     public static readonly ErpError OrderNotDraft = Error("purchase_order_not_draft", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotApproved = Error("purchase_order_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotOpen = Error("purchase_order_not_open", StatusCodes.Status409Conflict);
+    public static readonly ErpError InspectorNotActive = Error("receipt_inspector_not_active", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderEmpty = Error("purchase_order_empty", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderHasReceipts = Error("purchase_order_has_receipts", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderHasInvoices = Error("purchase_order_has_invoices", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderCannotBeClosed = Error("purchase_order_cannot_be_closed", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderCannotBeCancelled = Error("purchase_order_cannot_be_cancelled", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderDatesInvalid = Error("purchase_order_dates_invalid", StatusCodes.Status400BadRequest);
@@ -63,6 +68,7 @@ public static class PurchasingErrors
     public static readonly ErpError ThreeWayMatchFailed = Error("three_way_match_failed", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceNotApproved = Error("invoice_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceDisputed = Error("invoice_disputed", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvoiceOrderLineOverbilled = Error("invoice_order_line_overbilled", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentSupplierMismatch = Error("payment_supplier_mismatch", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentBeforeInvoice = Error("payment_before_invoice", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentExceedsBalance = Error("payment_exceeds_balance", StatusCodes.Status409Conflict);
@@ -74,6 +80,7 @@ public static class PurchasingErrors
     public static readonly ErpError PaymentTypeInvalid = Error("payment_type_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError PaymentNotFound = Error("supplier_payment_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError PaymentAlreadyReversed = Error("supplier_payment_already_reversed", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReversalLeavesRefund = Error("reversal_leaves_refund", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentReversalFinal = Error("supplier_payment_reversal_final", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteNotFound = Error("credit_note_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError CreditNoteNumberTaken = Error("credit_note_number_taken", StatusCodes.Status409Conflict);

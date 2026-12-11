@@ -81,7 +81,15 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         {
             throw new ErpException(PurchasingErrors.CreditNoteAlreadyReversed);
         }
+        // The order FOR NO KEY UPDATE: approvals and payments on its invoices hold it FOR SHARE while they check the
+        // order-line cap, so they see either the credit or its reversal, never a mix (PUR-12).
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM purchasing.purchase_order WHERE order_id = {invoice.OrderId} FOR NO KEY UPDATE", cancellationToken);
         var amount = original.SubtotalAmount + original.TaxAmount;
+        if (invoice.RefundedAmount > Math.Max(invoice.PaidAmount + invoice.CreditedAmount - amount - invoice.SubtotalAmount - invoice.TaxAmount, 0))
+        {
+            throw new ErpException(PurchasingErrors.ReversalLeavesRefund, invoice.InvoiceNo); // PUR-19
+        }
         await db.SupplierInvoices.Where(i => i.InvoiceId == invoice.InvoiceId)
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.CreditedAmount, i => i.CreditedAmount - amount), cancellationToken);
         var reversal = new SupplierCreditNote
@@ -98,6 +106,9 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         };
         db.SupplierCreditNotes.Add(reversal);
         await db.SaveChangesAsync(cancellationToken);
+        // Its returns are no longer settled: a new credit note can take them (and the three-way match counts them again).
+        await db.PurchaseReturns.Where(r => r.CreditNoteId == original.CreditNoteId)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreditNoteId, (int?)null), cancellationToken);
         return await queries.GetCreditNoteAsync(invoice.InvoiceId, reversal.CreditNoteId, cancellationToken);
     }
 

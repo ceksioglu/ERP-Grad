@@ -80,4 +80,11 @@
   <data name="return_nothing_accepted" xml:space="preserve"><value>Receipt line {0} has no accepted goods to return.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>Purchase return {0} doesn't exist.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Goods can't be returned on {0}, before they were received on {1}.</value></data>
+  <data name="requisition_line_already_ordered" xml:space="preserve"><value>Requisition line {0} of {1} is already on purchase order {2}.</value></data>
+  <data name="purchase_order_has_invoices" xml:space="preserve"><value>Purchase order {0} has supplier invoices that aren't cancelled, so it can't be cancelled. Cancel the invoices first.</value></data>
+  <data name="reversal_leaves_refund" xml:space="preserve"><value>Supplier invoice {0} has a refund that this reversal would leave larger than the overpayment. Reverse the refund first.</value></data>
+  <data name="receipt_inspector_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be recorded as the inspector.</value></data>
+  <data name="order_requisition_line_repeated" xml:space="preserve"><value>Requisition line {0} appears more than once in this order.</value></data>
+  <data name="requisition_nothing_left_to_order" xml:space="preserve"><value>Every line of purchase requisition {0} is already on a purchase order.</value></data>
+  <data name="invoice_order_line_overbilled" xml:space="preserve"><value>Supplier invoice {0} can't be paid: its order is billed for more than was ordered ({1}). Record a credit note for the returned goods first.</value></data>
 </root>
