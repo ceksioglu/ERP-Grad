@@ -87,6 +87,8 @@ public static class ManufacturingErrors
     public static readonly ErpError OrderOperationNotFound = Error("order_operation_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError OperationNotWaiting = Error("operation_not_waiting", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNotStarted = Error("operation_not_started", StatusCodes.Status409Conflict);
+    public static readonly ErpError PreviousOperationNotStarted = Error("previous_operation_not_started", StatusCodes.Status409Conflict);
+    public static readonly ErpError PreviousOperationNotCompleted = Error("previous_operation_not_completed", StatusCodes.Status409Conflict);
 
     // Material issues and returns, cancelling (MFG-14, MFG-15, MFG-21)
     public static readonly ErpError OrderNotOpenForMaterial = Error("order_not_open_for_material", StatusCodes.Status409Conflict);
