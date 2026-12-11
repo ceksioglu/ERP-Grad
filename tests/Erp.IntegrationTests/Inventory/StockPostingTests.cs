@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
-using Erp.Inventory.Posting;
 using Erp.IntegrationTests.Foundation.TestApi;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Inventory.Posting;
 using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Users;
 using Npgsql;
