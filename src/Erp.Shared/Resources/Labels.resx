@@ -34,4 +34,30 @@
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Warehouse</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Individual</value></data>
   <data name="customer_type.CORPORATE" xml:space="preserve"><value>Corporate</value></data>
+  <data name="purchase_requisition_status.DRAFT" xml:space="preserve"><value>Draft</value></data>
+  <data name="purchase_requisition_status.SUBMITTED" xml:space="preserve"><value>Submitted</value></data>
+  <data name="purchase_requisition_status.APPROVED" xml:space="preserve"><value>Approved</value></data>
+  <data name="purchase_requisition_status.REJECTED" xml:space="preserve"><value>Rejected</value></data>
+  <data name="purchase_requisition_status.CLOSED" xml:space="preserve"><value>Ordered</value></data>
+  <data name="purchase_requisition_status.CANCELLED" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="requisition_priority.LOW" xml:space="preserve"><value>Low</value></data>
+  <data name="requisition_priority.MEDIUM" xml:space="preserve"><value>Medium</value></data>
+  <data name="requisition_priority.HIGH" xml:space="preserve"><value>High</value></data>
+  <data name="requisition_priority.URGENT" xml:space="preserve"><value>Urgent</value></data>
+  <data name="purchase_order_status.DRAFT" xml:space="preserve"><value>Draft</value></data>
+  <data name="purchase_order_status.APPROVED" xml:space="preserve"><value>Approved</value></data>
+  <data name="purchase_order_status.SENT" xml:space="preserve"><value>Sent to supplier</value></data>
+  <data name="purchase_order_status.CLOSED" xml:space="preserve"><value>Closed</value></data>
+  <data name="purchase_order_status.CANCELLED" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="supplier_invoice_status.RECEIVED" xml:space="preserve"><value>Received</value></data>
+  <data name="supplier_invoice_status.APPROVED" xml:space="preserve"><value>Approved</value></data>
+  <data name="supplier_invoice_status.DISPUTED" xml:space="preserve"><value>Disputed</value></data>
+  <data name="supplier_invoice_status.CANCELLED" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="supplier_payment_type.PAYMENT" xml:space="preserve"><value>Payment</value></data>
+  <data name="supplier_payment_type.REFUND" xml:space="preserve"><value>Refund from supplier</value></data>
+  <data name="payment_method.BANK_TRANSFER" xml:space="preserve"><value>Bank transfer</value></data>
+  <data name="payment_method.EFT" xml:space="preserve"><value>Electronic funds transfer (EFT)</value></data>
+  <data name="payment_method.CHECK" xml:space="preserve"><value>Cheque</value></data>
+  <data name="payment_method.CREDIT_CARD" xml:space="preserve"><value>Credit card</value></data>
+  <data name="payment_method.CASH" xml:space="preserve"><value>Cash</value></data>
 </root>

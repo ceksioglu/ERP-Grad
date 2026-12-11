@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="purchasing_department_not_found" xml:space="preserve"><value>{0} numaralı departman yok.</value></data>
+  <data name="purchasing_department_inactive" xml:space="preserve"><value>{0} departmanı pasif; satın alma talebi oluşturamaz.</value></data>
+  <data name="purchasing_item_not_found" xml:space="preserve"><value>{0} numaralı malzeme yok.</value></data>
+  <data name="purchasing_item_inactive" xml:space="preserve"><value>{0} malzemesi pasif; talep edilemez, sipariş edilemez veya teslim alınamaz.</value></data>
+  <data name="item_not_purchasable" xml:space="preserve"><value>{0} malzemesi satın alınabilir değil.</value></data>
+  <data name="purchasing_supplier_not_found" xml:space="preserve"><value>{0} numaralı tedarikçi yok.</value></data>
+  <data name="purchasing_supplier_inactive" xml:space="preserve"><value>{0} tedarikçisi pasif; yeni siparişlerde kullanılamaz.</value></data>
+  <data name="purchasing_quantity_invalid" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
+  <data name="purchasing_price_invalid" xml:space="preserve"><value>Fiyatlar negatif olamaz.</value></data>
+  <data name="purchasing_amount_invalid" xml:space="preserve"><value>Tutarlar sıfırdan büyük olmalıdır.</value></data>
+  <data name="purchasing_tax_rate_invalid" xml:space="preserve"><value>Vergi oranı 0 ile 100 arasında olmalıdır.</value></data>
+  <data name="purchasing_currency_invalid" xml:space="preserve"><value>TRY gibi üç harfli bir para birimi kodu kullanın.</value></data>
+  <data name="requisition_not_found" xml:space="preserve"><value>{0} numaralı satın alma talebi yok.</value></data>
+  <data name="requisition_line_not_found" xml:space="preserve"><value>{0} numaralı satır bu satın alma talebinde yok.</value></data>
+  <data name="requisition_not_draft" xml:space="preserve"><value>{0} satın alma talebinin durumu {1}. Yalnızca taslaklar değiştirilebilir veya onaya gönderilebilir.</value></data>
+  <data name="requisition_not_submitted" xml:space="preserve"><value>{0} satın alma talebinin durumu {1}. Yalnızca onaya gönderilmiş talepler onaylanabilir veya reddedilebilir.</value></data>
+  <data name="requisition_not_approved" xml:space="preserve"><value>{0} satın alma talebinin durumu {1}. Yalnızca onaylı talepler için sipariş verilebilir.</value></data>
+  <data name="requisition_cannot_be_cancelled" xml:space="preserve"><value>{0} satın alma talebinin durumu {1}. Yalnızca taslak ve onaya gönderilmiş talepler iptal edilebilir.</value></data>
+  <data name="requisition_empty" xml:space="preserve"><value>Önce {0} satın alma talebine en az bir satır ekleyin.</value></data>
+  <data name="requisition_dates_invalid" xml:space="preserve"><value>İhtiyaç tarihi talep tarihinden önce olamaz.</value></data>
+  <data name="requisition_priority_invalid" xml:space="preserve"><value>Öncelik LOW, MEDIUM, HIGH veya URGENT olmalıdır.</value></data>
+  <data name="purchase_order_not_found" xml:space="preserve"><value>{0} numaralı satın alma siparişi yok.</value></data>
+  <data name="purchase_order_line_not_found" xml:space="preserve"><value>{0} numaralı satır bu satın alma siparişinde yok.</value></data>
+  <data name="purchase_order_not_draft" xml:space="preserve"><value>{0} satın alma siparişinin durumu {1}. Yalnızca taslaklar değiştirilebilir veya onaylanabilir.</value></data>
+  <data name="purchase_order_not_approved" xml:space="preserve"><value>{0} satın alma siparişinin durumu {1}. Yalnızca onaylı siparişler tedarikçiye gönderilebilir.</value></data>
+  <data name="purchase_order_not_open" xml:space="preserve"><value>{0} satın alma siparişinin durumu {1}. Mal kabulü yalnızca onaylı veya gönderilmiş siparişlerde yapılabilir.</value></data>
+  <data name="purchase_order_empty" xml:space="preserve"><value>Önce {0} satın alma siparişine en az bir satır ekleyin.</value></data>
+  <data name="purchase_order_has_receipts" xml:space="preserve"><value>{0} satın alma siparişinin mal kabulleri var; iptal edilemez. Bunun yerine kapatın.</value></data>
+  <data name="purchase_order_cannot_be_closed" xml:space="preserve"><value>{0} satın alma siparişinin durumu {1}. Yalnızca onaylı veya gönderilmiş siparişler kapatılabilir.</value></data>
+  <data name="purchase_order_cannot_be_cancelled" xml:space="preserve"><value>{0} satın alma siparişinin durumu {1}; iptal edilemez.</value></data>
+  <data name="purchase_order_dates_invalid" xml:space="preserve"><value>Beklenen teslim tarihi sipariş tarihinden önce olamaz.</value></data>
+  <data name="purchase_order_payment_terms_invalid" xml:space="preserve"><value>Ödeme vadesi negatif olamaz.</value></data>
+  <data name="order_item_differs_from_requisition" xml:space="preserve"><value>Sipariş satırı, talep satırıyla aynı malzemeyi içermelidir.</value></data>
+  <data name="purchase_order_price_required" xml:space="preserve"><value>{0} malzemesinin bu tedarikçide fiyatı yok. Birim fiyat girin.</value></data>
+  <data name="goods_receipt_not_found" xml:space="preserve"><value>{0} numaralı mal kabulü yok.</value></data>
+  <data name="goods_receipt_line_not_found" xml:space="preserve"><value>{0} numaralı satır bu mal kabulünde yok.</value></data>
+  <data name="receipt_before_order_date" xml:space="preserve"><value>Mallar sipariş tarihi olan {1} tarihinden önce, {0} tarihinde teslim alınamaz.</value></data>
+  <data name="receipt_line_not_on_order" xml:space="preserve"><value>{0} numaralı sipariş satırı {1} satın alma siparişinde yok.</value></data>
+  <data name="receipt_line_repeated" xml:space="preserve"><value>{0} numaralı sipariş satırı bu kabulde birden fazla kez geçiyor.</value></data>
+  <data name="receipt_line_empty" xml:space="preserve"><value>Her kabul satırında kabul edilen veya reddedilen bir miktar olmalıdır.</value></data>
+  <data name="rejection_reason_required" xml:space="preserve"><value>Reddedilen mallar için bir gerekçe gereklidir.</value></data>
+  <data name="receipt_exceeds_ordered" xml:space="preserve"><value>Sipariş satırında sipariş edilenden fazlası kabul edilemez.</value></data>
+  <data name="supplier_invoice_not_found" xml:space="preserve"><value>{0} numaralı tedarikçi faturası yok.</value></data>
+  <data name="supplier_invoice_number_taken" xml:space="preserve"><value>Bu tedarikçinin bu numaralı bir faturası zaten var.</value></data>
+  <data name="supplier_invoice_due_before_issue" xml:space="preserve"><value>Vade tarihi fatura tarihinden önce olamaz.</value></data>
+  <data name="supplier_invoice_not_open" xml:space="preserve"><value>{0} tedarikçi faturasının durumu {1}. Satırlar yalnızca onaydan önce eklenebilir.</value></data>
+  <data name="supplier_invoice_empty" xml:space="preserve"><value>{0} tedarikçi faturasında henüz satır yok; onaylanamaz.</value></data>
+  <data name="supplier_invoice_status_invalid" xml:space="preserve"><value>{0} tedarikçi faturasının durumu {1}; {2} yapılamaz.</value></data>
+  <data name="supplier_invoice_has_settlements" xml:space="preserve"><value>{0} tedarikçi faturasının ödemeleri veya alacak dekontları var; iptal edilemez.</value></data>
+  <data name="invoice_line_not_on_order" xml:space="preserve"><value>Başka bir satın alma siparişinin kabul satırı bu faturada faturalanamaz.</value></data>
+  <data name="invoice_exceeds_accepted" xml:space="preserve"><value>Faturalar bir kabul satırında kabul edilenden fazlasını faturalayamaz.</value></data>
+  <data name="three_way_match_failed" xml:space="preserve"><value>{0} tedarikçi faturası sipariş ve kabullerle eşleşmiyor: {1}. İtiraz edin veya düzeltin.</value></data>
+  <data name="invoice_not_approved" xml:space="preserve"><value>Yalnızca onaylı faturalar ödenebilir.</value></data>
+  <data name="invoice_disputed" xml:space="preserve"><value>{0} tedarikçi faturası itirazlı; ödenemez.</value></data>
+  <data name="payment_supplier_mismatch" xml:space="preserve"><value>Her fatura ödemenin tedarikçisine ve para birimine ait olmalıdır.</value></data>
+  <data name="payment_before_invoice" xml:space="preserve"><value>{0} ödeme tarihi, {1} tedarikçi faturasının tarihinden önce.</value></data>
+  <data name="payment_exceeds_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcundan fazla.</value></data>
+  <data name="refund_exceeds_overpaid" xml:space="preserve"><value>İade, faturada fazla ödenen tutardan fazla.</value></data>
+  <data name="allocation_exceeds_payment" xml:space="preserve"><value>Faturalara dağıtılan tutarlar ödeme tutarını aşıyor.</value></data>
+  <data name="payment_allocations_required" xml:space="preserve"><value>Ödemeyi en az bir faturaya dağıtın.</value></data>
+  <data name="payment_invoice_repeated" xml:space="preserve"><value>{0} tedarikçi faturası bu ödemede birden fazla kez geçiyor.</value></data>
+  <data name="payment_method_invalid" xml:space="preserve"><value>Ödeme yöntemi BANK_TRANSFER, EFT, CHECK, CREDIT_CARD veya CASH olmalıdır.</value></data>
+  <data name="payment_type_invalid" xml:space="preserve"><value>Ödeme türü PAYMENT veya REFUND olmalıdır.</value></data>
+  <data name="supplier_payment_not_found" xml:space="preserve"><value>{0} numaralı tedarikçi ödemesi yok.</value></data>
+  <data name="supplier_payment_already_reversed" xml:space="preserve"><value>Bu tedarikçi ödemesi zaten ters kayıtla geri alınmış.</value></data>
+  <data name="supplier_payment_reversal_final" xml:space="preserve"><value>{0} ödemesi zaten bir ters kayıt; geri alınamaz. Bunun yerine yeni bir ödeme kaydedin.</value></data>
+  <data name="credit_note_not_found" xml:space="preserve"><value>{0} numaralı alacak dekontu bu tedarikçi faturasında yok.</value></data>
+  <data name="credit_note_number_taken" xml:space="preserve"><value>Bu faturada bu numaralı bir alacak dekontu zaten var.</value></data>
+  <data name="credit_note_exceeds_total" xml:space="preserve"><value>Alacak dekontları fatura toplamını aşamaz.</value></data>
+  <data name="credit_note_already_reversed" xml:space="preserve"><value>Bu alacak dekontu zaten ters kayıtla geri alınmış.</value></data>
+  <data name="credit_note_reversal_final" xml:space="preserve"><value>{0} alacak dekontu zaten bir ters kayıt; geri alınamaz.</value></data>
+  <data name="credit_note_return_invalid" xml:space="preserve"><value>{0} numaralı iade, bu faturanın siparişine ait bağlanmamış bir iade değil.</value></data>
+  <data name="return_exceeds_accepted" xml:space="preserve"><value>Yalnızca kabul edilmiş ve henüz iade edilmemiş mallar iade edilebilir.</value></data>
+  <data name="return_nothing_accepted" xml:space="preserve"><value>{0} numaralı kabul satırında iade edilecek kabul edilmiş mal yok.</value></data>
+  <data name="purchase_return_not_found" xml:space="preserve"><value>{0} numaralı satın alma iadesi yok.</value></data>
+  <data name="return_before_receipt" xml:space="preserve"><value>Mallar, teslim alındıkları {1} tarihinden önce, {0} tarihinde iade edilemez.</value></data>
+</root>

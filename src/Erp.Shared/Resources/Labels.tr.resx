@@ -34,4 +34,30 @@
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Depo</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Bireysel</value></data>
   <data name="customer_type.CORPORATE" xml:space="preserve"><value>Kurumsal</value></data>
+  <data name="purchase_requisition_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
+  <data name="purchase_requisition_status.SUBMITTED" xml:space="preserve"><value>Onaya gönderildi</value></data>
+  <data name="purchase_requisition_status.APPROVED" xml:space="preserve"><value>Onaylandı</value></data>
+  <data name="purchase_requisition_status.REJECTED" xml:space="preserve"><value>Reddedildi</value></data>
+  <data name="purchase_requisition_status.CLOSED" xml:space="preserve"><value>Siparişe dönüştü</value></data>
+  <data name="purchase_requisition_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="requisition_priority.LOW" xml:space="preserve"><value>Düşük</value></data>
+  <data name="requisition_priority.MEDIUM" xml:space="preserve"><value>Orta</value></data>
+  <data name="requisition_priority.HIGH" xml:space="preserve"><value>Yüksek</value></data>
+  <data name="requisition_priority.URGENT" xml:space="preserve"><value>Acil</value></data>
+  <data name="purchase_order_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
+  <data name="purchase_order_status.APPROVED" xml:space="preserve"><value>Onaylandı</value></data>
+  <data name="purchase_order_status.SENT" xml:space="preserve"><value>Tedarikçiye gönderildi</value></data>
+  <data name="purchase_order_status.CLOSED" xml:space="preserve"><value>Kapatıldı</value></data>
+  <data name="purchase_order_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="supplier_invoice_status.RECEIVED" xml:space="preserve"><value>Alındı</value></data>
+  <data name="supplier_invoice_status.APPROVED" xml:space="preserve"><value>Onaylandı</value></data>
+  <data name="supplier_invoice_status.DISPUTED" xml:space="preserve"><value>İtirazlı</value></data>
+  <data name="supplier_invoice_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="supplier_payment_type.PAYMENT" xml:space="preserve"><value>Ödeme</value></data>
+  <data name="supplier_payment_type.REFUND" xml:space="preserve"><value>Tedarikçi iadesi</value></data>
+  <data name="payment_method.BANK_TRANSFER" xml:space="preserve"><value>Havale</value></data>
+  <data name="payment_method.EFT" xml:space="preserve"><value>Elektronik fon transferi (EFT)</value></data>
+  <data name="payment_method.CHECK" xml:space="preserve"><value>Çek</value></data>
+  <data name="payment_method.CREDIT_CARD" xml:space="preserve"><value>Kredi kartı</value></data>
+  <data name="payment_method.CASH" xml:space="preserve"><value>Nakit</value></data>
 </root>
