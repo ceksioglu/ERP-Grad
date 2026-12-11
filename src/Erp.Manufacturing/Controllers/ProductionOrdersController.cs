@@ -58,7 +58,10 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     public Task<ProductionOrderDetails> Release(int id, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new ReleaseOrder(id), cancellationToken);
 
-    /// <summary>RELEASED to IN_PROGRESS, on the given day or today. 400 posting_date_in_future; 409 order_not_released.</summary>
+    /// <summary>
+    /// RELEASED to IN_PROGRESS, on the given day or today, and no later than any material issued to it while released
+    /// (MFG-14). 400 posting_date_in_future; 409 order_not_released or start_after_material_issued.
+    /// </summary>
     [HttpPost("{id:int}/start")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     [RequiresIdempotencyKey] // a status change
@@ -101,7 +104,26 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     }
 
     /// <summary>
-    /// Returns material the order didn't use to a location. Same errors as issuing, and 409 return_exceeds_issued.
+    /// Receives finished goods into stock from an in-progress or completed order, not before it started (MFG-16), never
+    /// more than planned (MFG-17), and only as much as the material issued by the receipt's day covers (MFG-18). A serialized item lists one
+    /// serial number per unit (MFG-19). The signed-in employee is the inspector. 400 serial_numbers_mismatch,
+    /// serial_numbers_not_allowed, duplicate_serial_number, invalid_serial_number, fractional_quantity or
+    /// posting_date_in_future; 409 order_not_started_for_receipt, receipt_before_start, receipt_exceeds_planned,
+    /// material_not_issued, serial_number_taken or location_inactive.
+    /// </summary>
+    [HttpPost("{id:int}/receipts")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // it moves stock
+    public async Task<ActionResult<ReceiptPosted>> Receive(int id, ReceiptRequest body, CancellationToken cancellationToken)
+    {
+        var received = await commands.ExecuteAsync(new ReceiveGoods(id, body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id }, received);
+    }
+
+    /// <summary>
+    /// Returns material the order didn't use to a location, also from a completed order that made fewer than planned.
+    /// Never more than had been issued by that day (409 return_exceeds_issued), nor material the goods received from the
+    /// order used (MFG-18, 409 return_used_by_receipts). Otherwise the same errors as issuing.
     /// </summary>
     [HttpPost("{id:int}/material-returns")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]

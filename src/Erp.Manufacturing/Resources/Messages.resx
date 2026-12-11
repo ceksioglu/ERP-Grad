@@ -62,6 +62,7 @@
   <data name="responsible_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be responsible for a production order.</value></data>
   <data name="order_not_planned" xml:space="preserve"><value>Production order {0} isn't planned, so it can't be released.</value></data>
   <data name="order_not_released" xml:space="preserve"><value>Production order {0} isn't released, so it can't start.</value></data>
+  <data name="start_after_material_issued" xml:space="preserve"><value>Material was issued to production order {0} on {1}, so it can't start later than that.</value></data>
   <data name="order_not_in_progress" xml:space="preserve"><value>Production order {0} isn't in progress.</value></data>
   <data name="order_finished" xml:space="preserve"><value>Production order {0} is already completed or cancelled.</value></data>
   <data name="nothing_received" xml:space="preserve"><value>Nothing has been received from production order {0} yet, so it can't be completed.</value></data>
@@ -71,10 +72,21 @@
   <data name="operation_not_started" xml:space="preserve"><value>Operation {0} hasn't started, or is already completed.</value></data>
   <data name="previous_operation_not_started" xml:space="preserve"><value>Operation {0} can't start before operation {1} has started.</value></data>
   <data name="previous_operation_not_completed" xml:space="preserve"><value>Operation {0} can't be completed before operation {1} is.</value></data>
-  <data name="order_not_open_for_material" xml:space="preserve"><value>Material is issued to and returned from released or in-progress orders only, and production order {0} isn't one.</value></data>
+  <data name="order_not_open_for_material" xml:space="preserve"><value>Material is issued to released or in-progress orders only, and returned from those or completed ones; production order {0} is neither.</value></data>
   <data name="material_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so material can't be issued or returned before that.</value></data>
   <data name="component_not_in_order" xml:space="preserve"><value>That item isn't a component of this production order.</value></data>
   <data name="issue_exceeds_requirement" xml:space="preserve"><value>That would issue more material than the production order requires.</value></data>
-  <data name="return_exceeds_issued" xml:space="preserve"><value>More {0} would come back than was issued to the order.</value></data>
+  <data name="return_exceeds_issued" xml:space="preserve"><value>More {0} would come back than had been issued to the order by {1}.</value></data>
+  <data name="return_used_by_receipts" xml:space="preserve"><value>The goods received from production order {0} by {2} used that {1}, so that much can't come back.</value></data>
   <data name="order_has_receipts" xml:space="preserve"><value>Goods have been received from production order {0}, so it can't be cancelled. Complete it instead.</value></data>
+  <data name="order_not_started_for_receipt" xml:space="preserve"><value>Goods are received only from in-progress or completed orders, and production order {0} isn't one.</value></data>
+  <data name="receipt_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so nothing can be received from it before that.</value></data>
+  <data name="receipt_exceeds_planned" xml:space="preserve"><value>That would receive more than the production order's planned quantity.</value></data>
+  <data name="material_not_issued" xml:space="preserve"><value>Not enough {1} had been issued to production order {0} by {2} for that many units.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>A receipt of a serialized item lists one serial number for each unit received: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} isn't serialized, so its receipts have no serial numbers.</value></data>
+  <data name="duplicate_serial_number" xml:space="preserve"><value>Serial number {0} is listed twice.</value></data>
+  <data name="serial_number_taken" xml:space="preserve"><value>One of these serial numbers is already used for this item.</value></data>
+  <data name="item_unit_not_in_stock" xml:space="preserve"><value>Unit {0} of this item isn't in stock.</value></data>
+  <data name="invalid_serial_number" xml:space="preserve"><value>Serial number &quot;{0}&quot; must have 1 to 40 characters.</value></data>
 </root>

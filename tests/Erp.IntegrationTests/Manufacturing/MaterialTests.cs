@@ -97,6 +97,22 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    [Trait("Rule", "MFG-14")]
+    public async Task An_order_with_material_issued_starts_no_later_than_the_first_issue()
+    {
+        var (factory, released) = await OrderAsync(start: false);
+        await (await IssueAsync(released, factory.Screws.ItemId, 1, new DateOnly(2026, 11, 10))).ReadAsync<MaterialPosted>();
+        await (await IssueAsync(released, factory.Wood.ItemId, 0.1m, new DateOnly(2026, 11, 5))).ReadAsync<MaterialPosted>();
+
+        var tooLate = await production.OrderActionAsync(released.ProductionOrderId, "start", new DateOnly(2026, 11, 6));
+        var started = await (await production.OrderActionAsync(released.ProductionOrderId, "start", new DateOnly(2026, 11, 5))).ReadAsync<ProductionOrderDetails>();
+
+        await tooLate.AssertProblemAsync(HttpStatusCode.Conflict, "start_after_material_issued");
+        Assert.Equal(("IN_PROGRESS", (DateOnly?)new DateOnly(2026, 11, 5)), (started.Status, started.ActualStartDate));
+        await api.AssertConsistentAsync();
+    }
+
     // MFG-15: issued material can't exceed the required quantity.
 
     [Fact]
@@ -159,6 +175,23 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    public async Task Material_comes_back_only_after_it_was_issued()
+    {
+        var (factory, order) = await OrderAsync(); // started on 1 December
+        await (await IssueAsync(order, factory.Screws.ItemId, 2, new DateOnly(2026, 12, 8))).ReadAsync<MaterialPosted>();
+
+        var beforeTheIssue = await ReturnAsync(order, factory.Screws.ItemId, 1, Main, new DateOnly(2026, 12, 3));
+        var cancelBeforeTheIssue = await production.OrderActionAsync(order.ProductionOrderId, "cancel", new DateOnly(2026, 12, 3));
+        var sameDay = await (await ReturnAsync(order, factory.Screws.ItemId, 1, Main, new DateOnly(2026, 12, 8))).ReadAsync<MaterialPosted>();
+
+        await beforeTheIssue.AssertProblemAsync(HttpStatusCode.Conflict, "return_exceeds_issued");
+        await cancelBeforeTheIssue.AssertProblemAsync(HttpStatusCode.Conflict, "return_exceeds_issued");
+        Assert.Equal(1m, sameDay.IssuedQuantity);
+        Assert.Equal("IN_PROGRESS", (await OrderOf(order)).Status);
+        await api.AssertConsistentAsync();
+    }
+
     // MFG-21: cancelling an order returns its unused materials to stock.
 
     [Fact]
@@ -205,8 +238,8 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
     private Task<HttpResponseMessage> IssueAsync(ProductionOrderDetails order, int itemId, decimal quantity, DateOnly? on = null, int location = Main) =>
         production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-issues", new MaterialRequest(itemId, location, quantity, on));
 
-    private Task<HttpResponseMessage> ReturnAsync(ProductionOrderDetails order, int itemId, decimal quantity, int location) =>
-        production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-returns", new MaterialRequest(itemId, location, quantity, null));
+    private Task<HttpResponseMessage> ReturnAsync(ProductionOrderDetails order, int itemId, decimal quantity, int location, DateOnly? on = null) =>
+        production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-returns", new MaterialRequest(itemId, location, quantity, on));
 
     private async Task<ProductionOrderDetails> OrderOf(ProductionOrderDetails order) =>
         await (await production.GetAsync($"/api/production-orders/{order.ProductionOrderId}", TestContext.Current.CancellationToken)).ReadAsync<ProductionOrderDetails>();

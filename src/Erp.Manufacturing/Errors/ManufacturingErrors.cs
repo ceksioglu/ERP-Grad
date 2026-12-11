@@ -80,6 +80,7 @@ public static class ManufacturingErrors
     public static readonly ErpError ResponsibleNotActive = Error("responsible_not_active", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotPlanned = Error("order_not_planned", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotReleased = Error("order_not_released", StatusCodes.Status409Conflict);
+    public static readonly ErpError StartAfterMaterialIssued = Error("start_after_material_issued", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotInProgress = Error("order_not_in_progress", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderFinished = Error("order_finished", StatusCodes.Status409Conflict);
     public static readonly ErpError NothingReceived = Error("nothing_received", StatusCodes.Status409Conflict);
@@ -96,7 +97,20 @@ public static class ManufacturingErrors
     public static readonly ErpError ComponentNotInOrder = Error("component_not_in_order", StatusCodes.Status400BadRequest);
     public static readonly ErpError IssueExceedsRequirement = Error("issue_exceeds_requirement", StatusCodes.Status409Conflict);
     public static readonly ErpError ReturnExceedsIssued = Error("return_exceeds_issued", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReturnUsedByReceipts = Error("return_used_by_receipts", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderHasReceipts = Error("order_has_receipts", StatusCodes.Status409Conflict);
+
+    // Receipts and serial numbers (MFG-16 to MFG-19, SAL-16)
+    public static readonly ErpError OrderNotStartedForReceipt = Error("order_not_started_for_receipt", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReceiptBeforeStart = Error("receipt_before_start", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReceiptExceedsPlanned = Error("receipt_exceeds_planned", StatusCodes.Status409Conflict);
+    public static readonly ErpError MaterialNotIssued = Error("material_not_issued", StatusCodes.Status409Conflict);
+    public static readonly ErpError SerialNumbersMismatch = Error("serial_numbers_mismatch", StatusCodes.Status400BadRequest);
+    public static readonly ErpError SerialNumbersNotAllowed = Error("serial_numbers_not_allowed", StatusCodes.Status400BadRequest);
+    public static readonly ErpError DuplicateSerialNumber = Error("duplicate_serial_number", StatusCodes.Status400BadRequest);
+    public static readonly ErpError InvalidSerialNumber = Error("invalid_serial_number", StatusCodes.Status400BadRequest);
+    public static readonly ErpError SerialNumberTaken = Error("serial_number_taken", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitNotInStock = Error("item_unit_not_in_stock", StatusCodes.Status409Conflict);
 
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
@@ -125,6 +139,8 @@ public static class ManufacturingErrors
             ["production.order_actual_dates"] = FinishBeforeStart,
             ["production.issued_within_required"] = IssueExceedsRequirement, // MFG-15
             ["production.material_matches_order"] = ComponentNotInOrder,
+            ["production.received_within_planned"] = ReceiptExceedsPlanned, // MFG-17
+            ["production.item_unit_item_id_serial_number_key"] = SerialNumberTaken,
         },
         Unmapped:
         [
@@ -163,5 +179,9 @@ public static class ManufacturingErrors
             "production.production_order_operation_production_order_id_routing_oper_key", // copied from a routing, which lists an operation once
             "production.material_movement_movement_type_check", // always PROD_ISSUE or PROD_RETURN, set by the backend
             "production.material_movement_movement_id_key", // IStockPosting posts a new movement for each issue and return
+            "production.production_receipt_movement_type_check", // always the column default, PROD_RECEIPT
+            "production.production_receipt_movement_id_key", // IStockPosting posts a new movement for each receipt
+            "production.item_unit_status_check", // units are IN_STOCK when received and SHIPPED through IItemUnits
+            "production.shipped_unit_has_shipment", // IItemUnits sets the status and the shipment together
         ]);
 }
