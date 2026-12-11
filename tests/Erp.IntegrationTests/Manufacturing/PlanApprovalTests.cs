@@ -1,7 +1,7 @@
 using System.Net;
 using Erp.Core.Features.Items;
-using Erp.Inventory.Features.Stock;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Inventory.Features.Stock;
 using Erp.Manufacturing.Features.Plans;
 using Erp.Shared.Contracts.Fakes;
 using Erp.Shared.Contracts.Purchasing;
@@ -149,6 +149,36 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 
         await (await ApproveAsync(noRouting.PlanId)).AssertProblemAsync(HttpStatusCode.Conflict, "no_approved_routing");
         await (await ApproveAsync(noBomYet.PlanId)).AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
+    }
+
+    [Fact]
+    public async Task A_part_with_no_approved_routing_is_bought_if_it_can_be()
+    {
+        var chair = await admin.NewItemAsync(consumable: false);
+        var seat = await admin.NewItemAsync(purchasable: true); // made and bought, but not routed yet
+        var back = await admin.NewItemAsync(); // made only, not routed yet
+        var fabric = await admin.NewItemAsync(manufacturable: false);
+        await ApprovedBomAsync(chair.ItemId, (seat.ItemId, 1m, 0m));
+        await ApprovedBomAsync(seat.ItemId, (fabric.ItemId, 1m, 0m));
+        await RoutedAsync(chair.ItemId);
+        var stool = await admin.NewItemAsync(consumable: false);
+        await ApprovedBomAsync(stool.ItemId, (back.ItemId, 1m, 0m));
+        await ApprovedBomAsync(back.ItemId, (fabric.ItemId, 1m, 0m));
+        await RoutedAsync(stool.ItemId);
+        var chairs = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(chairs.PlanId, chair.ItemId, 5)).ReadAsync<PlanDetails>();
+        var stools = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(stools.PlanId, stool.ItemId, 5)).ReadAsync<PlanDetails>();
+
+        var bought = await (await ApproveAsync(chairs.PlanId)).ReadAsync<PlanDetails>();
+        var unmade = await ApproveAsync(stools.PlanId);
+
+        Assert.Single(bought.Lines);
+        Assert.Equal(
+            new Dictionary<int, decimal> { [seat.ItemId] = 5m },
+            ((IReadOnlyList<ShortageLine>)Assert.Single(RequisitionCalls(chairs.PlanId)).Arguments[1]!).ToDictionary(line => line.ItemId, line => line.Quantity));
+        await unmade.AssertProblemAsync(HttpStatusCode.Conflict, "no_approved_routing");
+        await api.AssertConsistentAsync();
     }
 
     [Fact]

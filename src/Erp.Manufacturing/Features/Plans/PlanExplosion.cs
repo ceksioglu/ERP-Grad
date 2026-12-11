@@ -30,7 +30,8 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// stock counts once for the whole plan.</item>
 /// <item>A short item with an approved BOM in effect on the day it's needed is made: a new line finishes the day before
 /// the earliest line that needs it starts, and starts the item's lead time earlier; its own components are then needed
-/// too. Otherwise a purchasable item is bought. Quantities round up, to whole units where the unit has no fractions.</item>
+/// too. Otherwise a purchasable item is bought, and so is one that has no approved routing yet. Quantities round up, to
+/// whole units where the unit has no fractions.</item>
 /// </list>
 /// Every line, added ones included, needs an approved BOM in effect on its start and an approved routing.
 /// </summary>
@@ -137,7 +138,8 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                 var finish = neededBy.AddDays(-1);
                 var start = finish.AddDays(-(item.LeadTimeDays ?? 0));
                 // Make or buy is decided on the day it's needed; the new line then needs a BOM in effect on its own start too.
-                if (item is { IsActive: true, IsManufacturable: true } && BomOn(itemId, neededBy) is not null)
+                // A part that can't be made yet for want of an approved routing is bought if it can be, else it fails on that.
+                if (item is { IsActive: true, IsManufacturable: true } && BomOn(itemId, neededBy) is not null && (routed.Contains(itemId) || !item.IsPurchasable))
                 {
                     if (start < plan.PeriodStart)
                     {
