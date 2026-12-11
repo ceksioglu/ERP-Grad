@@ -62,6 +62,7 @@
   <data name="responsible_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be responsible for a production order.</value></data>
   <data name="order_not_planned" xml:space="preserve"><value>Production order {0} isn't planned, so it can't be released.</value></data>
   <data name="order_not_released" xml:space="preserve"><value>Production order {0} isn't released, so it can't start.</value></data>
+  <data name="start_after_material_issued" xml:space="preserve"><value>Material was issued to production order {0} on {1}, so it can't start later than that.</value></data>
   <data name="order_not_in_progress" xml:space="preserve"><value>Production order {0} isn't in progress.</value></data>
   <data name="order_finished" xml:space="preserve"><value>Production order {0} is already completed or cancelled.</value></data>
   <data name="nothing_received" xml:space="preserve"><value>Nothing has been received from production order {0} yet, so it can't be completed.</value></data>

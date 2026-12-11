@@ -58,7 +58,10 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     public Task<ProductionOrderDetails> Release(int id, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new ReleaseOrder(id), cancellationToken);
 
-    /// <summary>RELEASED to IN_PROGRESS, on the given day or today. 400 posting_date_in_future; 409 order_not_released.</summary>
+    /// <summary>
+    /// RELEASED to IN_PROGRESS, on the given day or today, and no later than any material issued to it while released
+    /// (MFG-14). 400 posting_date_in_future; 409 order_not_released or start_after_material_issued.
+    /// </summary>
     [HttpPost("{id:int}/start")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     [RequiresIdempotencyKey] // a status change

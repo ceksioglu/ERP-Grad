@@ -80,6 +80,7 @@ public static class ManufacturingErrors
     public static readonly ErpError ResponsibleNotActive = Error("responsible_not_active", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotPlanned = Error("order_not_planned", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotReleased = Error("order_not_released", StatusCodes.Status409Conflict);
+    public static readonly ErpError StartAfterMaterialIssued = Error("start_after_material_issued", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotInProgress = Error("order_not_in_progress", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderFinished = Error("order_finished", StatusCodes.Status409Conflict);
     public static readonly ErpError NothingReceived = Error("nothing_received", StatusCodes.Status409Conflict);

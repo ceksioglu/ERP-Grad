@@ -62,6 +62,7 @@
   <data name="responsible_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; bir üretim emrinden sorumlu olamaz.</value></data>
   <data name="order_not_planned" xml:space="preserve"><value>{0} üretim emri planlanmış durumda değil; serbest bırakılamaz.</value></data>
   <data name="order_not_released" xml:space="preserve"><value>{0} üretim emri serbest bırakılmamış; başlatılamaz.</value></data>
+  <data name="start_after_material_issued" xml:space="preserve"><value>{0} üretim emrine {1} tarihinde malzeme çıkıldı; emir bu tarihten sonra başlayamaz.</value></data>
   <data name="order_not_in_progress" xml:space="preserve"><value>{0} üretim emri devam etmiyor.</value></data>
   <data name="order_finished" xml:space="preserve"><value>{0} üretim emri zaten tamamlanmış veya iptal edilmiş.</value></data>
   <data name="nothing_received" xml:space="preserve"><value>{0} üretim emrinden henüz ürün alınmadı; tamamlanamaz.</value></data>

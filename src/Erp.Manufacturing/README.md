@@ -13,8 +13,9 @@ Every "Backend" rule starting with MFG has a tagged test in `tests/Erp.Integrati
 | Production | `/api/production-orders` (create from an approved plan line, release, start, complete, cancel, operations, `PUT .../responsible`), `.../material-issues`, `.../material-returns`, `.../receipts`; `/api/item-units` | MFG-9 to MFG-21 |
 
 - Only drafts of BOMs, routings and plans change; approved ones get a new revision, or a new plan.
-- Approving a plan works out its requirements through every BOM level, adds lines for the sub-assemblies it's short of, saves the stock it saw, and asks Purchasing for one requisition for what it has to buy.
-- Production orders take their BOM and routing from the plan line's item, and lock what they use. Receipts are limited by the material issued by their day, and returns can't take back what received goods used (MFG-18), and serialized goods get a serial number per unit when they're received (MFG-19).
+- Approving a plan works out its requirements through every BOM level, adds lines for the sub-assemblies it's short of, saves the stock it saw, and asks Purchasing for one requisition for what it has to buy. A short part that has no approved routing yet is bought if it can be.
+- Production orders take their BOM and routing from the plan line's item, and lock what they use. Material can be issued once an order is released, and the order then starts no later than the first issue (MFG-14). Operations follow the routing: each starts once the one before it has started, and completes once it has completed.
+- Receipts are limited by the material issued by their day, and returns can't take back what received goods used (MFG-18). Serialized goods get a serial number per unit when they're received (MFG-19).
 
 ## Contracts
 

@@ -97,6 +97,22 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    [Trait("Rule", "MFG-14")]
+    public async Task An_order_with_material_issued_starts_no_later_than_the_first_issue()
+    {
+        var (factory, released) = await OrderAsync(start: false);
+        await (await IssueAsync(released, factory.Screws.ItemId, 1, new DateOnly(2026, 11, 10))).ReadAsync<MaterialPosted>();
+        await (await IssueAsync(released, factory.Wood.ItemId, 0.1m, new DateOnly(2026, 11, 5))).ReadAsync<MaterialPosted>();
+
+        var tooLate = await production.OrderActionAsync(released.ProductionOrderId, "start", new DateOnly(2026, 11, 6));
+        var started = await (await production.OrderActionAsync(released.ProductionOrderId, "start", new DateOnly(2026, 11, 5))).ReadAsync<ProductionOrderDetails>();
+
+        await tooLate.AssertProblemAsync(HttpStatusCode.Conflict, "start_after_material_issued");
+        Assert.Equal(("IN_PROGRESS", (DateOnly?)new DateOnly(2026, 11, 5)), (started.Status, started.ActualStartDate));
+        await api.AssertConsistentAsync();
+    }
+
     // MFG-15: issued material can't exceed the required quantity.
 
     [Fact]

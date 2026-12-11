@@ -1,6 +1,6 @@
 using Erp.Core.Features.Items;
-using Erp.Inventory.Features.Stock;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Inventory.Features.Stock;
 using Erp.Manufacturing.Features.Boms;
 using Erp.Manufacturing.Features.Orders;
 using Erp.Manufacturing.Features.Plans;
