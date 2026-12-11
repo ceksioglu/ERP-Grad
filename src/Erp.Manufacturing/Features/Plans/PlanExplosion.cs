@@ -1,0 +1,180 @@
+using System.Globalization;
+using Erp.Manufacturing.Data;
+using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Engineering;
+using Erp.Shared.Errors;
+using Microsoft.EntityFrameworkCore;
+
+namespace Erp.Manufacturing.Features.Plans;
+
+/// <summary>What one line of a plan needs of one component (planning.material_requirement).</summary>
+internal sealed record Requirement(ProductionPlanLine Line, int ComponentItemId, decimal Gross, DateOnly NeededBy);
+
+/// <summary>
+/// One component across the whole plan: how much its lines need, what's in stock, what the plan makes of it, and what
+/// has to be bought.
+/// </summary>
+internal sealed record ComponentNeed(Item Item, decimal Gross, decimal OnHand, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy);
+
+/// <summary>What approving the plan does: the lines it adds, the requirements and stock it saves, and what to buy.</summary>
+internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IReadOnlyList<Requirement> Requirements, IReadOnlyList<ComponentNeed> Components);
+
+/// <summary>
+/// Works out a plan's material requirements through every level of its BOMs (backend-rules.md, "Calculations"). It only
+/// reads: the draft's requirement preview runs it as it is, and approval runs it after locking what it reads.
+/// <list type="number">
+/// <item>Each line needs, of each component of the approved BOM in effect on its start,
+/// <c>planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)</c>, rounded to 4 decimals, by its start.</item>
+/// <item>Components are netted in BOM level order, so all of an item's demand is known before it's netted: what its lines
+/// need, minus the stock on hand across all locations, minus the plan's own lines that make it for stock. Each item's
+/// stock counts once for the whole plan.</item>
+/// <item>A short item with an approved BOM in effect on the day it's needed is made: a new line finishes the day before
+/// the earliest line that needs it starts, and starts the item's lead time earlier; its own components are then needed
+/// too. Otherwise a purchasable item is bought, and so is one that has no approved routing yet. Quantities round up, to
+/// whole units where the unit has no fractions.</item>
+/// </list>
+/// Every line, added ones included, needs an approved BOM in effect on its start and an approved routing.
+/// </summary>
+internal sealed class PlanExplosion(ManufacturingDbContext db)
+{
+    public async Task<Explosion> RunAsync(ProductionPlan plan, IReadOnlyList<ProductionPlanLine> lines, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0)
+        {
+            throw new ErpException(ManufacturingErrors.PlanHasNoLines, plan.PlanNo);
+        }
+        var boms = await db.Boms.AsNoTracking().Where(bom => bom.Status == EngineeringStatus.Approved).Include(bom => bom.BomLines).ToListAsync(cancellationToken);
+        var bomsByItem = boms.ToLookup(bom => bom.ItemId);
+        var routed = (await db.Routings.Where(routing => routing.Status == EngineeringStatus.Approved).Select(routing => routing.ItemId).ToListAsync(cancellationToken))
+            .ToHashSet();
+        var items = await db.Items.AsNoTracking().ToDictionaryAsync(item => item.ItemId, cancellationToken);
+        var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
+        var onHand = (await db.StockBalances.GroupBy(balance => balance.ItemId)
+                .Select(group => new { ItemId = group.Key, Total = group.Sum(balance => balance.QuantityOnHand) })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(row => row.ItemId, row => row.Total);
+
+        // BOM levels over every approved BOM: a component is always deeper than anything it goes into. Approved BOMs
+        // have no cycles (MFG-2), so the walk ends.
+        var parts = boms.GroupBy(bom => bom.ItemId)
+            .ToDictionary(group => group.Key, group => group.SelectMany(bom => bom.BomLines).Select(line => line.ComponentItemId).Distinct().ToList());
+        var level = new Dictionary<int, int>();
+        void Visit(int itemId, int depth)
+        {
+            if (level.TryGetValue(itemId, out var known) && known >= depth)
+            {
+                return;
+            }
+            level[itemId] = depth;
+            foreach (var part in parts.GetValueOrDefault(itemId) ?? [])
+            {
+                Visit(part, depth + 1);
+            }
+        }
+        foreach (var line in lines)
+        {
+            Visit(line.ItemId, 0);
+        }
+
+        var requirements = new List<Requirement>();
+        var demand = new Dictionary<int, List<(decimal Quantity, DateOnly NeededBy)>>();
+        void Explode(ProductionPlanLine line, Bom bom)
+        {
+            foreach (var part in bom.BomLines.OrderBy(part => part.LineNo))
+            {
+                var gross = decimal.Round(
+                    line.PlannedQuantity / bom.BaseQuantity * part.QuantityPer * (1 + part.ScrapPercent / 100), 4, MidpointRounding.AwayFromZero);
+                requirements.Add(new Requirement(line, part.ComponentItemId, gross, line.PlannedStartDate));
+                if (!demand.TryGetValue(part.ComponentItemId, out var needs))
+                {
+                    demand[part.ComponentItemId] = needs = [];
+                }
+                needs.Add((gross, line.PlannedStartDate));
+            }
+        }
+        Bom? BomOn(int itemId, DateOnly day) =>
+            bomsByItem[itemId].SingleOrDefault(bom => bom.EffectiveFrom <= day && (bom.EffectiveTo == null || bom.EffectiveTo >= day));
+        Bom Makeable(Item item, DateOnly start)
+        {
+            var bom = BomOn(item.ItemId, start) ?? throw new ErpException(ManufacturingErrors.NoBomInEffect, item.ItemCode, Day(start));
+            return routed.Contains(item.ItemId) ? bom : throw new ErpException(ManufacturingErrors.NoApprovedRouting, item.ItemCode);
+        }
+
+        foreach (var line in lines.OrderBy(line => line.LineNo))
+        {
+            var item = items[line.ItemId];
+            if (!item.IsActive)
+            {
+                throw new ErpException(ManufacturingErrors.ItemInactive, item.ItemCode);
+            }
+            if (!item.IsManufacturable)
+            {
+                throw new ErpException(ManufacturingErrors.ItemNotManufacturable, item.ItemCode); // MFG-1
+            }
+            Explode(line, Makeable(item, line.PlannedStartDate));
+        }
+
+        var forStock = lines.Where(line => line.SalesOrderLineId == null)
+            .GroupBy(line => line.ItemId)
+            .ToDictionary(group => group.Key, group => group.Sum(line => line.PlannedQuantity));
+        var newLines = new List<ProductionPlanLine>();
+        var components = new List<ComponentNeed>();
+        var nextLineNo = lines.Max(line => line.LineNo) + 1;
+        var netted = new HashSet<int>();
+        // New lines only add demand for deeper items, so taking the shallowest item left is always safe.
+        while (demand.Keys.Where(itemId => !netted.Contains(itemId)).OrderBy(itemId => level[itemId]).ThenBy(itemId => itemId).ToList() is [var itemId, ..])
+        {
+            netted.Add(itemId);
+            var item = items[itemId];
+            var needs = demand[itemId];
+            var gross = needs.Sum(need => need.Quantity);
+            var neededBy = needs.Min(need => need.NeededBy);
+            var stock = onHand.GetValueOrDefault(itemId);
+            var planned = forStock.GetValueOrDefault(itemId);
+            var shortage = gross - stock - planned;
+            var (made, bought) = (0m, 0m);
+            if (shortage > 0)
+            {
+                var finish = neededBy.AddDays(-1);
+                var start = finish.AddDays(-(item.LeadTimeDays ?? 0));
+                // Make or buy is decided on the day it's needed; the new line then needs a BOM in effect on its own start too.
+                // A part that can't be made yet for want of an approved routing is bought if it can be, else it fails on that.
+                if (item is { IsActive: true, IsManufacturable: true } && BomOn(itemId, neededBy) is not null && (routed.Contains(itemId) || !item.IsPurchasable))
+                {
+                    if (start < plan.PeriodStart)
+                    {
+                        throw new ErpException(ManufacturingErrors.SubAssemblyBeforePeriod, item.ItemCode, Day(start), Day(plan.PeriodStart)); // MFG-5
+                    }
+                    made = RoundUp(shortage, item, fractions);
+                    var line = new ProductionPlanLine
+                    {
+                        ProductionPlanId = plan.ProductionPlanId,
+                        LineNo = nextLineNo++,
+                        ItemId = itemId,
+                        PlannedQuantity = made,
+                        PlannedStartDate = start,
+                        PlannedFinishDate = finish,
+                    };
+                    newLines.Add(line);
+                    Explode(line, Makeable(item, start));
+                }
+                else if (item is { IsActive: true, IsPurchasable: true })
+                {
+                    bought = RoundUp(shortage, item, fractions);
+                }
+                else
+                {
+                    throw new ErpException(ManufacturingErrors.ShortageCannotBeSupplied, item.ItemCode, Day(neededBy));
+                }
+            }
+            components.Add(new ComponentNeed(item, gross, stock, planned + made, bought, neededBy));
+        }
+        return new Explosion(newLines, requirements, components);
+    }
+
+    /// <summary>A shortage rounded up: to whole units where the item's unit has no fractions (CORE-6), else to 3 decimals.</summary>
+    internal static decimal RoundUp(decimal quantity, Item item, IReadOnlyDictionary<string, bool> fractions) =>
+        fractions.GetValueOrDefault(item.UnitCode) ? Math.Ceiling(quantity * 1000) / 1000 : Math.Ceiling(quantity);
+
+    internal static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}

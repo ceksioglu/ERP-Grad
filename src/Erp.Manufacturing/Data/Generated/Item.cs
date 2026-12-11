@@ -52,4 +52,8 @@ public partial class Item
     public virtual ICollection<Routing> Routings { get; set; } = new List<Routing>();
 
     public virtual ICollection<SalesOrderLine> SalesOrderLines { get; set; } = new List<SalesOrderLine>();
+
+    public virtual ICollection<StockBalance> StockBalances { get; set; } = new List<StockBalance>();
+
+    public virtual UnitOfMeasure UnitCodeNavigation { get; set; } = null!;
 }

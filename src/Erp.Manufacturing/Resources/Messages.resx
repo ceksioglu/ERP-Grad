@@ -48,4 +48,11 @@
   <data name="plan_line_item_mismatch" xml:space="preserve"><value>A plan line for a sales order line must make the item that was ordered.</value></data>
   <data name="sales_order_not_confirmed" xml:space="preserve"><value>Sales order {0} isn't confirmed, so production can't be planned for it.</value></data>
   <data name="plan_line_before_order" xml:space="preserve"><value>Sales order {0} is dated {1}, so production for it can't start earlier.</value></data>
+  <data name="plan_has_no_lines" xml:space="preserve"><value>Production plan {0} has no lines, so it can't be approved.</value></data>
+  <data name="no_bom_in_effect" xml:space="preserve"><value>{0} has no approved BOM in effect on {1}, so it can't be made then.</value></data>
+  <data name="no_approved_routing" xml:space="preserve"><value>{0} has no approved routing, so it can't be made.</value></data>
+  <data name="sub_assembly_before_period" xml:space="preserve"><value>{0} would have to start on {1} to be ready in time, before the plan period starts on {2}. Start the lines that need it later, or plan it in an earlier plan.</value></data>
+  <data name="shortage_cannot_be_supplied" xml:space="preserve"><value>Not enough {0} is in stock for {1}, and it can neither be bought nor made then.</value></data>
+  <data name="plan_not_approved" xml:space="preserve"><value>Production plan {0} isn't approved.</value></data>
+  <data name="plan_has_open_orders" xml:space="preserve"><value>Production plan {0} can't be closed: production order {1} isn't finished.</value></data>
 </root>

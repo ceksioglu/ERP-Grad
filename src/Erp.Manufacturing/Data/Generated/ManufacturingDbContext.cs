@@ -47,6 +47,10 @@ public partial class ManufacturingDbContext : DbContext
 
     public virtual DbSet<SalesOrderLine> SalesOrderLines { get; set; }
 
+    public virtual DbSet<StockBalance> StockBalances { get; set; }
+
+    public virtual DbSet<UnitOfMeasure> UnitOfMeasures { get; set; }
+
     public virtual DbSet<WorkCenter> WorkCenters { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -206,6 +210,11 @@ public partial class ManufacturingDbContext : DbContext
             entity.Property(e => e.UnitCode)
                 .HasMaxLength(10)
                 .HasColumnName("unit_code");
+
+            entity.HasOne(d => d.UnitCodeNavigation).WithMany(p => p.Items)
+                .HasForeignKey(d => d.UnitCode)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("item_unit_code_fkey");
         });
 
         modelBuilder.Entity<ItemUnit>(entity =>
@@ -740,6 +749,41 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => d.OrderId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("sales_order_line_order_id_fkey");
+        });
+
+        modelBuilder.Entity<StockBalance>(entity =>
+        {
+            entity.HasKey(e => new { e.LocationId, e.ItemId }).HasName("stock_balance_pkey");
+
+            entity.ToTable("stock_balance", "inventory");
+
+            entity.HasIndex(e => e.ItemId, "ix_stock_balance_item");
+
+            entity.Property(e => e.LocationId).HasColumnName("location_id");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.QuantityOnHand)
+                .HasPrecision(15, 3)
+                .HasColumnName("quantity_on_hand");
+
+            entity.HasOne(d => d.Item).WithMany(p => p.StockBalances)
+                .HasForeignKey(d => d.ItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_balance_item_id_fkey");
+        });
+
+        modelBuilder.Entity<UnitOfMeasure>(entity =>
+        {
+            entity.HasKey(e => e.UnitCode).HasName("unit_of_measure_pkey");
+
+            entity.ToTable("unit_of_measure", "core");
+
+            entity.Property(e => e.UnitCode)
+                .HasMaxLength(10)
+                .HasColumnName("unit_code");
+            entity.Property(e => e.AllowsFractions).HasColumnName("allows_fractions");
+            entity.Property(e => e.UnitName)
+                .HasMaxLength(50)
+                .HasColumnName("unit_name");
         });
 
         modelBuilder.Entity<WorkCenter>(entity =>

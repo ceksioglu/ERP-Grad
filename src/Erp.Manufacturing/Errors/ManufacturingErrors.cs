@@ -63,6 +63,15 @@ public static class ManufacturingErrors
     public static readonly ErpError SalesOrderNotConfirmed = Error("sales_order_not_confirmed", StatusCodes.Status409Conflict);
     public static readonly ErpError PlanLineBeforeOrder = Error("plan_line_before_order", StatusCodes.Status409Conflict);
 
+    // Plan approval and closing (MFG-5, MFG-23)
+    public static readonly ErpError PlanHasNoLines = Error("plan_has_no_lines", StatusCodes.Status409Conflict);
+    public static readonly ErpError NoBomInEffect = Error("no_bom_in_effect", StatusCodes.Status409Conflict);
+    public static readonly ErpError NoApprovedRouting = Error("no_approved_routing", StatusCodes.Status409Conflict);
+    public static readonly ErpError SubAssemblyBeforePeriod = Error("sub_assembly_before_period", StatusCodes.Status409Conflict);
+    public static readonly ErpError ShortageCannotBeSupplied = Error("shortage_cannot_be_supplied", StatusCodes.Status409Conflict);
+    public static readonly ErpError PlanNotApproved = Error("plan_not_approved", StatusCodes.Status409Conflict);
+    public static readonly ErpError PlanHasOpenOrders = Error("plan_has_open_orders", StatusCodes.Status409Conflict);
+
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>
@@ -104,5 +113,8 @@ public static class ManufacturingErrors
             "planning.production_plan_line_line_no_check", // line numbers are given out from 1
             "planning.production_plan_line_production_plan_id_line_no_key", // line numbers are given out while the plan is locked
             "planning.production_plan_line_production_plan_line_id_item_id_key", // only a target for production orders' order_matches_plan_line; the id is unique anyway
+            "planning.material_requirement_gross_requirement_check", // requirements are worked out by approval, never sent
+            "planning.material_requirement_production_plan_line_id_component_item_key", // one requirement per BOM line, and a BOM lists a component once
+            "planning.plan_stock_snapshot_on_hand_quantity_check", // copied from stock balances, which can't be negative
         ]);
 }

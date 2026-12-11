@@ -28,6 +28,56 @@ public sealed class PlanQueries(ManufacturingDbContext db)
             page.Page, page.PageSize, page.Total);
     }
 
+    /// <summary>
+    /// The plan's material requirements. For a draft, a preview of what approving it now would do, with the errors
+    /// approval would give (409); otherwise what approval saved, with the stock it saw. 404 plan_not_found.
+    /// </summary>
+    public async Task<PlanRequirements> RequirementsAsync(int planId, CancellationToken cancellationToken)
+    {
+        var plan = await db.ProductionPlans.AsNoTracking().SingleOrDefaultAsync(plan => plan.ProductionPlanId == planId, cancellationToken)
+            ?? throw new ErpException(ManufacturingErrors.PlanNotFound, planId);
+        var lines = await db.ProductionPlanLines.AsNoTracking().Where(line => line.ProductionPlanId == planId).ToListAsync(cancellationToken);
+        if (plan.Status == PlanStatus.Draft)
+        {
+            var explosion = await new PlanExplosion(db).RunAsync(plan, lines, cancellationToken); // reads only: nothing is saved
+            var added = explosion.NewLines.Select(line => line.ItemId).ToList();
+            var names = await db.Items.AsNoTracking().Where(item => added.Contains(item.ItemId))
+                .ToDictionaryAsync(item => item.ItemId, cancellationToken);
+            return Requirements(plan, true,
+                explosion.Components.Select(need => Row(need.Item, need.Gross, need.OnHand, need.PlannedProduction, need.ToBuy, need.NeededBy)),
+                [.. explosion.NewLines.Select(line => new SubAssemblyLine(
+                    line.ItemId, names[line.ItemId].ItemCode, names[line.ItemId].ItemName, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate))]);
+        }
+
+        var needs = await db.MaterialRequirements.AsNoTracking()
+            .Where(requirement => requirement.ProductionPlanLine.ProductionPlanId == planId)
+            .GroupBy(requirement => requirement.ComponentItemId)
+            .Select(group => new { ItemId = group.Key, Gross = group.Sum(requirement => requirement.GrossRequirement), NeededBy = group.Min(requirement => requirement.NeededByDate) })
+            .ToListAsync(cancellationToken);
+        var snapshot = await db.PlanStockSnapshots.AsNoTracking().Where(stock => stock.ProductionPlanId == planId)
+            .ToDictionaryAsync(stock => stock.ItemId, stock => stock.OnHandQuantity, cancellationToken);
+        var ids = needs.Select(need => need.ItemId).ToList();
+        var items = await db.Items.AsNoTracking().Where(item => ids.Contains(item.ItemId)).ToDictionaryAsync(item => item.ItemId, cancellationToken);
+        var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
+        var forStock = lines.Where(line => line.SalesOrderLineId == null).GroupBy(line => line.ItemId)
+            .ToDictionary(group => group.Key, group => group.Sum(line => line.PlannedQuantity));
+        return Requirements(plan, false,
+            needs.Select(need =>
+            {
+                var (item, onHand, planned) = (items[need.ItemId], snapshot.GetValueOrDefault(need.ItemId), forStock.GetValueOrDefault(need.ItemId));
+                var rest = need.Gross - onHand - planned;
+                return Row(item, need.Gross, onHand, planned, rest > 0 ? PlanExplosion.RoundUp(rest, item, fractions) : 0, need.NeededBy);
+            }),
+            []);
+    }
+
+    private static PlanRequirements Requirements(ProductionPlan plan, bool preview, IEnumerable<ComponentRequirement> rows, IReadOnlyList<SubAssemblyLine> linesToAdd) =>
+        new(plan.ProductionPlanId, plan.PlanNo, plan.Status, PlanStatus.Label(plan.Status), preview,
+            [.. rows.OrderBy(row => row.NeededBy).ThenBy(row => row.ItemCode, StringComparer.Ordinal)], linesToAdd);
+
+    private static ComponentRequirement Row(Item item, decimal gross, decimal onHand, decimal planned, decimal toBuy, DateOnly neededBy) =>
+        new(item.ItemId, item.ItemCode, item.ItemName, item.UnitCode, Labels.Unit(item.UnitCode), gross, onHand, planned, toBuy, neededBy);
+
     /// <summary>One plan with its lines, or 404 plan_not_found.</summary>
     public async Task<PlanDetails> GetAsync(int planId, CancellationToken cancellationToken)
     {

@@ -30,6 +30,14 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
     [HttpGet("{id:int}")]
     public Task<PlanDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
 
+    /// <summary>
+    /// The plan's material requirements through every BOM level. For a draft, a preview of what approving it now would
+    /// do, including the sub-assembly lines it would add, or the 409 approval would give. Once approved, what approval
+    /// saved, with the stock it saw. 404 plan_not_found.
+    /// </summary>
+    [HttpGet("{id:int}/requirements")]
+    public Task<PlanRequirements> Requirements(int id, CancellationToken cancellationToken) => queries.RequirementsAsync(id, cancellationToken);
+
     /// <summary>Starts a draft plan; its number (PP-2026-0001, …) is given out. 400 invalid_plan_period.</summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -82,6 +90,25 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     public Task<PlanDetails> ChangeLine(int id, int lineId, PlanLineRequest body, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new ChangePlanLine(id, lineId, body), cancellationToken);
+
+    /// <summary>
+    /// Approves a draft; the signed-in employee is its approver. Adds lines for the sub-assemblies it's short of, saves
+    /// its requirements and the stock on hand, and asks Purchasing for one requisition for what it has to buy (MFG-23).
+    /// 409 plan_not_draft, plan_has_no_lines, no_bom_in_effect, no_approved_routing, sub_assembly_before_period (MFG-5),
+    /// shortage_cannot_be_supplied, item_inactive or item_not_manufacturable (MFG-1).
+    /// </summary>
+    [HttpPost("{id:int}/approve")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<PlanDetails> Approve(int id, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ApprovePlan(id), cancellationToken);
+
+    /// <summary>Closes an approved plan: it takes no new production orders. 409 plan_not_approved, or plan_has_open_orders while one is unfinished.</summary>
+    [HttpPost("{id:int}/close")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<PlanDetails> Close(int id, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ClosePlan(id), cancellationToken);
 
     /// <summary>Removes a line from a draft, giving back its customer order's planned quantity. 404 plan_line_not_found, 409 plan_not_draft.</summary>
     [HttpDelete("{id:int}/lines/{lineId:int}")]

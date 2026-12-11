@@ -11,3 +11,6 @@ table core.department
 # through Sales' ISalesPlanning (MFG-8).
 table sales.sales_order
 table sales.sales_order_line
+# Read only: stock on hand when a plan is approved (the plan's stock snapshot), and which units allow fractions
+table inventory.stock_balance
+table core.unit_of_measure

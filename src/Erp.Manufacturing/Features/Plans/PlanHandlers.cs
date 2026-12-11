@@ -22,6 +22,23 @@ internal static class PlanStatus
     public static string Label(string status) => Erp.Shared.Resources.Labels.Get("plan_status", status);
 }
 
+internal static class PlanRows
+{
+    /// <summary>Loads a plan for changing and locks it until the command ends. 404 plan_not_found.</summary>
+    public static async Task<ProductionPlan> LockPlanAsync(this ManufacturingDbContext db, int planId, CancellationToken cancellationToken) =>
+        (await db.ProductionPlans
+            .FromSql($"SELECT * FROM planning.production_plan WHERE production_plan_id = {planId} FOR NO KEY UPDATE")
+            .ToListAsync(cancellationToken)).SingleOrDefault()
+        ?? throw new ErpException(ManufacturingErrors.PlanNotFound, planId);
+
+    /// <summary>The same, for a draft: only drafts change. 409 plan_not_draft.</summary>
+    public static async Task<ProductionPlan> LockDraftPlanAsync(this ManufacturingDbContext db, int planId, CancellationToken cancellationToken)
+    {
+        var plan = await db.LockPlanAsync(planId, cancellationToken);
+        return plan.Status == PlanStatus.Draft ? plan : throw new ErpException(ManufacturingErrors.PlanNotDraft, plan.PlanNo);
+    }
+}
+
 /// <summary>
 /// Draft production plans and their lines (MFG-5 to MFG-8). Only drafts change. A line for a customer order counts
 /// toward the order line's planned quantity as soon as it's added, through Sales' <see cref="ISalesPlanning"/>; changing
@@ -202,15 +219,7 @@ internal sealed class PlanHandlers(ManufacturingDbContext db, PlanQueries querie
         return end < start ? throw new ErpException(ManufacturingErrors.InvalidPlanPeriod) : (start, end);
     }
 
-    /// <summary>Loads a plan for changing and locks it until the command ends. 404 plan_not_found, 409 plan_not_draft.</summary>
-    private async Task<ProductionPlan> LockDraftAsync(int planId, CancellationToken cancellationToken)
-    {
-        var plan = (await db.ProductionPlans
-                .FromSql($"SELECT * FROM planning.production_plan WHERE production_plan_id = {planId} FOR NO KEY UPDATE")
-                .ToListAsync(cancellationToken)).SingleOrDefault()
-            ?? throw new ErpException(ManufacturingErrors.PlanNotFound, planId);
-        return plan.Status == PlanStatus.Draft ? plan : throw new ErpException(ManufacturingErrors.PlanNotDraft, plan.PlanNo);
-    }
+    private Task<ProductionPlan> LockDraftAsync(int planId, CancellationToken cancellationToken) => db.LockDraftPlanAsync(planId, cancellationToken);
 
     private async Task<ProductionPlanLine> LineAsync(int planId, int lineId, CancellationToken cancellationToken) =>
         await db.ProductionPlanLines.SingleOrDefaultAsync(line => line.ProductionPlanLineId == lineId && line.ProductionPlanId == planId, cancellationToken)
