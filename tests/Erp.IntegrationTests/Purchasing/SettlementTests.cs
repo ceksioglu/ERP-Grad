@@ -371,4 +371,21 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Contains("price 1201.00 vs order 1200.00", title);
         Assert.Contains("order line billed 5.000 vs ordered 3.000", title);
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-18")]
+    public async Task An_order_closed_by_hand_stays_closed_after_a_replacement_return()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 4);
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 2)).ReadAsync<ReceiptDetails>();
+        await (await PostAsync($"/api/purchase-orders/{order.OrderId}/close")).ReadAsync<OrderDetails>();
+
+        await (await data.Purchasing.PostWithKeyAsync($"/api/goods-receipts/{receipt.ReceiptId}/lines/{receipt.Lines[0].ReceiptLineId}/returns",
+            new { quantity = 1, reason = "Scratched", replacementExpected = true })).ReadAsync<ReturnDetails>();
+        var after = await (await data.Purchasing.GetAsync($"/api/purchase-orders/{order.OrderId}", Cancel)).ReadAsync<OrderDetails>();
+
+        Assert.Equal(("CLOSED", 1m), (after.Status, after.Lines[0].ReceivedQuantity));
+        await api.AssertConsistentAsync();
+    }
 }

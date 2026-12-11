@@ -45,6 +45,8 @@ Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modu
 
 Statuses, priorities, payment types and payment methods go out with a label in the caller's language next to the code (`status` and `statusLabel`); the labels are in `Erp.Shared/Resources/Labels.resx` and `Labels.tr.resx`.
 
+A return with `replacementExpected` lowers the order line's received quantity, so the replacement can be received. An order its last receipt closed reopens as `SENT`. An order closed by hand while lines were still open stays `CLOSED`: the buyer chose not to wait for more goods.
+
 Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
 
 ### Code
