@@ -69,4 +69,6 @@
   <data name="order_operation_not_found" xml:space="preserve"><value>Production order {0} has no operation with id {1}.</value></data>
   <data name="operation_not_waiting" xml:space="preserve"><value>Operation {0} has already started.</value></data>
   <data name="operation_not_started" xml:space="preserve"><value>Operation {0} hasn't started, or is already completed.</value></data>
+  <data name="previous_operation_not_started" xml:space="preserve"><value>Operation {0} can't start before operation {1} has started.</value></data>
+  <data name="previous_operation_not_completed" xml:space="preserve"><value>Operation {0} can't be completed before operation {1} is.</value></data>
 </root>

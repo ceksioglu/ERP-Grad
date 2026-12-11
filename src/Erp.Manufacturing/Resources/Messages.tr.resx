@@ -69,4 +69,6 @@
   <data name="order_operation_not_found" xml:space="preserve"><value>{0} numaralı üretim emrinde {1} numaralı operasyon yok.</value></data>
   <data name="operation_not_waiting" xml:space="preserve"><value>{0} operasyonu zaten başladı.</value></data>
   <data name="operation_not_started" xml:space="preserve"><value>{0} operasyonu başlamadı veya zaten tamamlandı.</value></data>
+  <data name="previous_operation_not_started" xml:space="preserve"><value>{1} operasyonu başlamadan {0} operasyonu başlayamaz.</value></data>
+  <data name="previous_operation_not_completed" xml:space="preserve"><value>{1} operasyonu tamamlanmadan {0} operasyonu tamamlanamaz.</value></data>
 </root>

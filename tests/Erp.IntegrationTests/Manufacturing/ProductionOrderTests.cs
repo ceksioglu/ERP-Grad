@@ -228,6 +228,51 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    public async Task Operations_start_and_complete_in_routing_order()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync();
+        var order = await (await CreateAsync(lineId, 2)).ReadAsync<ProductionOrderDetails>();
+        var (id, cut, assemble) = (order.ProductionOrderId, order.Operations[0].OrderOperationId, order.Operations[1].OrderOperationId);
+        await (await Act(id, "release")).ReadAsync<ProductionOrderDetails>();
+        await (await Act(id, "start")).ReadAsync<ProductionOrderDetails>();
+
+        var beforeCutting = await Operation(id, assemble, "start");
+        await (await Operation(id, cut, "start")).ReadAsync<ProductionOrderDetails>();
+        var overlapping = await (await Operation(id, assemble, "start")).ReadAsync<ProductionOrderDetails>();
+        var assembledFirst = await Operation(id, assemble, "complete");
+        await (await Operation(id, cut, "complete")).ReadAsync<ProductionOrderDetails>();
+        var done = await (await Operation(id, assemble, "complete")).ReadAsync<ProductionOrderDetails>();
+
+        await beforeCutting.AssertProblemAsync(HttpStatusCode.Conflict, "previous_operation_not_started");
+        await assembledFirst.AssertProblemAsync(HttpStatusCode.Conflict, "previous_operation_not_completed");
+        Assert.Equal(["IN_PROGRESS", "IN_PROGRESS"], overlapping.Operations.Select(operation => operation.Status));
+        Assert.Equal(["COMPLETED", "COMPLETED"], done.Operations.Select(operation => operation.Status));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-15")]
+    public async Task Required_quantities_divide_last_so_they_do_not_round_up_a_unit_too_many()
+    {
+        // A BOM for 3 tables takes 3 legs, so 2 tables take exactly 2. 2 / 3 x 3 comes out a hair over 2 and rounded up to 3.
+        var table = await admin.NewItemAsync(consumable: false);
+        var legs = await admin.NewItemAsync(manufacturable: false, purchasable: true);
+        var bom = await (await production.PostAsJsonAsync("/api/boms", new NewBomRequest(table.ItemId, 3m, new DateOnly(2027, 1, 1), null), Cancel))
+            .ReadAsync<BomDetails>();
+        await (await production.AddLineAsync(bom.BomId, legs.ItemId, 3m)).ReadAsync<BomDetails>();
+        await (await production.ApproveAsync(bom.BomId)).ReadAsync<BomDetails>();
+        await production.RoutingAsync(table.ItemId, [await WorkCenterAsync("WC-MONTAJ")], approve: true);
+        var plan = await production.NewPlanAsync();
+        var line = (await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 2)).ReadAsync<PlanDetails>()).Lines.Single();
+        await (await production.PostWithKeyAsync($"/api/production-plans/{plan.PlanId}/approve", new { })).ReadAsync<PlanDetails>();
+
+        var order = await (await CreateAsync(line.PlanLineId, 2)).ReadAsync<ProductionOrderDetails>();
+
+        Assert.Equal(2m, Assert.Single(order.Components).RequiredQuantity);
+        await api.AssertConsistentAsync();
+    }
+
     // HR-7 is HR's rule: these tests check what P2M gives HR for it.
 
     [Fact]

@@ -115,8 +115,9 @@ internal sealed class OrderHandlers(
             {
                 BomId = bom.BomId,
                 ComponentItemId = part.ComponentItemId,
+                // Divide last: 2 / 3 x 3 comes out a hair over 2 and would round up to 3.
                 RequiredQuantity = Quantities.RoundUp(
-                    request.PlannedQuantity / bom.BaseQuantity * part.QuantityPer * (1 + part.ScrapPercent / 100), part.ComponentItem, fractions),
+                    request.PlannedQuantity * part.QuantityPer * (1 + part.ScrapPercent / 100) / bom.BaseQuantity, part.ComponentItem, fractions),
             })],
             ProductionOrderOperations = [.. steps.Select(step => new ProductionOrderOperation
             {
@@ -196,6 +197,11 @@ internal sealed class OrderHandlers(
         {
             throw new ErpException(ManufacturingErrors.OperationNotWaiting, await OperationNameAsync(operation, cancellationToken));
         }
+        // Steps run in routing order: one starts once the step before it has started, so they can overlap.
+        if (await PreviousAsync(operation, cancellationToken) is { } previous && previous.Status == OrderStatus.Waiting)
+        {
+            throw new ErpException(ManufacturingErrors.PreviousOperationNotStarted, await OperationNameAsync(operation, cancellationToken), previous.Name);
+        }
         operation.Status = OrderStatus.InProgress;
         operation.OperatorId = user.EmployeeId;
         await db.SaveChangesAsync(cancellationToken);
@@ -208,6 +214,11 @@ internal sealed class OrderHandlers(
         if (operation.Status != OrderStatus.InProgress)
         {
             throw new ErpException(ManufacturingErrors.OperationNotStarted, await OperationNameAsync(operation, cancellationToken));
+        }
+        // ... and is completed once the step before it is.
+        if (await PreviousAsync(operation, cancellationToken) is { } previous && previous.Status != OrderStatus.Completed)
+        {
+            throw new ErpException(ManufacturingErrors.PreviousOperationNotCompleted, await OperationNameAsync(operation, cancellationToken), previous.Name);
         }
         operation.Status = OrderStatus.Completed;
         await db.SaveChangesAsync(cancellationToken);
@@ -232,6 +243,23 @@ internal sealed class OrderHandlers(
         Ensure(order, OrderStatus.InProgress, ManufacturingErrors.OrderNotInProgress);
         return (order, operation);
     }
+
+    /// <summary>
+    /// The order's step just before this one in its routing, or null for the first. Statuses only move forward, so a
+    /// stale read can only refuse a step that would have been allowed a moment later.
+    /// </summary>
+    private async Task<PreviousStep?> PreviousAsync(ProductionOrderOperation operation, CancellationToken cancellationToken)
+    {
+        var number = await db.RoutingOperations.Where(step => step.RoutingOperationId == operation.RoutingOperationId)
+            .Select(step => step.OperationNo).SingleAsync(cancellationToken);
+        return await db.ProductionOrderOperations.AsNoTracking()
+            .Where(other => other.ProductionOrderId == operation.ProductionOrderId && other.RoutingOperation.OperationNo < number)
+            .OrderByDescending(other => other.RoutingOperation.OperationNo)
+            .Select(other => new PreviousStep(other.RoutingOperation.OperationName, other.Status))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private sealed record PreviousStep(string Name, string Status);
 
     private Task<string> OperationNameAsync(ProductionOrderOperation operation, CancellationToken cancellationToken) =>
         db.RoutingOperations.Where(step => step.RoutingOperationId == operation.RoutingOperationId).Select(step => step.OperationName).SingleAsync(cancellationToken);

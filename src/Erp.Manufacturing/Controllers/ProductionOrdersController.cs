@@ -84,14 +84,21 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     public Task<ProductionOrderDetails> HandOver(int id, ResponsibleRequest body, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new HandOverOrder(id, body.EmployeeId!.Value), cancellationToken);
 
-    /// <summary>Starts an operation of an order in progress; the signed-in employee is its operator. 409 order_not_in_progress or operation_not_waiting.</summary>
+    /// <summary>
+    /// Starts an operation of an order in progress, once the one before it in the routing has started; the signed-in
+    /// employee is its operator. 404 order_operation_not_found; 409 order_not_in_progress, operation_not_waiting or
+    /// previous_operation_not_started.
+    /// </summary>
     [HttpPost("{id:int}/operations/{operationId:int}/start")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     [RequiresIdempotencyKey] // a status change
     public Task<ProductionOrderDetails> StartOperation(int id, int operationId, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new StartOperation(id, operationId), cancellationToken);
 
-    /// <summary>Completes a started operation. 404 order_operation_not_found; 409 order_not_in_progress or operation_not_started.</summary>
+    /// <summary>
+    /// Completes a started operation, once the one before it in the routing is completed. 404 order_operation_not_found;
+    /// 409 order_not_in_progress, operation_not_started or previous_operation_not_completed.
+    /// </summary>
     [HttpPost("{id:int}/operations/{operationId:int}/complete")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     [RequiresIdempotencyKey] // a status change

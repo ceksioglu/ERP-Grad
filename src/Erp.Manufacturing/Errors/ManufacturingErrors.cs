@@ -87,6 +87,8 @@ public static class ManufacturingErrors
     public static readonly ErpError OrderOperationNotFound = Error("order_operation_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError OperationNotWaiting = Error("operation_not_waiting", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNotStarted = Error("operation_not_started", StatusCodes.Status409Conflict);
+    public static readonly ErpError PreviousOperationNotStarted = Error("previous_operation_not_started", StatusCodes.Status409Conflict);
+    public static readonly ErpError PreviousOperationNotCompleted = Error("previous_operation_not_completed", StatusCodes.Status409Conflict);
 
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
