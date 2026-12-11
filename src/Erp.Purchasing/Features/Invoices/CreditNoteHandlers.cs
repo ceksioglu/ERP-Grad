@@ -81,6 +81,10 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         {
             throw new ErpException(PurchasingErrors.CreditNoteAlreadyReversed);
         }
+        // The order FOR NO KEY UPDATE: approvals and payments on its invoices hold it FOR SHARE while they check the
+        // order-line cap, so they see either the credit or its reversal, never a mix (PUR-12).
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT 1 FROM purchasing.purchase_order WHERE order_id = {invoice.OrderId} FOR NO KEY UPDATE", cancellationToken);
         var amount = original.SubtotalAmount + original.TaxAmount;
         if (invoice.RefundedAmount > Math.Max(invoice.PaidAmount + invoice.CreditedAmount - amount - invoice.SubtotalAmount - invoice.TaxAmount, 0))
         {

@@ -86,4 +86,5 @@
   <data name="receipt_inspector_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; muayene eden olarak kaydedilemez.</value></data>
   <data name="order_requisition_line_repeated" xml:space="preserve"><value>{0} numaralı talep satırı bu siparişte birden fazla kez geçiyor.</value></data>
   <data name="requisition_nothing_left_to_order" xml:space="preserve"><value>{0} satın alma talebinin tüm satırları zaten bir satın alma siparişinde.</value></data>
+  <data name="invoice_order_line_overbilled" xml:space="preserve"><value>{0} tedarikçi faturası ödenemez: siparişe sipariş edilenden fazla fatura kesilmiş ({1}). Önce iade edilen mallar için bir alacak dekontu kaydedin.</value></data>
 </root>

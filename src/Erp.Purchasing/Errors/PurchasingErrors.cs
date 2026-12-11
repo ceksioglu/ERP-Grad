@@ -68,6 +68,7 @@ public static class PurchasingErrors
     public static readonly ErpError ThreeWayMatchFailed = Error("three_way_match_failed", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceNotApproved = Error("invoice_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceDisputed = Error("invoice_disputed", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvoiceOrderLineOverbilled = Error("invoice_order_line_overbilled", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentSupplierMismatch = Error("payment_supplier_mismatch", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentBeforeInvoice = Error("payment_before_invoice", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentExceedsBalance = Error("payment_exceeds_balance", StatusCodes.Status409Conflict);
