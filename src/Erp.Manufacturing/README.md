@@ -14,7 +14,7 @@ Every "Backend" rule starting with MFG has a tagged test in `tests/Erp.Integrati
 
 - Only drafts of BOMs, routings and plans change; approved ones get a new revision, or a new plan.
 - Approving a plan works out its requirements through every BOM level, adds lines for the sub-assemblies it's short of, saves the stock it saw, and asks Purchasing for one requisition for what it has to buy.
-- Production orders take their BOM and routing from the plan line's item, and lock what they use. Receipts are limited by the material issued (MFG-18), and serialized goods get a serial number per unit when they're received (MFG-19).
+- Production orders take their BOM and routing from the plan line's item, and lock what they use. Receipts are limited by the material issued by their day, and returns can't take back what received goods used (MFG-18), and serialized goods get a serial number per unit when they're received (MFG-19).
 
 ## Contracts
 

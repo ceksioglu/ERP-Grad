@@ -69,7 +69,7 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
             throw new ErpException(ManufacturingErrors.ReceiptBeforeStart, order.OrderNo, Quantities.Day(order.ActualStartDate.Value));
         }
         var item = await db.Items.AsNoTracking().SingleAsync(item => item.ItemId == order.ItemId, cancellationToken);
-        var serials = (request.SerialNumbers ?? []).Select(serial => serial.Trim()).ToList();
+        var serials = SerialNumbers.Trimmed(request.SerialNumbers ?? []);
         EnsureSerials(item, request.Quantity, serials); // MFG-19
 
         // MFG-17: never more than planned. The order is locked, so this holds; received_within_planned backs it up.
@@ -78,16 +78,12 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
         {
             throw new ErpException(ManufacturingErrors.ReceiptExceedsPlanned);
         }
-        // MFG-18: only as much as the issued material covers, component by component: issued / required x planned.
-        var notIssued = await db.ProductionOrderComponents.AsNoTracking()
-            .Where(component => component.ProductionOrderId == order.ProductionOrderId)
-            .Where(component => after * component.RequiredQuantity > component.IssuedQuantity * order.PlannedQuantity)
-            .OrderBy(component => component.BomLine.LineNo)
-            .Select(component => component.BomLine.ComponentItem.ItemCode)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (notIssued is not null)
+        // MFG-18: only as much as the material issued by the receipt's day covers, component by component, and on
+        // every later day too (a later return may have taken some back). Same-day issues count.
+        if ((await db.FromAsync(order, receivedOn, cancellationToken))
+            .FirstOrDefault(cover => cover.LeastSpare < request.Quantity * cover.RequiredQuantity) is { } uncovered)
         {
-            throw new ErpException(ManufacturingErrors.MaterialNotIssued, order.OrderNo, notIssued);
+            throw new ErpException(ManufacturingErrors.MaterialNotIssued, order.OrderNo, uncovered.ItemCode, Quantities.Day(uncovered.LeastSpareOn));
         }
 
         await db.ProductionOrders.Where(row => row.ProductionOrderId == order.ProductionOrderId)
@@ -119,7 +115,7 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
     }
 
     /// <summary>MFG-19: a serialized item's receipt lists one unique serial number per unit received; others list none.</summary>
-    private static void EnsureSerials(Item item, decimal quantity, List<string> serials)
+    private static void EnsureSerials(Item item, decimal quantity, IReadOnlyList<string> serials)
     {
         if (!item.IsSerialized)
         {
@@ -133,6 +129,19 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
         {
             throw new ErpException(ManufacturingErrors.SerialNumbersMismatch, quantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
         }
+        SerialNumbers.EnsureValid(serials);
+    }
+}
+
+/// <summary>The checks every list of serial numbers gets, from receipts and from Sales' shipments alike.</summary>
+internal static class SerialNumbers
+{
+    /// <summary>Trimmed, as they're stored; a missing one becomes blank, so it's refused rather than a 500.</summary>
+    public static IReadOnlyList<string> Trimmed(IEnumerable<string?> serials) => [.. serials.Select(serial => serial?.Trim() ?? "")];
+
+    /// <summary>Each 1 to 40 characters, and none twice: 400 invalid_serial_number or duplicate_serial_number.</summary>
+    public static void EnsureValid(IReadOnlyList<string> serials)
+    {
         if (serials.FirstOrDefault(serial => serial.Length is 0 or > 40) is { } invalid)
         {
             throw new ErpException(ManufacturingErrors.InvalidSerialNumber, invalid);
@@ -161,11 +170,9 @@ internal sealed class ItemUnitRegistry(ManufacturingDbContext db) : IItemUnits
 {
     public async Task MarkShippedAsync(int shipmentId, int itemId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
     {
-        if (serialNumbers.GroupBy(serial => serial, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } twice)
-        {
-            throw new ErpException(ManufacturingErrors.DuplicateSerialNumber, twice.Key);
-        }
-        var serials = serialNumbers.ToArray();
+        var trimmed = SerialNumbers.Trimmed(serialNumbers); // as receipts stored them, so " S-1 " finds S-1
+        SerialNumbers.EnsureValid(trimmed);
+        var serials = trimmed.ToArray();
         // Locked in id order: two shipments can't take the same unit, and don't deadlock over several.
         var units = await db.ItemUnits
             .FromSql($"SELECT * FROM production.item_unit WHERE item_id = {itemId} AND serial_number = ANY({serials}) ORDER BY item_unit_id FOR NO KEY UPDATE")

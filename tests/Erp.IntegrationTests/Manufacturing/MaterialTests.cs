@@ -159,6 +159,23 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    public async Task Material_comes_back_only_after_it_was_issued()
+    {
+        var (factory, order) = await OrderAsync(); // started on 1 December
+        await (await IssueAsync(order, factory.Screws.ItemId, 2, new DateOnly(2026, 12, 8))).ReadAsync<MaterialPosted>();
+
+        var beforeTheIssue = await ReturnAsync(order, factory.Screws.ItemId, 1, Main, new DateOnly(2026, 12, 3));
+        var cancelBeforeTheIssue = await production.OrderActionAsync(order.ProductionOrderId, "cancel", new DateOnly(2026, 12, 3));
+        var sameDay = await (await ReturnAsync(order, factory.Screws.ItemId, 1, Main, new DateOnly(2026, 12, 8))).ReadAsync<MaterialPosted>();
+
+        await beforeTheIssue.AssertProblemAsync(HttpStatusCode.Conflict, "return_exceeds_issued");
+        await cancelBeforeTheIssue.AssertProblemAsync(HttpStatusCode.Conflict, "return_exceeds_issued");
+        Assert.Equal(1m, sameDay.IssuedQuantity);
+        Assert.Equal("IN_PROGRESS", (await OrderOf(order)).Status);
+        await api.AssertConsistentAsync();
+    }
+
     // MFG-21: cancelling an order returns its unused materials to stock.
 
     [Fact]
@@ -205,8 +222,8 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
     private Task<HttpResponseMessage> IssueAsync(ProductionOrderDetails order, int itemId, decimal quantity, DateOnly? on = null, int location = Main) =>
         production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-issues", new MaterialRequest(itemId, location, quantity, on));
 
-    private Task<HttpResponseMessage> ReturnAsync(ProductionOrderDetails order, int itemId, decimal quantity, int location) =>
-        production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-returns", new MaterialRequest(itemId, location, quantity, null));
+    private Task<HttpResponseMessage> ReturnAsync(ProductionOrderDetails order, int itemId, decimal quantity, int location, DateOnly? on = null) =>
+        production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-returns", new MaterialRequest(itemId, location, quantity, on));
 
     private async Task<ProductionOrderDetails> OrderOf(ProductionOrderDetails order) =>
         await (await production.GetAsync($"/api/production-orders/{order.ProductionOrderId}", TestContext.Current.CancellationToken)).ReadAsync<ProductionOrderDetails>();

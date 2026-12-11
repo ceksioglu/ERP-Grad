@@ -14,3 +14,5 @@ table sales.sales_order_line
 # Read only: stock on hand when a plan is approved (the plan's stock snapshot), and which units allow fractions
 table inventory.stock_balance
 table core.unit_of_measure
+# Read only: the day each material movement and receipt was posted, so MFG-18 can compare them by date
+table inventory.stock_movement

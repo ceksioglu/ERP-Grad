@@ -30,7 +30,10 @@ public sealed record MaterialPosted(int MaterialMovementId, int MovementId, int 
 /// <summary>Issues material from a location to a production order (MFG-14, MFG-15).</summary>
 public sealed record IssueMaterial(int ProductionOrderId, MaterialRequest Material) : ICreateCommand<MaterialPosted>;
 
-/// <summary>Returns material that the order didn't use to a location.</summary>
+/// <summary>
+/// Returns material that the order didn't use to a location, also from a completed order that made fewer than planned.
+/// Never material the goods received from the order used (MFG-18), nor material that hadn't been issued by that day.
+/// </summary>
 public sealed record ReturnMaterial(int ProductionOrderId, MaterialRequest Material) : ICreateCommand<MaterialPosted>;
 
 /// <summary>Cancels an order nothing has been received from; its material goes back where it came from (MFG-21).</summary>
@@ -52,7 +55,7 @@ internal sealed class MaterialHandlers(ManufacturingDbContext db, ProductionOrde
 
     public async Task<MaterialPosted> HandleAsync(IssueMaterial command, CancellationToken cancellationToken)
     {
-        var (order, component, movedOn) = await OpenForMaterialAsync(command.ProductionOrderId, command.Material, cancellationToken);
+        var (order, component, movedOn) = await OpenForMaterialAsync(command.ProductionOrderId, command.Material, returning: false, cancellationToken);
         var quantity = command.Material.Quantity;
         // MFG-15: the running total in SQL; issued_within_required turns too much into 409 issue_exceeds_requirement.
         await Components(order, component).ExecuteUpdateAsync(
@@ -62,12 +65,17 @@ internal sealed class MaterialHandlers(ManufacturingDbContext db, ProductionOrde
 
     public async Task<MaterialPosted> HandleAsync(ReturnMaterial command, CancellationToken cancellationToken)
     {
-        var (order, component, movedOn) = await OpenForMaterialAsync(command.ProductionOrderId, command.Material, cancellationToken);
+        var (order, component, movedOn) = await OpenForMaterialAsync(command.ProductionOrderId, command.Material, returning: true, cancellationToken);
         var quantity = command.Material.Quantity;
-        if (quantity > component.IssuedQuantity) // the order is locked, so the issued quantity can't change meanwhile
+        // Checked on the return's day and every later day: the order is locked, so its movements can't change meanwhile.
+        var cover = (await db.FromAsync(order, movedOn, cancellationToken)).Single(cover => cover.ItemId == component.ComponentItemId);
+        if (cover.LeastIssued < quantity)
         {
-            var code = await db.Items.Where(item => item.ItemId == component.ComponentItemId).Select(item => item.ItemCode).SingleAsync(cancellationToken);
-            throw new ErpException(ManufacturingErrors.ReturnExceedsIssued, code);
+            throw new ErpException(ManufacturingErrors.ReturnExceedsIssued, cover.ItemCode, Quantities.Day(cover.LeastIssuedOn));
+        }
+        if (cover.LeastSpare < quantity * order.PlannedQuantity) // MFG-18: the goods received by then used it
+        {
+            throw new ErpException(ManufacturingErrors.ReturnUsedByReceipts, order.OrderNo, cover.ItemCode, Quantities.Day(cover.LeastSpareOn));
         }
         await Components(order, component).ExecuteUpdateAsync(
             set => set.SetProperty(row => row.IssuedQuantity, row => row.IssuedQuantity - quantity), cancellationToken);
@@ -87,6 +95,12 @@ internal sealed class MaterialHandlers(ManufacturingDbContext db, ProductionOrde
         }
         var movedOn = command.Date ?? Today;
         EnsureNotBeforeStart(order, movedOn);
+        // Everything still issued goes back that day, so none of it can have been issued later (a released order has no
+        // start to check the day against).
+        if ((await db.FromAsync(order, movedOn, cancellationToken)).FirstOrDefault(cover => cover.LeastIssued < cover.Issued) is { } later)
+        {
+            throw new ErpException(ManufacturingErrors.ReturnExceedsIssued, later.ItemCode, Quantities.Day(later.LeastIssuedOn));
+        }
 
         // MFG-21: everything still issued goes back to where it came from. Per component and location: issued there
         // less returned there; returns made to another location are taken off the locations it was issued from first.
@@ -144,14 +158,15 @@ internal sealed class MaterialHandlers(ManufacturingDbContext db, ProductionOrde
     }
 
     /// <summary>
-    /// The order locked for a material change, which must be released or in progress (MFG-14), the component, and the
-    /// day, which can't be before the order started (MFG-14). IStockPosting checks the day isn't in the future.
+    /// The order locked for a material change, the component, and the day, which can't be before the order started
+    /// (MFG-14). Issues go to released or in-progress orders only (MFG-14); returns also come from completed ones, which
+    /// may have made fewer than planned. IStockPosting checks the day isn't in the future.
     /// </summary>
     private async Task<(ProductionOrder Order, ProductionOrderComponent Component, DateOnly MovedOn)> OpenForMaterialAsync(
-        int orderId, MaterialRequest request, CancellationToken cancellationToken)
+        int orderId, MaterialRequest request, bool returning, CancellationToken cancellationToken)
     {
         var order = await db.LockOrderAsync(orderId, cancellationToken);
-        if (order.Status is not (OrderStatus.Released or OrderStatus.InProgress))
+        if (!(order.Status is OrderStatus.Released or OrderStatus.InProgress || returning && order.Status == OrderStatus.Completed))
         {
             throw new ErpException(ManufacturingErrors.OrderNotOpenForMaterial, order.OrderNo);
         }

@@ -49,6 +49,8 @@ public partial class ManufacturingDbContext : DbContext
 
     public virtual DbSet<StockBalance> StockBalances { get; set; }
 
+    public virtual DbSet<StockMovement> StockMovements { get; set; }
+
     public virtual DbSet<UnitOfMeasure> UnitOfMeasures { get; set; }
 
     public virtual DbSet<WorkCenter> WorkCenters { get; set; }
@@ -280,6 +282,12 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => new { d.ProductionOrderId, d.ComponentItemId })
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("material_matches_order");
+
+            entity.HasOne(d => d.StockMovement).WithMany(p => p.MaterialMovements)
+                .HasPrincipalKey(p => new { p.MovementId, p.MovementType, p.LocationId, p.ItemId, p.Quantity })
+                .HasForeignKey(d => new { d.MovementId, d.MovementType, d.LocationId, d.ComponentItemId, d.Quantity })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("material_matches_movement");
         });
 
         modelBuilder.Entity<MaterialRequirement>(entity =>
@@ -600,6 +608,12 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => new { d.ProductionOrderId, d.ItemId })
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("receipt_matches_order");
+
+            entity.HasOne(d => d.StockMovement).WithMany(p => p.ProductionReceipts)
+                .HasPrincipalKey(p => new { p.MovementId, p.MovementType, p.LocationId, p.ItemId, p.Quantity })
+                .HasForeignKey(d => new { d.MovementId, d.MovementType, d.LocationId, d.ItemId, d.Quantity })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("receipt_matches_movement");
         });
 
         modelBuilder.Entity<Routing>(entity =>
@@ -769,6 +783,63 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => d.ItemId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("stock_balance_item_id_fkey");
+        });
+
+        modelBuilder.Entity<StockMovement>(entity =>
+        {
+            entity.HasKey(e => e.MovementId).HasName("stock_movement_pkey");
+
+            entity.ToTable("stock_movement", "inventory");
+
+            entity.HasIndex(e => e.RecordedBy, "ix_stock_movement_employee");
+
+            entity.HasIndex(e => e.ItemId, "ix_stock_movement_item");
+
+            entity.HasIndex(e => new { e.LocationId, e.ItemId, e.MovedOn }, "ix_stock_movement_stock");
+
+            entity.HasIndex(e => e.MovementType, "ix_stock_movement_type");
+
+            entity.HasIndex(e => new { e.MovementId, e.LocationId, e.ItemId, e.Quantity, e.Direction }, "stock_movement_movement_id_location_id_item_id_quantity_dir_key").IsUnique();
+
+            entity.HasIndex(e => new { e.MovementId, e.MovementType, e.LocationId, e.ItemId, e.Quantity }, "stock_movement_movement_id_movement_type_location_id_item_i_key").IsUnique();
+
+            entity.HasIndex(e => e.ReversesMovementId, "stock_movement_reverses_movement_id_key").IsUnique();
+
+            entity.Property(e => e.MovementId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("movement_id");
+            entity.Property(e => e.Direction)
+                .IsRequired()
+                .HasComputedColumnSql("\nCASE\n    WHEN ((movement_type)::text = ANY ((ARRAY['RECEIPT'::character varying, 'SALE_RETURN'::character varying, 'PROD_RETURN'::character varying, 'PROD_RECEIPT'::character varying, 'TRANSFER_IN'::character varying, 'ADJUSTMENT_IN'::character varying])::text[])) THEN 1\n    WHEN ((movement_type)::text = ANY ((ARRAY['PURCHASE_RETURN'::character varying, 'SALE_ISSUE'::character varying, 'PROD_ISSUE'::character varying, 'TRANSFER_OUT'::character varying, 'ADJUSTMENT_OUT'::character varying])::text[])) THEN '-1'::integer\n    ELSE NULL::integer\nEND", true)
+                .HasColumnName("direction");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LocationId).HasColumnName("location_id");
+            entity.Property(e => e.MovedOn).HasColumnName("moved_on");
+            entity.Property(e => e.MovementType)
+                .HasMaxLength(20)
+                .HasColumnName("movement_type");
+            entity.Property(e => e.Quantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("quantity");
+            entity.Property(e => e.Reason).HasColumnName("reason");
+            entity.Property(e => e.RecordedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("recorded_at");
+            entity.Property(e => e.RecordedBy).HasColumnName("recorded_by");
+            entity.Property(e => e.ReversesDirection)
+                .HasComputedColumnSql("\nCASE movement_type\n    WHEN 'REVERSAL_OUT'::text THEN 1\n    WHEN 'REVERSAL_IN'::text THEN '-1'::integer\n    ELSE NULL::integer\nEND", true)
+                .HasColumnName("reverses_direction");
+            entity.Property(e => e.ReversesMovementId).HasColumnName("reverses_movement_id");
+
+            entity.HasOne(d => d.Item).WithMany(p => p.StockMovements)
+                .HasForeignKey(d => d.ItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_movement_item_id_fkey");
+
+            entity.HasOne(d => d.StockMovementNavigation).WithMany(p => p.InverseStockMovementNavigation)
+                .HasPrincipalKey(p => new { p.MovementId, p.LocationId, p.ItemId, p.Quantity, p.Direction })
+                .HasForeignKey(d => new { d.ReversesMovementId, d.LocationId, d.ItemId, d.Quantity, d.ReversesDirection })
+                .HasConstraintName("reversal_matches_original");
         });
 
         modelBuilder.Entity<UnitOfMeasure>(entity =>

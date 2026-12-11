@@ -94,6 +94,7 @@ public static class ManufacturingErrors
     public static readonly ErpError ComponentNotInOrder = Error("component_not_in_order", StatusCodes.Status400BadRequest);
     public static readonly ErpError IssueExceedsRequirement = Error("issue_exceeds_requirement", StatusCodes.Status409Conflict);
     public static readonly ErpError ReturnExceedsIssued = Error("return_exceeds_issued", StatusCodes.Status409Conflict);
+    public static readonly ErpError ReturnUsedByReceipts = Error("return_used_by_receipts", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderHasReceipts = Error("order_has_receipts", StatusCodes.Status409Conflict);
 
     // Receipts and serial numbers (MFG-16 to MFG-19, SAL-16)
