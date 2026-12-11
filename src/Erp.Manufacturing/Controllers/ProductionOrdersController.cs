@@ -1,0 +1,107 @@
+using System.ComponentModel.DataAnnotations;
+using Erp.Manufacturing.Features.Orders;
+using Erp.Shared.Commands;
+using Erp.Shared.Queries;
+using Erp.Shared.Users;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+
+namespace Erp.Manufacturing.Controllers;
+
+/// <summary>
+/// Production orders: making part of an approved plan line. Anyone signed in reads them; Production and Admins write.
+/// Statuses go PLANNED, RELEASED, IN_PROGRESS, COMPLETED (MFG-13).
+/// </summary>
+[ApiController]
+[Route("api/production-orders")]
+public sealed class ProductionOrdersController(ICommandRunner commands, ProductionOrderQueries queries) : ControllerBase
+{
+    /// <summary>Orders, the latest planned start first.</summary>
+    /// <param name="paging">Which page.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <param name="status">Only PLANNED, RELEASED, IN_PROGRESS, COMPLETED or CANCELLED ones.</param>
+    /// <param name="planId">Only the orders of this production plan.</param>
+    /// <param name="itemId">Only the orders that make this item.</param>
+    /// <param name="responsibleEmployeeId">Only the orders this employee is responsible for.</param>
+    [HttpGet]
+    public Task<Paged<ProductionOrderSummary>> List(
+        [FromQuery] PageRequest paging, CancellationToken cancellationToken,
+        [AllowedValues(null, "PLANNED", "RELEASED", "IN_PROGRESS", "COMPLETED", "CANCELLED")] string? status = null,
+        int? planId = null, int? itemId = null, int? responsibleEmployeeId = null) =>
+        queries.ListAsync(status, planId, itemId, responsibleEmployeeId, paging, cancellationToken);
+
+    /// <summary>One order with its components and operations. 404 production_order_not_found.</summary>
+    [HttpGet("{id:int}")]
+    public Task<ProductionOrderDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
+
+    /// <summary>
+    /// Creates an order for part of an approved plan line. Its BOM (approved, in effect on the planned start) and routing
+    /// (the item's approved one) are picked for it, and its components and operations copied from them. 400
+    /// unknown_plan_line, invalid_order_dates or fractional_quantity; 409 plan_not_approved (MFG-12), no_bom_in_effect or
+    /// no_approved_routing (MFG-9), order_exceeds_plan_line (MFG-10), responsible_not_active, item_inactive or
+    /// item_not_manufacturable (MFG-1).
+    /// </summary>
+    [HttpPost]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // adds to the plan line's assigned quantity, a running total
+    public async Task<ActionResult<ProductionOrderDetails>> Create(NewOrderRequest body, CancellationToken cancellationToken)
+    {
+        var order = await commands.ExecuteAsync(new CreateOrder(body), cancellationToken);
+        return CreatedAtAction(nameof(Get), new { id = order.ProductionOrderId }, order);
+    }
+
+    /// <summary>PLANNED to RELEASED. 409 order_not_planned.</summary>
+    [HttpPost("{id:int}/release")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<ProductionOrderDetails> Release(int id, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ReleaseOrder(id), cancellationToken);
+
+    /// <summary>RELEASED to IN_PROGRESS, on the given day or today. 400 posting_date_in_future; 409 order_not_released.</summary>
+    [HttpPost("{id:int}/start")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<ProductionOrderDetails> Start(int id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] OrderDateRequest? body, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new StartOrder(id, body?.Date), cancellationToken);
+
+    /// <summary>
+    /// IN_PROGRESS to COMPLETED, on the given day or today; it may complete short of its planned quantity. 400
+    /// posting_date_in_future or finish_before_start; 409 order_not_in_progress or nothing_received.
+    /// </summary>
+    [HttpPost("{id:int}/complete")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<ProductionOrderDetails> Complete(int id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] OrderDateRequest? body, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new CompleteOrder(id, body?.Date), cancellationToken);
+
+    /// <summary>
+    /// Hands an unfinished order to another active employee, for example before its responsible employee leaves (HR-7).
+    /// 409 order_finished or responsible_not_active.
+    /// </summary>
+    [HttpPut("{id:int}/responsible")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    public Task<ProductionOrderDetails> HandOver(int id, ResponsibleRequest body, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new HandOverOrder(id, body.EmployeeId!.Value), cancellationToken);
+
+    /// <summary>
+    /// Starts an operation of an order in progress, once the one before it in the routing has started; the signed-in
+    /// employee is its operator. 404 order_operation_not_found; 409 order_not_in_progress, operation_not_waiting or
+    /// previous_operation_not_started.
+    /// </summary>
+    [HttpPost("{id:int}/operations/{operationId:int}/start")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<ProductionOrderDetails> StartOperation(int id, int operationId, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new StartOperation(id, operationId), cancellationToken);
+
+    /// <summary>
+    /// Completes a started operation, once the one before it in the routing is completed. 404 order_operation_not_found;
+    /// 409 order_not_in_progress, operation_not_started or previous_operation_not_completed.
+    /// </summary>
+    [HttpPost("{id:int}/operations/{operationId:int}/complete")]
+    [Authorize(Policy = ErpPolicies.WriteManufacturing)]
+    [RequiresIdempotencyKey] // a status change
+    public Task<ProductionOrderDetails> CompleteOperation(int id, int operationId, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new CompleteOperation(id, operationId), cancellationToken);
+}

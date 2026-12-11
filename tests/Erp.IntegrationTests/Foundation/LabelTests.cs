@@ -17,6 +17,8 @@ public sealed class LabelTests(ErpApi api) : IClassFixture<ErpApi>
         { "customer_type", "SELECT unnest(ARRAY['INDIVIDUAL', 'CORPORATE'])" },
         { "engineering_status", "SELECT unnest(ARRAY['DRAFT', 'APPROVED', 'OBSOLETE'])" }, // BOMs and routings
         { "plan_status", "SELECT unnest(ARRAY['DRAFT', 'APPROVED', 'CLOSED'])" },
+        { "production_order_status", "SELECT unnest(ARRAY['PLANNED', 'RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'])" },
+        { "operation_status", "SELECT unnest(ARRAY['WAITING', 'IN_PROGRESS', 'COMPLETED'])" }, // production order operations
     };
 
     [Theory]

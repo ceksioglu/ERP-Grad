@@ -72,6 +72,24 @@ public static class ManufacturingErrors
     public static readonly ErpError PlanNotApproved = Error("plan_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError PlanHasOpenOrders = Error("plan_has_open_orders", StatusCodes.Status409Conflict);
 
+    // Production orders (MFG-9 to MFG-13)
+    public static readonly ErpError ProductionOrderNotFound = Error("production_order_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError UnknownPlanLine = Error("unknown_plan_line", StatusCodes.Status400BadRequest);
+    public static readonly ErpError OrderExceedsPlanLine = Error("order_exceeds_plan_line", StatusCodes.Status409Conflict);
+    public static readonly ErpError InvalidOrderDates = Error("invalid_order_dates", StatusCodes.Status400BadRequest);
+    public static readonly ErpError ResponsibleNotActive = Error("responsible_not_active", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderNotPlanned = Error("order_not_planned", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderNotReleased = Error("order_not_released", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderNotInProgress = Error("order_not_in_progress", StatusCodes.Status409Conflict);
+    public static readonly ErpError OrderFinished = Error("order_finished", StatusCodes.Status409Conflict);
+    public static readonly ErpError NothingReceived = Error("nothing_received", StatusCodes.Status409Conflict);
+    public static readonly ErpError FinishBeforeStart = Error("finish_before_start", StatusCodes.Status400BadRequest);
+    public static readonly ErpError OrderOperationNotFound = Error("order_operation_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError OperationNotWaiting = Error("operation_not_waiting", StatusCodes.Status409Conflict);
+    public static readonly ErpError OperationNotStarted = Error("operation_not_started", StatusCodes.Status409Conflict);
+    public static readonly ErpError PreviousOperationNotStarted = Error("previous_operation_not_started", StatusCodes.Status409Conflict);
+    public static readonly ErpError PreviousOperationNotCompleted = Error("previous_operation_not_completed", StatusCodes.Status409Conflict);
+
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>
@@ -93,6 +111,10 @@ public static class ManufacturingErrors
             ["planning.plan_line_dates"] = InvalidPlanLineDates,
             ["planning.production_plan_line_planned_quantity_check"] = QuantityMustBePositive,
             ["planning.plan_line_matches_sale"] = PlanLineItemMismatch, // MFG-6
+            ["planning.assigned_within_planned"] = OrderExceedsPlanLine, // MFG-10
+            ["production.production_order_planned_quantity_check"] = QuantityMustBePositive,
+            ["production.order_planned_dates"] = InvalidOrderDates,
+            ["production.order_actual_dates"] = FinishBeforeStart,
         },
         Unmapped:
         [
@@ -116,5 +138,18 @@ public static class ManufacturingErrors
             "planning.material_requirement_gross_requirement_check", // requirements are worked out by approval, never sent
             "planning.material_requirement_production_plan_line_id_component_item_key", // one requirement per BOM line, and a BOM lists a component once
             "planning.plan_stock_snapshot_on_hand_quantity_check", // copied from stock balances, which can't be negative
+            "production.production_order_order_no_key", // order numbers are given out under a lock
+            "production.production_order_status_check", // statuses change only through the order's actions
+            "production.started_order_has_start", // starting always sets the start date
+            "production.completed_order_has_finish", // completing always sets the finish date
+            "production.production_order_production_order_id_bom_id_key", // only a target for components' foreign key; the id is unique anyway
+            "production.production_order_production_order_id_item_id_key", // only a target for receipts' and units' foreign keys; the id is unique anyway
+            "production.production_order_production_order_id_routing_id_key", // only a target for operations' foreign key; the id is unique anyway
+            "production.production_order_component_required_quantity_check", // worked out from the BOM, rounded up, never sent
+            "production.production_order_component_production_order_id_component_it_key", // copied from a BOM, which lists a component once
+            "production.production_order_operation_planned_setup_minutes_check", // copied from the routing
+            "production.production_order_operation_planned_run_minutes_check", // worked out from the routing
+            "production.production_order_operation_status_check", // statuses change only through start and complete
+            "production.production_order_operation_production_order_id_routing_oper_key", // copied from a routing, which lists an operation once
         ]);
 }

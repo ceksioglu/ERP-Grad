@@ -1,5 +1,6 @@
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Engineering;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Erp.Shared.Resources;
@@ -66,7 +67,7 @@ public sealed class PlanQueries(ManufacturingDbContext db)
             {
                 var (item, onHand, planned) = (items[need.ItemId], snapshot.GetValueOrDefault(need.ItemId), forStock.GetValueOrDefault(need.ItemId));
                 var rest = need.Gross - onHand - planned;
-                return Row(item, need.Gross, onHand, planned, rest > 0 ? PlanExplosion.RoundUp(rest, item, fractions) : 0, need.NeededBy);
+                return Row(item, need.Gross, onHand, planned, rest > 0 ? Quantities.RoundUp(rest, item, fractions) : 0, need.NeededBy);
             }),
             []);
     }

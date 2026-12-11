@@ -55,4 +55,20 @@
   <data name="shortage_cannot_be_supplied" xml:space="preserve"><value>{1} tarihi için yeterli {0} stokta yok; bu malzeme o tarihte ne satın alınabilir ne de üretilebilir.</value></data>
   <data name="plan_not_approved" xml:space="preserve"><value>{0} üretim planı onaylı değil.</value></data>
   <data name="plan_has_open_orders" xml:space="preserve"><value>{0} üretim planı kapatılamaz: {1} numaralı üretim emri bitmedi.</value></data>
+  <data name="production_order_not_found" xml:space="preserve"><value>{0} numaralı üretim emri yok.</value></data>
+  <data name="unknown_plan_line" xml:space="preserve"><value>{0} numaralı üretim planı satırı yok.</value></data>
+  <data name="order_exceeds_plan_line" xml:space="preserve"><value>Üretim emirlerinin toplamı plan satırının miktarını aşamaz.</value></data>
+  <data name="invalid_order_dates" xml:space="preserve"><value>Üretim emrinin bitişi başlangıcından önce olamaz.</value></data>
+  <data name="responsible_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; bir üretim emrinden sorumlu olamaz.</value></data>
+  <data name="order_not_planned" xml:space="preserve"><value>{0} üretim emri planlanmış durumda değil; serbest bırakılamaz.</value></data>
+  <data name="order_not_released" xml:space="preserve"><value>{0} üretim emri serbest bırakılmamış; başlatılamaz.</value></data>
+  <data name="order_not_in_progress" xml:space="preserve"><value>{0} üretim emri devam etmiyor.</value></data>
+  <data name="order_finished" xml:space="preserve"><value>{0} üretim emri zaten tamamlanmış veya iptal edilmiş.</value></data>
+  <data name="nothing_received" xml:space="preserve"><value>{0} üretim emrinden henüz ürün alınmadı; tamamlanamaz.</value></data>
+  <data name="finish_before_start" xml:space="preserve"><value>Üretim emri başladığı tarihten önce bitemez.</value></data>
+  <data name="order_operation_not_found" xml:space="preserve"><value>{0} numaralı üretim emrinde {1} numaralı operasyon yok.</value></data>
+  <data name="operation_not_waiting" xml:space="preserve"><value>{0} operasyonu zaten başladı.</value></data>
+  <data name="operation_not_started" xml:space="preserve"><value>{0} operasyonu başlamadı veya zaten tamamlandı.</value></data>
+  <data name="previous_operation_not_started" xml:space="preserve"><value>{1} operasyonu başlamadan {0} operasyonu başlayamaz.</value></data>
+  <data name="previous_operation_not_completed" xml:space="preserve"><value>{1} operasyonu tamamlanmadan {0} operasyonu tamamlanamaz.</value></data>
 </root>

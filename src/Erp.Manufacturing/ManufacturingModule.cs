@@ -1,6 +1,8 @@
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Orders;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Modules;
@@ -23,5 +25,6 @@ public sealed class ManufacturingModule : IModule
         services.AddConstraintErrors(ManufacturingErrors.Constraints);
         services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
         services.AddQueries(typeof(ManufacturingModule).Assembly);
+        services.AddScoped<IProductionOrderQueries, OpenProductionOrders>(); // HR-7, for HR: replaces the stand-in
     }
 }
