@@ -12,6 +12,7 @@ using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Contracts.Core;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
+using Npgsql;
 
 namespace Erp.IntegrationTests.Core;
 
@@ -201,6 +202,90 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
         await missing.AssertProblemAsync(HttpStatusCode.BadRequest, "parent_department_not_found");
         Assert.Equal(top.DepartmentId, (await moved.ReadAsync<DepartmentDetails>()).ParentDepartmentId);
     }
+
+    // HR-8: a department with staff can't be closed. HR's own commands aren't here, so its rows are written directly.
+
+    [Theory]
+    [Trait("Rule", "HR-8")]
+    [InlineData("ACTIVE")]
+    [InlineData("ON_LEAVE")]
+    [InlineData("SUSPENDED")]
+    public async Task A_department_closes_only_once_its_last_assignment_has_ended(string status)
+    {
+        var department = await NewDepartmentAsync();
+        var assignment = await AssignAsync(department.DepartmentId, await HireAsync(status));
+
+        var staffed = await CloseAsync(department);
+        var whileStaffed = await (await admin.GetAsync($"/api/departments/{department.DepartmentId}", Cancel)).ReadAsync<DepartmentDetails>();
+        await api.ExecuteAsync("UPDATE hr.assignment SET ends_on = current_date WHERE assignment_id = $1", assignment);
+        var empty = await CloseAsync(department);
+
+        var problem = await staffed.AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
+        Assert.Contains(department.DepartmentCode, problem.GetProperty("title").GetString());
+        Assert.True(whileStaffed.IsActive);
+        Assert.False((await empty.ReadAsync<DepartmentDetails>()).IsActive);
+        Assert.Equal(department.DepartmentId, await api.QueryAsync<int>("SELECT department_id FROM hr.assignment WHERE assignment_id = $1", assignment)); // history stays
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-8")]
+    public async Task An_assignment_that_ends_later_still_keeps_its_department_open()
+    {
+        var department = await NewDepartmentAsync();
+        var assignment = await AssignAsync(department.DepartmentId, await HireAsync("ACTIVE"));
+        await api.ExecuteAsync("UPDATE hr.assignment SET ends_on = current_date + 30 WHERE assignment_id = $1", assignment);
+
+        await (await CloseAsync(department)).AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-8")]
+    public async Task Closing_a_department_waits_for_an_assignment_being_saved_and_is_then_refused()
+    {
+        var department = await NewDepartmentAsync();
+        var employment = await HireAsync("ACTIVE");
+
+        // An assignment to the department, not yet committed, as HR's command holds it.
+        await using var connection = new NpgsqlConnection(api.ConnectionString);
+        await connection.OpenAsync(Cancel);
+        await using var assigning = await connection.BeginTransactionAsync(Cancel);
+        await using (var command = new NpgsqlCommand(AssignSql, connection, assigning))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = employment });
+            command.Parameters.Add(new NpgsqlParameter { Value = department.DepartmentId });
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+        var closing = CloseAsync(department);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (await api.QueryAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") < 1)
+        {
+            Assert.False(closing.IsCompleted || DateTime.UtcNow > deadline, "Closing the department didn't wait for the assignment.");
+            await Task.Delay(20, Cancel);
+        }
+        await assigning.CommitAsync(Cancel);
+
+        await (await closing).AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
+    }
+
+    private const string AssignSql =
+        """
+        INSERT INTO hr.assignment (employment_id, department_id, position_id, starts_on)
+        VALUES ($1, $2, (SELECT min(position_id) FROM hr.position), current_date - 30) RETURNING assignment_id
+        """;
+
+    private async Task<DepartmentDetails> NewDepartmentAsync() =>
+        await (await admin.PostAsJsonAsync("/api/departments", new DepartmentRequest(NewCode(), NewCode(), null, null, null), Cancel)).ReadAsync<DepartmentDetails>();
+
+    private Task<HttpResponseMessage> CloseAsync(DepartmentDetails department) =>
+        admin.PostAsync($"/api/departments/{department.DepartmentId}/deactivate", null, Cancel);
+
+    /// <summary>A new employee, hired 60 days ago. Returns the employment's id.</summary>
+    private async Task<int> HireAsync(string status) => await api.QueryAsync<int>(
+        "SELECT employment_id FROM hr.employment WHERE employee_id = $1",
+        await api.CreateEmployeeAsync(status == "ACTIVE", status, DateOnly.FromDateTime(DateTime.Today).AddDays(-60)));
+
+    private Task<int> AssignAsync(int departmentId, int employmentId) => api.QueryAsync<int>(AssignSql, employmentId, departmentId);
 
     private static string NewCode() => $"D{Random.Shared.Next(100_000_000):D8}";
 

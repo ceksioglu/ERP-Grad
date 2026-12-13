@@ -43,6 +43,7 @@
   <data name="supplier_not_found" xml:space="preserve"><value>There is no supplier with id {0}.</value></data>
   <data name="department_not_found" xml:space="preserve"><value>There is no department with id {0}.</value></data>
   <data name="department_loop" xml:space="preserve"><value>Department {0} can't be placed under {1}: {1} is already one of its own sub-departments.</value></data>
+  <data name="department_has_staff" xml:space="preserve"><value>Department {0} still has staff ({1}). Before closing it, move them to another department or record that they left.</value></data>
   <data name="item_not_found" xml:space="preserve"><value>There is no item with id {0}.</value></data>
   <data name="item_unit_in_use" xml:space="preserve"><value>The unit of {0} can't change: it already has stock, orders or other records in {1}.</value></data>
   <data name="employee_not_found" xml:space="preserve"><value>There is no employee with id {0}.</value></data>
