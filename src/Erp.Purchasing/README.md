@@ -77,9 +77,15 @@ src/Erp.Purchasing/Demo/p2p-demo.sh <password>   # the password you gave scripts
 
 It raises a requisition for 10 HM-0002 boards, orders it from T-0002, receives 8 accepted and 2 rejected into DEPO-ANA (stock rises by 8 only), records and matches the invoice, approves and pays it.
 
+### Documentation and report
+
+- [p2p-data-dictionary.md](../../database/docs/p2p-data-dictionary.md): every P2P table and column, the shared tables it uses, the status flows, which endpoint writes each table, and where each PUR rule is enforced (constraint, trigger, backend file and test). Generated from the database by `database/docs/tools/gen_p2p_data_dictionary.py`, which stops with an error when the text and the database disagree.
+- [Weekly purchasing report](../../database/reports/p2p/README.md): a read-only query showing, per order, what was ordered, received, rejected, invoiced, matched, paid that week and still owed. `WeeklyReportTests` checks it against the API.
+
 ## Next steps
 
 - **Integration (by 19 December):** open a pull request from `cycle/p2p` into `main`. Manufacturing's MFG-23 command now reaches the real `IRequisitionService` instead of the stand-in; its owner may want an end-to-end test from a production plan.
 - **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
-- **Reports:** supplier balances and order fulfilment (received, rejected, billed and open per order line) can be added as query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
-- **Frontend:** the screens can follow the endpoints above, in the order of the demo script.
+- **Reports:** the goods receipt report (`database/reports/p2p/goods-receipts.sql`) is also served by `GET /api/goods-receipts/report`; the weekly report above is SQL only. Supplier balances, or the weekly report itself, can become query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
+- **backend-rules.md:** the "Where enforced" column of the PUR rows predates the module and still says "Missing" for rules enforced now. The current state is in the P2P data dictionary. The file is shared, so the update is proposed to ceksioglu rather than made here.
+- **Frontend:** the goods receipt screen is at `/purchasing/goods-receipts` in Development. Other screens can follow the endpoints above, in the order of the demo script.
