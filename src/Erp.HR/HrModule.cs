@@ -1,4 +1,10 @@
+using Erp.HR.Data;
+using Erp.HR.Errors;
+using Erp.Shared.Commands;
+using Erp.Shared.Data;
+using Erp.Shared.Errors;
 using Erp.Shared.Modules;
+using Erp.Shared.Queries;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +17,9 @@ public sealed class HrModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-        // Stub: gmgunel adds this module's services here, starting at kick-off.
+        services.AddModuleDbContext<HRDbContext>(new ModuleTables(OwnedSchemas: ["hr"]));
+        services.AddConstraintErrors(HrErrors.Constraints);
+        services.AddCommandHandlers(typeof(HrModule).Assembly);
+        services.AddQueries(typeof(HrModule).Assembly);
     }
 }
