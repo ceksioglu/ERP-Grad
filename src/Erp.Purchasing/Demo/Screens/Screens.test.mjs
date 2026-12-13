@@ -157,3 +157,116 @@ test('payment amounts add up in cents, and an amount above the balance blocks th
   assert.equal(s.node('pay').disabled, true);
   assert.match(s.node('total').textContent, /more than the invoice allows/);
 });
+
+test('a late list answer for an earlier status filter never replaces the list of the chosen filter', async () => {
+  const answers = {};
+  const s = load('Requisitions.html', path => {
+    if (path.startsWith('/api/purchase-requisitions?')) {
+      const status = new URLSearchParams(path.split('?')[1]).get('status') ?? 'ALL';
+      if (status === 'ALL') return Promise.resolve(page([]));
+      return new Promise(resolve => { answers[status] = resolve; });
+    }
+    return Promise.resolve(lookups(path));
+  });
+  await s.started;
+  s.node('status-filter').value = 'DRAFT';
+  const first = s.node('status-filter').fire('change');
+  s.node('status-filter').value = 'APPROVED';
+  const second = s.node('status-filter').fire('change');
+  answers.APPROVED(page([requisition(2, 'APPROVED')]));
+  await second;
+  answers.DRAFT(page([requisition(1, 'DRAFT'), requisition(3, 'DRAFT')])); // the earlier filter answers last
+  await first;
+  const rows = s.node('list').children;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].dataset.id, 2);
+  assert.equal(s.node('list-note').textContent, '1 requisition.');
+});
+
+test('a save that never answers times out: Retry and Refresh come back, and Retry sends the same key', async () => {
+  const posts = [];
+  const s = load('Requisitions.html', (path, options) => {
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body});
+      if (posts.length === 1) return new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+      return Promise.resolve(json(requisition(9)));
+    }
+    if (path === '/api/purchase-requisitions/9') return Promise.resolve(json(requisition(9)));
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  s.run('requestTimeoutMs = 20');
+  await fillDraft(s);
+  await s.node('create-form').fire('submit');
+  assert.match(s.node('notice').textContent, /No answer within 0.02 seconds/);
+  assert.equal(s.node('retry').hidden, false);
+  assert.equal(s.node('refresh').disabled, false); // the user can check before retrying
+  assert.equal(s.node('create').disabled, true);
+  await s.node('refresh').fire('click');
+  assert.equal(posts.length, 1); // Refresh only reads
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[1], posts[0]);
+  assert.match(s.node('saved').textContent, /Requisition ID 9/);
+});
+
+test('when the session ends during an unconfirmed save, signing in again keeps Retry with the original key', async () => {
+  const posts = [];
+  const s = load('Requisitions.html', (path, options) => {
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'new-token'}));
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body, auth: options.headers.get('Authorization')});
+      if (posts.length === 1) return Promise.resolve(json({title: 'Service unavailable'}, 503));
+      if (posts.length === 2) return Promise.resolve(json({title: 'Unauthorized'}, 401)); // the session expired meanwhile
+      return Promise.resolve(json(requisition(10)));
+    }
+    if (path === '/api/purchase-requisitions/10') return Promise.resolve(json(requisition(10)));
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  await fillDraft(s);
+  await s.node('create-form').fire('submit');
+  await s.node('retry').fire('click');
+  assert.equal(s.node('app').hidden, true); // signed out
+  assert.match(s.node('login-note').textContent, /before the save was confirmed/);
+
+  s.node('password').value = 'pw';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('app').hidden, false);
+  assert.equal(s.node('retry').hidden, false);
+  assert.match(s.node('notice').textContent, /still unconfirmed/);
+  assert.equal(s.node('create').disabled, true);
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 3);
+  assert.equal(posts[2].key, posts[0].key);
+  assert.equal(posts[2].body, posts[0].body);
+  assert.equal(posts[2].auth, 'Bearer new-token');
+  assert.match(s.node('saved').textContent, /Requisition ID 10/);
+});
+
+test('a reload keeps the unconfirmed save, so Retry sends the same request and key', async () => {
+  const storage = new Map([['erp.purchasing.token', 'token']]);
+  const posts = [];
+  const fetch = (path, options) => {
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body, path});
+      return Promise.resolve(posts.length === 1 ? json({title: 'Bad gateway'}, 502) : json(requisition(11)));
+    }
+    return Promise.resolve(lookups(path) ?? page([]));
+  };
+  const before = load('Requisitions.html', fetch, '', storage);
+  await before.started;
+  await fillDraft(before);
+  await before.node('create-form').fire('submit');
+  assert.equal(before.node('retry').hidden, false);
+
+  const after = load('Requisitions.html', fetch, '', storage); // the page reloads
+  await after.started;
+  assert.equal(after.node('retry').hidden, false);
+  assert.equal(after.node('create').disabled, true);
+  await after.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[1], posts[0]);
+  assert.match(after.node('saved').textContent, /saved/);
+  assert.equal(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html'), false);
+});

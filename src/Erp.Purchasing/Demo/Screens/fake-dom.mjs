@@ -30,10 +30,11 @@ class Text extends Element { constructor(text) { super('#text'); this._text = St
 export const json = (data, status = 200) => ({ok: status < 400, status, json: async () => data});
 
 /**
- * Loads a page. fetch(path, options) answers every request; the page starts signed in as purchasing.
+ * Loads a page. fetch(path, options) answers every request; the page starts signed in as purchasing. storage is its
+ * sessionStorage: pass the same Map to a second load to act as a reload of the page.
  * Returns {node(id), run(code), started}: started resolves once the page's start() has finished.
  */
-export function load(file, fetch, search = '') {
+export function load(file, fetch, search = '', storage = new Map([['erp.purchasing.token', 'token']])) {
   const html = readFileSync(new URL('./' + file, import.meta.url), 'utf8');
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
   const nodes = new Map();
@@ -44,9 +45,10 @@ export function load(file, fetch, search = '') {
       ? Promise.resolve(json({userName: 'purchasing', employeeName: 'Test', roles: ['Purchasing']}))
       : fetch(path, options),
     Headers, URLSearchParams, Date, Number, JSON, Promise, Math, Object, Map, Set, String, Error, TypeError,
+    setTimeout, clearTimeout, AbortController,
     crypto: {randomUUID: () => `key-${++keys}`},
-    location: {search},
-    sessionStorage: {getItem: () => 'token', setItem() {}, removeItem() {}},
+    location: {search, pathname: '/purchasing/' + file},
+    sessionStorage: {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k)},
     Option: class extends Element { constructor(text, value) { super('option'); this._text = text; this.value = String(value); } },
     document: {getElementById: node, createElement: tag => new Element(tag), createTextNode: text => new Text(text)},
   });

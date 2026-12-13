@@ -147,9 +147,14 @@ async function chooseOrderForBill() {
   page.update();
 }
 
+const listing = turns(); // a late list answer for an earlier filter is ignored
 async function loadList() {
   const status = $("status-filter").value;
-  const rows = await all("/api/supplier-invoices" + (status ? "?status=" + status : ""));
+  const isCurrent = listing();
+  let rows;
+  try { rows = await all("/api/supplier-invoices" + (status ? "?status=" + status : "")); }
+  catch (err) { if (isCurrent()) throw err; return; }
+  if (!isCurrent()) return;
   const body = $("list"); body.replaceChildren();
   for (const i of rows) {
     const tr = el("tr", {dataset: {id: i.invoiceId}, onclick: () => pick(i.invoiceId)},

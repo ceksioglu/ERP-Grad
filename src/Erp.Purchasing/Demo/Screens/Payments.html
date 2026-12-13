@@ -134,9 +134,14 @@ $("pay-form").addEventListener("submit", e => {
     refresh: () => Promise.all([loadInvoices(), loadList()])});
 });
 
+const listing = turns(); // a late list answer for an earlier filter is ignored
 async function loadList() {
   const supplierId = $("supplier-filter").value;
-  const rows = await all("/api/supplier-payments" + (supplierId ? "?supplierId=" + supplierId : ""));
+  const isCurrent = listing();
+  let rows;
+  try { rows = await all("/api/supplier-payments" + (supplierId ? "?supplierId=" + supplierId : "")); }
+  catch (err) { if (isCurrent()) throw err; return; }
+  if (!isCurrent()) return;
   const body = $("list"); body.replaceChildren();
   for (const p of rows) {
     const tr = el("tr", {dataset: {id: p.paymentId}, onclick: () => pick(p.paymentId)},

@@ -75,9 +75,14 @@ const choose = turns(); // answers for an earlier choice are ignored
 const actions = {approve: "Approve", send: "Send", close: "Close", cancel: "Cancel"};
 const allowed = {DRAFT: ["approve", "cancel"], APPROVED: ["send", "close", "cancel"], SENT: ["close", "cancel"]};
 
+const listing = turns(); // a late list answer for an earlier filter is ignored
 async function loadList() {
   const status = $("status-filter").value;
-  const rows = await all("/api/purchase-orders" + (status ? "?status=" + status : ""));
+  const isCurrent = listing();
+  let rows;
+  try { rows = await all("/api/purchase-orders" + (status ? "?status=" + status : "")); }
+  catch (err) { if (isCurrent()) throw err; return; }
+  if (!isCurrent()) return;
   const body = $("list"); body.replaceChildren();
   for (const o of rows) {
     const tr = el("tr", {dataset: {id: o.orderId}, onclick: () => pick(o.orderId)},

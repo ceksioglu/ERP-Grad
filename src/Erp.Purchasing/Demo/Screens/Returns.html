@@ -103,9 +103,14 @@ function returnLine(line, quantity, reason, replacement) {
     refresh: () => Promise.all([loadReceipt(), loadList()])});
 }
 
+const listing = turns(); // a late list answer for an earlier filter is ignored
 async function loadList() {
   const orderId = $("order-filter").value;
-  const rows = await all("/api/purchase-returns" + (orderId ? "?orderId=" + orderId : ""));
+  const isCurrent = listing();
+  let rows;
+  try { rows = await all("/api/purchase-returns" + (orderId ? "?orderId=" + orderId : "")); }
+  catch (err) { if (isCurrent()) throw err; return; }
+  if (!isCurrent()) return;
   const body = $("list"); body.replaceChildren();
   for (const x of rows) {
     body.append(el("tr", {className: x.returnId === highlight ? "highlight" : ""},
