@@ -38,8 +38,8 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     /// <summary>
     /// Creates an order for part of an approved plan line. Its BOM (approved, in effect on the planned start) and routing
     /// (the item's approved one) are picked for it, and its components and operations copied from them. 400
-    /// unknown_plan_line, invalid_order_dates or fractional_quantity; 409 plan_not_approved (MFG-12), no_bom_in_effect or
-    /// no_approved_routing (MFG-9), order_exceeds_plan_line (MFG-10), responsible_not_active, item_inactive or
+    /// unknown_plan_line, invalid_order_dates, fractional_quantity or quantity_too_precise; 409 plan_not_approved (MFG-12),
+    /// no_bom_in_effect or no_approved_routing (MFG-9), order_exceeds_plan_line (MFG-10), responsible_not_active, item_inactive or
     /// item_not_manufacturable (MFG-1).
     /// </summary>
     [HttpPost]
@@ -91,7 +91,7 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
 
     /// <summary>
     /// Issues material from a location to a released or in-progress order (MFG-14), up to its required quantity
-    /// (MFG-15). 400 component_not_in_order, fractional_quantity or posting_date_in_future; 409
+    /// (MFG-15). 400 component_not_in_order, fractional_quantity, quantity_too_precise or posting_date_in_future; 409
     /// order_not_open_for_material, material_before_start, issue_exceeds_requirement, insufficient_stock or location_inactive.
     /// </summary>
     [HttpPost("{id:int}/material-issues")]
@@ -107,8 +107,8 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     /// Receives finished goods into stock from an in-progress or completed order, not before it started (MFG-16), never
     /// more than planned (MFG-17), and only as much as the material issued by the receipt's day covers (MFG-18). A serialized item lists one
     /// serial number per unit (MFG-19). The signed-in employee is the inspector. 400 serial_numbers_mismatch,
-    /// serial_numbers_not_allowed, duplicate_serial_number, invalid_serial_number, fractional_quantity or
-    /// posting_date_in_future; 409 order_not_started_for_receipt, receipt_before_start, receipt_exceeds_planned,
+    /// serial_numbers_not_allowed, duplicate_serial_number, invalid_serial_number, fractional_quantity,
+    /// quantity_too_precise or posting_date_in_future; 409 order_not_started_for_receipt, receipt_before_start, receipt_exceeds_planned,
     /// material_not_issued, serial_number_taken or location_inactive.
     /// </summary>
     [HttpPost("{id:int}/receipts")]

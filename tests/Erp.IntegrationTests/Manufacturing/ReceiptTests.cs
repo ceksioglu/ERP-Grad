@@ -28,9 +28,9 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
     /// all its material issued: 2 packs of screws and 0.44 m3 of wood, unless asked to issue less.
     /// </summary>
     private async Task<(ProductionData.Factory Factory, ProductionOrderDetails Order)> OrderAsync(
-        bool start = true, decimal screws = 2, decimal wood = 0.44m, bool serialized = false)
+        bool start = true, decimal screws = 2, decimal wood = 0.44m, bool serialized = false, string unit = "PIECE")
     {
-        var factory = await api.ApprovedPlanAsync(admin, production, serialized);
+        var factory = await api.ApprovedPlanAsync(admin, production, serialized, unit);
         await production.CountAsync(Main, factory.Screws.ItemId, 10, OpeningCount);
         await production.CountAsync(Main, factory.Wood.ItemId, 2, OpeningCount);
         var order = await (await production.CreateOrderAsync(factory.LineId, 4)).ReadAsync<ProductionOrderDetails>();
@@ -136,6 +136,52 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
             await refused.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_exceeds_planned");
         }
         Assert.Equal(4m, await api.StockAsync(Main, factory.Table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    // Quantities are stored with 3 decimals. A finer one is refused: the database would round it, and the answer wouldn't
+    // match what was saved.
+
+    [Fact]
+    public async Task A_receipt_is_stored_exactly_as_answered()
+    {
+        var (factory, order) = await OrderAsync(unit: "KG"); // 4 kg of an item that allows fractions
+
+        var tooFine = await ReceiveAsync(order, 1.0004m);
+        var received = await (await ReceiveAsync(order, 1.234m)).ReadAsync<ReceiptPosted>();
+
+        await tooFine.AssertProblemAsync(HttpStatusCode.BadRequest, "quantity_too_precise");
+        Assert.Equal(1.234m, received.ReceivedQuantity); // the refused receipt added nothing
+        Assert.Equal(1.234m, await api.QueryAsync<decimal>(
+            "SELECT quantity FROM production.production_receipt WHERE production_receipt_id = $1", received.ProductionReceiptId));
+        Assert.Equal(1.234m, await api.QueryAsync<decimal>(
+            "SELECT received_quantity FROM production.production_order WHERE production_order_id = $1", order.ProductionOrderId));
+        Assert.Equal(1.234m, await api.StockAsync(Main, factory.Table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Plans_orders_and_material_take_no_finer_quantities_than_are_stored()
+    {
+        var (factory, order) = await OrderAsync(unit: "KG", wood: 0.2m);
+        var plan = await production.NewPlanAsync();
+
+        HttpResponseMessage[] refused =
+        [
+            await production.AddPlanLineAsync(plan.PlanId, factory.Table.ItemId, 1.0004m),
+            await production.CreateOrderAsync(factory.LineId, 1.0004m),
+            await IssueAsync(order, factory.Wood.ItemId, 0.1004m),
+            await ReturnAsync(order, factory.Wood.ItemId, 0.1005m),
+        ];
+
+        foreach (var response in refused)
+        {
+            await response.AssertProblemAsync(HttpStatusCode.BadRequest, "quantity_too_precise");
+        }
+        Assert.Equal(0.2m, await api.QueryAsync<decimal>(
+            "SELECT issued_quantity FROM production.production_order_component WHERE production_order_id = $1 AND component_item_id = $2",
+            order.ProductionOrderId, factory.Wood.ItemId));
+        Assert.Equal(1.8m, await api.StockAsync(Main, factory.Wood.ItemId));
         await api.AssertConsistentAsync();
     }
 
