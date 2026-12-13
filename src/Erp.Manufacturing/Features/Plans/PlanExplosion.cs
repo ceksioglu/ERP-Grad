@@ -31,9 +31,10 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// need, minus the stock on hand across all locations, minus what the plan's own lines make of it for stock. A line only
 /// counts for days after it finishes, so the shortage is that of the day the most is missing. Each item's stock counts
 /// once for the whole plan.</item>
-/// <item>A short item with an approved BOM in effect on the first day it's short is made: a new line finishes the day
-/// before, and starts the item's lead time earlier; its own components are then needed too. Otherwise a purchasable item is bought, and so is one that has no approved routing yet. Quantities round up, to
-/// whole units where the unit has no fractions.</item>
+/// <item>A short item is made if it can be: a new line finishes the day before the first day it's short, and starts the
+/// item's lead time earlier; its own components are then needed too. That takes an approved routing, and an approved BOM
+/// in effect on the day the line starts. Otherwise a purchasable item is bought. Quantities round up, to whole units
+/// where the unit has no fractions.</item>
 /// </list>
 /// Every line, added ones included, needs an approved BOM in effect on its start and an approved routing.
 /// </summary>
@@ -137,9 +138,12 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             {
                 var finish = shortage.From.AddDays(-1);
                 var start = finish.AddDays(-(item.LeadTimeDays ?? 0));
-                // Make or buy is decided on the day it's short; the new line then needs a BOM in effect on its own start too.
-                // A part that can't be made yet for want of an approved routing is bought if it can be, else it fails on that.
-                if (item is { IsActive: true, IsManufacturable: true } && BomOn(itemId, shortage.From) is not null && (routed.Contains(itemId) || !item.IsPurchasable))
+                // Make or buy is decided on the day production would start, because that's when the new line needs its BOM.
+                // A part that can't be made then, for want of a BOM in effect or an approved routing, is bought if it can
+                // be. If it can't, but has a BOM by the day it's short, it fails below on what it's missing.
+                var canBeMade = BomOn(itemId, start) is not null && routed.Contains(itemId);
+                var hasBom = BomOn(itemId, start) is not null || BomOn(itemId, shortage.From) is not null;
+                if (item is { IsActive: true, IsManufacturable: true } && (canBeMade || (hasBom && !item.IsPurchasable)))
                 {
                     if (start < plan.PeriodStart)
                     {
