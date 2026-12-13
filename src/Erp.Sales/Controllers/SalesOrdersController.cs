@@ -1,5 +1,6 @@
 using Erp.Sales.Features.Orders;
 using Erp.Shared.Commands;
+using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,8 +11,13 @@ namespace Erp.Sales.Controllers;
 [Route("api/sales-orders")]
 public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries queries) : ControllerBase
 {
+    /// <summary>Lists sales orders, newest order ID first.</summary>
+    [HttpGet]
+    public Task<Paged<OrderHeader>> List([FromQuery] PageRequest paging, CancellationToken ct) =>
+        queries.ListAsync(paging, ct);
+
     [HttpGet("{id:int}")]
-    public Task<OrderHeader> Get(int id, CancellationToken ct) => queries.GetAsync(id, ct);
+    public Task<OrderDetail> Get(int id, CancellationToken ct) => queries.GetAsync(id, ct);
 
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost]
