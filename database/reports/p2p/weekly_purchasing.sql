@@ -1,12 +1,17 @@
 -- psql -X -v ON_ERROR_STOP=1 -v week_start=2026-12-07 -f weekly_purchasing.sql
--- week_start is a Monday. The week is [Monday, following Monday).
+-- week_start must be a Monday in YYYY-MM-DD; any other day stops the report with "week_start must be a Monday".
+-- The week is [Monday, following Monday).
 -- One row per purchase order that had activity in the week: it was ordered, goods were received,
 -- an invoice was issued, or money moved (payment, refund or reversal). Drafts and cancelled orders are left out.
 -- Quantities are in each item's unit. Amounts are in the order's currency: ordered_net excludes tax,
--- invoiced_total and balance_due include it. Cancelled invoices count nowhere.
+-- invoiced_total and balance_due include it. Cancelled invoices don't count toward invoice totals, balances or
+-- the match, but money that moved on them (a payment, refund or reversal) still counts in paid_this_week.
 -- Columns ending in _this_week cover the week only. The others show each order as it stands now.
 WITH week AS (
-    SELECT :'week_start'::date AS starts_on, :'week_start'::date + 7 AS ends_before
+    -- A day other than Monday is refused instead of quietly reporting a week that starts midweek.
+    SELECT d AS starts_on, d + 7 AS ends_before
+    FROM (SELECT CASE WHEN extract(isodow FROM :'week_start'::date) = 1 THEN :'week_start'::date
+                      ELSE ('week_start must be a Monday, not ' || to_char(:'week_start'::date, 'FMDay YYYY-MM-DD'))::date END AS d) s
 ),
 -- Ordered quantity and tax-exclusive value per order.
 ordered AS (

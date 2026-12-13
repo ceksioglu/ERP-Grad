@@ -92,6 +92,20 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Empty(report);
     }
 
+    [Fact]
+    public async Task A_week_start_that_is_not_a_Monday_is_refused()
+    {
+        var monday = Monday(Today);
+
+        var tuesday = await Assert.ThrowsAsync<PostgresException>(() => RunReportAsync(monday.AddDays(1)));
+        var sunday = await Assert.ThrowsAsync<PostgresException>(() => RunReportAsync(monday.AddDays(-1)));
+        var report = await RunReportAsync(monday);
+
+        Assert.Contains("week_start must be a Monday, not Tuesday", tuesday.MessageText);
+        Assert.Contains("week_start must be a Monday, not Sunday", sunday.MessageText);
+        Assert.NotNull(report);
+    }
+
     private static DateOnly Monday(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
 
     private async Task<InvoiceDetails> GetInvoiceAsync(int id) =>
