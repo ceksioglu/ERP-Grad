@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Erp.Shared.Commands;
 using Erp.Shared.Resources;
 
@@ -20,7 +21,15 @@ public sealed record OrderHeader(int OrderId, string OrderNo, int CustomerId, Da
 {
     public string StatusLabel => Labels.Get("sales_order_status", Status);
 }
-public sealed record OrderLineView(int OrderLineId, int OrderId, int LineNo, int ItemId, decimal Quantity, decimal UnitPrice, decimal TaxRate);
+public sealed record OrderLineView(int OrderLineId, int OrderId, int LineNo, int ItemId, decimal Quantity, decimal UnitPrice, decimal TaxRate)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public OrderLineProgress? Progress { get; init; }
+}
+
+public sealed record OrderLineProgress(decimal OrderedQuantity, decimal ShippedQuantity,
+    decimal RemainingToShipQuantity, decimal AvailableToInvoiceQuantity, bool CanShip, bool CanInvoice,
+    bool IsSerialized, DateOnly ShipmentDate, DateOnly InvoiceAsOfDate);
 
 public sealed record OrderDetail(
     int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status,
