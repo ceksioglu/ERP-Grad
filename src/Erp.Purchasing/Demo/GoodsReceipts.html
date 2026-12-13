@@ -78,7 +78,26 @@ code{background:#0c1a26;border:1px solid var(--line);border-radius:6px;padding:2
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem("erp.purchasing.token");
 let order = null;          // the chosen order, with its lines
-let pending = null;        // {orderId, body, key} of a receipt whose answer never came
+let pending = null;        // {orderId, body, key} of a receipt whose answer never came; kept in sessionStorage
+const PENDING_KEY = "erp.purchasing.goods-receipt.pending";
+const requestTimeoutMs = 20000;
+
+// The unconfirmed receipt survives a sign-out, an expired session and a reload, so Retry always sends the
+// original values with the original Idempotency-Key and never starts a second receipt.
+function keepPending(attempt) {
+  pending = attempt;
+  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(attempt)); } catch { /* storage off: memory only */ }
+}
+function dropPending() {
+  pending = null;
+  try { sessionStorage.removeItem(PENDING_KEY); } catch { /* nothing kept */ }
+}
+function restoredPending() {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? "null");
+    return p && p.orderId && p.key && p.body ? p : null;
+  } catch { return null; }
+}
 let highlight = null;      // the receipt ID to mark in the report
 let orderVersion = 0;      // bumped on every order choice: answers for an older choice are ignored
 let loadingOrder = false;  // the chosen order's lines are still loading
@@ -95,8 +114,20 @@ async function api(path, options = {}) {
   headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", "Bearer " + token);
-  const res = await fetch(path, {...options, headers, cache: "no-store"});
-  if (res.status === 401 && token) { signOut("Your session ended. Sign in again."); throw Object.assign(new Error("Signed out"), {status: 401}); }
+  // No answer within 20 seconds counts like no answer at all (status 0): for a write, Retry stays available.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), requestTimeoutMs);
+  let res;
+  try { res = await fetch(path, {...options, headers, cache: "no-store", signal: abort.signal}); }
+  catch (err) {
+    throw Object.assign(new Error(abort.signal.aborted ? `No answer within ${requestTimeoutMs / 1000} seconds` : err.message), {status: 0});
+  }
+  finally { clearTimeout(timer); }
+  if (res.status === 401 && token) {
+    signOut(saving || pending ? "Your session ended before the receipt was confirmed. Sign in again, then Retry sends the same receipt with the same key."
+      : "Your session ended. Sign in again.");
+    throw Object.assign(new Error("Signed out"), {status: 401, signedOut: true});
+  }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const error = new Error(data?.title || data?.detail || `Request failed (${res.status})`);
@@ -110,7 +141,7 @@ function show(signedIn) {
 }
 
 function signOut(message) {
-  token = null; sessionStorage.removeItem("erp.purchasing.token"); order = null; pending = null;
+  token = null; sessionStorage.removeItem("erp.purchasing.token"); order = null; // an unconfirmed receipt is kept
   show(false); say($("notice"), ""); if (message) alertLogin(message);
 }
 function alertLogin(message) { const p = $("login-panel").querySelector("p"); p.textContent = message; p.dataset.error = "true"; }
@@ -130,7 +161,11 @@ $("sign-out").addEventListener("click", () => signOut());
 async function start() {
   show(true);
   $("received-on").value = today(); $("received-on").max = today();
-  await Promise.all([loadOrders(), loadLocations(), runReport()]);
+  await Promise.all([loadOrders(pending?.orderId), loadLocations(), runReport()]);
+  if (pending && !saving) {
+    say($("notice"), `The receipt for delivery note ${pending.body.deliveryNoteNo} is still unconfirmed. Retry sends it with the same key, so it's posted only once.`, true);
+  }
+  update();
 }
 
 async function loadOrders(selectId) {
@@ -233,7 +268,7 @@ async function post(attempt) {
   try {
     const receipt = await api(`/api/purchase-orders/${attempt.orderId}/receipts`,
       {method: "POST", body: JSON.stringify(attempt.body), headers: {"Idempotency-Key": attempt.key}});
-    saving = false; pending = null;
+    saving = false; dropPending();
     posted = `Posted ${receipt.receiptNo} (receipt ID ${receipt.receiptId}). Order ${receipt.orderNo} is now ${receipt.orderStatusLabel}.`;
     say($("notice"), posted);
     showSaved(receipt);
@@ -242,10 +277,12 @@ async function post(attempt) {
     $("report-receipt").value = receipt.receiptId; $("report-from").value = ""; $("report-to").value = "";
   } catch (err) {
     saving = false;
-    if (uncertain(err)) {
-      pending = attempt;
+    if (err.signedOut) {
+      keepPending(attempt); // refused before it ran: sign in again and Retry sends the same receipt
+    } else if (uncertain(err)) {
+      keepPending(attempt);
       say($("notice"), `${err.status ? `The server answered ${err.status}, so` : "No answer from the server:"} the receipt may or may not be posted. Retry sends the same receipt with the same key, so it's posted only once.`, true);
-    } else { pending = null; say($("notice"), err.message, true); }
+    } else { dropPending(); say($("notice"), err.message, true); }
     update();
     return;
   }
@@ -308,5 +345,6 @@ async function runReport() {
 $("run-report").addEventListener("click", () => { highlight = Number($("report-receipt").value) || highlight; runReport(); });
 $("clear-report").addEventListener("click", () => { for (const id of ["report-receipt", "report-from", "report-to"]) $(id).value = ""; runReport(); });
 
+pending = restoredPending();
 if (token) start().catch(() => signOut());
 </script>
