@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="hr_employee_not_found" xml:space="preserve"><value>Çalışan bulunamadı.</value></data>
+  <data name="hr_assignment_employee_date" xml:space="preserve"><value>Aktif bir çalışan ve işe giriş ile bugün arasında bir başlangıç tarihi seçin.</value></data>
+  <data name="hr_assignment_inactive_selection" xml:space="preserve"><value>Aktif bir departman ve pozisyon seçin.</value></data>
+  <data name="hr_assignment_date_order" xml:space="preserve"><value>Yeni başlangıç mevcut atama tarihlerinden sonra olmalıdır.</value></data>
+  <data name="hr_assignment_supervisor_date" xml:space="preserve"><value>Başlangıç tarihinde geçerli ataması olan bir yönetici seçin.</value></data>
+  <data name="hr_assignment_supervisor_cycle" xml:space="preserve"><value>Çalışan kendisinin doğrudan veya dolaylı yöneticisi olamaz.</value></data>
+</root>

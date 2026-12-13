@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | HR assignments</title>
+<style>
+:root{color-scheme:dark;--panel:#162637;--line:#344a5b;--muted:#afc2d2;--mint:#78ebc3}*{box-sizing:border-box}body{margin:0;background:#0b1520;color:#edf5fa;font:15px system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:28px clamp(16px,4vw,44px)}.tag,.muted,p{color:var(--muted)}.tag{display:flex;justify-content:space-between}.hero,.panel{border:1px solid var(--line);border-radius:15px;padding:22px}.hero{background:linear-gradient(135deg,#193b4c,#18392d);margin:18px 0}.panel{background:var(--panel);margin:14px 0}.kicker,strong{color:var(--mint)}h1{margin:5px 0;font-size:clamp(29px,5vw,45px)}h2{font-size:19px;margin-top:0}p{line-height:1.5}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}label{display:grid;gap:6px;font-weight:650}select,input{min-height:43px;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#0c1a26;color:inherit}button{margin-top:14px;padding:10px 16px;border:0;border-radius:8px;background:var(--mint);color:#042419;font-weight:800;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:2px solid var(--mint);outline-offset:3px}#notice{min-height:24px;color:var(--mint)}#notice[data-error=true]{color:#ffd297}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}th,td{padding:11px 9px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:13px}
+[hidden]{display:none!important} #login-panel{max-width:640px}</style>
+<main>
+<div class="tag"><b>ERP Grad · Hire to Retire</b><span>Development preview</span></div>
+<section class="hero"><div class="kicker">EMPLOYEE MANAGEMENT</div><h1>Assignments and history</h1><p>Save a new assignment without removing the employee’s previous assignment.</p></section>
+<section class="panel" id="login-panel"><h2>HR sign-in</h2><form id="login">
+<label>Username<input id="username" required autocomplete="username"></label>
+<label>Password<input id="password" required type="password" autocomplete="current-password"></label>
+</form><button id="sign-in" form="login">Sign in</button></section>
+<section class="panel" id="entry" hidden><h2>New assignment</h2><form id="form">
+<label>Employee<select id="employee" required></select></label>
+<label>Department<select id="department" required></select></label>
+<label>Position<select id="position" required></select></label>
+<label>Supervisor (optional)<select id="manager"></select></label>
+<label>Start date<input id="day" type="date" required></label>
+</form><button id="save" form="form" disabled>Save assignment</button>
+<button id="sign-out" type="button">Sign out</button></section>
+<p id="notice" role="status" aria-live="polite">Sign in with an HR or Admin account to start.</p>
+<section class="panel" id="report" hidden><h2 id="history-title">Assignment history</h2><p id="empty">No assignments for this employee.</p><div class="scroll"><table id="tab" hidden><thead><tr><th scope="col">Status</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Supervisor</th><th scope="col">Start date</th><th scope="col">End date (inclusive)</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let token=null, model=null, loginVersion=0, reportVersion=0, busy=false;
+function notice(message,error=false){$("notice").textContent=message;$("notice").dataset.error=String(error)}
+function signedOut(){loginVersion++;reportVersion++;token=null;model=null;$("login-panel").hidden=false;$("entry").hidden=true;$("report").hidden=true;$("save").disabled=true;$("rows").replaceChildren()}
+async function request(path,options={},requiresLogin=true){
+ const headers=new Headers(options.headers);
+ headers.set("Accept-Language","en");
+ if(requiresLogin && token)headers.set("Authorization","Bearer "+token);
+ const res=await fetch(path,{...options,headers,cache:"no-store"});
+ const body=await res.json().catch(()=>({}));
+ if(!res.ok){
+   if(requiresLogin && res.status===401)signedOut();
+   throw new Error(body.title || (res.status===403?"This screen requires an HR or Admin account.":"The request could not be completed."));
+ }
+ return body;
+}
+function options(id,list,optional=false){
+ const select=$(id),previous=select.value;
+ select.replaceChildren();
+ if(optional)select.add(new Option("No supervisor",""));
+ for(const row of list)select.add(new Option(row.label+" · "+row.code,String(row.id)));
+ if([...select.options].some(row=>row.value===previous))select.value=previous;
+}
+async function optionsRefresh(initial=false){
+ const version=loginVersion;
+ const next=await request("/api/hr/assignments/options");
+ if(version!==loginVersion)return;
+ model=next;
+ options("employee",next.employees);options("department",next.departments);options("position",next.positions);options("manager",next.supervisors,true);
+ $("day").max=next.today;if(initial)$("day").value=next.today;
+ $("save").disabled=!next.employees.length || !next.departments.length || !next.positions.length;
+}
+async function history(){
+ const version=++reportVersion,id=Number($("employee").value),e=model?.employees.find(row=>row.id===id);
+ $("history-title").textContent=e?"Assignment history · "+e.label:"Assignment history";
+ $("rows").replaceChildren();$("tab").hidden=true;$("empty").hidden=true;
+ if(!e){$("empty").hidden=false;return;}
+ $("day").min=e.hiredOn;
+ const list=await request("/api/hr/assignments/history/"+id);
+ if(version!==reportVersion)return;
+ $("empty").hidden=Boolean(list.length);$("tab").hidden=!list.length;
+ $("rows").replaceChildren(...list.map(item=>{
+   const row=document.createElement("tr");
+   for(const value of [item.endsOn?"Closed":"Current",item.department,item.position,item.supervisor??"No supervisor",item.startsOn,item.endsOn??"Open"]){
+     const cell=document.createElement("td");cell.textContent=value;row.append(cell);
+   }
+   return row;
+ }));
+}
+$("login").onsubmit=async event=>{
+ event.preventDefault();$("sign-in").disabled=true;
+ const password=$("password").value;
+ $("password").value="";
+ try{
+   const response=await request("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({userName:$("username").value,password})},false);
+   token=response.accessToken;
+   await optionsRefresh(true);await history();
+   $("login-panel").hidden=true;$("entry").hidden=false;$("report").hidden=false;
+   notice("Ready. Assignment history comes from PostgreSQL.");
+ }catch(error){signedOut();notice(error.message,true);}
+ finally{$("sign-in").disabled=false;}
+};
+$("sign-out").onclick=()=>{signedOut();notice("Signed out.")};
+$("employee").onchange=()=>history().catch(error=>notice(error.message,true));
+$("form").onsubmit=async event=>{
+ event.preventDefault();if(busy||!token)return;
+ const requestBody={employeeId:Number($("employee").value),departmentId:Number($("department").value),positionId:Number($("position").value),supervisorAssignmentId:$("manager").value?Number($("manager").value):null,startsOn:$("day").value};
+ busy=true;$("save").disabled=true;$("sign-out").disabled=true;
+ for(const input of $("form").elements)input.disabled=true;
+ try{
+   await request("/api/hr/assignments",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify(requestBody)});
+   try{await optionsRefresh();await history();notice("Assignment saved. The previous assignment remains in history.");}
+   catch(error){notice("Assignment saved, but history could not refresh. Reload before submitting again.",true);}
+ }catch(error){notice(error.message+" Check history before retrying if the connection was interrupted.",true);}
+ finally{busy=false;$("sign-out").disabled=false;for(const input of $("form").elements)input.disabled=false;$("save").disabled=!token||!model?.employees.length||!model?.departments.length||!model?.positions.length;}
+};
+</script>
+</html>

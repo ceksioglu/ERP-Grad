@@ -24,3 +24,25 @@ The foundation already treats an employee as active only when `core.employee.is_
 ## Rules you test
 
 Every "Backend" rule starting with HR (HR-9 is already covered by the foundation's sign-in tests), plus CORE-8: only HR and Admin read salaries. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `HR` to `tests/complete-modules.txt` in your final pull request.
+
+## Assignment and history slice
+
+In a development environment, open `/hr/assignments` and sign in with a development HR or Admin account. Use a disposable database for the demo. The original assignment/trace layout now calls the same-origin .NET API, not the Python demo database. No salaries are queried or displayed.
+
+- `GET /api/hr/assignments/options`: active employees, departments and positions, with available supervisor assignments.
+- `POST /api/hr/assignments`: create an assignment with an Idempotency-Key; the prior row ends the previous day. Validates dates, active employee/department/position and supervision, in one transaction.
+- `GET /api/hr/assignments/history/{employeeId}`: SQL-backed history of all assignment periods for that employee, newest first. This is the HR report for this slice.
+
+Physical relationship map (see [shared dictionary](../../database/docs/data-dictionary.md#hr) for columns):
+
+```mermaid
+erDiagram
+    CORE_EMPLOYEE ||--o{ HR_EMPLOYMENT : works_in
+    HR_EMPLOYMENT ||--o{ HR_ASSIGNMENT : keeps
+    CORE_DEPARTMENT ||--o{ HR_ASSIGNMENT : hosts
+    HR_POSITION ||--o{ HR_ASSIGNMENT : classifies
+    HR_ASSIGNMENT o|--o{ HR_ASSIGNMENT : supervises
+    HR_EMPLOYMENT ||--o{ HR_SALARY : records
+```
+
+This pull request covers HR-2, HR-3, and assignment supervision under HR-10. Hiring, leave, separation and salary UI are separate.
