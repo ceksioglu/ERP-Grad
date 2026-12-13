@@ -24,13 +24,6 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
     ICommandHandler<ApproveBom, BomDetails>,
     ICommandHandler<ObsoleteBom, BomDetails>
 {
-    internal const string Draft = "DRAFT";
-    internal const string Approved = "APPROVED";
-    internal const string Obsolete = "OBSOLETE";
-
-    /// <summary>Production orders that still need their BOM and routing (MFG-9).</summary>
-    internal static readonly string[] UnfinishedOrders = ["PLANNED", "RELEASED", "IN_PROGRESS"];
-
     private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
 
     public async Task<BomDetails> HandleAsync(CreateBom command, CancellationToken cancellationToken)
@@ -43,7 +36,7 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
         {
             ItemId = item.ItemId,
             Revision = await NextRevisionAsync(item.ItemId, cancellationToken),
-            Status = Draft,
+            Status = EngineeringStatus.Draft,
             BaseQuantity = command.BaseQuantity,
             EffectiveFrom = from,
             EffectiveTo = command.EffectiveTo,
@@ -79,7 +72,7 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
         {
             ItemId = item.ItemId,
             Revision = await NextRevisionAsync(item.ItemId, cancellationToken),
-            Status = Draft,
+            Status = EngineeringStatus.Draft,
             BaseQuantity = source.BaseQuantity,
             EffectiveFrom = from,
             EffectiveTo = command.EffectiveTo,
@@ -201,7 +194,7 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
         }
         await db.SaveChangesAsync(cancellationToken); // ends them first: the overlap constraint checks every statement
 
-        bom.Status = Approved;
+        bom.Status = EngineeringStatus.Approved;
         bom.ApprovedBy = user.EmployeeId; // MFG-3: an approved BOM has an approver
         await db.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(bom.BomId, cancellationToken);
@@ -211,12 +204,12 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
     {
         var bom = await db.LockBomAsync(command.BomId, cancellationToken);
         var itemCode = await ItemCodeAsync(bom.ItemId, cancellationToken);
-        if (bom.Status != Approved)
+        if (bom.Status != EngineeringStatus.Approved)
         {
             throw new ErpException(ManufacturingErrors.BomNotApproved, itemCode, bom.Revision);
         }
         await EnsureNotNeededAsync(bom, itemCode, endsOn: null, cancellationToken);
-        bom.Status = Obsolete;
+        bom.Status = EngineeringStatus.Obsolete;
         await db.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(bom.BomId, cancellationToken);
     }
@@ -228,7 +221,7 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
     private async Task EnsureNotNeededAsync(Bom bom, string itemCode, DateOnly? endsOn, CancellationToken cancellationToken)
     {
         var order = await db.ProductionOrders
-            .Where(order => order.BomId == bom.BomId && UnfinishedOrders.Contains(order.Status))
+            .Where(order => order.BomId == bom.BomId && ProductionOrderStatus.Unfinished.Contains(order.Status))
             .Where(order => endsOn == null || order.PlannedStartDate > endsOn)
             .OrderBy(order => order.PlannedStartDate)
             .Select(order => order.OrderNo)
@@ -243,7 +236,7 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
     private async Task<Item> EnsureDraftAsync(Bom bom, CancellationToken cancellationToken)
     {
         var item = await db.Items.AsNoTracking().SingleAsync(row => row.ItemId == bom.ItemId, cancellationToken);
-        return bom.Status == Draft ? item : throw new ErpException(ManufacturingErrors.BomNotDraft, item.ItemCode, bom.Revision);
+        return bom.Status == EngineeringStatus.Draft ? item : throw new ErpException(ManufacturingErrors.BomNotDraft, item.ItemCode, bom.Revision);
     }
 
     private async Task<BomLine> LineAsync(int bomId, int lineId, CancellationToken cancellationToken) =>

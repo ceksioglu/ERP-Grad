@@ -15,6 +15,8 @@ public partial class ManufacturingDbContext : DbContext
 
     public virtual DbSet<BomLine> BomLines { get; set; }
 
+    public virtual DbSet<Department> Departments { get; set; }
+
     public virtual DbSet<Item> Items { get; set; }
 
     public virtual DbSet<ItemUnit> ItemUnits { get; set; }
@@ -117,6 +119,41 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => d.ComponentItemId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("bom_line_component_item_id_fkey");
+        });
+
+        modelBuilder.Entity<Department>(entity =>
+        {
+            entity.HasKey(e => e.DepartmentId).HasName("department_pkey");
+
+            entity.ToTable("department", "core");
+
+            entity.HasIndex(e => e.DepartmentCode, "department_department_code_key").IsUnique();
+
+            entity.HasIndex(e => e.DepartmentName, "department_department_name_key").IsUnique();
+
+            entity.HasIndex(e => e.ParentDepartmentId, "ix_department_parent");
+
+            entity.Property(e => e.DepartmentId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("department_id");
+            entity.Property(e => e.DepartmentCode)
+                .HasMaxLength(10)
+                .HasColumnName("department_code");
+            entity.Property(e => e.DepartmentName)
+                .HasMaxLength(100)
+                .HasColumnName("department_name");
+            entity.Property(e => e.Description).HasColumnName("description");
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true)
+                .HasColumnName("is_active");
+            entity.Property(e => e.Location)
+                .HasMaxLength(100)
+                .HasColumnName("location");
+            entity.Property(e => e.ParentDepartmentId).HasColumnName("parent_department_id");
+
+            entity.HasOne(d => d.ParentDepartment).WithMany(p => p.InverseParentDepartment)
+                .HasForeignKey(d => d.ParentDepartmentId)
+                .HasConstraintName("department_parent_department_id_fkey");
         });
 
         modelBuilder.Entity<Item>(entity =>
@@ -642,6 +679,11 @@ public partial class ManufacturingDbContext : DbContext
             entity.Property(e => e.WorkCenterName)
                 .HasMaxLength(100)
                 .HasColumnName("work_center_name");
+
+            entity.HasOne(d => d.Department).WithMany(p => p.WorkCenters)
+                .HasForeignKey(d => d.DepartmentId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("work_center_department_id_fkey");
         });
 
         OnModelCreatingPartial(modelBuilder);

@@ -5,3 +5,5 @@ schema planning
 schema production
 # Read only: the items BOMs and routings are for, and their roles (MFG-1)
 table core.item
+# Read only: the department each work centre belongs to
+table core.department
