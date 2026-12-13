@@ -15,9 +15,11 @@ public sealed class PostgresServer : IAsyncLifetime
 {
     private const string Template = "erp_template";
 
-    // Faster, and safe for a throwaway database: nothing waits for the disk.
+    // Faster, and safe for a throwaway database: nothing waits for the disk. Every test class shares this server, and
+    // as many run at once as the machine has cores; the default 100 connections ran out on 16 cores, when the tests that
+    // send many requests at once ran together ("53300: sorry, too many clients already").
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:18")
-        .WithCommand("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off")
+        .WithCommand("-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=500")
         .Build();
 
     // CREATE DATABASE ... TEMPLATE fails while another copy of the template is being made.
