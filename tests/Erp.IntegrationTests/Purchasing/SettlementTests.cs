@@ -520,4 +520,36 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(0m, await api.QueryAsync<decimal>("SELECT credited_amount FROM purchasing.supplier_invoice WHERE invoice_id = $1", invoice.InvoiceId));
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-19")]
+    public async Task Long_credit_note_numbers_are_kept_and_their_reversal_numbers_stay_unique_within_50_characters()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var invoice = await data.ApprovedInvoiceAsync(receipt);
+        var url = $"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes";
+        var no48 = "CN-" + new string('8', 45);
+        var no47 = "CN-" + new string('7', 44);
+        var note48 = await (await CreditAsync(invoice.InvoiceId, no48, 10, 2)).ReadAsync<CreditNoteDetails>();
+        var note47 = await (await CreditAsync(invoice.InvoiceId, no47, 10, 2)).ReadAsync<CreditNoteDetails>();
+        var tooLong = await CreditAsync(invoice.InvoiceId, "CN-" + new string('9', 46), 1, 0); // 49 characters
+        // The 48-character note's first choice, no48-R (50), already taken, as imported data could do.
+        await api.ExecuteAsync(
+            """
+            INSERT INTO purchasing.supplier_credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, recorded_by)
+            SELECT $1, invoice_id, order_id, issued_on, 'Imported', 0, 0, recorded_by FROM purchasing.supplier_invoice WHERE invoice_id = $2
+            """, no48 + "-R", invoice.InvoiceId);
+
+        var reversal48 = await (await PostAsync($"{url}/{note48.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
+        var reversal47 = await (await PostAsync($"{url}/{note47.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
+
+        Assert.Equal((48, 47), (note48.CreditNoteNo.Length, note47.CreditNoteNo.Length));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal(no48[..47] + "-R2", reversal48.CreditNoteNo); // -R was taken; -R2 needs one character of the original
+        Assert.Equal(no47 + "-R", reversal47.CreditNoteNo); // 49: fits as it is
+        Assert.All(new[] { reversal48.CreditNoteNo, reversal47.CreditNoteNo }, n => Assert.InRange(n.Length, 1, 50));
+        Assert.Equal(0L, await api.QueryAsync<long>(
+            "SELECT count(*) - count(DISTINCT credit_note_no) FROM purchasing.supplier_credit_note WHERE invoice_id = $1", invoice.InvoiceId));
+        await api.AssertConsistentAsync();
+    }
 }

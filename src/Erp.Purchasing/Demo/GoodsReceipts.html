@@ -52,6 +52,7 @@ code{background:#0c1a26;border:1px solid var(--line);border-radius:6px;padding:2
 <tbody id="lines"></tbody></table></div>
 <button id="save" type="submit" form="receipt-form" disabled>Post goods receipt</button>
 <button id="retry" type="button" hidden>Retry the same receipt</button>
+<button id="refresh" type="button" class="secondary" hidden>Refresh orders and report</button>
 <button id="sign-out" type="button" class="secondary">Sign out</button>
 <p id="notice" class="status" role="status" aria-live="polite"></p>
 <div id="saved" class="saved" hidden></div>
@@ -82,6 +83,7 @@ let highlight = null;      // the receipt ID to mark in the report
 let orderVersion = 0;      // bumped on every order choice: answers for an older choice are ignored
 let loadingOrder = false;  // the chosen order's lines are still loading
 let saving = false;        // a receipt is being posted
+let posted = "";           // the confirmation of the last receipt posted
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = n => Number(n).toLocaleString("en-US", {maximumFractionDigits: 3});
@@ -94,7 +96,7 @@ async function api(path, options = {}) {
   if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", "Bearer " + token);
   const res = await fetch(path, {...options, headers, cache: "no-store"});
-  if (res.status === 401 && token) { signOut("Your session ended. Sign in again."); throw new Error("Signed out"); }
+  if (res.status === 401 && token) { signOut("Your session ended. Sign in again."); throw Object.assign(new Error("Signed out"), {status: 401}); }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const error = new Error(data?.title || data?.detail || `Request failed (${res.status})`);
@@ -158,6 +160,10 @@ async function loadOrder() {
   if (id) {
     let loaded;
     try { loaded = await api(`/api/purchase-orders/${id}`); }
+    catch (err) {
+      if (version !== orderVersion) return; // an error for an order the user has moved away from: ignore it
+      throw err;
+    }
     finally { if (version === orderVersion) loadingOrder = false; }
     if (version !== orderVersion) return; // the user chose another order meanwhile
     order = loaded;
@@ -214,6 +220,11 @@ $("receipt-form").addEventListener("submit", async e => {
   await post({orderId: order.orderId, body, key: crypto.randomUUID()});
 });
 $("retry").addEventListener("click", () => pending && !saving && post(pending));
+$("refresh").addEventListener("click", () => refreshAfterSave(Number($("order").value) || undefined));
+
+// Answers that don't say whether the receipt was posted: no answer at all, or a gateway or timeout status.
+// The receipt may have been posted, so only a retry with the same key and values is safe.
+const uncertain = err => !err.status || [408, 502, 503, 504].includes(err.status);
 
 async function post(attempt) {
   saving = true; $("saved").hidden = true;
@@ -223,17 +234,37 @@ async function post(attempt) {
     const receipt = await api(`/api/purchase-orders/${attempt.orderId}/receipts`,
       {method: "POST", body: JSON.stringify(attempt.body), headers: {"Idempotency-Key": attempt.key}});
     saving = false; pending = null;
-    say($("notice"), `Posted ${receipt.receiptNo}. Order ${receipt.orderNo} is now ${receipt.orderStatusLabel}.`);
+    posted = `Posted ${receipt.receiptNo} (receipt ID ${receipt.receiptId}). Order ${receipt.orderNo} is now ${receipt.orderStatusLabel}.`;
+    say($("notice"), posted);
     showSaved(receipt);
     $("delivery-note").value = ""; $("notes").value = "";
     highlight = receipt.receiptId;
     $("report-receipt").value = receipt.receiptId; $("report-from").value = ""; $("report-to").value = "";
-    await Promise.all([loadOrders(attempt.orderId), runReport()]);
   } catch (err) {
     saving = false;
-    if (err.status) { pending = null; say($("notice"), err.message, true); }
-    else { pending = attempt; say($("notice"), "No answer from the server. Retry sends the same receipt with the same key, so it's posted only once.", true); }
+    if (uncertain(err)) {
+      pending = attempt;
+      say($("notice"), `${err.status ? `The server answered ${err.status}, so` : "No answer from the server:"} the receipt may or may not be posted. Retry sends the same receipt with the same key, so it's posted only once.`, true);
+    } else { pending = null; say($("notice"), err.message, true); }
     update();
+    return;
+  }
+  update();
+  await refreshAfterSave(attempt.orderId);
+}
+
+// After a posted receipt: reload the orders and the report. If that fails, the receipt stays confirmed on screen
+// and Refresh tries again; it never posts anything.
+async function refreshAfterSave(orderId) {
+  $("refresh").hidden = true;
+  try {
+    await loadOrders(orderId);
+    const reported = await runReport();
+    if (!reported) throw new Error("the report didn't run");
+    say($("notice"), posted);
+  } catch (err) {
+    $("refresh").hidden = false;
+    say($("notice"), `${posted} Couldn't refresh the orders or the report (${err.message}). Refresh tries again without posting anything.`, true);
   }
 }
 
@@ -271,7 +302,8 @@ async function runReport() {
     }
     $("report-table").hidden = rows.length === 0;
     say($("report-notice"), rows.length ? `${rows.length} receipt line${rows.length === 1 ? "" : "s"}.` : "No receipts match these filters.");
-  } catch (err) { say($("report-notice"), err.message, true); }
+    return true;
+  } catch (err) { say($("report-notice"), err.message, true); return false; }
 }
 $("run-report").addEventListener("click", () => { highlight = Number($("report-receipt").value) || highlight; runReport(); });
 $("clear-report").addEventListener("click", () => { for (const id of ["report-receipt", "report-from", "report-to"]) $(id).value = ""; runReport(); });

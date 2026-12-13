@@ -117,22 +117,28 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
 
     /// <summary>
     /// The original's number with -R, or -R2, -R3 ... when the supplier already used that number for another note on
-    /// the invoice. The invoice is locked, so nobody takes the number before this commits.
+    /// the invoice. Numbers are at most 50 characters (the column), so a long original is shortened to make room for
+    /// the suffix. The invoice is locked, so nobody takes the number before this commits.
     /// </summary>
     private async Task<string> ReversalNumberAsync(int invoiceId, string originalNo, CancellationToken cancellationToken)
     {
         var taken = (await db.SupplierCreditNotes.AsNoTracking()
-                .Where(c => c.InvoiceId == invoiceId && c.CreditNoteNo.StartsWith(originalNo + "-R"))
+                .Where(c => c.InvoiceId == invoiceId)
                 .Select(c => c.CreditNoteNo)
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
-        var number = originalNo + "-R";
-        for (var n = 2; taken.Contains(number); n++)
+        for (var n = 1; ; n++)
         {
-            number = string.Create(CultureInfo.InvariantCulture, $"{originalNo}-R{n}");
+            var suffix = n == 1 ? "-R" : string.Create(CultureInfo.InvariantCulture, $"-R{n}");
+            var number = originalNo[..Math.Min(originalNo.Length, MaxCreditNoteNo - suffix.Length)] + suffix;
+            if (!taken.Contains(number))
+            {
+                return number;
+            }
         }
-        return number;
     }
+
+    private const int MaxCreditNoteNo = 50; // supplier_credit_note.credit_note_no is VARCHAR(50)
 
     private async Task<SupplierInvoice> LockAsync(int invoiceId, CancellationToken cancellationToken) =>
         await db.SupplierInvoices
