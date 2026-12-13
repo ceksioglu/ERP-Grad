@@ -12,9 +12,12 @@ internal sealed record Requirement(ProductionPlanLine Line, int ComponentItemId,
 
 /// <summary>
 /// One component across the whole plan: how much its lines need, what's in stock, what the plan makes of it, and what
-/// has to be bought.
+/// has to be bought. Needed by is the first day it's needed, short from the first day there isn't enough of it.
 /// </summary>
-internal sealed record ComponentNeed(Item Item, decimal Gross, decimal OnHand, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy);
+internal sealed record ComponentNeed(Item Item, decimal Gross, decimal OnHand, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy, DateOnly? ShortFrom);
+
+/// <summary>How much of a component is missing on the day the most is, and the first day any is.</summary>
+internal sealed record Shortage(decimal Quantity, DateOnly From);
 
 /// <summary>What approving the plan does: the lines it adds, the requirements and stock it saves, and what to buy.</summary>
 internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IReadOnlyList<Requirement> Requirements, IReadOnlyList<ComponentNeed> Components);
@@ -29,9 +32,8 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// need, minus the stock on hand across all locations, minus what the plan's own lines make of it for stock. A line only
 /// counts for days after it finishes, so the shortage is that of the day the most is missing. Each item's stock counts
 /// once for the whole plan.</item>
-/// <item>A short item with an approved BOM in effect on the day it's needed is made: a new line finishes the day before
-/// the earliest line that needs it starts, and starts the item's lead time earlier; its own components are then needed
-/// too. Otherwise a purchasable item is bought, and so is one that has no approved routing yet. Quantities round up, to
+/// <item>A short item with an approved BOM in effect on the first day it's short is made: a new line finishes the day
+/// before, and starts the item's lead time earlier; its own components are then needed too. Otherwise a purchasable item is bought, and so is one that has no approved routing yet. Quantities round up, to
 /// whole units where the unit has no fractions.</item>
 /// </list>
 /// Every line, added ones included, needs an approved BOM in effect on its start and an approved routing.
@@ -130,21 +132,21 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             var neededBy = needs.Min(need => need.NeededBy);
             var stock = onHand.GetValueOrDefault(itemId);
             var planned = forStock[itemId].Sum(line => line.PlannedQuantity);
-            var shortage = Shortage(needs, stock, forStock[itemId]);
             var (made, bought) = (0m, 0m);
-            if (shortage > 0)
+            var shortage = ShortageOf(needs, stock, forStock[itemId]);
+            if (shortage is not null)
             {
-                var finish = neededBy.AddDays(-1);
+                var finish = shortage.From.AddDays(-1);
                 var start = finish.AddDays(-(item.LeadTimeDays ?? 0));
-                // Make or buy is decided on the day it's needed; the new line then needs a BOM in effect on its own start too.
+                // Make or buy is decided on the day it's short; the new line then needs a BOM in effect on its own start too.
                 // A part that can't be made yet for want of an approved routing is bought if it can be, else it fails on that.
-                if (item is { IsActive: true, IsManufacturable: true } && BomOn(itemId, neededBy) is not null && (routed.Contains(itemId) || !item.IsPurchasable))
+                if (item is { IsActive: true, IsManufacturable: true } && BomOn(itemId, shortage.From) is not null && (routed.Contains(itemId) || !item.IsPurchasable))
                 {
                     if (start < plan.PeriodStart)
                     {
                         throw new ErpException(ManufacturingErrors.SubAssemblyBeforePeriod, item.ItemCode, Day(start), Day(plan.PeriodStart)); // MFG-5
                     }
-                    made = RoundUp(shortage, item, fractions);
+                    made = RoundUp(shortage.Quantity, item, fractions);
                     var line = new ProductionPlanLine
                     {
                         ProductionPlanId = plan.ProductionPlanId,
@@ -159,30 +161,36 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                 }
                 else if (item is { IsActive: true, IsPurchasable: true })
                 {
-                    bought = RoundUp(shortage, item, fractions);
+                    bought = RoundUp(shortage.Quantity, item, fractions);
                 }
                 else
                 {
-                    throw new ErpException(ManufacturingErrors.ShortageCannotBeSupplied, item.ItemCode, Day(neededBy));
+                    throw new ErpException(ManufacturingErrors.ShortageCannotBeSupplied, item.ItemCode, Day(shortage.From));
                 }
             }
-            components.Add(new ComponentNeed(item, gross, stock, planned + made, bought, neededBy));
+            components.Add(new ComponentNeed(item, gross, stock, planned + made, bought, neededBy, shortage?.From));
         }
         return new Explosion(newLines, requirements, components);
     }
 
     /// <summary>
-    /// How much of a component is missing on the day the most is: what's needed up to that day, less the stock, less what
-    /// the plan's own lines have finished making for stock before it. Zero or less if there's always enough.
+    /// What a component is short of, or null if there's always enough. A day is short of what's needed up to it, less the
+    /// stock, less what the plan's own lines have finished making for stock before it. Supplying the most any day is short
+    /// of by the first short day covers every later one.
     /// </summary>
-    internal static decimal Shortage(
+    internal static Shortage? ShortageOf(
         IReadOnlyCollection<(decimal Quantity, DateOnly NeededBy)> needs, decimal stock, IEnumerable<ProductionPlanLine> forStock)
     {
         var made = forStock.ToList();
-        return needs.Select(need => need.NeededBy).Distinct().Max(day =>
-            needs.Where(need => need.NeededBy <= day).Sum(need => need.Quantity)
-            - stock
-            - made.Where(line => line.PlannedFinishDate < day).Sum(line => line.PlannedQuantity));
+        var missing = needs.Select(need => need.NeededBy).Distinct().Order()
+            .Select(day => new Shortage(
+                needs.Where(need => need.NeededBy <= day).Sum(need => need.Quantity)
+                    - stock
+                    - made.Where(line => line.PlannedFinishDate < day).Sum(line => line.PlannedQuantity),
+                day))
+            .Where(day => day.Quantity > 0)
+            .ToList();
+        return missing is [var first, ..] ? new Shortage(missing.Max(day => day.Quantity), first.From) : null;
     }
 
     /// <summary>A shortage rounded up: to whole units where the item's unit has no fractions (CORE-6), else to 3 decimals.</summary>
