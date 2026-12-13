@@ -49,24 +49,25 @@ public sealed class PlanQueries(ManufacturingDbContext db)
                     line.ItemId, names[line.ItemId].ItemCode, names[line.ItemId].ItemName, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate))]);
         }
 
-        var needs = await db.MaterialRequirements.AsNoTracking()
-            .Where(requirement => requirement.ProductionPlanLine.ProductionPlanId == planId)
-            .GroupBy(requirement => requirement.ComponentItemId)
-            .Select(group => new { ItemId = group.Key, Gross = group.Sum(requirement => requirement.GrossRequirement), NeededBy = group.Min(requirement => requirement.NeededByDate) })
-            .ToListAsync(cancellationToken);
+        var needs = (await db.MaterialRequirements.AsNoTracking()
+                .Where(requirement => requirement.ProductionPlanLine.ProductionPlanId == planId)
+                .Select(requirement => new { requirement.ComponentItemId, requirement.GrossRequirement, requirement.NeededByDate })
+                .ToListAsync(cancellationToken))
+            .ToLookup(requirement => requirement.ComponentItemId, requirement => (Quantity: requirement.GrossRequirement, NeededBy: requirement.NeededByDate));
         var snapshot = await db.PlanStockSnapshots.AsNoTracking().Where(stock => stock.ProductionPlanId == planId)
             .ToDictionaryAsync(stock => stock.ItemId, stock => stock.OnHandQuantity, cancellationToken);
-        var ids = needs.Select(need => need.ItemId).ToList();
+        var ids = needs.Select(need => need.Key).ToList();
         var items = await db.Items.AsNoTracking().Where(item => ids.Contains(item.ItemId)).ToDictionaryAsync(item => item.ItemId, cancellationToken);
         var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
-        var forStock = lines.Where(line => line.SalesOrderLineId == null).GroupBy(line => line.ItemId)
-            .ToDictionary(group => group.Key, group => group.Sum(line => line.PlannedQuantity));
+        var forStock = lines.Where(line => line.SalesOrderLineId == null).ToLookup(line => line.ItemId);
         return Requirements(plan, false,
             needs.Select(need =>
             {
-                var (item, onHand, planned) = (items[need.ItemId], snapshot.GetValueOrDefault(need.ItemId), forStock.GetValueOrDefault(need.ItemId));
-                var rest = need.Gross - onHand - planned;
-                return Row(item, need.Gross, onHand, planned, rest > 0 ? PlanExplosion.RoundUp(rest, item, fractions) : 0, need.NeededBy);
+                var (item, onHand) = (items[need.Key], snapshot.GetValueOrDefault(need.Key));
+                var shortage = PlanExplosion.Shortage([.. need], onHand, forStock[need.Key]); // as approval worked it out
+                return Row(
+                    item, need.Sum(part => part.Quantity), onHand, forStock[need.Key].Sum(line => line.PlannedQuantity),
+                    shortage > 0 ? PlanExplosion.RoundUp(shortage, item, fractions) : 0, need.Min(part => part.NeededBy));
             }),
             []);
     }

@@ -26,8 +26,9 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// <item>Each line needs, of each component of the approved BOM in effect on its start,
 /// <c>planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)</c>, rounded to 4 decimals, by its start.</item>
 /// <item>Components are netted in BOM level order, so all of an item's demand is known before it's netted: what its lines
-/// need, minus the stock on hand across all locations, minus the plan's own lines that make it for stock. Each item's
-/// stock counts once for the whole plan.</item>
+/// need, minus the stock on hand across all locations, minus what the plan's own lines make of it for stock. A line only
+/// counts for days after it finishes, so the shortage is that of the day the most is missing. Each item's stock counts
+/// once for the whole plan.</item>
 /// <item>A short item with an approved BOM in effect on the day it's needed is made: a new line finishes the day before
 /// the earliest line that needs it starts, and starts the item's lead time earlier; its own components are then needed
 /// too. Otherwise a purchasable item is bought, and so is one that has no approved routing yet. Quantities round up, to
@@ -114,9 +115,7 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             Explode(line, Makeable(item, line.PlannedStartDate));
         }
 
-        var forStock = lines.Where(line => line.SalesOrderLineId == null)
-            .GroupBy(line => line.ItemId)
-            .ToDictionary(group => group.Key, group => group.Sum(line => line.PlannedQuantity));
+        var forStock = lines.Where(line => line.SalesOrderLineId == null).ToLookup(line => line.ItemId);
         var newLines = new List<ProductionPlanLine>();
         var components = new List<ComponentNeed>();
         var nextLineNo = lines.Max(line => line.LineNo) + 1;
@@ -130,8 +129,8 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             var gross = needs.Sum(need => need.Quantity);
             var neededBy = needs.Min(need => need.NeededBy);
             var stock = onHand.GetValueOrDefault(itemId);
-            var planned = forStock.GetValueOrDefault(itemId);
-            var shortage = gross - stock - planned;
+            var planned = forStock[itemId].Sum(line => line.PlannedQuantity);
+            var shortage = Shortage(needs, stock, forStock[itemId]);
             var (made, bought) = (0m, 0m);
             if (shortage > 0)
             {
@@ -170,6 +169,20 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             components.Add(new ComponentNeed(item, gross, stock, planned + made, bought, neededBy));
         }
         return new Explosion(newLines, requirements, components);
+    }
+
+    /// <summary>
+    /// How much of a component is missing on the day the most is: what's needed up to that day, less the stock, less what
+    /// the plan's own lines have finished making for stock before it. Zero or less if there's always enough.
+    /// </summary>
+    internal static decimal Shortage(
+        IReadOnlyCollection<(decimal Quantity, DateOnly NeededBy)> needs, decimal stock, IEnumerable<ProductionPlanLine> forStock)
+    {
+        var made = forStock.ToList();
+        return needs.Select(need => need.NeededBy).Distinct().Max(day =>
+            needs.Where(need => need.NeededBy <= day).Sum(need => need.Quantity)
+            - stock
+            - made.Where(line => line.PlannedFinishDate < day).Sum(line => line.PlannedQuantity));
     }
 
     /// <summary>A shortage rounded up: to whole units where the item's unit has no fractions (CORE-6), else to 3 decimals.</summary>
