@@ -30,7 +30,7 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
     [HttpGet("{id:int}")]
     public Task<PlanDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
 
-    /// <summary>Starts a draft plan; its number (PP-2026-0001, …) is given out. 400 invalid_plan_period.</summary>
+    /// <summary>Starts a draft plan; its number (PP-2026-0001, …) is given out. 400 invalid_plan_period or date_too_early (before 2000).</summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     public async Task<ActionResult<PlanDetails>> Create(PlanRequest body, CancellationToken cancellationToken)
@@ -40,8 +40,8 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
     }
 
     /// <summary>
-    /// Renames a draft or changes its period. 400 invalid_plan_period; 409 plan_not_draft, or plan_line_outside_period
-    /// when a line would fall outside the new period (MFG-5).
+    /// Renames a draft or changes its period. 400 invalid_plan_period or date_too_early; 409 plan_not_draft, or
+    /// plan_line_outside_period when a line would fall outside the new period (MFG-5).
     /// </summary>
     [HttpPut("{id:int}")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
