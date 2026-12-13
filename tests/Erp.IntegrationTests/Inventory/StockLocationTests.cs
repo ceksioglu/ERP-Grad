@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Erp.IntegrationTests.Infrastructure;
 using Erp.Inventory.Features.Locations;
 using Erp.Inventory.Features.Stock;
-using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
 
