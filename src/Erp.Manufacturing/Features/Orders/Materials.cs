@@ -5,6 +5,7 @@ using Erp.Manufacturing.Features.Engineering;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Errors;
+using Erp.Shared.Rules;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Manufacturing.Features.Orders;
@@ -40,7 +41,8 @@ public sealed record CancelOrder(int ProductionOrderId, DateOnly? Date) : IComma
 /// Material issues and returns, and cancelling. Each locks the order first, so an order's material changes take turns,
 /// then changes the component's issued quantity in SQL and posts the stock through <see cref="IStockPosting"/>.
 /// </summary>
-internal sealed class MaterialHandlers(ManufacturingDbContext db, ProductionOrderQueries queries, IStockPosting stock, TimeProvider time) :
+internal sealed class MaterialHandlers(
+    ManufacturingDbContext db, ProductionOrderQueries queries, IStockPosting stock, IPostingRules rules, TimeProvider time) :
     ICommandHandler<IssueMaterial, MaterialPosted>,
     ICommandHandler<ReturnMaterial, MaterialPosted>,
     ICommandHandler<CancelOrder, ProductionOrderDetails>
@@ -86,6 +88,7 @@ internal sealed class MaterialHandlers(ManufacturingDbContext db, ProductionOrde
             throw new ErpException(ManufacturingErrors.OrderHasReceipts, order.OrderNo);
         }
         var movedOn = command.Date ?? Today;
+        rules.EnsureNotInFuture(movedOn); // CORE-7, here too: with nothing to give back, no stock posting checks it
         EnsureNotBeforeStart(order, movedOn);
 
         // MFG-21: everything still issued goes back to where it came from. Per component and location: issued there
