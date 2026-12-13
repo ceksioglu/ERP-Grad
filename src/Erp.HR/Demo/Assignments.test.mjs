@@ -13,7 +13,7 @@ function preview(fetch, storage = new Map()) {
   let lastId = 0;
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
-      value: '7', dataset: {}, elements: [], replaceChildren() {}, reset() {}, checkValidity() { return true; }
+      value: '7', dataset: {}, elements: [], replaceChildren() {}, reset() {}, append() {}, add() {}, checkValidity() { return true; }
     });
     return nodes.get(id);
   };
@@ -24,7 +24,8 @@ function preview(fetch, storage = new Map()) {
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key)
     },
-    document: { getElementById: node },
+    Option: class { constructor(text, value) {this.text=text;this.value=value;} },
+    document: { getElementById: node, createElement() {return {append() {}};} },
     setTimeout(fn, ms) { timers.set(++lastId, {fn, ms}); return lastId; },
     clearTimeout(id) { timers.delete(id); }
   });
@@ -124,10 +125,10 @@ function hireSession(storage, account, post, readback) {
     assert.equal(path,'/api/hr/employments');
     return post(req);
   },storage);
-  p.run('optionsRefresh=async()=>{model={today:"2026-12-13",historyEmployees:[]};}; history=async()=>true; readEmployment=async()=>true; refreshFormer=async()=>{};');
+  p.run('optionsRefresh=async()=>{model={today:"2026-12-13",historyEmployees:[]};}; refreshEmployeeRecords=async()=>true; refreshFormer=async()=>{};');
   if(readback){
     p.node('history-employee').value=String(successfulHire.employeeId);
-    p.run( 'readEmployment=async (_,expected)=>{try{const periods=await request("/api/hr/employments/89/history");return periods.some(p=>p.employmentId===expected);}catch{return false;}};' );
+    p.run( 'refreshEmployeeRecords=async expected=>{if(expected===undefined)return true;try{const periods=await request("/api/hr/employments/89/history");return periods.some(p=>p.employmentId===expected);}catch{return false;}};' );
   }
   p.login=()=>p.run('$("login").onsubmit({preventDefault(){}})');
   p.submit=(last='Unique Test Family')=>{
@@ -168,7 +169,7 @@ test('lost hire response recovers after same-account re-login in a reloaded tab 
   assert.match(second.node('employment-notice').textContent,/Hire not confirmed/);
   await second.submit();
   assert.deepEqual(sent,[sent[0],sent[0]]);
-  assert.match(second.node('employment-notice').textContent,/Employee hired: E-0089.*History updated/);
+  assert.match(second.node('employment-notice').textContent,/Employee hired: E-0089.*Employee records updated/);
   assert.equal(storage.size,0);
 });
 
@@ -193,6 +194,73 @@ test('foreign account and different input cannot submit while a pending hire exi
   assert.equal(storage.size,1);
 });
 
+test('one employee selection loads both histories and supports no assignment', async () => {
+  const paths=[];
+  const p=preview(async path=>{
+    paths.push(path);
+    const data=path.includes('/assignments/')?[]:[{
+      employmentId:18,hiredOn:'2026-12-01',leftOn:null,status:'ACTIVE',statusLabel:'Active'
+    }];
+    return {ok:true,json:async()=>data};
+  });
+  p.run('token="demo"; model={today:"2026-12-13",historyEmployees:[{id:7,label:"Sample Employee",code:"E-0007"}]};');
+  await p.run('refreshEmployeeRecords()');
+  assert.deepEqual(paths,['/api/hr/assignments/history/7','/api/hr/employments/7/history']);
+  assert.equal(p.node('empty').hidden,false);
+  assert.equal(p.node('employment-table').hidden,false);
+  assert.match(p.node('employment-history-title').textContent,/Sample Employee/);
+  assert.match(p.node('history-title').textContent,/Sample Employee/);
+  assert.equal(p.node('current-employment-status').textContent,'Current status: Active');
+  assert.equal(p.run('openEmployment.employmentId'),18);
+});
+
+test('temporary status only offers valid transitions for current periods', () => {
+  const p=preview(async()=>{throw new Error('unexpected request');});
+  const options=status=>JSON.parse(p.run(`JSON.stringify(employmentStatusChoices({status:"${status}",hiredOn:"2026-12-01",leftOn:null},"2026-12-13"))`));
+  assert.deepEqual(options('ACTIVE').map(row=>row[0]),['ON_LEAVE','SUSPENDED']);
+  assert.deepEqual(options('ON_LEAVE').map(row=>row[0]),['ACTIVE']);
+  assert.deepEqual(options('SUSPENDED').map(row=>row[0]),['ACTIVE']);
+  assert.deepEqual(options('TERMINATED'),[]);
+  assert.equal(p.run('employmentStatusChoices({status:"ACTIVE",hiredOn:"2026-12-14"},"2026-12-13").length'),0);
+});
+
+test('timed out status change freezes other writes and retries the exact request', async () => {
+  const requests=[];
+  const p=preview((path,options)=>{
+    requests.push({path,body:options.body,key:options.headers.get('Idempotency-Key')});
+    if(requests.length===1)return stall(options.signal);
+    return Promise.resolve({ok:true,json:async()=>({employmentId:18,leftOn:null,status:'ON_LEAVE',statusLabel:'On leave'})});
+  });
+  p.run('token="demo"; optionsRefresh=async()=>{}; refreshEmployeeRecords=async()=>true;');
+  const started=p.run(`saveStatus({version:loginVersion,key:"same-status-key",employeeId:7,employmentId:18,
+     status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE"}'})`);
+  p.expire();
+  await started;
+  assert.equal(p.node('status-retry').hidden,false);
+  assert.equal(p.node('hire-save').disabled,true);
+  assert.equal(p.node('history-employee').disabled,true);
+  await p.run('saveStatus(statusAttempt)');
+  assert.deepEqual(requests,[requests[0],requests[0]]);
+  assert.equal(requests[0].path,'/api/hr/employments/7/status');
+  assert.equal(p.node('status-retry').hidden,true);
+  assert.match(p.node('status-notice').textContent,/On leave/);
+});
+
+test('stale status refreshes the selected records without retrying a write', async () => {
+  const writes=[];
+  const p=preview((path,options)=>{
+    writes.push({path,body:options.body});
+    return Promise.resolve({ok:false,status:409,json:async()=>({code:'employment_status_stale',title:'Stale employment'})});
+  });
+  p.run('token="demo"; let refreshed=0; refreshEmployeeRecords=async()=>{refreshed++;return true;};');
+  await p.run(`saveStatus({version:loginVersion,key:"stale-status-key",employeeId:7,employmentId:18,
+    status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE"}'})`);
+  assert.equal(writes.length,1);
+  assert.equal(p.run('refreshed'),1);
+  assert.equal(p.node('status-retry').hidden,true);
+  assert.match(p.node('status-notice').textContent,/choose again; nothing was saved/);
+});
+
 test('hire 201 followed by expired history keeps recovery until verified same-account replay', async()=>{
   const storage=new Map(), writes=[];
   const post=req=>{
@@ -211,4 +279,19 @@ test('hire 201 followed by expired history keeps recovery until verified same-ac
   await second.submit();
   assert.deepEqual(writes,[writes[0],writes[0]]);
   assert.equal(storage.size,0);
+});
+
+test('employee records refresh only succeeds when both reports load and the expected period exists', async()=>{
+  const p=preview(async path=>path.includes('/assignments/')?
+    {ok:true,json:async()=>[]}:
+    {ok:false,status:502,json:async()=>({title:'Unavailable'})});
+  p.run('token="demo"; model={today:"2026-12-13",historyEmployees:[{id:7,label:"Test",code:"E-0007"}]};');
+  assert.equal(await p.run('refreshEmployeeRecords(18)'),false);
+  assert.match(p.node('employment-history-notice').textContent,/could not load/);
+  const q=preview(async path=>({ok:true,json:async()=>path.includes('/assignments/')?[]:[
+    {employmentId:19,status:"ACTIVE",leftOn:null,hiredOn:"2026-12-01"}
+  ]}));
+  q.run('token="demo"; model={today:"2026-12-13",historyEmployees:[{id:7,label:"Test",code:"E-0007"}]};');
+  assert.equal(await q.run('refreshEmployeeRecords(18)'),false);
+  assert.equal(await q.run('refreshEmployeeRecords(19)'),true);
 });
