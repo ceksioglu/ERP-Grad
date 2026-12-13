@@ -517,3 +517,96 @@ test('successful refresh verifies the exact scoped assignment receipt without re
  assert.doesNotMatch(p.node('notice').textContent,/Could not refresh assignment history/);
  assert.equal(posts,1);
 });
+
+test('a supervisor missing on the new date needs an explicit replacement or No supervisor before any save',async()=>{
+ const requests=[];
+ const all={...pickerData,supervisors:[...pickerData.supervisors,{id:12,employeeId:12,label:'New supervisor',code:'E-0012'}]};
+ const p=preview(async(path)=>{
+   requests.push(path);
+   return {ok:true,json:async()=>path.includes('2026-12-05')?pickerData:all};
+ });
+ p.run('token="demo";verifiedAccount=4;submit=async attempt=>captured.push(attempt);let captured=[];');
+ await p.run('optionsRefresh(true)');
+ p.node('employee').value='7';
+ p.run('$("employee").onchange()');
+ p.node('department').value='9';p.node('position').value='7';
+ p.node('manager').value='12';p.run('$("manager").onchange()');
+ assert.equal(p.node('save').disabled,false);
+ p.node('day').value='2026-12-05';
+ const refreshing=p.run('$("day").onchange()');
+ assert.equal(p.node('save').disabled,true);
+ await refreshing;
+ assert.notEqual(p.node('manager').value,'');
+ assert.doesNotMatch(p.node('manager').value,/^\d+$/);
+ assert.match(p.node('manager-notice').textContent,/no longer available.*No supervisor/);
+ assert.equal(p.node('save').disabled,true);
+ const sent=()=>p.run('$("form").onsubmit({preventDefault(){}});captured.length');
+ assert.equal(sent(),0);
+ // Returning to an old date or reloading options must not silently restore the old manager or None.
+ p.node('day').value='2026-12-13';
+ await p.run('$("day").onchange()');
+ assert.equal(sent(),0);
+ assert.equal(p.node('save').disabled,true);
+ p.node('manager').value='9';p.run('$("manager").onchange()');
+ assert.equal(p.node('manager-notice').hidden,true);
+ assert.equal(sent(),1);
+ assert.equal(JSON.parse(p.run('captured[0].body')).supervisorAssignmentId,9);
+ // Removal due to another fresh options response (same employee/date) has the same policy.
+ p.run('supervisors=[];showSupervisors();syncControls()');
+ assert.equal(p.node('save').disabled,true);
+ assert.equal(sent(),1);
+ p.node('manager').value='';p.run('$("manager").onchange()');
+ assert.equal(p.node('save').disabled,false);
+ assert.equal(sent(),2);
+ assert.equal(JSON.parse(p.run('captured[1].body')).supervisorAssignmentId,null);
+ assert.deepEqual(requests,['/api/hr/assignments/options','/api/hr/assignments/options?startsOn=2026-12-05','/api/hr/assignments/options?startsOn=2026-12-13']);
+});
+
+test('switching to an earlier hire refetches an unchanged date that had been invalid',async()=>{
+ const requests=[];
+ const p=preview(async(path)=>{
+   requests.push(path);
+   return {ok:true,json:async()=>pickerData};
+ });
+ p.run('token="demo";verifiedAccount=4;');
+ await p.run('optionsRefresh(true)');
+ p.node('employee').value='7';p.run('$("employee").onchange()');
+ p.node('department').value='9';p.node('position').value='7';
+ p.node('day').value='2020-01-03';
+ Object.defineProperty(p.node('day'),'validity',{
+   get(){return {valid:!this.min||this.value>=this.min};}
+ });
+ await p.run('$("day").onchange()');
+ assert.equal(p.node('save').disabled,true);
+ assert.match(p.node('assignment-options-notice').textContent,/valid start date/);
+ assert.equal(requests.length,1);
+ p.node('employee').value='9';
+ const refreshed=p.run('$("employee").onchange()');
+ assert.equal(p.node('day').value,'2020-01-03');
+ assert.equal(p.node('save').disabled,true);
+ await refreshed;
+ assert.equal(p.node('assignment-options-notice').hidden,true);
+ assert.equal(p.node('save').disabled,false);
+ assert.deepEqual(requests,['/api/hr/assignments/options','/api/hr/assignments/options?startsOn=2020-01-03']);
+});
+
+test('a stale refresh cannot restore a retired supervisor or bypass the choice after a newer result',async()=>{
+ let finishOld;
+ let reads=0;
+ const p=preview(async()=>{
+   reads++;
+   if(reads===2)return new Promise(resolve=>{finishOld=()=>resolve({ok:true,json:async()=>pickerData});});
+   return {ok:true,json:async()=>reads===1?pickerData:{...pickerData,supervisors:[]}};
+ });
+ p.run('token="demo";verifiedAccount=4;');
+ await p.run('optionsRefresh(true)');
+ p.node('employee').value='7';p.run('$("employee").onchange()');
+ p.node('manager').value='9';p.run('$("manager").onchange()');
+ p.node('department').value='9';p.node('position').value='7';
+ const older=p.run('optionsRefresh()');
+ await p.run('optionsRefresh()');
+ finishOld();await older;
+ assert.equal(p.node('manager').options.some(option=>option.value==='9'),false);
+ assert.match(p.node('manager-notice').textContent,/no longer available/);
+ assert.equal(p.node('save').disabled,true);
+});

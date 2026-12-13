@@ -16,9 +16,11 @@
 <label>Employee<select id="employee" required></select></label>
 <label>Department<select id="department" required></select></label>
 <label>Position<select id="position" required></select></label>
-<label>Supervisor (optional)<select id="manager"></select></label>
-<label>Start date<input id="day" type="date" required></label>
+<label>Supervisor (optional)<select id="manager" aria-describedby="manager-notice"></select></label>
+<label>Start date<input id="day" type="date" aria-describedby="assignment-options-notice" required></label>
 </form>
+<p id="manager-notice" class="status" role="status" hidden></p>
+<p id="assignment-options-notice" class="status" role="status" hidden></p>
 <button id="save" form="form" disabled>Save assignment</button>
 <button id="retry" type="button" hidden>Retry the same save</button>
 <button id="sign-out" type="button">Sign out</button></section>
@@ -75,6 +77,8 @@ const $=id=>document.getElementById(id);
 let token=null, model=null, supervisors=[], pending=null;
 let loginVersion=0, reportVersion=0, optionsVersion=0;
 let busy=false, optionsReady=false, preparingHire=false, verifiedAccount=null;
+let supervisorNeedsChoice=false;
+const RESELECT_SUPERVISOR="reselect";
 let assignmentReceiptAwaitingHistory=null;
 const hireStorageKey="erp.hr.hire.pending.v1";
 function pendingHire(){
@@ -107,7 +111,8 @@ function notice(message,error=false,id="notice"){
  item.dataset.error=String(error);
 }
 function assignmentReady(){
- return Boolean(token&&verifiedAccount&&optionsReady&&$("employee").value&&$("department").value&&$("position").value);
+ return Boolean(token&&verifiedAccount&&optionsReady&&!supervisorNeedsChoice&&$("manager").value!==RESELECT_SUPERVISOR&&
+   $("day").value&&$("day").validity.valid&&$("employee").value&&$("department").value&&$("position").value);
 }
 function syncControls(){
  const frozen=busy||preparingHire||Boolean(pending)||Boolean(employmentAttempt)||Boolean(statusAttempt);
@@ -141,7 +146,8 @@ function signedOut(){
  notice("",false,"status-notice");
  notice("",false,"employment-history-notice");
  notice("",false,"employment-notice");
- token=null;verifiedAccount=null;model=null;supervisors=[];pending=null;optionsReady=false;
+ token=null;verifiedAccount=null;model=null;supervisors=[];pending=null;optionsReady=false;supervisorNeedsChoice=false;
+ hint("manager-notice");hint("assignment-options-notice");
  $("login-panel").hidden=false;$("entry").hidden=true;$("report").hidden=true;
  $("rows").replaceChildren();
  for(const id of ["employee","department","position","manager","history-employee"])$(id).replaceChildren();
@@ -214,14 +220,37 @@ function updateStartDate(){
  $("day").min=assignableEmployee()?.hiredOn??"";
  if($("day").min&&$("day").value<$("day").min)$("day").value=$("day").min;
 }
-function showSupervisors(){
- const worker=assignableEmployee();
- options("manager",worker?supervisors.filter(row=>row.employeeId!==worker.id):[],true);
+function hint(id,message=""){
+ $(id).hidden=!message;
+ notice(message,Boolean(message),id);
+}
+function showSupervisors(initial=false){
+ const worker=assignableEmployee(),select=$("manager"),previous=initial?"":select.value;
+ const choices=worker?supervisors.filter(row=>row.employeeId!==worker.id):[];
+ if(previous&&previous!==RESELECT_SUPERVISOR&&!choices.some(row=>String(row.id)===previous))
+   supervisorNeedsChoice=true;
+ if(!worker||!supervisorNeedsChoice){
+   options("manager",choices,true,!initial);
+ }else{
+   select.replaceChildren();
+   const placeholder=new Option("Choose a supervisor again",RESELECT_SUPERVISOR);
+   placeholder.disabled=true;
+   select.add(placeholder);
+   select.add(new Option("No supervisor",""));
+   for(const row of choices)select.add(new Option(row.label+" · "+row.code,String(row.id)));
+   select.value=RESELECT_SUPERVISOR;
+ }
+ hint("manager-notice",worker&&supervisorNeedsChoice?
+   "The selected supervisor is no longer available for this employee and date. Choose another supervisor or select No supervisor.":"");
 }
 async function optionsRefresh(initial=false){
  const version=loginVersion,account=verifiedAccount,seq=++optionsVersion,day=initial?"":$("day").value;
  optionsReady=false;syncControls();
- if(!initial&&(!day||!$("day").validity.valid))return;
+ if(!initial&&(!day||!$("day").validity.valid)){
+   hint("assignment-options-notice","Choose a valid start date for this employee before saving.");
+   return;
+ }
+ hint("assignment-options-notice");
  try{
    const suffix=day?"?startsOn="+encodeURIComponent(day):"";
    const next=await request("/api/hr/assignments/options"+suffix);
@@ -235,7 +264,7 @@ async function optionsRefresh(initial=false){
    if(initial)$("day").value=next.today;
    updateStartDate();
    if($("day").value!==(initial?next.today:day))return optionsRefresh();
-   supervisors=next.supervisors;showSupervisors();optionsReady=true;
+   supervisors=next.supervisors;showSupervisors(initial);optionsReady=true;
  }catch(error){
    if(version!==loginVersion||seq!==optionsVersion)return;
    throw error;
@@ -310,13 +339,20 @@ $("sign-out").onclick=()=>{
 $("employee").onchange=()=>{
  const before=$("day").value;
  updateStartDate();
- if(before!==$("day").value)refreshSupervisorOptions();
- else{showSupervisors();syncControls();}
+ if(before!==$("day").value||!optionsReady)return refreshSupervisorOptions();
+ showSupervisors();syncControls();
+};
+$("manager").onchange=()=>{
+ const selection=$("manager").value;
+ if(!optionsReady||!assignableEmployee()||selection===RESELECT_SUPERVISOR||
+    ![...$("manager").options].some(option=>option.value===selection))return;
+ supervisorNeedsChoice=false;
+ hint("manager-notice");syncControls();
 };
 $("department").onchange=syncControls;
 $("position").onchange=syncControls;
 function refreshSupervisorOptions(){
- optionsRefresh().catch(error=>notice(error.message,true));
+ return optionsRefresh().catch(error=>hint("assignment-options-notice",error.message));
 }
 $("day").onchange=refreshSupervisorOptions;
 $("history-employee").onchange=()=>{notice("",false,"status-notice");void refreshEmployeeRecords();};
