@@ -104,9 +104,9 @@ internal sealed class DepartmentHandlers(CoreDbContext core, DepartmentQueries q
     }
 
     /// <summary>
-    /// HR-8: how many people are assigned to the department and still will be after today, whether at work, on leave or
-    /// suspended; leaving ends the assignment (HR-4). Someone whose last day is today no longer counts, so the
-    /// department can close the day they leave.
+    /// HR-8: how many people are assigned to the department today or later, whether at work, on leave or suspended. The
+    /// last day of an assignment is still a day in the department, so someone moving tomorrow counts. Someone who has
+    /// left the company doesn't, not even on their last working day (HR-4), so the department can close the day they leave.
     /// </summary>
     private async Task<int> StaffAsync(int departmentId, CancellationToken cancellationToken)
     {
@@ -114,8 +114,10 @@ internal sealed class DepartmentHandlers(CoreDbContext core, DepartmentQueries q
         return await core.Database.SqlQuery<int>(
                 $"""
                 SELECT count(DISTINCT employment_id)::int AS "Value"
-                FROM hr.assignment
-                WHERE department_id = {departmentId} AND (ends_on IS NULL OR ends_on > {today})
+                FROM hr.assignment JOIN hr.employment USING (employment_id)
+                WHERE department_id = {departmentId}
+                  AND (ends_on IS NULL OR ends_on >= {today})
+                  AND (left_on IS NULL OR left_on > {today})
                 """)
             .SingleAsync(cancellationToken);
     }

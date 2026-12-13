@@ -216,15 +216,48 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
         var assignment = await AssignAsync(department.DepartmentId, await HireAsync(status));
 
         var staffed = await CloseAsync(department);
+        await EndAssignmentAsync(assignment, Today); // still employed, and today is their last day here
+        var lastDay = await CloseAsync(department);
         var whileStaffed = await (await admin.GetAsync($"/api/departments/{department.DepartmentId}", Cancel)).ReadAsync<DepartmentDetails>();
-        await api.ExecuteAsync("UPDATE hr.assignment SET ends_on = current_date WHERE assignment_id = $1", assignment);
+        await EndAssignmentAsync(assignment, Today.AddDays(-1));
         var empty = await CloseAsync(department);
 
         var problem = await staffed.AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
         Assert.Contains(department.DepartmentCode, problem.GetProperty("title").GetString());
+        await lastDay.AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
         Assert.True(whileStaffed.IsActive);
         Assert.False((await empty.ReadAsync<DepartmentDetails>()).IsActive);
         Assert.Equal(department.DepartmentId, await api.QueryAsync<int>("SELECT department_id FROM hr.assignment WHERE assignment_id = $1", assignment)); // history stays
+        await api.AssertConsistentAsync();
+    }
+
+    [Theory]
+    [Trait("Rule", "HR-8")]
+    [InlineData("TERMINATED", "RESIGNED")]
+    [InlineData("RETIRED", "RETIRED")]
+    public async Task A_department_closes_on_the_day_its_last_employee_leaves_the_company(string status, string reason)
+    {
+        var department = await NewDepartmentAsync();
+        var employment = await HireAsync("ACTIVE");
+        var colleague = await HireAsync("ACTIVE");
+        await EndAssignmentAsync(await AssignAsync(department.DepartmentId, employment), Today);
+        var transferred = await AssignAsync(department.DepartmentId, colleague);
+        await EndAssignmentAsync(transferred, Today);
+        await api.ExecuteAsync( // as HR-4 records it: the employee is deactivated too
+            """
+            WITH employment AS (
+                UPDATE hr.employment SET status = $2, left_on = $3, leaving_reason = $4 WHERE employment_id = $1 RETURNING employee_id)
+            UPDATE core.employee SET is_active = false WHERE employee_id = (SELECT employee_id FROM employment)
+            """,
+            employment, status, Today, reason);
+
+        var withColleague = await CloseAsync(department);
+        await EndAssignmentAsync(transferred, Today.AddDays(-1));
+        var empty = await CloseAsync(department);
+
+        var problem = await withColleague.AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
+        Assert.Contains("(1)", problem.GetProperty("title").GetString()); // the one who left doesn't count, the one who moves tomorrow does
+        Assert.False((await empty.ReadAsync<DepartmentDetails>()).IsActive);
         await api.AssertConsistentAsync();
     }
 
@@ -234,7 +267,7 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
     {
         var department = await NewDepartmentAsync();
         var assignment = await AssignAsync(department.DepartmentId, await HireAsync("ACTIVE"));
-        await api.ExecuteAsync("UPDATE hr.assignment SET ends_on = current_date + 30 WHERE assignment_id = $1", assignment);
+        await EndAssignmentAsync(assignment, Today.AddDays(30));
 
         await (await CloseAsync(department)).AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
     }
@@ -267,6 +300,11 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
 
         await (await closing).AssertProblemAsync(HttpStatusCode.Conflict, "department_has_staff");
     }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today); // the API's today; the database's clock is UTC
+
+    private Task EndAssignmentAsync(int assignment, DateOnly lastDay) =>
+        api.ExecuteAsync("UPDATE hr.assignment SET ends_on = $2 WHERE assignment_id = $1", assignment, lastDay);
 
     private const string AssignSql =
         """
