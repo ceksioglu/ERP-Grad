@@ -1,5 +1,7 @@
 # Furniture ERP Plan to Manufacture Logical Model
 
+> **Legacy: first P2M prototype (November 2026).** For the current schema, use the [P2M diagram](p2m-current-erd.md) and the [data dictionary](data-dictionary.md).
+
 The Plan to Manufacture (P2M) cycle turns confirmed customer demand into finished furniture. It covers product engineering (bills of materials and routings), production planning with material requirements planning (MRP), production orders on the shop floor, and the stock movements that consume components and receive finished goods.
 
 P2M does not keep its own copy of master data. It runs in the same database as Order to Cash (O2C) and uses:
