@@ -24,7 +24,8 @@ public sealed class StockTransfersController(ICommandRunner commands, TransferQu
 
     /// <summary>
     /// Moves stock from one location to another: a TRANSFER_OUT and a TRANSFER_IN movement. 409 insufficient_stock,
-    /// 409 location_inactive, 400 transfer_same_location, 409 stock_negative_on_date (backdated), 400 posting_date_in_future.
+    /// 409 location_inactive, 400 transfer_same_location, 409 stock_negative_on_date (backdated), 400 posting_date_in_future,
+    /// 400 fractional_quantity or quantity_too_precise (over 3 decimals).
     /// </summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WriteInventory)]
