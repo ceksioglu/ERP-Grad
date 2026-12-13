@@ -177,11 +177,25 @@ async function request(path,{signOutOnUnauthorized=true,...options}={},requiresL
    clearTimeout(timeout);
  }
 }
+// Presentation only: translate exact names from sample-data.sql, never codes or employee names.
+const seedLabels={
+ department:new Map([
+   ["Üretim","Manufacturing"],["Satış","Sales"],["Satın Alma","Purchasing"],["Muhasebe","Accounting"],
+   ["Kalite Kontrol","Quality Control"],["Depo ve Sevkiyat","Warehouse & Dispatch"],["Yönetim","Management"],
+ ]),
+ position:new Map([
+   ["Genel Müdür","General Manager"],["Satış Müdürü","Sales Manager"],["Üretim Şefi","Production Supervisor"],
+   ["Satın Alma Uzmanı","Purchasing Specialist"],["Marangoz Ustası","Master Carpenter"],
+   ["Muhasebe Uzmanı","Accounting Specialist"],["Kalite Kontrol Uzmanı","Quality Control Specialist"],
+   ["Üretim Planlama Uzmanı","Production Planning Specialist"],["Depo Sorumlusu","Warehouse Supervisor"],
+ ]),
+};
+const displayLabel=(kind,label)=>seedLabels[kind]?.get(label)??label;
 function options(id,list,optional=false){
  const select=$(id),previous=select.value;
  select.replaceChildren();
  if(optional)select.add(new Option("No supervisor",""));
- for(const row of list)select.add(new Option(row.label+" · "+row.code,String(row.id)));
+ for(const row of list)select.add(new Option(displayLabel(id,row.label)+" · "+row.code,String(row.id)));
  if([...select.options].some(row=>row.value===previous))select.value=previous;
 }
 function assignableEmployee(){
@@ -234,7 +248,7 @@ async function history(){
    if(version!==loginVersion||seq!==reportVersion)return false;
    $("rows").replaceChildren(...list.map(item=>{
      const row=document.createElement("tr");
-     for(const value of [item.endsOn?"Closed":"Current",item.department,item.position,item.supervisor??"No supervisor",item.startsOn,item.endsOn??"Open"]){
+     for(const value of [item.endsOn?"Closed":"Current",displayLabel("department",item.department),displayLabel("position",item.position),item.supervisor??"No supervisor",item.startsOn,item.endsOn??"Open"]){
        const cell=document.createElement("td");cell.textContent=value;row.append(cell);
      }
      return row;

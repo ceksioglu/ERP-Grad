@@ -13,7 +13,11 @@ function preview(fetch, storage = new Map()) {
   let lastId = 0;
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
-      value: '7', dataset: {}, elements: [], replaceChildren() {}, reset() {}, append() {}, add() {}, checkValidity() { return true; }
+      value: '7', dataset: {}, elements: [], options: [], children: [], reset() {},
+      append(child) { this.children.push(child); },
+      add(option) { this.options.push(option); },
+      replaceChildren(...children) { this.children = children; this.options = []; },
+      checkValidity() { return true; }
     });
     return nodes.get(id);
   };
@@ -25,7 +29,7 @@ function preview(fetch, storage = new Map()) {
       removeItem: key => storage.delete(key)
     },
     Option: class { constructor(text, value) {this.text=text;this.value=value;} },
-    document: { getElementById: node, createElement() {return {append() {}};} },
+    document: { getElementById: node, createElement() { return {children: [], append(child) { this.children.push(child); }}; } },
     setTimeout(fn, ms) { timers.set(++lastId, {fn, ms}); return lastId; },
     clearTimeout(id) { timers.delete(id); }
   });
@@ -378,4 +382,51 @@ test('exact hire readback clears recovery independently of failed assignment and
   assert.equal(p.node('employment-retry').hidden,true);
   assert.match(p.node('employment-notice').textContent,/Employee hired: E-0089.*assignment history.*status timeline/);
   assert.doesNotMatch(p.node('employment-notice').textContent,/Verification pending|Employee records updated/);
+});
+
+test('English department and position labels preserve dropdown codes, IDs, selection and exact fallbacks',()=>{
+  const p=preview(async()=>{throw new Error('unexpected request');});
+  p.run('options("department",[{id:7,label:"Depo ve Sevkiyat",code:"DEP"},{id:8,label:"Özel Ekip",code:"CUSTOM"}]);');
+  p.run('options("position",[{id:7,label:"Depo Sorumlusu",code:"POS-09"}]);');
+  p.run('options("employee",[{id:7,label:"İbrahim Aydın",code:"E-0007"}]);');
+  assert.deepEqual(p.node('department').options.map(o=>[o.text,o.value]),[['Warehouse & Dispatch · DEP','7'],['Özel Ekip · CUSTOM','8']]);
+  assert.deepEqual(p.node('position').options.map(o=>[o.text,o.value]),[['Warehouse Supervisor · POS-09','7']]);
+  assert.deepEqual(p.node('employee').options.map(o=>[o.text,o.value]),[['İbrahim Aydın · E-0007','7']]);
+  assert.equal(p.node('department').value,'7');
+  assert.equal(p.run('displayLabel("department","depo ve sevkiyat")'),'depo ve sevkiyat');
+});
+
+test('assignment history translates presentation fields only, keeping people, dates and returned state intact',async()=>{
+  const records=[{department:"Depo ve Sevkiyat",position:"Depo Sorumlusu",supervisor:"Mehmet Yılmaz",startsOn:"2026-12-13",endsOn:null},
+    {department:"Kalite Kontrol",position:"Kalite Kontrol Uzmanı",supervisor:null,startsOn:"2021-01-18",endsOn:"2026-12-12"}];
+  const p=preview(async path=>{
+    assert.equal(path,'/api/hr/assignments/history/7');
+    return {ok:true,json:async()=>records};
+  });
+  p.run('token="demo";model={historyEmployees:[{id:7,label:"İbrahim Aydın"}]};');
+  assert.equal(await p.run('history()'),true);
+  assert.deepEqual(Array.from(p.node('rows').children,r=>Array.from(r.children,c=>c.textContent)),[
+    ['Current','Warehouse & Dispatch','Warehouse Supervisor','Mehmet Yılmaz','2026-12-13','Open'],
+    ['Closed','Quality Control','Quality Control Specialist','No supervisor','2021-01-18','2026-12-12']
+  ]);
+  assert.equal(p.node('history-title').textContent,'Assignment history · İbrahim Aydın');
+  assert.equal(records[0].department,'Depo ve Sevkiyat');
+  assert.equal(records[1].position,'Kalite Kontrol Uzmanı');
+});
+
+test('all known seed department and position labels are covered',()=>{
+  const p=preview(async()=>{throw new Error('unexpected request');});
+  const expected={
+    department:[['Üretim','Manufacturing'],['Satış','Sales'],['Satın Alma','Purchasing'],['Muhasebe','Accounting'],
+      ['Kalite Kontrol','Quality Control'],['Depo ve Sevkiyat','Warehouse & Dispatch'],['Yönetim','Management']],
+    position:[['Genel Müdür','General Manager'],['Satış Müdürü','Sales Manager'],['Üretim Şefi','Production Supervisor'],
+      ['Satın Alma Uzmanı','Purchasing Specialist'],['Marangoz Ustası','Master Carpenter'],['Muhasebe Uzmanı','Accounting Specialist'],
+      ['Kalite Kontrol Uzmanı','Quality Control Specialist'],['Üretim Planlama Uzmanı','Production Planning Specialist'],
+      ['Depo Sorumlusu','Warehouse Supervisor']]
+  };
+  for(const [kind,rows] of Object.entries(expected)){
+    assert.equal(p.run(`seedLabels[${JSON.stringify(kind)}].size`),rows.length);
+    for(const [name,label] of rows)
+      assert.equal(p.run(`displayLabel(${JSON.stringify(kind)},${JSON.stringify(name)})`),label);
+  }
 });

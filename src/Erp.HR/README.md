@@ -70,7 +70,9 @@ erDiagram
     HR_EMPLOYMENT ||--o{ HR_SALARY : records
 ```
 
-This pull request covers HR-2, HR-3, and assignment supervision under HR-10. Hiring, leave, separation and salary UI are separate.
+This assignment slice covers HR-2, HR-3, and assignment supervision under HR-10. The workspace also includes hire, rehire and temporary status actions described below. Permanent separation and salary screens are not included.
+
+The English preview translates the seven known sample department names and nine known sample position titles in selectors and assignment history. Unrecognized names are shown as stored; employee names, codes, dates, API payloads and PostgreSQL values are unchanged. To check the English display locally, open Employee records on the synthetic rehearsal database and select İbrahim Aydın: the two example assignment rows should show **Warehouse & Dispatch / Warehouse Supervisor** and **Quality Control / Quality Control Specialist**, with the same dates as the stored records. This read-only display check does not verify assignment writes or a merged release.
 
 ## Hire and rehire slice
 
@@ -82,7 +84,9 @@ These HR/Admin API actions record employment periods. They do not provision an E
 | `POST /api/hr/employments/{employeeId}/rehire` | Reactivate the same employee, preserve earlier periods and open a new ACTIVE period. Input: hiredOn (ISO date), after the previous period's inclusive last day and no later than today. |
 | `GET /api/hr/employments/{employeeId}/history` | Read recorded employment periods newest first, with stable status codes and localized labels. |
 
-Both POSTs require an `Idempotency-Key`. If a response is lost, retry the same body with the same key. To verify locally, use the isolated database setup above and an HR or Admin account. On a clean sample dataset, hire an employee, confirm that a second rehire is refused for the active employee, then use a separately prepared, already-separated sample employee to demonstrate rehire and confirm both periods with GET. Do not simulate separation on the live database. The employment entry routes are separate from the assignment preview.
+Both actions are available in the **Hire and rehire** panel of the same English preview and require an `Idempotency-Key`. If an outcome is unresolved, retry the same save rather than starting another operation. For a hire interrupted by sign-out or reload, sign in with the **same account in the same browser tab**, re-enter the **same name, date and contact values**, then select **Hire employee** to recover the original request; no write is retried automatically. The tab keeps an opaque recovery record until the period is verified. If a rehire was interrupted and its original session is gone, verify the employee's existing records before entering another operation.
+
+To rehearse on the isolated database as HR or Admin, hire a synthetic employee and verify the new period under **Employee records**. Then select a separately prepared, eligible former employee, rehire them and check that the old period is still present. Do not simulate separation on the live database.
 
 ## Temporary employment status timeline
 
