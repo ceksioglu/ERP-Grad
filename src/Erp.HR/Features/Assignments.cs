@@ -50,7 +50,17 @@ internal sealed class SaveAssignmentHandler(HRDbContext db, TimeProvider time) :
             !await db.Employees.AnyAsync(e => e.EmployeeId == input.EmployeeId && e.IsActive, ct))
             throw new ErpException(HrErrors.EmployeeDate);
 
-        if (!await db.Departments.AnyAsync(dept => dept.DepartmentId == input.DepartmentId && dept.IsActive, ct) ||
+        // Keep the destination department active through the assignment transaction.
+        // PostgreSQL rechecks is_active if a concurrent deactivation commits while this lock waits.
+        var department = await db.Departments
+            .FromSql($"""
+                SELECT * FROM core.department
+                WHERE department_id = {input.DepartmentId} AND is_active
+                FOR SHARE
+                """)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(ct);
+        if (department is null ||
             !await db.Positions.AnyAsync(pos => pos.PositionId == input.PositionId && pos.IsActive, ct))
             throw new ErpException(HrErrors.InvalidSelection);
 
@@ -85,22 +95,58 @@ internal sealed class SaveAssignmentHandler(HRDbContext db, TimeProvider time) :
 
     private async Task EnsureSupervisorAsync(int managerId, int employeeId, DateOnly day, CancellationToken ct)
     {
-        var graph = db.Assignments.AsNoTracking();
-        var node = await SupervisorPeriods.Covering(db, day).Include(a => a.Employment)
-            .SingleOrDefaultAsync(a => a.AssignmentId == managerId, ct);
-        if (node is null)
+        var managerEmployeeId = await SupervisorPeriods.Covering(db, day)
+            .Where(a => a.AssignmentId == managerId)
+            .Select(a => (int?)a.Employment.EmployeeId)
+            .SingleOrDefaultAsync(ct);
+        if (managerEmployeeId is null)
             throw new ErpException(HrErrors.SupervisorDate);
 
-        var seen = new HashSet<int>();
-        while (true)
+        // The FK preserves the original assignment for history. For the hierarchy, follow its employee
+        // through later assignments. Edges must coexist on at least one day to form a cycle.
+        var path = new HashSet<int> { employeeId };
+        var periodsByEmployee = new Dictionary<int, IReadOnlyList<SupervisorEdge>>();
+        await WalkAsync(managerEmployeeId.Value, day, DateOnly.MaxValue);
+
+        async Task WalkAsync(int current, DateOnly since, DateOnly through)
         {
-            if (node.Employment.EmployeeId == employeeId || !seen.Add(node.AssignmentId))
+            if (!path.Add(current))
                 throw new ErpException(HrErrors.SupervisorCycle);
-            if (node.SupervisorAssignmentId is not int parent)
-                break;
-            node = await graph.Include(a => a.Employment).SingleAsync(a => a.AssignmentId == parent, ct);
+
+            if (!periodsByEmployee.TryGetValue(current, out var edges))
+            {
+                edges = await db.Assignments.AsNoTracking()
+                    .Where(a => a.Employment.EmployeeId == current && a.SupervisorAssignmentId != null &&
+                        (a.EndsOn == null || a.EndsOn >= day) &&
+                        (a.Employment.LeftOn == null || a.Employment.LeftOn >= day))
+                    .Select(a => new SupervisorEdge(a.SupervisorAssignment!.Employment.EmployeeId,
+                        a.StartsOn, a.EndsOn, a.Employment.HiredOn, a.Employment.LeftOn))
+                    .ToListAsync(ct);
+                periodsByEmployee.Add(current, edges);
+            }
+
+            foreach (var edge in edges)
+            {
+                var start = since > edge.StartsOn ? since : edge.StartsOn;
+                if (edge.HiredOn > start)
+                    start = edge.HiredOn;
+
+                var end = through;
+                if (edge.EndsOn is DateOnly assignmentEnd && assignmentEnd < end)
+                    end = assignmentEnd;
+                if (edge.LeftOn is DateOnly employmentEnd && employmentEnd < end)
+                    end = employmentEnd;
+
+                if (start <= end)
+                    await WalkAsync(edge.ManagerEmployeeId, start, end);
+            }
+
+            path.Remove(current);
         }
     }
+
+    private sealed record SupervisorEdge(int ManagerEmployeeId, DateOnly StartsOn, DateOnly? EndsOn,
+        DateOnly HiredOn, DateOnly? LeftOn);
 }
 
 internal static class SupervisorPeriods
@@ -163,7 +209,7 @@ public sealed class AssignmentQueries(HRDbContext db, TimeProvider time)
             where j.EmployeeId == employeeId
             orderby a.StartsOn descending, a.AssignmentId descending
             select new AssignmentHistoryRow(a.AssignmentId, d.DepartmentName, p.PositionTitle,
-                s == null ? null : s.Name, a.StartsOn, a.EndsOn)
+                a.SupervisorAssignmentId == null ? null : s.Name, a.StartsOn, a.EndsOn)
         ).ToListAsync(ct);
     }
 }
