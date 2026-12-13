@@ -34,4 +34,7 @@
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Depo</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Bireysel</value></data>
   <data name="customer_type.CORPORATE" xml:space="preserve"><value>Kurumsal</value></data>
+  <data name="engineering_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
+  <data name="engineering_status.APPROVED" xml:space="preserve"><value>Onaylı</value></data>
+  <data name="engineering_status.OBSOLETE" xml:space="preserve"><value>Kullanım dışı</value></data>
 </root>

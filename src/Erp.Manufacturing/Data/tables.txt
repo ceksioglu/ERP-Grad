@@ -1,0 +1,7 @@
+# Tables ManufacturingDbContext maps, for scripts/scaffold.sh.
+# "schema x": every table in a schema this module owns. "table x.y": a table it only reads.
+schema engineering
+schema planning
+schema production
+# Read only: the items BOMs and routings are for, and their roles (MFG-1)
+table core.item
