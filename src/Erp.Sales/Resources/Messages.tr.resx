@@ -49,4 +49,11 @@
   <data name="shipment_posting_date" xml:space="preserve"><value>Sevkiyat tarihi bugün olmalı ve sipariş tarihinden önce olmamalıdır.</value></data>
   <data name="shipment_over_order" xml:space="preserve"><value>Sevkiyat miktarı siparişte kalan miktarı aşıyor.</value></data>
   <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Seri numaralı ürünler bu sevkiyat akışında henüz desteklenmiyor.</value></data>
+  <data name="sales_invoice_not_found" xml:space="preserve"><value>Fatura bu siparişe ait değil.</value></data>
+  <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Geçerli bir fatura numarası ve miktarı en fazla üç ondalık basamaklı, birbirinden farklı sipariş satırları girin.</value></data>
+  <data name="sales_invoice_date" xml:space="preserve"><value>Fatura siparişten veya faturalandırılan sevkiyattan önce kesilemez; vade fatura tarihinden önce olamaz.</value></data>
+  <data name="sales_invoice_order_not_confirmed" xml:space="preserve"><value>Yalnızca onaylı siparişler faturalandırılabilir.</value></data>
+  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>Bu fatura akışı seri numaralı veya iade edilmiş sevkiyatları desteklemiyor.</value></data>
+  <data name="sales_invoice_over_shipped" xml:space="preserve"><value>Fatura henüz faturalandırılmamış sevk miktarını aşıyor.</value></data>
+  <data name="sales_invoice_no_taken" xml:space="preserve"><value>Bu fatura numarası zaten kullanılıyor.</value></data>
 </root>
