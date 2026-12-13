@@ -73,7 +73,7 @@
   <data name="supplier_payment_already_reversed" xml:space="preserve"><value>Bu tedarikçi ödemesi zaten ters kayıtla geri alınmış.</value></data>
   <data name="supplier_payment_reversal_final" xml:space="preserve"><value>{0} ödemesi zaten bir ters kayıt; geri alınamaz. Bunun yerine yeni bir ödeme kaydedin.</value></data>
   <data name="credit_note_not_found" xml:space="preserve"><value>{0} numaralı alacak dekontu bu tedarikçi faturasında yok.</value></data>
-  <data name="credit_note_below_returns" xml:space="preserve"><value>Alacak dekontu vergi hariç {0} alacaklandırıyor, ancak kapatacağı iadelerin değeri {1}. Dekontu iadeler olmadan kaydedin veya iadelerin tam değerini alacaklandırın.</value></data>
+  <data name="credit_note_below_returns" xml:space="preserve"><value>Alacak dekontu {0} artı {1} KDV alacaklandırıyor, ancak kapatacağı iadelerin değeri {2} artı {3} KDV. Dekontu iadeler olmadan kaydedin veya iadelerin KDV dahil tam değerini alacaklandırın.</value></data>
   <data name="credit_note_number_taken" xml:space="preserve"><value>Bu faturada bu numaralı bir alacak dekontu zaten var.</value></data>
   <data name="credit_note_exceeds_total" xml:space="preserve"><value>Alacak dekontları fatura toplamını aşamaz.</value></data>
   <data name="credit_note_already_reversed" xml:space="preserve"><value>Bu alacak dekontu zaten ters kayıtla geri alınmış.</value></data>

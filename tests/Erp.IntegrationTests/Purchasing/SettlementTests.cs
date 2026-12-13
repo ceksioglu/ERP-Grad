@@ -565,6 +565,8 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var before = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
 
         var partialLinked = await CreditAsync(first.InvoiceId, "CN-PART", 1, 0, returned.ReturnId); // TRY 1 for a TRY 2,880 return
+        var netOnly = await CreditAsync(first.InvoiceId, "CN-NET", 2400, 0, returned.ReturnId); // the net, but none of the 480 VAT
+        var shortOnTax = await CreditAsync(first.InvoiceId, "CN-TAX", 2400, 479.99m, returned.ReturnId);
         var unchanged = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
         await (await CreditAsync(first.InvoiceId, "CN-PART-2", 1, 0)).ReadAsync<CreditNoteDetails>(); // allowed, but settles no return
         var approveAfterPartial = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
@@ -575,6 +577,9 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
 
         var problem = await partialLinked.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
         Assert.Contains("2400.00", problem.GetProperty("title").GetString());
+        var noTax = await netOnly.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Contains("480.00", noTax.GetProperty("title").GetString());
+        await shortOnTax.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
         Assert.Equal(before, unchanged);
         await approveAfterPartial.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
         await payAfterPartial.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_not_approved");
