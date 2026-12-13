@@ -29,6 +29,11 @@ public sealed class EmploymentsController(ICommandRunner commands, EmploymentQue
         return CreatedAtAction(nameof(History), new { employeeId = saved.EmployeeId }, saved);
     }
 
+    /// <summary>Lists former employees eligible for the rehire form, without contact details.</summary>
+    [HttpGet("rehire-options")]
+    public Task<IReadOnlyList<RehireChoice>> RehireOptions(CancellationToken cancellationToken) =>
+        queries.RehireOptionsAsync(cancellationToken);
+
     /// <summary>Lists employment periods for one employee, including closed periods.</summary>
     [HttpGet("{employeeId:int}/history")]
     public Task<IReadOnlyList<EmploymentPeriod>> History(int employeeId, CancellationToken cancellationToken) =>

@@ -44,6 +44,27 @@ public sealed class EmploymentEntryTests(ErpApi api) : IClassFixture<ErpApi>
             """, saved.EmploymentId, leftOn, status);
 
     [Fact]
+    public async Task Rehire_choices_include_only_closed_former_employees_and_are_hr_only()
+    {
+        var today = (await OptionsAsync()).Today;
+        var retired = await HireAsync(NewHire(today.AddDays(-10)));
+        var active = await HireAsync(NewHire(today.AddDays(-10)));
+        var departedToday = await HireAsync(NewHire(today.AddDays(-10)));
+        var onLeave = await api.CreateEmployeeAsync(isActive: false, employmentStatus: "ON_LEAVE", hiredOn: today.AddDays(-10));
+        var left = today.AddDays(-5);
+        await CloseFixtureAsync(retired, left, "RETIRED");
+        await CloseFixtureAsync(departedToday, today);
+        var response = await hr.GetAsync(Path + "/rehire-options", Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = await response.ReadAsync<List<RehireChoice>>();
+        var entry = Assert.Single(list, worker => worker.EmployeeId == retired.EmployeeId);
+        Assert.Equal((retired.EmployeeNo, left), (entry.EmployeeNo, entry.LeftOn));
+        Assert.DoesNotContain(list, worker => worker.EmployeeId == active.EmployeeId || worker.EmployeeId == onLeave || worker.EmployeeId == departedToday.EmployeeId);
+        using var sales = api.LoginAs(ErpRoles.Sales);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sales.GetAsync(Path + "/rehire-options", Ct)).StatusCode);
+    }
+
+    [Fact]
     public async Task Hire_creates_one_employee_and_period_and_replays_same_key()
     {
         var input = NewHire((await OptionsAsync()).Today);

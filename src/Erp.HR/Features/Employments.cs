@@ -21,6 +21,8 @@ public sealed record RehireRequest([Required] DateOnly? HiredOn);
 
 public sealed record EmploymentSaved(int EmployeeId, int EmploymentId, string EmployeeNo, DateOnly HiredOn, string Status);
 
+public sealed record RehireChoice(int EmployeeId, string EmployeeNo, string FirstName, string LastName, DateOnly LeftOn);
+
 public sealed record EmploymentPeriod(int EmploymentId, DateOnly HiredOn, DateOnly? LeftOn, string Status, string StatusLabel);
 
 public sealed record HireEmployee(HireRequest Request) : ICreateCommand<EmploymentSaved>;
@@ -89,8 +91,21 @@ internal static class EmploymentEntry
     }
 }
 
-public sealed class EmploymentQueries(HRDbContext db, IStringLocalizerFactory localizers)
+public sealed class EmploymentQueries(HRDbContext db, IStringLocalizerFactory localizers, TimeProvider time)
 {
+    public async Task<IReadOnlyList<RehireChoice>> RehireOptionsAsync(CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        return await (from person in db.Employees.AsNoTracking()
+               where !person.IsActive && !db.Employments.Any(e => e.EmployeeId == person.EmployeeId && e.LeftOn == null)
+               from last in db.Employments.Where(e => e.EmployeeId == person.EmployeeId)
+                   .OrderByDescending(e => e.HiredOn).ThenByDescending(e => e.EmploymentId).Take(1)
+               where last.LeftOn < today && (last.Status == "TERMINATED" || last.Status == "RETIRED")
+               orderby person.LastName, person.FirstName, person.EmployeeId
+               select new RehireChoice(person.EmployeeId, person.EmployeeNo, person.FirstName, person.LastName, last.LeftOn!.Value))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<EmploymentPeriod>> HistoryAsync(int employeeId, CancellationToken cancellationToken)
     {
         if (!await db.Employees.AnyAsync(e => e.EmployeeId == employeeId, cancellationToken))
