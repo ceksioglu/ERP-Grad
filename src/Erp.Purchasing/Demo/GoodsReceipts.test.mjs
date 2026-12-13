@@ -23,19 +23,23 @@ class Element {
   querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
 }
 
-function screen(fetch) {
+function screen(fetch, storage = new Map(), timers = new Map()) {
   const nodes = new Map();
+  let lastTimer = 0;
   const node = id => { if (!nodes.has(id)) nodes.set(id, new Element(id)); return nodes.get(id); };
   node('login-panel').append(new Element('p'));
   const ctx = createContext({
     fetch, Headers, URLSearchParams, Date, Number, JSON, Promise,
     crypto: {randomUUID: (() => { let n = 0; return () => `key-${++n}`; })()},
-    sessionStorage: {getItem: () => null, setItem() {}, removeItem() {}},
+    sessionStorage: {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k)},
+    AbortController,
+    setTimeout: (fn, ms) => { timers.set(++lastTimer, {fn, ms}); return lastTimer; },
+    clearTimeout: id => timers.delete(id),
     Option: class extends Element { constructor(text, value) { super('option'); this.text = text; this.value = String(value); } },
     document: {getElementById: node, createElement: tag => new Element(tag)},
   });
   runInContext(script, ctx);
-  return {node, run: code => runInContext(code, ctx)};
+  return {node, run: code => runInContext(code, ctx), timers, storage};
 }
 
 const json = data => ({ok: true, status: 200, json: async () => data});
@@ -223,4 +227,85 @@ test('when the refresh after a posted receipt fails, the confirmation stays and 
   assert.equal(s.node('refresh').hidden, true);
   assert.equal(s.node('saved').hidden, false);
   assert.match(s.node('notice').textContent, /^Posted GR-9/);
+});
+
+// fetch that never answers until its signal aborts, like a request that hangs
+const hang = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), {once: true}));
+const receiptsServer = (posts, firstPost) => (path, options) => {
+  if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'new-token'}));
+  if (path === '/api/purchase-orders/4') return Promise.resolve(json(orderWith(4, 'ITEM')));
+  if (path.endsWith('/receipts')) {
+    posts.push({key: options.headers.get('Idempotency-Key'), body: options.body, auth: options.headers.get('Authorization')});
+    if (posts.length === 1) return firstPost(options);
+    return Promise.resolve(json({receiptId: 9, receiptNo: 'GR-9', orderNo: 'PO-4', orderStatusLabel: 'Approved', lines: []}));
+  }
+  return Promise.resolve(json(path.includes('report') ? [] : {items: []}));
+};
+
+async function readyToPost(s) {
+  s.run('token = "old-token"');
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+}
+
+test('a save with no answer within 20 seconds keeps Retry with the original values and key', async () => {
+  const posts = [];
+  const s = screen(receiptsServer(posts, options => hang(options.signal)));
+  await readyToPost(s);
+
+  const saving = s.node('receipt-form').fire('submit');
+  await new Promise(r => setImmediate(r));
+  const timeout = [...s.timers.values()].find(t => t.ms === 20000);
+  assert.ok(timeout, 'the request has a 20 second timeout');
+  timeout.fn();
+  await saving;
+
+  assert.equal(s.node('retry').hidden, false);
+  assert.equal(s.node('save').disabled, true);
+  assert.match(s.node('notice').textContent, /No answer from the server/);
+  await s.node('retry').fire('click');
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.match(s.node('notice').textContent, /Posted GR-9/);
+});
+
+test('a session that expires during the save keeps the receipt; after signing in again Retry sends the same key', async () => {
+  const posts = [];
+  const s = screen(receiptsServer(posts, () => Promise.resolve(failed(401, 'Unauthorized'))));
+  await readyToPost(s);
+
+  await s.node('receipt-form').fire('submit');
+  assert.equal(s.node('entry').hidden, true); // signed out
+  assert.match(s.node('login-panel').children[0].textContent, /Retry sends the same receipt/);
+
+  s.node('password').value = 'secret';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('retry').hidden, false);
+  assert.equal(s.node('save').disabled, true);
+  assert.match(s.node('notice').textContent, /still unconfirmed/);
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.equal(posts[1].auth, 'Bearer new-token');
+  assert.match(s.node('notice').textContent, /Posted GR-9/);
+  assert.equal(s.storage.has('erp.purchasing.goods-receipt.pending'), false);
+});
+
+test('an unconfirmed receipt survives a reload: the new page retries it with the same key', async () => {
+  const posts = [];
+  const storage = new Map();
+  const first = screen(receiptsServer(posts, () => Promise.resolve(failed(503, 'Service Unavailable'))), storage);
+  await readyToPost(first);
+  await first.node('receipt-form').fire('submit');
+  assert.equal(first.node('retry').hidden, false);
+
+  const reloaded = screen(receiptsServer(posts, () => assert.fail('only one first post')), storage);
+  reloaded.node('password').value = 'secret';
+  await reloaded.node('login').fire('submit');
+  assert.equal(reloaded.node('retry').hidden, false);
+  assert.equal(reloaded.node('delivery-note').disabled, true);
+  await reloaded.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.match(reloaded.node('notice').textContent, /Posted GR-9/);
 });
