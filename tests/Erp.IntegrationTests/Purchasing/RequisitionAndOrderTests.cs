@@ -174,4 +174,40 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
         using var scope = api.Services.CreateScope();
         Assert.Equal("RequisitionService", scope.ServiceProvider.GetRequiredService<IRequisitionService>().GetType().Name);
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task Ordering_a_line_by_hand_while_the_whole_requisition_is_ordered_neither_deadlocks_nor_orders_twice()
+    {
+        var requisitions = new List<RequisitionDetails>();
+        for (var i = 0; i < 16; i++)
+        {
+            requisitions.Add(await ApprovedRequisitionAsync());
+        }
+
+        // Each requisition twice: once by hand, line by line, and once as a whole.
+        var responses = await Http.ParallelAsync(requisitions.Count * 2, n =>
+        {
+            var requisition = requisitions[(n - 1) / 2];
+            return n % 2 == 0
+                ? data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+                {
+                    supplierId = BoardSupplier,
+                    expectedOn = Today.AddDays(7),
+                    lines = new[] { new { quantity = 5m, requisitionLineId = requisition.Lines[0].RequisitionLineId } },
+                }, Cancel)
+                : data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders", new { supplierId = BoardSupplier });
+        });
+
+        Assert.All(responses, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+        Assert.Equal(requisitions.Count, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(0L, await api.QueryAsync<long>(
+            """
+            SELECT count(*) FROM (SELECT l.requisition_line_id FROM purchasing.purchase_order_line l
+                                  JOIN purchasing.purchase_order o ON o.order_id = l.order_id
+                                  WHERE l.requisition_line_id = ANY($1) AND o.status <> 'CANCELLED'
+                                  GROUP BY l.requisition_line_id HAVING count(*) > 1) twice
+            """, requisitions.Select(r => r.Lines[0].RequisitionLineId).ToArray()));
+        await api.AssertConsistentAsync();
+    }
 }

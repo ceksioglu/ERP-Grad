@@ -19,6 +19,9 @@ public static class PurchasingErrors
     public static readonly ErpError QuantityInvalid = Error("purchasing_quantity_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError PriceInvalid = Error("purchasing_price_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError AmountInvalid = Error("purchasing_amount_invalid", StatusCodes.Status400BadRequest);
+
+    /// <summary>An amount with more than two decimals, which the database would round. Arguments: the amount.</summary>
+    public static readonly ErpError AmountTooPrecise = Error("purchasing_amount_too_precise", StatusCodes.Status400BadRequest);
     public static readonly ErpError TaxRateInvalid = Error("purchasing_tax_rate_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError CurrencyInvalid = Error("purchasing_currency_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError RequisitionNotFound = Error("requisition_not_found", StatusCodes.Status404NotFound);
@@ -73,6 +76,9 @@ public static class PurchasingErrors
     public static readonly ErpError PaymentBeforeInvoice = Error("payment_before_invoice", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentExceedsBalance = Error("payment_exceeds_balance", StatusCodes.Status409Conflict);
     public static readonly ErpError RefundExceedsOverpaid = Error("refund_exceeds_overpaid", StatusCodes.Status409Conflict);
+
+    /// <summary>PUR-19: a refund that isn't wholly assigned to invoices. Arguments: refund amount, allocated amount.</summary>
+    public static readonly ErpError RefundNotAllocated = Error("refund_not_allocated", StatusCodes.Status409Conflict);
     public static readonly ErpError AllocationExceedsPayment = Error("allocation_exceeds_payment", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentAllocationsRequired = Error("payment_allocations_required", StatusCodes.Status400BadRequest);
     public static readonly ErpError PaymentInvoiceRepeated = Error("payment_invoice_repeated", StatusCodes.Status400BadRequest);

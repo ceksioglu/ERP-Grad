@@ -47,6 +47,14 @@ Statuses, priorities, payment types and payment methods go out with a label in t
 
 A return with `replacementExpected` lowers the order line's received quantity, so the replacement can be received. An order its last receipt closed reopens as `SENT`. An order closed by hand while lines were still open stays `CLOSED`: the buyer chose not to wait for more goods.
 
+**What an order line can be billed for (PUR-12).** Everything billed on the line by invoices that aren't cancelled, less returns a credit note has settled, can't exceed what the line's receipts kept (accepted minus returned). It's not compared with the ordered quantity: on a line that isn't fully delivered, that would let replacement goods be billed and paid twice. Approval checks this against every live invoice, so a replacement invoice is approved only once the return it replaces is credited. A failed match says `order line billed X vs kept Y`.
+
+**The payment hold.** Before a payment, the same check runs, but only invoices someone approved count as billed. A replacement invoice that is only recorded doesn't hold up paying the approved original. Returned goods that aren't credited yet do: the original is paid again once the credit note is in (`invoice_order_line_overbilled`). The same happens after a credit note for returned goods is reversed.
+
+**Amounts.** Payments, allocations and credit notes take at most two decimals (`purchasing_amount_too_precise`), because the database would round a finer amount and leave the running totals off by a cent. A refund must be assigned to invoices in full (`refund_not_allocated`): it only pays back overpayments.
+
+**Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on the invoice, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 46 characters, so a reversal number always fits.
+
 Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
 
 ### Code

@@ -202,9 +202,9 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
         {
             reasons.Add(string.Create(CultureInfo.InvariantCulture, $"billed {l.BilledQuantity} vs kept {l.AcceptedQuantity - l.ReturnedQuantity}"));
         }
-        if (l.OrderLineBilledQuantity > l.OrderedQuantity)
+        if (l.OrderLineBilledQuantity > l.OrderLineKeptQuantity)
         {
-            reasons.Add(string.Create(CultureInfo.InvariantCulture, $"order line billed {l.OrderLineBilledQuantity} vs ordered {l.OrderedQuantity}"));
+            reasons.Add(string.Create(CultureInfo.InvariantCulture, $"order line billed {l.OrderLineBilledQuantity} vs kept {l.OrderLineKeptQuantity}"));
         }
         return string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) {string.Join(", ", reasons)}");
     }));

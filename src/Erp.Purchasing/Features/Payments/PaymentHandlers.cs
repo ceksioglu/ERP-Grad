@@ -23,9 +23,17 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
         var paidOn = request.PaidOn!.Value;
         var allocations = request.Allocations!;
         rules.EnsureNotInFuture(paidOn); // CORE-7
-        if (allocations.Sum(a => a.Amount) > request.Amount)
+        Money.EnsureCents([request.Amount, .. allocations.Select(a => a.Amount)]);
+        var allocated = allocations.Sum(a => a.Amount);
+        if (allocated > request.Amount)
         {
             throw new ErpException(PurchasingErrors.AllocationExceedsPayment); // PUR-15
+        }
+        if (type == "REFUND" && allocated != request.Amount)
+        {
+            // PUR-19: a refund gives back an overpayment, so every lira of it belongs to an invoice that was overpaid.
+            throw new ErpException(PurchasingErrors.RefundNotAllocated,
+                request.Amount.ToString(CultureInfo.InvariantCulture), allocated.ToString(CultureInfo.InvariantCulture));
         }
         if (allocations.GroupBy(a => a.InvoiceId).FirstOrDefault(g => g.Count() > 1) is { } repeated)
         {
@@ -73,10 +81,11 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 {
                     throw new ErpException(PurchasingErrors.InvoiceNotApproved); // PUR-13
                 }
-                // PUR-12: a reversed credit note can leave the order billed for more than was ordered (replacement goods).
-                var overbilled = (await invoiceQueries.MatchAsync(invoice.InvoiceId, cancellationToken)).Lines
-                    .Where(l => l.OrderLineBilledQuantity > l.OrderedQuantity)
-                    .Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.ItemCode} billed {l.OrderLineBilledQuantity} vs ordered {l.OrderedQuantity}"))
+                // PUR-12: returned goods not yet credited, or a reversed credit note, can leave the order billed for more
+                // than was kept. Only approved invoices count here: one nobody approved yet doesn't hold up this one.
+                var overbilled = (await invoiceQueries.MatchAsync(invoice.InvoiceId, cancellationToken, approvedOnly: true)).Lines
+                    .Where(l => l.OrderLineBilledQuantity > l.OrderLineKeptQuantity)
+                    .Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.ItemCode} billed {l.OrderLineBilledQuantity} vs kept {l.OrderLineKeptQuantity}"))
                     .Distinct()
                     .ToList();
                 if (overbilled.Count > 0)
@@ -113,7 +122,7 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
             BankReference = request.BankReference,
             CurrencyCode = request.CurrencyCode!,
             Amount = request.Amount,
-            AllocatedAmount = allocations.Sum(a => a.Amount),
+            AllocatedAmount = allocated,
             RecordedBy = user.EmployeeId,
         };
         db.SupplierPayments.Add(payment);

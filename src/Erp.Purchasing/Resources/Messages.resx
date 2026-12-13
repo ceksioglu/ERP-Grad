@@ -14,6 +14,7 @@
   <data name="purchasing_quantity_invalid" xml:space="preserve"><value>Quantities must be greater than zero.</value></data>
   <data name="purchasing_price_invalid" xml:space="preserve"><value>Prices can't be negative.</value></data>
   <data name="purchasing_amount_invalid" xml:space="preserve"><value>Amounts must be greater than zero.</value></data>
+  <data name="purchasing_amount_too_precise" xml:space="preserve"><value>Amounts have at most 2 decimals, so the amount can't be {0}.</value></data>
   <data name="purchasing_tax_rate_invalid" xml:space="preserve"><value>The tax rate must be between 0 and 100.</value></data>
   <data name="purchasing_currency_invalid" xml:space="preserve"><value>Use a three-letter currency code, such as TRY.</value></data>
   <data name="requisition_not_found" xml:space="preserve"><value>Purchase requisition {0} doesn't exist.</value></data>
@@ -62,6 +63,7 @@
   <data name="payment_before_invoice" xml:space="preserve"><value>The payment date {0} is before the date of supplier invoice {1}.</value></data>
   <data name="payment_exceeds_balance" xml:space="preserve"><value>The payment is more than the balance due on the invoice.</value></data>
   <data name="refund_exceeds_overpaid" xml:space="preserve"><value>The refund is more than was overpaid on the invoice.</value></data>
+  <data name="refund_not_allocated" xml:space="preserve"><value>A refund only pays back overpayments, so all of it goes to invoices: the refund is {0}, but {1} is assigned.</value></data>
   <data name="allocation_exceeds_payment" xml:space="preserve"><value>The amounts assigned to invoices add up to more than the payment.</value></data>
   <data name="payment_allocations_required" xml:space="preserve"><value>Assign the payment to at least one invoice.</value></data>
   <data name="payment_invoice_repeated" xml:space="preserve"><value>Supplier invoice {0} appears more than once in this payment.</value></data>
@@ -86,5 +88,5 @@
   <data name="receipt_inspector_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be recorded as the inspector.</value></data>
   <data name="order_requisition_line_repeated" xml:space="preserve"><value>Requisition line {0} appears more than once in this order.</value></data>
   <data name="requisition_nothing_left_to_order" xml:space="preserve"><value>Every line of purchase requisition {0} is already on a purchase order.</value></data>
-  <data name="invoice_order_line_overbilled" xml:space="preserve"><value>Supplier invoice {0} can't be paid: its order is billed for more than was ordered ({1}). Record a credit note for the returned goods first.</value></data>
+  <data name="invoice_order_line_overbilled" xml:space="preserve"><value>Supplier invoice {0} can't be paid: its order is billed for more than was received and kept ({1}). Record a credit note for the returned goods first.</value></data>
 </root>

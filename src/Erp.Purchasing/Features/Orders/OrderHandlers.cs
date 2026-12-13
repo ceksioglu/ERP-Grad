@@ -24,6 +24,8 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
     {
         var request = command.Request;
         var orderedOn = request.OrderedOn ?? Today();
+        // Requisitions before the order number, as CreateOrderFromRequisition does, so the two never wait on each other.
+        await LockRequisitionsAsync(request.Lines ?? [], cancellationToken);
         var order = await NewOrderAsync(request.SupplierId!.Value, orderedOn, request.ExpectedOn!.Value, request.CurrencyCode,
             request.PaymentTermsDays, request.ShippingAddress, request.Notes, cancellationToken);
         await AddLinesAsync(order, 0, request.Lines ?? [], cancellationToken);
@@ -143,6 +145,25 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
     }
 
     private DateOnly Today() => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+
+    /// <summary>
+    /// Locks the requisitions the lines order from, in id order. Every handler that orders requisition lines takes
+    /// these locks before the order number series; in any other order, two of them can deadlock.
+    /// </summary>
+    private async Task LockRequisitionsAsync(IReadOnlyList<OrderLineRequest> lines, CancellationToken cancellationToken)
+    {
+        var requisitionLineIds = lines.Where(l => l.RequisitionLineId is not null).Select(l => l.RequisitionLineId!.Value).Distinct().ToList();
+        if (requisitionLineIds.Count == 0)
+        {
+            return;
+        }
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            SELECT 1 FROM purchasing.purchase_requisition
+            WHERE requisition_id IN (SELECT requisition_id FROM purchasing.purchase_requisition_line WHERE requisition_line_id = ANY({requisitionLineIds}))
+            ORDER BY requisition_id FOR NO KEY UPDATE
+            """, cancellationToken);
+    }
 
     private async Task<PurchaseOrder> NewOrderAsync(
         int supplierId, DateOnly orderedOn, DateOnly expectedOn, string? currencyCode, int? paymentTermsDays,

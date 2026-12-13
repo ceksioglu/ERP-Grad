@@ -1,5 +1,7 @@
+using System.Globalization;
 using Erp.Purchasing.Data;
 using Erp.Purchasing.Errors;
+using Erp.Purchasing.Features.Common;
 using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
@@ -21,6 +23,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             throw new ErpException(PurchasingErrors.InvoiceStatusInvalid, invoice.InvoiceNo, invoice.Status, "credited");
         }
         rules.EnsureNotInFuture(request.IssuedOn!.Value);
+        Money.EnsureCents(request.SubtotalAmount, request.TaxAmount);
         var amount = request.SubtotalAmount + request.TaxAmount;
         if (amount <= 0)
         {
@@ -94,7 +97,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.CreditedAmount, i => i.CreditedAmount - amount), cancellationToken);
         var reversal = new SupplierCreditNote
         {
-            CreditNoteNo = original.CreditNoteNo + "-R",
+            CreditNoteNo = await ReversalNumberAsync(invoice.InvoiceId, original.CreditNoteNo, cancellationToken),
             InvoiceId = invoice.InvoiceId,
             OrderId = invoice.OrderId,
             IssuedOn = DateOnly.FromDateTime(time.GetLocalNow().DateTime),
@@ -110,6 +113,25 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         await db.PurchaseReturns.Where(r => r.CreditNoteId == original.CreditNoteId)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreditNoteId, (int?)null), cancellationToken);
         return await queries.GetCreditNoteAsync(invoice.InvoiceId, reversal.CreditNoteId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The original's number with -R, or -R2, -R3 ... when the supplier already used that number for another note on
+    /// the invoice. The invoice is locked, so nobody takes the number before this commits.
+    /// </summary>
+    private async Task<string> ReversalNumberAsync(int invoiceId, string originalNo, CancellationToken cancellationToken)
+    {
+        var taken = (await db.SupplierCreditNotes.AsNoTracking()
+                .Where(c => c.InvoiceId == invoiceId && c.CreditNoteNo.StartsWith(originalNo + "-R"))
+                .Select(c => c.CreditNoteNo)
+                .ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+        var number = originalNo + "-R";
+        for (var n = 2; taken.Contains(number); n++)
+        {
+            number = string.Create(CultureInfo.InvariantCulture, $"{originalNo}-R{n}");
+        }
+        return number;
     }
 
     private async Task<SupplierInvoice> LockAsync(int invoiceId, CancellationToken cancellationToken) =>

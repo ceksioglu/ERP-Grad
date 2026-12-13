@@ -10,7 +10,7 @@ namespace Erp.Purchasing.Features.Invoices;
 /// <param name="TaxAmount">The credited tax.</param>
 /// <param name="ReturnIds">Purchase returns of the invoice's order that this note settles, if any.</param>
 public sealed record CreditNoteRequest(
-    [Required, StringLength(48, MinimumLength = 1)] string? CreditNoteNo,
+    [Required, StringLength(46, MinimumLength = 1)] string? CreditNoteNo,
     [Required] DateOnly? IssuedOn,
     [Required, StringLength(1000, MinimumLength = 1)] string? Reason,
     [Range(typeof(decimal), "0", "99999999999999999999.99")] decimal SubtotalAmount,

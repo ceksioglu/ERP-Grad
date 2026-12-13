@@ -55,12 +55,14 @@ public sealed record InvoiceSummary(
 /// QuantityVariance is everything billed on the receipt line minus what was kept (accepted minus returned);
 /// PriceVariance is the invoice price minus the order price; AmountVariance is this line's value at the invoice price
 /// minus its value at the order price. OrderLineBilledQuantity is everything billed on the order line by invoices that
-/// aren't cancelled, less returns settled by a credit note: it can't exceed OrderedQuantity, even after a replacement.
+/// aren't cancelled, less returns settled by a credit note; OrderLineKeptQuantity is what all the order line's receipts
+/// accepted minus what was returned. Billed can't exceed kept, so replacement goods are billed only once their return
+/// is credited, whether or not the line is fully delivered.
 /// </summary>
 public sealed record MatchLine(
     int InvoiceLineId, int LineNo, int ReceiptLineId, string ItemCode, decimal OrderedQuantity, decimal OrderPrice, decimal AcceptedQuantity,
     decimal ReturnedQuantity, decimal BilledQuantity, decimal InvoiceQuantity, decimal InvoicePrice, decimal QuantityVariance,
-    decimal PriceVariance, decimal AmountVariance, decimal OrderLineBilledQuantity, bool Matched);
+    decimal PriceVariance, decimal AmountVariance, decimal OrderLineBilledQuantity, decimal OrderLineKeptQuantity, bool Matched);
 
 /// <summary>The three-way match of a supplier invoice: matched when every line is.</summary>
 public sealed record ThreeWayMatch(int InvoiceId, string InvoiceNo, string OrderNo, bool Matched, IReadOnlyList<MatchLine> Lines);
