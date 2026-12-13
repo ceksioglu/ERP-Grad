@@ -80,8 +80,8 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
 
     /// <summary>
     /// Cancels an order nothing has been received from, on the given day or today. Everything issued to it goes back to
-    /// the locations it came from (MFG-21), and its plan line gets the quantity back. 409 order_finished,
-    /// order_has_receipts or material_before_start.
+    /// the locations it came from (MFG-21), and its plan line gets the quantity back. 400
+    /// posting_date_in_future; 409 order_finished, order_has_receipts or material_before_start.
     /// </summary>
     [HttpPost("{id:int}/cancel")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]

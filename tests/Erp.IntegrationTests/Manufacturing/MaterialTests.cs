@@ -235,6 +235,29 @@ public sealed class MaterialTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    [Trait("Rule", "MFG-21")]
+    public async Task An_order_is_not_cancelled_on_a_future_day_whether_it_holds_material_or_not()
+    {
+        var (planned, nothingIssued) = await OrderAsync(release: false);
+        var (started, holdsMaterial) = await OrderAsync();
+        await (await IssueAsync(holdsMaterial, started.Screws.ItemId, 2)).ReadAsync<MaterialPosted>();
+        var tomorrow = DateOnly.FromDateTime(DateTime.Today).AddDays(1);
+
+        var withoutReturns = await production.OrderActionAsync(nothingIssued.ProductionOrderId, "cancel", tomorrow);
+        var withReturns = await production.OrderActionAsync(holdsMaterial.ProductionOrderId, "cancel", tomorrow);
+
+        await withoutReturns.AssertProblemAsync(HttpStatusCode.BadRequest, "posting_date_in_future");
+        await withReturns.AssertProblemAsync(HttpStatusCode.BadRequest, "posting_date_in_future");
+        Assert.Equal(("PLANNED", "IN_PROGRESS"), ((await OrderOf(nothingIssued)).Status, (await OrderOf(holdsMaterial)).Status));
+        Assert.Equal((4m, 4m), (await AssignedAsync(planned.LineId), await AssignedAsync(started.LineId))); // still taken up by the orders
+        Assert.Equal(8m, await api.StockAsync(Main, started.Screws.ItemId)); // the 2 packs stay issued
+        await api.AssertConsistentAsync();
+    }
+
+    private Task<decimal> AssignedAsync(int planLineId) =>
+        api.QueryAsync<decimal>("SELECT assigned_quantity FROM planning.production_plan_line WHERE production_plan_line_id = $1", planLineId);
+
     private Task<HttpResponseMessage> IssueAsync(ProductionOrderDetails order, int itemId, decimal quantity, DateOnly? on = null, int location = Main) =>
         production.PostWithKeyAsync($"/api/production-orders/{order.ProductionOrderId}/material-issues", new MaterialRequest(itemId, location, quantity, on));
 
