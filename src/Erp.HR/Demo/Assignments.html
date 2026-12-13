@@ -331,7 +331,7 @@ async function refreshFormer(){
    if(version===loginVersion&&seq===formerReadVersion)employmentNotice("Former employees could not load. Select Refresh former employees.",true);
  }finally{if(version===loginVersion&&seq===formerReadVersion)syncControls();}
 }
-async function readEmployment(worker){
+async function readEmployment(worker,expectedPeriodId=null){
  const version=loginVersion, seq=++employmentReadVersion;
  employmentEmployee=worker;
  $("employment-history-title").textContent="Employment history · "+worker.label;
@@ -341,7 +341,9 @@ async function readEmployment(worker){
  try{
    const periods=await request("/api/hr/employments/"+worker.employeeId+"/history");
    if(version!==loginVersion||seq!==employmentReadVersion)return false;
-   if(!Array.isArray(periods)||!periods.length)throw new Error("No employment periods returned.");
+   if(!Array.isArray(periods)||!periods.length||
+      (expectedPeriodId!==null&&!periods.some(period=>period.employmentId===expectedPeriodId)))
+     throw new Error("The saved employment period could not be verified.");
    for(const period of periods){
      const row=document.createElement("tr");
      for(const value of [period.employmentId,period.statusLabel??period.status,period.hiredOn,period.leftOn??"Open"]){
@@ -376,16 +378,22 @@ async function saveEmployment(attempt){
    if(attempt.version!==loginVersion)return;
    if(!Number.isInteger(saved.employeeId)||!Number.isInteger(saved.employmentId)||saved.status!=="ACTIVE"||saved.hiredOn!==attempt.hiredOn||
       (attempt.person&&saved.employeeId!==attempt.person.employeeId))throw new Error("Employment result did not match the request.");
-   if(attempt.account)clearHire(attempt);
-   employmentAttempt=null;
+   if(!attempt.account)employmentAttempt=null;
    const receipt=(attempt.person?"Employee rehired: ":"Employee hired: ")+saved.employeeNo+" · Period #"+saved.employmentId+".";
    employmentNotice(receipt);
-   const loaded=await readEmployment({employeeId:saved.employeeId,label:attempt.label+" · "+saved.employeeNo});
-   if(attempt.version!==loginVersion)return;
+   const loaded=await readEmployment({employeeId:saved.employeeId,label:attempt.label+" · "+saved.employeeNo},saved.employmentId);
+   if(attempt.version!==loginVersion){
+     if(attempt.account)notice("Your hire was recorded, but history was not verified. Sign in with the same account in this tab and re-enter the same details.",true);
+     return;
+   }
+   if(attempt.account){
+     if(loaded){clearHire(attempt);employmentAttempt=null;}
+     else attempt.recovery=true;
+   }
    if(!attempt.person){$("hire-form").reset();$("hire-date").value=model.today;}
    await refreshFormer();
    try{await optionsRefresh();}catch{notice("Refresh entry options before saving another assignment.",true);}
-   if(attempt.version===loginVersion)employmentNotice(receipt+(loaded?" History updated.":" Use Refresh employment history."),!loaded);
+   if(attempt.version===loginVersion)employmentNotice(receipt+(loaded?" History updated.":attempt.account?" Verification pending. Retry the same employment save; do not enter a new hire.":" Use Refresh employment history."),!loaded);
  }catch(error){
    if(attempt.version!==loginVersion){
      notice(attempt.account?

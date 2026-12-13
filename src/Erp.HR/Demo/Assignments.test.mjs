@@ -113,17 +113,22 @@ test('uncertain rehire keeps the same route, key, and date until verified', asyn
 });
 
 const successfulHire={employeeId:89,employmentId:91,employeeNo:'E-0089',hiredOn:'2026-12-13',status:'ACTIVE'};
-function hireSession(storage, account, post) {
+function hireSession(storage, account, post, readback) {
   const p=preview(async (path, req) => {
     if (path==='/api/auth/login') return {ok:true,json:async()=>({accessToken:'test-session-secret'})};
     if (path==='/api/auth/me') {
       assert.equal(req.headers.get('Authorization'),'Bearer test-session-secret');
       return {ok:true,json:async()=>({userId:account})};
     }
+    if(path==='/api/hr/employments/89/history'&&readback)return readback(req);
     assert.equal(path,'/api/hr/employments');
     return post(req);
   },storage);
   p.run('optionsRefresh=async()=>{model={today:"2026-12-13",historyEmployees:[]};}; history=async()=>true; readEmployment=async()=>true; refreshFormer=async()=>{};');
+  if(readback){
+    p.node('history-employee').value=String(successfulHire.employeeId);
+    p.run( 'readEmployment=async (_,expected)=>{try{const periods=await request("/api/hr/employments/89/history");return periods.some(p=>p.employmentId===expected);}catch{return false;}};' );
+  }
   p.login=()=>p.run('$("login").onsubmit({preventDefault(){}})');
   p.submit=(last='Unique Test Family')=>{
     p.node('first-name').value='Unique Test Given';
@@ -186,4 +191,24 @@ test('foreign account and different input cannot submit while a pending hire exi
   assert.match(changed.node('employment-notice').textContent,/details differ/i);
   assert.equal(posts,0);
   assert.equal(storage.size,1);
+});
+
+test('hire 201 followed by expired history keeps recovery until verified same-account replay', async()=>{
+  const storage=new Map(), writes=[];
+  const post=req=>{
+    writes.push({key:req.headers.get('Idempotency-Key'),body:req.body});
+    return {ok:true,json:async()=>successfulHire};
+  };
+  const first=hireSession(storage,19,post,()=>({ok:false,status:401,json:async()=>({title:'Session ended'})}));
+  await first.login();
+  await first.submit();
+  assert.equal(writes.length,1);
+  assert.equal(storage.size,1);
+  assert.match(first.node('notice').textContent,/recorded, but history was not verified/);
+  const second=hireSession(storage,19,post,()=>({ok:true,json:async()=>[{employmentId:successfulHire.employmentId}]}));
+  await second.login();
+  assert.equal(writes.length,1,'re-login never writes');
+  await second.submit();
+  assert.deepEqual(writes,[writes[0],writes[0]]);
+  assert.equal(storage.size,0);
 });
