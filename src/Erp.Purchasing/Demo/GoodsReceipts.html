@@ -79,6 +79,9 @@ let token = sessionStorage.getItem("erp.purchasing.token");
 let order = null;          // the chosen order, with its lines
 let pending = null;        // {orderId, body, key} of a receipt whose answer never came
 let highlight = null;      // the receipt ID to mark in the report
+let orderVersion = 0;      // bumped on every order choice: answers for an older choice are ignored
+let loadingOrder = false;  // the chosen order's lines are still loading
+let saving = false;        // a receipt is being posted
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = n => Number(n).toLocaleString("en-US", {maximumFractionDigits: 3});
@@ -148,9 +151,16 @@ async function loadLocations() {
 
 async function loadOrder() {
   const id = Number($("order").value);
+  const version = ++orderVersion;
   order = null; $("lines").replaceChildren(); $("lines-table").hidden = true; $("order-info").textContent = "";
+  loadingOrder = id > 0;
+  update();
   if (id) {
-    order = await api(`/api/purchase-orders/${id}`);
+    let loaded;
+    try { loaded = await api(`/api/purchase-orders/${id}`); }
+    finally { if (version === orderVersion) loadingOrder = false; }
+    if (version !== orderVersion) return; // the user chose another order meanwhile
+    order = loaded;
     $("order-info").textContent = `${order.orderNo}: ${order.supplierName}, ordered ${order.orderedOn}, expected ${order.expectedOn}. Receipts can't be dated before the order date.`;
     $("received-on").min = order.orderedOn;
     for (const line of order.lines) {
@@ -160,7 +170,7 @@ async function loadOrder() {
       const accepted = Object.assign(document.createElement("input"), {type: "number", min: "0", step: "any", value: line.openQuantity > 0 ? line.openQuantity : 0, className: "accepted"});
       const rejected = Object.assign(document.createElement("input"), {type: "number", min: "0", step: "any", value: 0, className: "rejected"});
       const reason = Object.assign(document.createElement("input"), {maxLength: 1000, className: "reason", placeholder: "Required if any are rejected"});
-      for (const input of [accepted, rejected, reason]) input.addEventListener("input", () => { pending = null; $("retry").hidden = true; update(); });
+      for (const input of [accepted, rejected, reason]) input.addEventListener("input", update);
       for (const input of [accepted, rejected, reason]) { const td = document.createElement("td"); td.append(input); tr.append(td); }
       $("lines").append(tr);
     }
@@ -178,15 +188,24 @@ function receiptLines() {
   })).filter(l => l.acceptedQuantity > 0 || l.rejectedQuantity > 0);
 }
 
+const fieldIds = ["order", "location", "delivery-note", "received-on", "notes"];
+
 function update() {
-  const ready = order && $("location").value && $("delivery-note").value.trim() && $("received-on").value && receiptLines().length > 0;
-  $("save").disabled = !ready || pending !== null;
+  // While a receipt is saving, or its answer was lost, the form keeps the values that were sent: a retry sends them
+  // again with the same key, so the receipt is posted once.
+  const locked = saving || pending !== null;
+  for (const id of fieldIds) $(id).disabled = locked;
+  for (const input of $("lines").querySelectorAll("input")) input.disabled = locked;
+  const ready = order && !loadingOrder && $("location").value && $("delivery-note").value.trim() && $("received-on").value && receiptLines().length > 0;
+  $("save").disabled = locked || !ready;
+  $("retry").hidden = saving || pending === null;
 }
-for (const id of ["location", "delivery-note", "received-on", "notes"]) $(id).addEventListener("input", () => { pending = null; $("retry").hidden = true; update(); });
-$("order").addEventListener("change", () => { pending = null; $("retry").hidden = true; loadOrder().catch(err => say($("notice"), err.message, true)); });
+for (const id of ["location", "delivery-note", "received-on", "notes"]) $(id).addEventListener("input", update);
+$("order").addEventListener("change", () => loadOrder().catch(err => say($("notice"), err.message, true)));
 
 $("receipt-form").addEventListener("submit", async e => {
   e.preventDefault();
+  if ($("save").disabled) return;
   const body = {
     locationId: Number($("location").value), deliveryNoteNo: $("delivery-note").value.trim(), receivedOn: $("received-on").value,
     notes: $("notes").value.trim() || null, lines: receiptLines(),
@@ -194,15 +213,16 @@ $("receipt-form").addEventListener("submit", async e => {
   // One key per receipt: a retry after a lost answer sends the same key, so the API posts the receipt only once.
   await post({orderId: order.orderId, body, key: crypto.randomUUID()});
 });
-$("retry").addEventListener("click", () => pending && post(pending));
+$("retry").addEventListener("click", () => pending && !saving && post(pending));
 
 async function post(attempt) {
-  $("save").disabled = true; $("retry").hidden = true; $("saved").hidden = true;
+  saving = true; $("saved").hidden = true;
+  update();
   say($("notice"), "Posting the receipt…");
   try {
     const receipt = await api(`/api/purchase-orders/${attempt.orderId}/receipts`,
       {method: "POST", body: JSON.stringify(attempt.body), headers: {"Idempotency-Key": attempt.key}});
-    pending = null;
+    saving = false; pending = null;
     say($("notice"), `Posted ${receipt.receiptNo}. Order ${receipt.orderNo} is now ${receipt.orderStatusLabel}.`);
     showSaved(receipt);
     $("delivery-note").value = ""; $("notes").value = "";
@@ -210,8 +230,9 @@ async function post(attempt) {
     $("report-receipt").value = receipt.receiptId; $("report-from").value = ""; $("report-to").value = "";
     await Promise.all([loadOrders(attempt.orderId), runReport()]);
   } catch (err) {
+    saving = false;
     if (err.status) { pending = null; say($("notice"), err.message, true); }
-    else { pending = attempt; $("retry").hidden = false; say($("notice"), "No answer from the server. Retry: the same receipt won't be posted twice.", true); }
+    else { pending = attempt; say($("notice"), "No answer from the server. Retry sends the same receipt with the same key, so it's posted only once.", true); }
     update();
   }
 }
