@@ -198,14 +198,15 @@ test('one employee selection loads both histories and supports no assignment', a
   const paths=[];
   const p=preview(async path=>{
     paths.push(path);
-    const data=path.includes('/assignments/')?[]:[{
+    const data=path.includes('/status-history?')?{items:[],page:1,pageSize:20,total:0}:path.includes('/assignments/')?[]:[{
       employmentId:18,hiredOn:'2026-12-01',leftOn:null,status:'ACTIVE',statusLabel:'Active'
     }];
     return {ok:true,json:async()=>data};
   });
   p.run('token="demo"; model={today:"2026-12-13",historyEmployees:[{id:7,label:"Sample Employee",code:"E-0007"}]};');
   await p.run('refreshEmployeeRecords()');
-  assert.deepEqual(paths,['/api/hr/assignments/history/7','/api/hr/employments/7/history']);
+  assert.deepEqual(paths,['/api/hr/assignments/history/7','/api/hr/employments/7/history','/api/hr/employments/7/status-history?page=1&pageSize=20']);
+  assert.match(p.node('status-history-notice').textContent,/No temporary employment status changes recorded/);
   assert.equal(p.node('empty').hidden,false);
   assert.equal(p.node('employment-table').hidden,false);
   assert.match(p.node('employment-history-title').textContent,/Sample Employee/);
@@ -294,4 +295,28 @@ test('employee records refresh only succeeds when both reports load and the expe
   q.run('token="demo"; model={today:"2026-12-13",historyEmployees:[{id:7,label:"Test",code:"E-0007"}]};');
   assert.equal(await q.run('refreshEmployeeRecords(18)'),false);
   assert.equal(await q.run('refreshEmployeeRecords(19)'),true);
+});
+
+
+test('status timeline paginates for the selected employee and reports partial loading errors', async () => {
+  const paths=[];
+  const row={statusEventId:3,employmentId:18,actorEmployeeId:5,actorEmployeeNo:'E-0005',previousStatus:'ACTIVE',newStatus:'ON_LEAVE',occurredAt:'2026-12-13T11:00:00Z'};
+  const p=preview(async path=>{
+    paths.push(path);
+    if(path.startsWith('/api/hr/employments/8/'))throw new Error('offline');
+    return {ok:true,json:async()=>({items:[row],page:path.includes('page=2')?2:1,pageSize:20,total:21})};
+  });
+  p.run('token="demo";');
+  assert.equal(await p.run('loadTimeline({employeeId:7,label:"Employee One"},1)'),true);
+  assert.equal(p.node('status-history-table').hidden,false);
+  assert.equal(p.node('status-history-prev').disabled,true);
+  assert.equal(p.node('status-history-next').disabled,false);
+  assert.equal(await p.run('loadTimeline(timelineEmployee,2)'),true);
+  assert.equal(p.node('status-history-prev').disabled,false);
+  assert.equal(p.node('status-history-next').disabled,true);
+  assert.equal(paths[1],'/api/hr/employments/7/status-history?page=2&pageSize=20');
+  assert.equal(await p.run('loadTimeline({employeeId:8,label:"Employee Two"},1)'),false);
+  assert.equal(p.node('status-history-table').hidden,true);
+  assert.match(p.node('status-history-title').textContent,/Employee Two/);
+  assert.match(p.node('status-history-notice').textContent,/could not load/);
 });

@@ -31,6 +31,14 @@
 <h3 id="employment-history-title">Employment history</h3>
 <p id="employment-history-notice" class="status" role="status"></p>
 <div class="scroll"><table id="employment-table" hidden><thead><tr><th scope="col">Record</th><th scope="col">Status</th><th scope="col">Hired on</th><th scope="col">Left on</th></tr></thead><tbody id="employment-rows"></tbody></table></div>
+<h3 id="status-history-title">Employment status timeline</h3>
+<p class="muted">Successful leave, suspension and return actions are listed here. Earlier actions were not backfilled.</p>
+<p id="status-history-notice" class="status" role="status"></p>
+<div class="scroll"><table id="status-history-table" hidden><thead><tr><th scope="col">Recorded at (UTC)</th><th scope="col">Employment period</th><th scope="col">Previous status</th><th scope="col">New status</th><th scope="col">Recorded by</th></tr></thead><tbody id="status-history-rows"></tbody></table></div>
+<div class="report-controls" id="status-history-controls" hidden>
+<button id="status-history-prev" type="button">Newer status events</button>
+<button id="status-history-next" type="button">Older status events</button>
+</div>
 <h3>Temporary employment status</h3>
 <p id="current-employment-status">Choose an employee to see available actions.</p>
 <p class="muted">This updates the existing employment period. It does not create a separation or a new assignment.</p>
@@ -90,6 +98,7 @@ function clearHire(attempt){
 }
 let employmentAttempt=null, formerPeople=[], formerReady=false, employmentReadVersion=0, formerReadVersion=0;
 let statusAttempt=null, openEmployment=null;
+let timelineVersion=0, timelineEmployee=null, timelinePage=1;
 function notice(message,error=false,id="notice"){
  const item=$(id);
  item.textContent=message;
@@ -118,6 +127,7 @@ function syncControls(){
 }
 function signedOut(){
  loginVersion++;reportVersion++;optionsVersion++;
+ clearTimeline();
  employmentReadVersion++; formerReadVersion++; employmentAttempt=null; statusAttempt=null; formerPeople=[]; formerReady=false;
  $("employment").hidden=true; $("employment-table").hidden=true; $("employment-rows").replaceChildren();
  $("former-employee").replaceChildren(); $("hire-form").reset(); $("rehire-form").reset();
@@ -351,7 +361,8 @@ async function refreshFormer(){
 async function refreshEmployeeRecords(expectedPeriodId=null){
  const id=Number($("history-employee").value);
  const selected=model?.historyEmployees.find(row=>row.id===id);
- const [assignments,employment]=await Promise.all([history(),readEmployment(selected?{employeeId:id,label:selected.label+" · "+selected.code}:null,expectedPeriodId)]);
+ const worker=selected?{employeeId:id,label:selected.label+" · "+selected.code}:null;
+ const [assignments,employment]=await Promise.all([history(),readEmployment(worker,expectedPeriodId),loadTimeline(worker,1)]);
  return assignments&&employment;
 }
 function resetStatus(message="Choose an employee to see available actions."){
@@ -542,5 +553,59 @@ $("status-form").onsubmit=event=>{
  void saveStatus({...openEmployment,status,version:loginVersion,key:crypto.randomUUID(),body:JSON.stringify({status,expectedEmploymentId:openEmployment.employmentId,expectedStatus:openEmployment.expectedStatus})});
 };
 $("status-retry").onclick=()=>{if(statusAttempt)void saveStatus(statusAttempt);};
+function clearTimeline(){
+ timelineVersion++;
+ timelineEmployee=null;timelinePage=1;
+ $("status-history-title").textContent="Employment status timeline";
+ $("status-history-rows").replaceChildren();
+ $("status-history-table").hidden=true;
+ $("status-history-controls").hidden=true;
+ notice("",false,"status-history-notice");
+}
+function statusText(code){
+ return {ACTIVE:"Active",ON_LEAVE:"On leave",SUSPENDED:"Suspended"}[code]??code;
+}
+async function loadTimeline(worker,page){
+ clearTimeline();
+ if(!worker)return false;
+ const version=loginVersion,seq=timelineVersion;
+ timelineEmployee=worker;
+ $("status-history-title").textContent="Employment status timeline · "+worker.label;
+ notice("Loading status events…",false,"status-history-notice");
+ try{
+   const data=await request("/api/hr/employments/"+worker.employeeId+"/status-history?page="+page+"&pageSize=20");
+   if(version!==loginVersion||seq!==timelineVersion)return false;
+   if(!Array.isArray(data?.items)||data.page!==page||data.pageSize!==20||
+      !Number.isInteger(data.total)||data.total<0)throw new Error("Invalid status history response.");
+   const rows=data.items.map(item=>{
+     const row=document.createElement("tr"), recorded=new Date(item.occurredAt);
+     if(!Number.isInteger(item.statusEventId)||!Number.isInteger(item.employmentId)||
+        !Number.isInteger(item.actorEmployeeId)||typeof item.actorEmployeeNo!=="string"||
+        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.previousStatus)||
+        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.newStatus)||!Number.isFinite(+recorded))
+       throw new Error("An event could not be verified.");
+     for(const value of [recorded.toISOString().slice(0,23).replace("T"," "), "#"+item.employmentId,
+       statusText(item.previousStatus),statusText(item.newStatus),item.actorEmployeeNo]){
+       const cell=document.createElement("td");cell.textContent=value;row.append(cell);
+     }
+     return row;
+   });
+   timelinePage=data.page;
+   $("status-history-rows").replaceChildren(...rows);
+   $("status-history-table").hidden=!rows.length;
+   $("status-history-controls").hidden=data.total<=data.pageSize;
+   $("status-history-prev").disabled=data.page<=1;
+   $("status-history-next").disabled=data.page*data.pageSize>=data.total;
+   notice(data.total===0?"No temporary employment status changes recorded."
+      :rows.length+" events on this page · "+data.total+" total.",false,"status-history-notice");
+   return true;
+ }catch{
+   if(version===loginVersion&&seq===timelineVersion)
+     notice("Status history could not load. Refresh employee records to try again.",true,"status-history-notice");
+   return false;
+ }
+}
+$("status-history-prev").onclick=()=>{if(timelineEmployee&&timelinePage>1)void loadTimeline(timelineEmployee,timelinePage-1);};
+$("status-history-next").onclick=()=>{if(timelineEmployee&&!$("status-history-next").disabled)void loadTimeline(timelineEmployee,timelinePage+1);};
 </script>
 </html>

@@ -19,5 +19,7 @@ public partial class Employee
 
     public bool IsActive { get; set; }
 
+    public virtual ICollection<EmploymentStatusEvent> EmploymentStatusEvents { get; set; } = new List<EmploymentStatusEvent>();
+
     public virtual ICollection<Employment> Employments { get; set; } = new List<Employment>();
 }

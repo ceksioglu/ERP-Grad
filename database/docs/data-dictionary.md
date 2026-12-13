@@ -320,7 +320,7 @@ Rules:
 
 ## `hr`
 
-Hire to Retire: employment, department assignments and salaries.
+Hire to Retire: employment periods and status events, department assignments and salaries.
 
 ```mermaid
 erDiagram
@@ -338,6 +338,11 @@ erDiagram
         integer employment_id PK
         integer employee_id FK
     }
+    employment_status_event {
+        integer status_event_id PK
+        integer employment_id FK
+        integer actor_employee_id FK
+    }
     salary {
         integer employment_id PK, FK
         date starts_on PK
@@ -346,6 +351,7 @@ erDiagram
     assignment |o--o{ assignment : ""
     employment ||--o{ assignment : ""
     position ||--o{ assignment : ""
+    employment ||--o{ employment_status_event : ""
     employment ||--o{ salary : ""
 ```
 
@@ -407,6 +413,23 @@ Rules:
 - `leaving_has_status`: `CHECK (((left_on IS NOT NULL) = ((status)::text = ANY ((ARRAY['TERMINATED'::character varying, 'RETIRED'::character varying])::text[]))))`
 - `retired_has_reason`: `CHECK ((((status)::text = 'RETIRED'::text) = (NOT ((leaving_reason)::text IS DISTINCT FROM 'RETIRED'::text))))`
 - `employment_no_overlap`: `EXCLUDE USING gist (employee_id WITH =, daterange(hired_on, left_on, '[]'::text) WITH &&)`
+
+### `hr.employment_status_event`
+
+Append-only history of successful temporary employment status changes. Existing periods are not backfilled.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `status_event_id` | `integer` | Yes | PK | Generated identifier |
+| `employment_id` | `integer` | Yes | FK → `hr.employment` | Employment period affected by the change |
+| `actor_employee_id` | `integer` | Yes | FK → `core.employee` | Authenticated employee who recorded the change |
+| `occurred_at` | `timestamp with time zone` | Yes |  | UTC instant at which the change was recorded |
+| `previous_status` | `character varying(12)` | Yes |  | Prior temporary employment status |
+| `new_status` | `character varying(12)` | Yes |  | Next temporary employment status |
+
+Rules:
+
+- `employment_status_event_transition`: `CHECK (((((previous_status)::text = 'ACTIVE'::text) AND ((new_status)::text = ANY ((ARRAY['ON_LEAVE'::character varying, 'SUSPENDED'::character varying])::text[]))) OR (((previous_status)::text = ANY ((ARRAY['ON_LEAVE'::character varying, 'SUSPENDED'::character varying])::text[])) AND ((new_status)::text = 'ACTIVE'::text))))`
 
 ### `hr.salary`
 

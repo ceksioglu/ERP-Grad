@@ -5,6 +5,7 @@ using Erp.HR.Resources;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Core;
 using Erp.Shared.Errors;
+using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
@@ -18,7 +19,7 @@ public sealed record EmploymentStatusRequest(
 public sealed record ChangeEmploymentStatus(int EmployeeId, EmploymentStatusRequest Request) : ICommand<EmploymentPeriod>;
 
 internal sealed class ChangeEmploymentStatusHandler(
-    HRDbContext db, IEmployees employees, TimeProvider time, IStringLocalizerFactory localizers)
+    HRDbContext db, IEmployees employees, TimeProvider time, IStringLocalizerFactory localizers, ICurrentUser user)
     : ICommandHandler<ChangeEmploymentStatus, EmploymentPeriod>
 {
     public async Task<EmploymentPeriod> HandleAsync(ChangeEmploymentStatus command, CancellationToken cancellationToken)
@@ -62,6 +63,14 @@ internal sealed class ChangeEmploymentStatusHandler(
         }
 
         // A temporary status is not a separation or transfer. Keep the same dates, reason and assignment rows.
+        db.EmploymentStatusEvents.Add(new EmploymentStatusEvent
+        {
+            EmploymentId = period.EmploymentId,
+            ActorEmployeeId = user.EmployeeId,
+            OccurredAt = time.GetUtcNow().UtcDateTime,
+            PreviousStatus = period.Status,
+            NewStatus = requested,
+        });
         period.Status = requested;
         await db.SaveChangesAsync(cancellationToken);
         return new EmploymentPeriod(period.EmploymentId, period.HiredOn, period.LeftOn, requested,
