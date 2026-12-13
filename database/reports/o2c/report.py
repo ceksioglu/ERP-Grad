@@ -11,6 +11,7 @@ import csv, os, re, subprocess, time
 PORT=int(os.environ.get('REPORT_PORT','57621'))
 READY=f'127.0.0.1:{PORT}'
 SQL=Path(__file__).with_name('weekly_sales.sql').read_text()
+WEEK_ERROR='Select a Monday between 2000 and 2099 in YYYY-MM-DD format'
 HEADERS=('Sipariş tarihi','Sipariş no','Para birimi','Satır sayısı','KDV hariç sipariş tutarı')
 def fmt(s):
     return format(Decimal(s),',.2f').translate(str.maketrans({',':'.','.':','}))
@@ -43,10 +44,11 @@ class Handler(BaseHTTPRequestHandler):
         arg=parse_qs(url.query,keep_blank_values=True).get('week')
         today=datetime.now(ZoneInfo('Europe/Istanbul')).date()
         try:
+            if arg and (len(arg)!=1 or not re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}',arg[0])): raise ValueError()
             week=date.fromisoformat(arg[0]) if arg else today-timedelta(days=today.weekday())
             if week.weekday()!=0 or not 2000<=week.year<=2099: raise ValueError()
         except (TypeError,ValueError):
-            return self.send_error(400,'Select a Monday between 2000 and 2099')
+            return self.send_error(400,WEEK_ERROR)
         try:
             env=dict(os.environ, PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=3000',PGCONNECT_TIMEOUT='2')
             proc=subprocess.run(['psql','-X','-w','-h',LOCAL_PGHOST,'-d',os.environ['PGDATABASE'],'-v','ON_ERROR_STOP=1','-v','week_start='+str(week),'--csv','-q'],input=SQL,text=True,capture_output=True,env=env,timeout=4,check=True)

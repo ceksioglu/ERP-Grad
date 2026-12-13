@@ -10,6 +10,7 @@ erDiagram
     ITEM ||--o{ SALES_ORDER_LINE : identifies
     SALES_ORDER_LINE ||--o{ SHIPMENT : ships
     STOCK_MOVEMENT ||--o| SHIPMENT : records
+    STOCK_LOCATION ||--o{ STOCK_MOVEMENT : locates
     SALES_ORDER ||--o{ CUSTOMER_INVOICE : bills
     EMPLOYEE ||--o{ CUSTOMER_INVOICE : issues
     CUSTOMER_INVOICE ||--o{ CUSTOMER_INVOICE_LINE : contains
@@ -23,6 +24,13 @@ erDiagram
     STOCK_MOVEMENT ||--o| SALES_RETURN : records
     CUSTOMER_PAYMENT |o--o| CUSTOMER_PAYMENT : reversal
     CREDIT_NOTE |o--o| CREDIT_NOTE : reversal
+    STOCK_LOCATION {
+        integer location_id PK
+    }
+    STOCK_MOVEMENT {
+        integer movement_id PK
+        integer location_id FK
+    }
     SALES_ORDER {
         integer order_id PK
         integer customer_id FK
@@ -57,7 +65,7 @@ erDiagram
     }
 ```
 
-Sales entities are in `sales`; customer, item and employee are in `core`; stock movement is in `inventory`. The diagram shows table cardinalities: a draft can have zero lines; the confirmation rule requires at least one. An order may have several invoices. A stock movement can belong to at most one shipment or to at most one return of its matching movement type.
+Sales entities are in `sales`; customer, item and employee are in `core`; stock movements and locations are in `inventory`. The diagram shows table cardinalities: a draft can have zero lines; the confirmation rule requires at least one. An order may have several invoices. A stock movement can belong to at most one shipment or to at most one return of its matching movement type.
 
 ## Reading the composite foreign keys
 
@@ -67,6 +75,7 @@ Sales entities are in `sales`; customer, item and employee are in `core`; stock 
 | Invoice line → sales order line | `(order_line_id, order_id, item_id)` | The source line belongs to that same order and carries that item. |
 | Shipment → sales order line | `(order_line_id, item_id)` | The shipped item matches the item ordered on the line. |
 | Shipment / sales return → stock movement | `(movement_id, movement_type, location_id, item_id, quantity)` | The referenced movement matches the type, location, item and quantity. Each document has a non-null, unique movement ID in its own table. |
+| Stock movement → stock location | `(location_id)` | The movement references an existing warehouse/location. A shipment or return inherits this guarantee through its composite movement foreign key; the sales documents have no separate direct location foreign key. |
 | Credit note → invoice; return → credit note and source line | `(invoice_id, order_id)`; `(credit_note_id, order_id)` and `(order_line_id, order_id, item_id)` | These links keep the credit note and return on the same order and the return on the correct source item. |
 
 For example, an invoice for order 10 cannot accept a line from order 11. Keeping `order_id = 10` fails the foreign key to the source order line; changing it to 11 fails the foreign key to the invoice. The database rejects either mismatch.
