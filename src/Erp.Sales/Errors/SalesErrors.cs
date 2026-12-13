@@ -23,6 +23,19 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
     internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
 
+    internal static readonly ErpError InvoiceNotFound = new("sales_invoice_not_found", 404, typeof(Messages));
+    internal static readonly ErpError InvoiceInvalidLines = new("sales_invoice_invalid_lines", 400, typeof(Messages));
+    internal static readonly ErpError InvoiceDate = new("sales_invoice_date", 400, typeof(Messages));
+    internal static readonly ErpError InvoiceOrderNotConfirmed = new("sales_invoice_order_not_confirmed", 409, typeof(Messages));
+    internal static readonly ErpError InvoiceUnsupportedShipment = new("sales_invoice_unsupported_shipment", 409, typeof(Messages));
+    internal static readonly ErpError InvoiceOverShipped = new("sales_invoice_over_shipped", 409, typeof(Messages));
+    internal static readonly ErpError InvoiceNoTaken = new("sales_invoice_no_taken", 409, typeof(Messages));
+
+    internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>
+    {
+        ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
+    });
+
     internal static void Ensure(SalesOrderRules.Rejection? rejection)
     {
         if (rejection is null)

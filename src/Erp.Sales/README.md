@@ -35,3 +35,18 @@ An order without lines returns an empty array; an unknown order returns 404.
 ## Rules you test
 
 Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
+
+### Customer invoices (normal sales shipments)
+
+`POST /api/sales-orders/{orderId}/invoices` requires Sales or Admin and a UUID
+`Idempotency-Key`. Supply `invoiceNo`, `issuedOn`, `dueOn` and distinct
+`lines` (`orderLineId`, `quantity`). Use the returned Location for
+`GET /api/sales-orders/{orderId}/invoices/{invoiceId}`.
+
+The confirmed order supplies currency, prices and tax rates. Each line
+subtotal is rounded first; its tax is rounded separately. Only net live
+shipment quantities posted on or before the issue date and not already
+billed can be used. Partial shipments can be invoiced in stages, consuming
+the earliest eligible quantities first. A repeated request uses the saved
+receipt; other requests re-check remaining quantity under the order lock.
+Serialized and returned shipments, credit notes and payments are excluded.
