@@ -216,6 +216,7 @@ internal sealed class PlanHandlers(ManufacturingDbContext db, PlanQueries querie
     private static (DateOnly Start, DateOnly End) Period(PlanRequest request)
     {
         var (start, end) = (request.PeriodStart!.Value, request.PeriodEnd!.Value);
+        EarliestDay.EnsureNotBefore(start); // the lines are inside the period (MFG-5), so this covers them too
         return end < start ? throw new ErpException(ManufacturingErrors.InvalidPlanPeriod) : (start, end);
     }
 

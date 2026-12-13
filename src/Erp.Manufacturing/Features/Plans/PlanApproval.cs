@@ -29,8 +29,8 @@ public sealed record PlanRequirements(
 /// <param name="UnitLabel">That unit, in the caller's language.</param>
 /// <param name="GrossRequirement">How much the plan's lines need, scrap included.</param>
 /// <param name="OnHand">Stock on hand across all locations: now for a draft, when it was approved otherwise.</param>
-/// <param name="PlannedProduction">How much the plan makes of it, for stock.</param>
-/// <param name="ToBuy">What has to be bought: the rest, rounded up. Approval asks Purchasing for it (MFG-23).</param>
+/// <param name="PlannedProduction">How much the plan makes of it, for stock, whether or not it's finished in time.</param>
+/// <param name="ToBuy">What has to be bought, rounded up: what's missing on the day the most is. Approval asks Purchasing for it (MFG-23).</param>
 /// <param name="NeededBy">When the first line that needs it starts.</param>
 public sealed record ComponentRequirement(
     int ItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel,
