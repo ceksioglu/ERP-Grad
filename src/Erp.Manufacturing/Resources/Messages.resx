@@ -18,6 +18,7 @@
   <data name="bom_in_use" xml:space="preserve"><value>Revision {1} of the BOM for {0} can't be ended or retired: production order {2} still needs it.</value></data>
   <data name="bom_component_duplicate" xml:space="preserve"><value>The BOM already has a line for this component. Change that line instead.</value></data>
   <data name="invalid_bom_dates" xml:space="preserve"><value>A BOM can't stop being in effect before it starts.</value></data>
+  <data name="date_too_early" xml:space="preserve"><value>{0} is too early. Use a date from {1} on.</value></data>
   <data name="quantity_must_be_positive" xml:space="preserve"><value>Quantities must be greater than zero.</value></data>
   <data name="invalid_scrap_percent" xml:space="preserve"><value>Scrap must be at least 0% and less than 100%.</value></data>
   <data name="work_center_not_found" xml:space="preserve"><value>There's no work centre with id {0}.</value></data>
