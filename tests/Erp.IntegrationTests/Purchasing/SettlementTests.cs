@@ -552,4 +552,34 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
             "SELECT count(*) - count(DISTINCT credit_note_no) FROM purchasing.supplier_credit_note WHERE invoice_id = $1", invoice.InvoiceId));
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task A_partial_credit_never_settles_a_return_so_the_replacement_is_paid_only_once_the_return_is_fully_credited()
+    {
+        var (order, receipt, location) = await data.ReceivedOrderAsync(quantity: 3);
+        var first = await data.ApprovedInvoiceAsync(receipt); // bills all 3
+        var returned = await (await ReturnAsync(receipt, 2, replacement: true)).ReadAsync<ReturnDetails>(); // worth 2400 + 480 tax
+        var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 2)).ReadAsync<ReceiptDetails>();
+        var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], 2)])).ReadAsync<InvoiceDetails>();
+        var before = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
+
+        var partialLinked = await CreditAsync(first.InvoiceId, "CN-PART", 1, 0, returned.ReturnId); // TRY 1 for a TRY 2,880 return
+        var unchanged = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
+        await (await CreditAsync(first.InvoiceId, "CN-PART-2", 1, 0)).ReadAsync<CreditNoteDetails>(); // allowed, but settles no return
+        var approveAfterPartial = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
+        var payAfterPartial = await data.PayAsync(second.InvoiceId, 100);
+        await (await CreditAsync(first.InvoiceId, "CN-FULL", 2400, 480, returned.ReturnId)).ReadAsync<CreditNoteDetails>();
+        var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
+        var paid = await data.PayAsync(second.InvoiceId, 100);
+
+        var problem = await partialLinked.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Contains("2400.00", problem.GetProperty("title").GetString());
+        Assert.Equal(before, unchanged);
+        await approveAfterPartial.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
+        await payAfterPartial.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_not_approved");
+        Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
 }
