@@ -17,6 +17,9 @@ public sealed record InvoiceLineView(int LineNo, int OrderLineId, int ItemId, de
     decimal TaxRate, decimal SubtotalAmount, decimal TaxAmount);
 
 public sealed record InvoiceView(int InvoiceId, string InvoiceNo, int OrderId, DateOnly IssuedOn, DateOnly DueOn,
-    string CurrencyCode, decimal SubtotalAmount, decimal TaxAmount, decimal TotalAmount, string Status, string StatusLabel, InvoiceLineView[] Lines);
+    string CurrencyCode, decimal SubtotalAmount, decimal TaxAmount, decimal TotalAmount, string Status, string StatusLabel, InvoiceLineView[] Lines, decimal PaidAmount, decimal BalanceDue);
+
+public sealed record InvoiceHistoryItem(int InvoiceId, string InvoiceNo, int OrderId, DateOnly IssuedOn, DateOnly DueOn,
+    string CurrencyCode, decimal TotalAmount, decimal PaidAmount, decimal BalanceDue, string Status);
 
 public sealed record IssueInvoice(int OrderId, InvoiceInput Input) : ICreateCommand<InvoiceView>;

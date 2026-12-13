@@ -56,4 +56,10 @@
   <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>Bu fatura akışı seri numaralı veya iade edilmiş sevkiyatları desteklemiyor.</value></data>
   <data name="sales_invoice_over_shipped" xml:space="preserve"><value>Fatura henüz faturalandırılmamış sevk miktarını aşıyor.</value></data>
   <data name="sales_invoice_no_taken" xml:space="preserve"><value>Bu fatura numarası zaten kullanılıyor.</value></data>
+  <data name="sales_payment_not_found" xml:space="preserve"><value>Ödeme bu faturaya ait değil.</value></data>
+  <data name="sales_payment_invalid" xml:space="preserve"><value>Ödeme numarası ve en fazla iki ondalık basamaklı pozitif bir tutar girin.</value></data>
+  <data name="sales_payment_date" xml:space="preserve"><value>Ödeme tarihi fatura tarihinden önce olamaz.</value></data>
+  <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>Bu fatura ödemeye açık değil.</value></data>
+  <data name="sales_payment_over_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcunu aşıyor.</value></data>
+  <data name="sales_payment_no_taken" xml:space="preserve"><value>Bu ödeme numarası zaten kullanılıyor.</value></data>
 </root>
