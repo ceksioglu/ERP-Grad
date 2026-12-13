@@ -62,23 +62,36 @@ function signedOut(){
 class HttpError extends Error{
  constructor(status,message){super(message);this.status=status;}
 }
+const REQUEST_TIMEOUT_MS=10_000;
 async function request(path,options={},requiresLogin=true){
  const version=loginVersion;
  const headers=new Headers(options.headers);
  headers.set("Accept-Language","en");
  if(requiresLogin&&token)headers.set("Authorization","Bearer "+token);
- const res=await fetch(path,{...options,headers,cache:"no-store"});
- const body=await res.json().catch(()=>null);
- if(!res.ok){
-   if(requiresLogin&&res.status===401&&version===loginVersion){
-     const interrupted=pending||busy;
-     signedOut();
-     notice(interrupted?"Your session ended. Sign in and check history before saving again.":"Your session ended. Sign in again.",true);
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
+ try{
+   const res=await fetch(path,{...options,headers,cache:"no-store",signal:controller.signal});
+   const body=await res.json().catch(error=>{
+     if(controller.signal.aborted)throw error;
+     return null;
+   });
+   if(!res.ok){
+     if(requiresLogin&&res.status===401&&version===loginVersion){
+       const interrupted=pending||busy;
+       signedOut();
+       notice(interrupted?"Your session ended. Sign in and check history before saving again.":"Your session ended. Sign in again.",true);
+     }
+     throw new HttpError(res.status,body?.title||(res.status===403?"This screen requires an HR or Admin account.":"The request could not be completed."));
    }
-   throw new HttpError(res.status,body?.title||(res.status===403?"This screen requires an HR or Admin account.":"The request could not be completed."));
+   if(body===null)throw new Error("The server response could not be read.");
+   return body;
+ }catch(error){
+   if(controller.signal.aborted)throw new Error("The request timed out. Check the connection and try again.");
+   throw error;
+ }finally{
+   clearTimeout(timeout);
  }
- if(body===null)throw new Error("The server response could not be read.");
- return body;
 }
 function options(id,list,optional=false){
  const select=$(id),previous=select.value;
