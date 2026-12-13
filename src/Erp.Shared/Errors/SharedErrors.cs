@@ -24,6 +24,9 @@ public static class SharedErrors
     /// <summary>CORE-6: a fraction of an item counted in whole units. Arguments: item code, unit code, quantity.</summary>
     public static readonly ErpError FractionalQuantity = Error("fractional_quantity", StatusCodes.Status400BadRequest);
 
+    /// <summary>A quantity with more decimals than are stored. Arguments: item code, decimals stored, quantity.</summary>
+    public static readonly ErpError QuantityTooPrecise = Error("quantity_too_precise", StatusCodes.Status400BadRequest);
+
     /// <summary>A posted record was changed or deleted (backend-rules.md rule 4).</summary>
     public static readonly ErpError RecordIsFinal = Error("record_is_final", StatusCodes.Status409Conflict);
 
