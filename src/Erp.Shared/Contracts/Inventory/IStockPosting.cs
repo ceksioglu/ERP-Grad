@@ -14,7 +14,7 @@ public interface IStockPosting
     /// <list type="bullet">
     /// <item>409 insufficient_stock: a balance would go below zero (INV-4).</item>
     /// <item>409 stock_negative_on_date: a backdated movement would make a balance negative on some day since (INV-5).</item>
-    /// <item>400 posting_date_in_future (CORE-7), 400 fractional_quantity (CORE-6).</item>
+    /// <item>400 posting_date_in_future (CORE-7), 400 fractional_quantity (CORE-6), 400 quantity_too_precise (over 3 decimals).</item>
     /// <item>409 location_inactive, 400 quantity_must_be_positive, 400 reason_required (adjustments need a reason).</item>
     /// </list>
     /// Every movement except an adjustment must get its document row (shipment, receipt line, ...) in the same
