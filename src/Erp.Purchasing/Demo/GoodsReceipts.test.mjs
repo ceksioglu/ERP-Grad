@@ -128,3 +128,99 @@ test('editing while a receipt saves keeps Save disabled, and a lost answer is re
   assert.equal(s.node('retry').hidden, true);
   assert.match(s.node('notice').textContent, /Posted GR-9/);
 });
+
+const failed = (status, title = 'Failed') => ({ok: false, status, json: async () => ({title})});
+
+test('a late error for an earlier order is ignored', async () => {
+  const answers = {};
+  const s = screen(path => new Promise(resolve => { answers[path] = resolve; }));
+  fillHeader(s);
+  s.node('order').value = '1';
+  const first = s.node('order').fire('change');
+  s.node('order').value = '2';
+  const second = s.node('order').fire('change');
+  answers['/api/purchase-orders/2'](json(orderWith(2, 'NEW-ITEM')));
+  await second;
+  answers['/api/purchase-orders/1'](failed(500, 'Order 1 failed')); // the earlier choice fails, late
+  await first;
+
+  assert.equal(s.node('notice').textContent, '');
+  assert.equal(s.node('lines').children[0].dataset.orderLineId, 20);
+  assert.equal(s.node('save').disabled, false);
+});
+
+for (const status of [502, 503, 504]) {
+  test(`an ambiguous ${status} keeps Retry with the original values and key`, async () => {
+    const posts = [];
+    const s = screen((path, options) => {
+      if (path === '/api/purchase-orders/4') return Promise.resolve(json(orderWith(4, 'ITEM')));
+      if (path.endsWith('/receipts')) {
+        posts.push({key: options.headers.get('Idempotency-Key'), body: options.body});
+        return Promise.resolve(posts.length === 1 ? failed(status, 'Service Unavailable')
+          : json({receiptId: 9, receiptNo: 'GR-9', orderNo: 'PO-4', orderStatusLabel: 'Approved', lines: []}));
+      }
+      return Promise.resolve(json(path.includes('report') ? [] : {items: []}));
+    });
+    fillHeader(s);
+    s.node('order').value = '4';
+    await s.node('order').fire('change');
+
+    await s.node('receipt-form').fire('submit');
+    assert.equal(s.node('retry').hidden, false);
+    assert.equal(s.node('save').disabled, true);
+    assert.equal(s.node('delivery-note').disabled, true);
+    assert.match(s.node('notice').textContent, new RegExp(`${status}.*may or may not be posted`));
+
+    await s.node('retry').fire('click');
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[1], posts[0]);
+    assert.match(s.node('notice').textContent, /Posted GR-9/);
+  });
+}
+
+test('a refused receipt (409) is not retried: the form opens again for a correction', async () => {
+  const s = screen((path) => {
+    if (path === '/api/purchase-orders/4') return Promise.resolve(json(orderWith(4, 'ITEM')));
+    if (path.endsWith('/receipts')) return Promise.resolve(failed(409, 'No more can be accepted than was ordered on the line.'));
+    return Promise.resolve(json({items: []}));
+  });
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+  await s.node('receipt-form').fire('submit');
+  assert.equal(s.node('retry').hidden, true);
+  assert.equal(s.node('delivery-note').disabled, false);
+  assert.match(s.node('notice').textContent, /No more can be accepted/);
+});
+
+test('when the refresh after a posted receipt fails, the confirmation stays and Refresh never posts again', async () => {
+  let posts = 0, listsFail = true;
+  const s = screen((path) => {
+    if (path === '/api/purchase-orders/4') return Promise.resolve(json(orderWith(4, 'ITEM')));
+    if (path.endsWith('/receipts')) {
+      posts++;
+      return Promise.resolve(json({receiptId: 9, receiptNo: 'GR-9', orderNo: 'PO-4', orderStatusLabel: 'Approved',
+        lines: [{itemCode: 'ITEM', acceptedQuantity: 10, rejectedQuantity: 0, movementId: 77}]}));
+    }
+    if (listsFail) return Promise.resolve(failed(500, 'Database busy'));
+    return Promise.resolve(json(path.includes('report') ? [{receiptId: 9}] : {items: [{orderId: 4, orderNo: 'PO-4', supplierName: 'S', statusLabel: 'Approved'}]}));
+  });
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+
+  await s.node('receipt-form').fire('submit');
+  assert.equal(posts, 1);
+  assert.equal(s.node('saved').hidden, false);
+  assert.match(s.node('saved').children[0].textContent, /Receipt ID 9/);
+  assert.match(s.node('notice').textContent, /Posted GR-9.*Couldn't refresh/);
+  assert.equal(s.node('refresh').hidden, false);
+  assert.equal(s.node('retry').hidden, true);
+
+  listsFail = false;
+  await s.node('refresh').fire('click');
+  assert.equal(posts, 1); // refreshing never posts
+  assert.equal(s.node('refresh').hidden, true);
+  assert.equal(s.node('saved').hidden, false);
+  assert.match(s.node('notice').textContent, /^Posted GR-9/);
+});
