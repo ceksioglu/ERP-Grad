@@ -264,6 +264,7 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
 
     private static void EnsureDates(DateOnly from, DateOnly? to)
     {
+        EarliestDay.EnsureNotBefore(from);
         if (to < from)
         {
             throw new ErpException(ManufacturingErrors.InvalidBomDates);

@@ -35,8 +35,8 @@ public sealed class BomsController(ICommandRunner commands, BomQueries queries) 
     public Task<BomDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
 
     /// <summary>
-    /// Starts a draft BOM as the item's next revision (A, B, …). 400 unknown_item or invalid_bom_dates;
-    /// 409 item_inactive or item_not_manufacturable (MFG-1).
+    /// Starts a draft BOM as the item's next revision (A, B, …). 400 unknown_item, invalid_bom_dates or
+    /// date_too_early (before 2000); 409 item_inactive or item_not_manufacturable (MFG-1).
     /// </summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -48,7 +48,8 @@ public sealed class BomsController(ICommandRunner commands, BomQueries queries) 
 
     /// <summary>
     /// Copies a BOM's lines into a new draft: the item's next revision, to change an approved BOM (MFG-4).
-    /// 404 bom_not_found; 409 bom_cycle when it brings back an obsolete revision's lines that would close a cycle (MFG-2).
+    /// 400 invalid_bom_dates or date_too_early; 404 bom_not_found; 409 bom_cycle when it brings back an obsolete
+    /// revision's lines that would close a cycle (MFG-2).
     /// </summary>
     [HttpPost("{id:int}/revisions")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -59,7 +60,10 @@ public sealed class BomsController(ICommandRunner commands, BomQueries queries) 
         return CreatedAtAction(nameof(Get), new { id = bom.BomId }, bom);
     }
 
-    /// <summary>Changes a draft's base quantity and dates. 404 bom_not_found, 409 bom_not_draft (MFG-4).</summary>
+    /// <summary>
+    /// Changes a draft's base quantity and dates. 400 invalid_bom_dates or date_too_early; 404 bom_not_found; 409
+    /// bom_not_draft (MFG-4).
+    /// </summary>
     [HttpPut("{id:int}")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     public Task<BomDetails> Update(int id, BomRequest body, CancellationToken cancellationToken) =>

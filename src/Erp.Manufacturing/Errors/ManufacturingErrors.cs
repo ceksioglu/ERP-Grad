@@ -15,6 +15,9 @@ public static class ManufacturingErrors
     public static readonly ErpError ItemNotManufacturable = Error("item_not_manufacturable", StatusCodes.Status409Conflict);
     public static readonly ErpError ComponentNotConsumable = Error("component_not_consumable", StatusCodes.Status409Conflict);
 
+    /// <summary>A BOM or plan dated before 2000. Arguments: the date, the earliest one.</summary>
+    public static readonly ErpError DateTooEarly = Error("date_too_early", StatusCodes.Status400BadRequest);
+
     // Bills of materials (MFG-2 to MFG-4)
     public static readonly ErpError BomNotFound = Error("bom_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError BomLineNotFound = Error("bom_line_not_found", StatusCodes.Status404NotFound);
