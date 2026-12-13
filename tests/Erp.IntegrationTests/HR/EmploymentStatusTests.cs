@@ -15,7 +15,7 @@ public sealed class EmploymentStatusTests(ErpApi api) : IClassFixture<ErpApi>
     private static string StatusPath(int employeeId) => $"{EmploymentPath}/{employeeId}/status";
 
     private Task<HttpResponseMessage> ChangeAsync(int employeeId, string status, EmploymentPeriod expected, Guid? key = null) =>
-        hr.PostWithKeyAsync(StatusPath(employeeId), new EmploymentStatusRequest(status, expected.EmploymentId, expected.Status), key);
+        hr.PostWithKeyAsync(StatusPath(employeeId), new EmploymentStatusRequest(status, expected.EmploymentId, expected.Status, expected.StatusEventId), key);
 
     private async Task<AssignmentOptions> OptionsAsync() =>
         await (await hr.GetAsync(AssignmentPath + "/options", Ct)).ReadAsync<AssignmentOptions>();
@@ -52,7 +52,7 @@ public sealed class EmploymentStatusTests(ErpApi api) : IClassFixture<ErpApi>
         var paused = await ChangeAsync(employeeId, temporary, initial, pauseKey);
         Assert.Equal(HttpStatusCode.OK, paused.StatusCode);
         var pausedPeriod = await paused.ReadAsync<EmploymentPeriod>();
-        Assert.Equal(initial with { Status = temporary, StatusLabel = label }, pausedPeriod);
+        Assert.Equal(initial with { Status = temporary, StatusLabel = label, StatusEventId = pausedPeriod.StatusEventId }, pausedPeriod);
         Assert.Equal(pausedPeriod, await (await ChangeAsync(employeeId, temporary, initial, pauseKey)).ReadAsync<EmploymentPeriod>());
         await (await ChangeAsync(employeeId, temporary, pausedPeriod)).AssertProblemAsync(HttpStatusCode.Conflict, "hr_employment_invalid_transition");
         Assert.False(await IsActiveAsync(employeeId));
@@ -66,10 +66,12 @@ public sealed class EmploymentStatusTests(ErpApi api) : IClassFixture<ErpApi>
         var resumeKey = Guid.NewGuid();
         var returned = await ChangeAsync(employeeId, "ACTIVE", pausedPeriod, resumeKey);
         Assert.Equal(HttpStatusCode.OK, returned.StatusCode);
-        Assert.Equal(initial, await returned.ReadAsync<EmploymentPeriod>());
-        Assert.Equal(initial, await (await ChangeAsync(employeeId, "ACTIVE", pausedPeriod, resumeKey)).ReadAsync<EmploymentPeriod>());
+        var returnedPeriod = await returned.ReadAsync<EmploymentPeriod>();
+        Assert.True(returnedPeriod.StatusEventId > pausedPeriod.StatusEventId);
+        Assert.Equal(initial with { StatusEventId = returnedPeriod.StatusEventId }, returnedPeriod);
+        Assert.Equal(returnedPeriod, await (await ChangeAsync(employeeId, "ACTIVE", pausedPeriod, resumeKey)).ReadAsync<EmploymentPeriod>());
         Assert.True(await IsActiveAsync(employeeId));
-        Assert.Equal(initial, await PeriodAsync(employeeId));
+        Assert.Equal(returnedPeriod, await PeriodAsync(employeeId));
         Assert.Equal(assignments, await AssignmentsAsync(employeeId));
         Assert.True(await api.QueryAsync<bool>("SELECT leaving_reason IS NULL FROM hr.employment WHERE employment_id = $1", initial.EmploymentId));
 
@@ -190,10 +192,60 @@ public sealed class EmploymentStatusTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Old_return_cannot_end_a_second_leave_in_the_same_period()
+    {
+        var employeeId = await api.CreateEmployeeAsync();
+        var active = await PeriodAsync(employeeId);
+        Assert.Equal(0, active.StatusEventId);
+        var firstLeave = await (await ChangeAsync(employeeId, "ON_LEAVE", active)).ReadAsync<EmploymentPeriod>();
+        using var other = api.LoginAs(ErpRoles.HR);
+        var oldView = Assert.Single(await (await other.GetAsync($"{EmploymentPath}/{employeeId}/history", Ct))
+            .ReadAsync<EmploymentPeriod[]>());
+        Assert.Equal(firstLeave, oldView);
+        var returned = await (await ChangeAsync(employeeId, "ACTIVE", firstLeave)).ReadAsync<EmploymentPeriod>();
+        var secondLeave = await (await ChangeAsync(employeeId, "ON_LEAVE", returned)).ReadAsync<EmploymentPeriod>();
+        Assert.Equal(firstLeave with { StatusEventId = secondLeave.StatusEventId }, secondLeave);
+        Assert.True(secondLeave.StatusEventId > firstLeave.StatusEventId);
+
+        await (await other.PostWithKeyAsync(StatusPath(employeeId),
+            new EmploymentStatusRequest("ACTIVE", oldView.EmploymentId, oldView.Status, oldView.StatusEventId)))
+            .AssertProblemAsync(HttpStatusCode.Conflict, "employment_status_stale");
+        Assert.False(await IsActiveAsync(employeeId));
+        Assert.Equal(secondLeave, await PeriodAsync(employeeId));
+        Assert.Equal(3L, await EventCountAsync(secondLeave.EmploymentId));
+
+        var key = Guid.NewGuid();
+        var freshReturn = await (await ChangeAsync(employeeId, "ACTIVE", secondLeave, key)).ReadAsync<EmploymentPeriod>();
+        Assert.True(await IsActiveAsync(employeeId));
+        Assert.Equal(freshReturn, await PeriodAsync(employeeId));
+        var replay = await ChangeAsync(employeeId, "ACTIVE", secondLeave, key);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotent-Replayed")));
+        Assert.Equal(freshReturn, await replay.ReadAsync<EmploymentPeriod>());
+        Assert.Equal(4L, await EventCountAsync(secondLeave.EmploymentId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Missing_revision_is_not_treated_as_an_event_free_snapshot()
+    {
+        var employeeId = await api.CreateEmployeeAsync();
+        var active = await PeriodAsync(employeeId);
+        var missing = await hr.PostWithKeyAsync(StatusPath(employeeId), new
+        { status = "ON_LEAVE", expectedEmploymentId = active.EmploymentId, expectedStatus = active.Status });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal(active, await PeriodAsync(employeeId));
+        Assert.True(await IsActiveAsync(employeeId));
+        Assert.Equal(0L, await EventCountAsync(active.EmploymentId));
+    }
+
+    private Task<long> EventCountAsync(int employmentId) => api.QueryAsync<long>(
+        "SELECT count(*) FROM hr.employment_status_event WHERE employment_id = $1", employmentId);
+
+    [Fact]
     public async Task Sales_cannot_change_employment_status()
     {
         using var sales = api.LoginAs(ErpRoles.Sales);
-        var response = await sales.PostWithKeyAsync(StatusPath(1), new EmploymentStatusRequest("ON_LEAVE", 1, "ACTIVE"));
+        var response = await sales.PostWithKeyAsync(StatusPath(1), new EmploymentStatusRequest("ON_LEAVE", 1, "ACTIVE", 0));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }

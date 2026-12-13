@@ -494,10 +494,12 @@ async function readEmployment(worker,expectedPeriodId=null){
    if(open){
      $("current-employment-status").textContent="Current status: "+(open.statusLabel??open.status);
      const choices=employmentStatusChoices(open,model?.today);
-     if(choices.length){
-       openEmployment={employeeId:worker.employeeId,employmentId:open.employmentId,expectedStatus:open.status};
+     if(choices.length&&Number.isSafeInteger(open.statusEventId)&&open.statusEventId>=0){
+       openEmployment={employeeId:worker.employeeId,employmentId:open.employmentId,expectedStatus:open.status,expectedStatusEventId:open.statusEventId};
        $("new-employment-status").add(new Option("Select a status change",""));
        for(const [status,label] of choices)$("new-employment-status").add(new Option(label,status));
+     }else if(choices.length){
+       notice("The current status version could not be verified. Refresh employee records before changing it.",true,"employment-history-notice");
      }
    }else resetStatus("No open employment. Rehire is a separate action for eligible former employees.");
    syncControls();
@@ -668,7 +670,7 @@ $("status-form").onsubmit=event=>{
  if(!openEmployment||!token||busy||preparingHire||pending||employmentAttempt||statusAttempt||!$("status-form").checkValidity())return;
  const status=$("new-employment-status").value;
  if(!["ON_LEAVE","SUSPENDED","ACTIVE"].includes(status))return;
- void saveStatus({...openEmployment,status,version:loginVersion,key:crypto.randomUUID(),body:JSON.stringify({status,expectedEmploymentId:openEmployment.employmentId,expectedStatus:openEmployment.expectedStatus})});
+ void saveStatus({...openEmployment,status,version:loginVersion,key:crypto.randomUUID(),body:JSON.stringify({status,expectedEmploymentId:openEmployment.employmentId,expectedStatus:openEmployment.expectedStatus,expectedStatusEventId:openEmployment.expectedStatusEventId})});
 };
 $("status-retry").onclick=()=>{if(statusAttempt)void saveStatus(statusAttempt);};
 function clearTimeline(){

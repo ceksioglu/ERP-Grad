@@ -14,7 +14,8 @@ namespace Erp.HR.Features;
 public sealed record EmploymentStatusRequest(
     [Required, StringLength(12)] string Status,
     [Range(1, int.MaxValue)] int ExpectedEmploymentId,
-    [Required, StringLength(12)] string ExpectedStatus);
+    [Required, StringLength(12)] string ExpectedStatus,
+    [Required, Range(0, int.MaxValue)] int? ExpectedStatusEventId);
 
 public sealed record ChangeEmploymentStatus(int EmployeeId, EmploymentStatusRequest Request) : ICommand<EmploymentPeriod>;
 
@@ -46,6 +47,12 @@ internal sealed class ChangeEmploymentStatusHandler(
             || period.Status != command.Request.ExpectedStatus)
             throw new ErpException(HrErrors.StaleEmploymentStatus);
 
+        // The same period may return to the same named status. Its latest audit event differentiates those snapshots.
+        var latestEventId = await db.EmploymentStatusEvents.Where(e => e.EmploymentId == period.EmploymentId)
+            .MaxAsync(e => (int?)e.StatusEventId, cancellationToken) ?? 0;
+        if (latestEventId != command.Request.ExpectedStatusEventId)
+            throw new ErpException(HrErrors.StaleEmploymentStatus);
+
         if (period.HiredOn > DateOnly.FromDateTime(time.GetLocalNow().DateTime))
             throw new ErpException(HrErrors.InvalidEmploymentTransition);
 
@@ -63,17 +70,18 @@ internal sealed class ChangeEmploymentStatusHandler(
         }
 
         // A temporary status is not a separation or transfer. Keep the same dates, reason and assignment rows.
-        db.EmploymentStatusEvents.Add(new EmploymentStatusEvent
+        var statusEvent = new EmploymentStatusEvent
         {
             EmploymentId = period.EmploymentId,
             ActorEmployeeId = user.EmployeeId,
             OccurredAt = time.GetUtcNow().UtcDateTime,
             PreviousStatus = period.Status,
             NewStatus = requested,
-        });
+        };
+        db.EmploymentStatusEvents.Add(statusEvent);
         period.Status = requested;
         await db.SaveChangesAsync(cancellationToken);
         return new EmploymentPeriod(period.EmploymentId, period.HiredOn, period.LeftOn, requested,
-            localizers.Create(typeof(Messages))["hr_employment_status_" + requested].Value);
+            localizers.Create(typeof(Messages))["hr_employment_status_" + requested].Value, statusEvent.StatusEventId);
     }
 }

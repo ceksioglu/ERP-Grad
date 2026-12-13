@@ -27,7 +27,8 @@ public sealed record RehireChoice(int EmployeeId, string EmployeeNo, string Firs
 public sealed record EmploymentStatusEventView(int StatusEventId, int EmploymentId, string PreviousStatus,
     string NewStatus, DateTime OccurredAt, int ActorEmployeeId, string ActorEmployeeNo);
 
-public sealed record EmploymentPeriod(int EmploymentId, DateOnly HiredOn, DateOnly? LeftOn, string Status, string StatusLabel);
+public sealed record EmploymentPeriod(int EmploymentId, DateOnly HiredOn, DateOnly? LeftOn, string Status, string StatusLabel,
+    int StatusEventId);
 
 public sealed record HireEmployee(HireRequest Request) : ICreateCommand<EmploymentSaved>;
 
@@ -131,9 +132,11 @@ public sealed class EmploymentQueries(HRDbContext db, IStringLocalizerFactory lo
 
         var records = await db.Employments.AsNoTracking().Where(e => e.EmployeeId == employeeId)
             .OrderByDescending(e => e.HiredOn).ThenByDescending(e => e.EmploymentId)
-            .Select(e => new { e.EmploymentId, e.HiredOn, e.LeftOn, e.Status }).ToListAsync(cancellationToken);
+            .Select(e => new { e.EmploymentId, e.HiredOn, e.LeftOn, e.Status,
+                StatusEventId = e.EmploymentStatusEvents.Max(ev => (int?)ev.StatusEventId) ?? 0 })
+            .ToListAsync(cancellationToken);
         var labels = localizers.Create(typeof(Messages));
         return records.Select(e => new EmploymentPeriod(e.EmploymentId, e.HiredOn, e.LeftOn, e.Status,
-            labels["hr_employment_status_" + e.Status].Value)).ToArray();
+            labels["hr_employment_status_" + e.Status].Value, e.StatusEventId)).ToArray();
     }
 }

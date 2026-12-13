@@ -203,7 +203,7 @@ test('one employee selection loads both histories and supports no assignment', a
   const p=preview(async path=>{
     paths.push(path);
     const data=path.includes('/status-history?')?{items:[],page:1,pageSize:20,total:0}:path.includes('/assignments/')?[]:[{
-      employmentId:18,hiredOn:'2026-12-01',leftOn:null,status:'ACTIVE',statusLabel:'Active'
+      employmentId:18,hiredOn:'2026-12-01',leftOn:null,status:'ACTIVE',statusLabel:'Active',statusEventId:0
     }];
     return {ok:true,json:async()=>data};
   });
@@ -217,6 +217,27 @@ test('one employee selection loads both histories and supports no assignment', a
   assert.match(p.node('history-title').textContent,/Sample Employee/);
   assert.equal(p.node('current-employment-status').textContent,'Current status: Active');
   assert.equal(p.run('openEmployment.employmentId'),18);
+  assert.equal(p.run('openEmployment.expectedStatusEventId'),0);
+});
+
+test('status submit uses the read version and disables legacy responses without a version', async () => {
+  let version;
+  const p=preview(async()=>({ok:true,json:async()=>[{
+    employmentId:18,hiredOn:'2026-12-01',leftOn:null,status:'ON_LEAVE',statusLabel:'On leave',statusEventId:version
+  }]}));
+  p.run('token="demo"; model={today:"2026-12-13"}; let submitted=null; saveStatus=attempt=>{submitted=attempt;};');
+  await p.run('readEmployment({employeeId:7,label:"Sample"})');
+  assert.equal(p.run('openEmployment'),null);
+  assert.match(p.node('employment-history-notice').textContent,/status version could not be verified/);
+  p.node('new-employment-status').value='ACTIVE';
+  p.node('status-form').onsubmit({preventDefault(){}});
+  assert.equal(p.run('submitted'),null);
+
+  version=27;
+  await p.run('readEmployment({employeeId:7,label:"Sample"})');
+  p.node('new-employment-status').value='ACTIVE';
+  p.node('status-form').onsubmit({preventDefault(){}});
+  assert.deepEqual(JSON.parse(p.run('submitted.body')),{status:'ACTIVE',expectedEmploymentId:18,expectedStatus:'ON_LEAVE',expectedStatusEventId:27});
 });
 
 test('temporary status only offers valid transitions for current periods', () => {
@@ -238,7 +259,7 @@ test('timed out status change freezes other writes and retries the exact request
   });
   p.run('token="demo"; optionsRefresh=async()=>{}; refreshEmployeeRecords=async()=>({assignment:true,employment:true,timeline:true});');
   const started=p.run(`saveStatus({version:loginVersion,key:"same-status-key",employeeId:7,employmentId:18,
-     status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE"}'})`);
+     status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE","expectedStatusEventId":0}'})`);
   p.expire();
   await started;
   assert.equal(p.node('status-retry').hidden,false);
@@ -259,7 +280,7 @@ test('stale status refreshes the selected records without retrying a write', asy
   });
   p.run('token="demo"; let refreshed=0; refreshEmployeeRecords=async()=>{refreshed++;return true;};');
   await p.run(`saveStatus({version:loginVersion,key:"stale-status-key",employeeId:7,employmentId:18,
-    status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE"}'})`);
+    status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE","expectedStatusEventId":0}'})`);
   assert.equal(writes.length,1);
   assert.equal(p.run('refreshed'),1);
   assert.equal(p.node('status-retry').hidden,true);
@@ -345,7 +366,7 @@ test('a saved status stays confirmed when only the timeline fails; timeline relo
   });
   p.run('token="demo"; model={today:"2026-12-13",historyEmployees:[{id:7,label:"Test",code:"E-0007"}]}; optionsRefresh=async()=>{};');
   await p.run(`saveStatus({version:loginVersion,key:"one-status-save",employeeId:7,employmentId:18,
-    status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE"}'})`);
+    status:"ON_LEAVE",body:'{"status":"ON_LEAVE","expectedEmploymentId":18,"expectedStatus":"ACTIVE","expectedStatusEventId":0}'})`);
   assert.equal(p.run('statusAttempt'),null);
   assert.equal(p.node('status-retry').hidden,true);
   assert.equal(p.node('status-history-retry').hidden,false);

@@ -15,12 +15,12 @@ public sealed class EmploymentStatusHistoryTests(ErpApi api) : IClassFixture<Erp
     private static string StatusPath(int employeeId) => $"{EmploymentPath}/{employeeId}/status";
 
     private async Task<HttpResponseMessage> ChangeAsync(int employeeId, string status, Guid? key = null,
-        int? expectedEmploymentId = null, string? expectedStatus = null)
+        int? expectedEmploymentId = null, string? expectedStatus = null, int? expectedStatusEventId = null)
     {
         var period = employeeId == int.MaxValue ? null : await PeriodAsync(employeeId);
         return await hr.PostWithKeyAsync(StatusPath(employeeId),
             new EmploymentStatusRequest(status, expectedEmploymentId ?? period?.EmploymentId ?? 1,
-                expectedStatus ?? period?.Status ?? "ACTIVE"), key);
+                expectedStatus ?? period?.Status ?? "ACTIVE", expectedStatusEventId ?? period?.StatusEventId ?? 0), key);
     }
 
     private async Task<Paged<EmploymentStatusEventView>> TimelineAsync(int employeeId, int page = 1, int size = 20) =>
@@ -46,9 +46,9 @@ public sealed class EmploymentStatusHistoryTests(ErpApi api) : IClassFixture<Erp
         Assert.Empty((await TimelineAsync(employeeId)).Items);
         var before = DateTime.UtcNow.AddSeconds(-2);
         var key = Guid.NewGuid();
-        var paused = await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE");
+        var paused = await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE", initial.StatusEventId);
         Assert.Equal(HttpStatusCode.OK, paused.StatusCode);
-        var replay = await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE");
+        var replay = await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE", initial.StatusEventId);
         Assert.Equal(await paused.ReadAsync<EmploymentPeriod>(), await replay.ReadAsync<EmploymentPeriod>());
         Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotent-Replayed")));
         await (await ChangeAsync(employeeId, "ACTIVE", expectedStatus: "SUSPENDED"))
@@ -150,7 +150,7 @@ public sealed class EmploymentStatusHistoryTests(ErpApi api) : IClassFixture<Erp
         try
         {
             Assert.Equal(HttpStatusCode.InternalServerError,
-                (await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE")).StatusCode);
+                (await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE", initial.StatusEventId)).StatusCode);
             Assert.Equal(initial, await PeriodAsync(employeeId));
             Assert.True(await IsActiveAsync(employeeId));
             Assert.Empty((await TimelineAsync(employeeId)).Items);
@@ -160,7 +160,7 @@ public sealed class EmploymentStatusHistoryTests(ErpApi api) : IClassFixture<Erp
         {
             await api.ExecuteAsync("DROP TRIGGER reject_status_event_fixture ON hr.employment_status_event; DROP FUNCTION hr.reject_status_event_fixture();");
         }
-        (await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE")).EnsureSuccessStatusCode();
+        (await ChangeAsync(employeeId, "ON_LEAVE", key, initial.EmploymentId, "ACTIVE", initial.StatusEventId)).EnsureSuccessStatusCode();
         Assert.Single((await TimelineAsync(employeeId)).Items);
         Assert.False(await IsActiveAsync(employeeId));
         await api.AssertConsistentAsync();
