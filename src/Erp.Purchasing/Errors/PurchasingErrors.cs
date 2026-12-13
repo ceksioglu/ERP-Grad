@@ -94,6 +94,9 @@ public static class PurchasingErrors
     public static readonly ErpError CreditNoteAlreadyReversed = Error("credit_note_already_reversed", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteReversalFinal = Error("credit_note_reversal_final", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteReturnInvalid = Error("credit_note_return_invalid", StatusCodes.Status409Conflict);
+
+    /// <summary>PUR-12: a credit note that credits less than the returns it would settle. Arguments: note subtotal, returns' value.</summary>
+    public static readonly ErpError CreditNoteBelowReturns = Error("credit_note_below_returns", StatusCodes.Status409Conflict);
     public static readonly ErpError ReturnExceedsAccepted = Error("return_exceeds_accepted", StatusCodes.Status409Conflict);
     public static readonly ErpError ReturnNothingAccepted = Error("return_nothing_accepted", StatusCodes.Status409Conflict);
     public static readonly ErpError ReturnNotFound = Error("purchase_return_not_found", StatusCodes.Status404NotFound);
