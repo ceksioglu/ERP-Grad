@@ -113,6 +113,62 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Legs_the_plan_makes_count_only_if_they_are_finished_before_they_are_needed()
+    {
+        var (table, legs, _, _) = await FactoryAsync();
+        // The tables start on 1 February and need 41.2 legs; 15 are in stock. 27 more are ready on 20 February, or on 31 January.
+        var late = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(late.PlanId, table.ItemId, 10)).ReadAsync<PlanDetails>();
+        await (await production.AddPlanLineAsync(late.PlanId, legs.ItemId, 27, start: new DateOnly(2027, 2, 10), finish: new DateOnly(2027, 2, 20)))
+            .ReadAsync<PlanDetails>();
+        var inTime = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(inTime.PlanId, table.ItemId, 10)).ReadAsync<PlanDetails>();
+        await (await production.AddPlanLineAsync(inTime.PlanId, legs.ItemId, 27, start: new DateOnly(2027, 1, 20), finish: new DateOnly(2027, 1, 31)))
+            .ReadAsync<PlanDetails>();
+
+        var preview = await RequirementsAsync(late.PlanId);
+        var approved = await (await ApproveAsync(late.PlanId)).ReadAsync<PlanDetails>();
+        var saved = await RequirementsAsync(late.PlanId);
+        var covered = await (await ApproveAsync(inTime.PlanId)).ReadAsync<PlanDetails>();
+
+        // 26.2 are missing on 1 February: another 27, finished the day before. The late line stays as planned.
+        Assert.Equal([(legs.ItemId, 27m, new DateOnly(2027, 1, 28), new DateOnly(2027, 1, 31))],
+            preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate)));
+        Assert.Equal([(table.ItemId, 10m), (legs.ItemId, 27m), (legs.ItemId, 27m)], approved.Lines.Select(line => (line.ItemId, line.PlannedQuantity)));
+        Assert.Equal((41.2m, 15m, 54m, 0m, new DateOnly(2027, 2, 1)), Components(preview)[legs.ItemId]);
+        Assert.Equal(Components(preview), Components(saved));
+        Assert.Equal(2, covered.Lines.Count); // nothing to add
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-23")]
+    public async Task A_part_the_plan_makes_too_late_is_bought_and_the_saved_requirements_say_so()
+    {
+        var chair = await admin.NewItemAsync(consumable: false);
+        var seat = await admin.NewItemAsync(purchasable: true); // made from March on, bought until then
+        var fabric = await admin.NewItemAsync(manufacturable: false);
+        await ApprovedBomAsync(chair.ItemId, (seat.ItemId, 1m, 0m));
+        await ApprovedBomAsync(seat.ItemId, new DateOnly(2027, 3, 1), (fabric.ItemId, 1m, 0m));
+        await RoutedAsync(chair.ItemId);
+        await RoutedAsync(seat.ItemId);
+        await CountAsync(fabric.ItemId, 100);
+        var plan = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(plan.PlanId, chair.ItemId, 5)).ReadAsync<PlanDetails>(); // seats needed 1 February
+        await (await production.AddPlanLineAsync(plan.PlanId, seat.ItemId, 8, start: new DateOnly(2027, 3, 1), finish: new DateOnly(2027, 3, 5)))
+            .ReadAsync<PlanDetails>();
+
+        await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
+        var saved = await RequirementsAsync(plan.PlanId);
+
+        Assert.Equal(
+            new Dictionary<int, decimal> { [seat.ItemId] = 5m },
+            ((IReadOnlyList<ShortageLine>)Assert.Single(RequisitionCalls(plan.PlanId)).Arguments[1]!).ToDictionary(line => line.ItemId, line => line.Quantity));
+        Assert.Equal((5m, 0m, 8m, 5m, new DateOnly(2027, 2, 1)), Components(saved)[seat.ItemId]);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "MFG-5")]
     public async Task Sub_assembly_line_before_the_plan_period()
     {
