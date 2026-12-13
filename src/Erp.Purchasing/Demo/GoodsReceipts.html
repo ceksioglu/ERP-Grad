@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Goods receipts</title>
+<style>
+:root{color-scheme:dark;--panel:#162637;--line:#344a5b;--muted:#afc2d2;--mint:#78ebc3;--warn:#ffd297}
+*{box-sizing:border-box}body{margin:0;background:#0b1520;color:#edf5fa;font:15px system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px clamp(16px,4vw,44px)}
+.tag{display:flex;justify-content:space-between;color:var(--muted)}
+.hero,.panel{border:1px solid var(--line);border-radius:15px;padding:22px}
+.hero{background:linear-gradient(135deg,#193b4c,#2b3a18);margin:18px 0}.panel{background:var(--panel);margin:14px 0}
+.kicker{color:var(--mint);font-weight:700}h1{margin:5px 0;font-size:clamp(29px,5vw,45px)}h2{font-size:19px;margin-top:0}p{color:var(--muted);line-height:1.5}
+form,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+label{display:grid;gap:6px;font-weight:650}
+select,input{min-height:40px;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#0c1a26;color:inherit}
+td input{min-height:34px;min-width:90px}
+button{margin-top:14px;padding:10px 16px;border:0;border-radius:8px;background:var(--mint);color:#042419;font-weight:800;cursor:pointer}
+button.secondary{background:#2a4356;color:#edf5fa}button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.status{min-height:24px;color:var(--mint)}.status[data-error=true]{color:var(--warn)}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:13px}
+tr.highlight td{background:#1f4a3b}.num{text-align:right}
+code{background:#0c1a26;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--mint)}
+.saved{border:1px solid var(--mint);border-radius:10px;padding:12px 14px;margin-top:12px}
+[hidden]{display:none!important}
+</style>
+<main>
+<div class="tag"><b>ERP Grad · Purchase to Pay</b><span>Development preview</span></div>
+<section class="hero"><div class="kicker">PURCHASING</div><h1>Goods receipts</h1>
+<p>Record a delivery against an approved purchase order. Accepted goods enter stock; rejected goods don't. The receipt then appears in the SQL report below, from the same database.</p></section>
+
+<section class="panel" id="login-panel"><h2>Sign in</h2>
+<form id="login">
+<label>Username<input id="username" required autocomplete="username" value="purchasing"></label>
+<label>Password<input id="password" required type="password" autocomplete="current-password"></label>
+</form>
+<button id="sign-in" form="login">Sign in</button>
+<p>Use a Purchasing or Admin account to record receipts. Any signed-in account can read the report.</p></section>
+
+<section class="panel" id="entry" hidden><h2>New goods receipt</h2>
+<form id="receipt-form">
+<label>Purchase order<select id="order" required></select></label>
+<label>Stock location<select id="location" required></select></label>
+<label>Delivery note (irsaliye) no<input id="delivery-note" required maxlength="50"></label>
+<label>Received on<input id="received-on" type="date" required></label>
+<label>Notes (optional)<input id="notes" maxlength="2000"></label>
+</form>
+<p id="order-info"></p>
+<div class="scroll"><table id="lines-table" hidden>
+<thead><tr><th>Line</th><th>Item</th><th class="num">Ordered</th><th class="num">Received so far</th><th class="num">Open</th><th>Accepted</th><th>Rejected</th><th>Rejection reason</th></tr></thead>
+<tbody id="lines"></tbody></table></div>
+<button id="save" type="submit" form="receipt-form" disabled>Post goods receipt</button>
+<button id="retry" type="button" hidden>Retry the same receipt</button>
+<button id="sign-out" type="button" class="secondary">Sign out</button>
+<p id="notice" class="status" role="status" aria-live="polite"></p>
+<div id="saved" class="saved" hidden></div>
+</section>
+
+<section class="panel" id="report" hidden><h2>Goods receipt report (SQL)</h2>
+<p>Runs <code>database/reports/p2p/goods-receipts.sql</code> through <code>GET /api/goods-receipts/report</code>. The same file runs in psql: <code id="psql">psql -v from= -v to= -v receipt_id= -f database/reports/p2p/goods-receipts.sql</code></p>
+<div class="grid">
+<label>Receipt ID<input id="report-receipt" type="number" min="1"></label>
+<label>Received from<input id="report-from" type="date"></label>
+<label>Received to<input id="report-to" type="date"></label>
+</div>
+<button id="run-report" type="button">Run report</button>
+<button id="clear-report" type="button" class="secondary">Clear filters</button>
+<p id="report-notice" class="status" role="status"></p>
+<div class="scroll"><table id="report-table" hidden>
+<thead><tr><th>Receipt ID</th><th>Receipt no</th><th>Received</th><th>Order</th><th>Supplier</th><th>Location</th><th>Delivery note</th><th>Line</th><th>Item</th><th class="num">Accepted</th><th class="num">Rejected</th><th>Reason</th><th class="num">Stock posted</th><th>Movement</th><th class="num">Billed</th><th class="num">Returned</th><th>Received by</th></tr></thead>
+<tbody id="report-rows"></tbody></table></div>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let token = sessionStorage.getItem("erp.purchasing.token");
+let order = null;          // the chosen order, with its lines
+let pending = null;        // {orderId, body, key} of a receipt whose answer never came
+let highlight = null;      // the receipt ID to mark in the report
+
+const today = () => new Date().toISOString().slice(0, 10);
+const fmt = n => Number(n).toLocaleString("en-US", {maximumFractionDigits: 3});
+const cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text ?? ""; if (cls) td.className = cls; return td; };
+function say(el, text, error = false) { el.textContent = text; el.dataset.error = String(error); }
+
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("Accept", "application/json");
+  if (options.body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", "Bearer " + token);
+  const res = await fetch(path, {...options, headers, cache: "no-store"});
+  if (res.status === 401 && token) { signOut("Your session ended. Sign in again."); throw new Error("Signed out"); }
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = new Error(data?.title || data?.detail || `Request failed (${res.status})`);
+    error.status = res.status; error.code = data?.code; throw error;
+  }
+  return data;
+}
+
+function show(signedIn) {
+  $("login-panel").hidden = signedIn; $("entry").hidden = !signedIn; $("report").hidden = !signedIn;
+}
+
+function signOut(message) {
+  token = null; sessionStorage.removeItem("erp.purchasing.token"); order = null; pending = null;
+  show(false); say($("notice"), ""); if (message) alertLogin(message);
+}
+function alertLogin(message) { const p = $("login-panel").querySelector("p"); p.textContent = message; p.dataset.error = "true"; }
+
+$("login").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("sign-in").disabled = true;
+  try {
+    const result = await api("/api/auth/login", {method: "POST", body: JSON.stringify({userName: $("username").value, password: $("password").value})});
+    token = result.accessToken; sessionStorage.setItem("erp.purchasing.token", token);
+    await start();
+  } catch (err) { alertLogin(err.message); }
+  finally { $("sign-in").disabled = false; }
+});
+$("sign-out").addEventListener("click", () => signOut());
+
+async function start() {
+  show(true);
+  $("received-on").value = today(); $("received-on").max = today();
+  await Promise.all([loadOrders(), loadLocations(), runReport()]);
+}
+
+async function loadOrders(selectId) {
+  const [approved, sent] = await Promise.all([
+    api("/api/purchase-orders?status=APPROVED&pageSize=200"), api("/api/purchase-orders?status=SENT&pageSize=200")]);
+  const orders = [...approved.items, ...sent.items].sort((a, b) => b.orderId - a.orderId);
+  const select = $("order");
+  select.replaceChildren(new Option(orders.length ? "Choose an order" : "No approved or sent orders", ""));
+  for (const o of orders) select.add(new Option(`${o.orderNo} · ${o.supplierName} · ${o.statusLabel}`, o.orderId));
+  if (selectId && orders.some(o => o.orderId === selectId)) select.value = String(selectId);
+  await loadOrder();
+}
+
+async function loadLocations() {
+  const page = await api("/api/stock-locations?pageSize=200");
+  const select = $("location");
+  select.replaceChildren(new Option("Choose a location", ""));
+  for (const l of page.items) select.add(new Option(`${l.locationCode} · ${l.locationName}`, l.locationId));
+}
+
+async function loadOrder() {
+  const id = Number($("order").value);
+  order = null; $("lines").replaceChildren(); $("lines-table").hidden = true; $("order-info").textContent = "";
+  if (id) {
+    order = await api(`/api/purchase-orders/${id}`);
+    $("order-info").textContent = `${order.orderNo}: ${order.supplierName}, ordered ${order.orderedOn}, expected ${order.expectedOn}. Receipts can't be dated before the order date.`;
+    $("received-on").min = order.orderedOn;
+    for (const line of order.lines) {
+      const tr = document.createElement("tr"); tr.dataset.orderLineId = line.orderLineId;
+      tr.append(cell(line.lineNo), cell(`${line.itemCode} · ${line.itemName}`), cell(fmt(line.quantity), "num"),
+        cell(fmt(line.receivedQuantity), "num"), cell(fmt(line.openQuantity), "num"));
+      const accepted = Object.assign(document.createElement("input"), {type: "number", min: "0", step: "any", value: line.openQuantity > 0 ? line.openQuantity : 0, className: "accepted"});
+      const rejected = Object.assign(document.createElement("input"), {type: "number", min: "0", step: "any", value: 0, className: "rejected"});
+      const reason = Object.assign(document.createElement("input"), {maxLength: 1000, className: "reason", placeholder: "Required if any are rejected"});
+      for (const input of [accepted, rejected, reason]) input.addEventListener("input", () => { pending = null; $("retry").hidden = true; update(); });
+      for (const input of [accepted, rejected, reason]) { const td = document.createElement("td"); td.append(input); tr.append(td); }
+      $("lines").append(tr);
+    }
+    $("lines-table").hidden = order.lines.length === 0;
+  }
+  update();
+}
+
+function receiptLines() {
+  return [...$("lines").children].map(tr => ({
+    orderLineId: Number(tr.dataset.orderLineId),
+    acceptedQuantity: Number(tr.querySelector(".accepted").value || 0),
+    rejectedQuantity: Number(tr.querySelector(".rejected").value || 0),
+    rejectionReason: tr.querySelector(".reason").value.trim() || null,
+  })).filter(l => l.acceptedQuantity > 0 || l.rejectedQuantity > 0);
+}
+
+function update() {
+  const ready = order && $("location").value && $("delivery-note").value.trim() && $("received-on").value && receiptLines().length > 0;
+  $("save").disabled = !ready || pending !== null;
+}
+for (const id of ["location", "delivery-note", "received-on", "notes"]) $(id).addEventListener("input", () => { pending = null; $("retry").hidden = true; update(); });
+$("order").addEventListener("change", () => { pending = null; $("retry").hidden = true; loadOrder().catch(err => say($("notice"), err.message, true)); });
+
+$("receipt-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = {
+    locationId: Number($("location").value), deliveryNoteNo: $("delivery-note").value.trim(), receivedOn: $("received-on").value,
+    notes: $("notes").value.trim() || null, lines: receiptLines(),
+  };
+  // One key per receipt: a retry after a lost answer sends the same key, so the API posts the receipt only once.
+  await post({orderId: order.orderId, body, key: crypto.randomUUID()});
+});
+$("retry").addEventListener("click", () => pending && post(pending));
+
+async function post(attempt) {
+  $("save").disabled = true; $("retry").hidden = true; $("saved").hidden = true;
+  say($("notice"), "Posting the receipt…");
+  try {
+    const receipt = await api(`/api/purchase-orders/${attempt.orderId}/receipts`,
+      {method: "POST", body: JSON.stringify(attempt.body), headers: {"Idempotency-Key": attempt.key}});
+    pending = null;
+    say($("notice"), `Posted ${receipt.receiptNo}. Order ${receipt.orderNo} is now ${receipt.orderStatusLabel}.`);
+    showSaved(receipt);
+    $("delivery-note").value = ""; $("notes").value = "";
+    highlight = receipt.receiptId;
+    $("report-receipt").value = receipt.receiptId; $("report-from").value = ""; $("report-to").value = "";
+    await Promise.all([loadOrders(attempt.orderId), runReport()]);
+  } catch (err) {
+    if (err.status) { pending = null; say($("notice"), err.message, true); }
+    else { pending = attempt; $("retry").hidden = false; say($("notice"), "No answer from the server. Retry: the same receipt won't be posted twice.", true); }
+    update();
+  }
+}
+
+function showSaved(receipt) {
+  const box = $("saved"); box.hidden = false; box.replaceChildren();
+  const title = document.createElement("strong");
+  title.textContent = `Receipt ID ${receipt.receiptId} · ${receipt.receiptNo}`;
+  const detail = document.createElement("p");
+  detail.textContent = receipt.lines.map(l => `${l.itemCode}: accepted ${fmt(l.acceptedQuantity)}, rejected ${fmt(l.rejectedQuantity)}` +
+    (l.movementId ? `, stock movement ${l.movementId}` : ", no stock movement")).join("; ");
+  const psql = document.createElement("code");
+  psql.textContent = `psql -v from= -v to= -v receipt_id=${receipt.receiptId} -f database/reports/p2p/goods-receipts.sql`;
+  box.append(title, detail, psql);
+}
+
+async function runReport() {
+  const params = new URLSearchParams();
+  const receiptId = $("report-receipt").value, from = $("report-from").value, to = $("report-to").value;
+  if (receiptId) params.set("receiptId", receiptId);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  $("psql").textContent = `psql -v from=${from} -v to=${to} -v receipt_id=${receiptId} -f database/reports/p2p/goods-receipts.sql`;
+  say($("report-notice"), "Running the report…");
+  try {
+    const rows = await api("/api/goods-receipts/report?" + params);
+    const body = $("report-rows"); body.replaceChildren();
+    for (const r of rows) {
+      const tr = document.createElement("tr");
+      if (r.receiptId === highlight) tr.className = "highlight";
+      tr.append(cell(r.receiptId), cell(r.receiptNo), cell(r.receivedOn), cell(`${r.orderNo} (${r.orderStatus})`), cell(r.supplierName),
+        cell(r.locationCode), cell(r.deliveryNoteNo), cell(r.lineNo), cell(r.itemCode), cell(fmt(r.acceptedQuantity), "num"),
+        cell(fmt(r.rejectedQuantity), "num"), cell(r.rejectionReason), cell(fmt(r.stockQuantityPosted), "num"), cell(r.movementId),
+        cell(fmt(r.billedQuantity), "num"), cell(fmt(r.returnedQuantity), "num"), cell(r.receivedBy));
+      body.append(tr);
+    }
+    $("report-table").hidden = rows.length === 0;
+    say($("report-notice"), rows.length ? `${rows.length} receipt line${rows.length === 1 ? "" : "s"}.` : "No receipts match these filters.");
+  } catch (err) { say($("report-notice"), err.message, true); }
+}
+$("run-report").addEventListener("click", () => { highlight = Number($("report-receipt").value) || highlight; runReport(); });
+$("clear-report").addEventListener("click", () => { for (const id of ["report-receipt", "report-from", "report-to"]) $(id).value = ""; runReport(); });
+
+if (token) start().catch(() => signOut());
+</script>
