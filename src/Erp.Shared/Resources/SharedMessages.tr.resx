@@ -22,6 +22,7 @@
   <data name="idempotency_key_not_supported" xml:space="preserve"><value>Bu istek parola içerdiği için Idempotency-Key başlığı almaz.</value></data>
   <data name="posting_date_in_future" xml:space="preserve"><value>{0} ileri bir tarih. Kaydı, gerçekleştiği gün veya sonrasında girin.</value></data>
   <data name="fractional_quantity" xml:space="preserve"><value>{0} tam birimle sayılır ({1}), bu yüzden miktar {2} olamaz.</value></data>
+  <data name="quantity_too_precise" xml:space="preserve"><value>{0} miktarı en fazla {1} ondalık basamaklı olabilir, bu yüzden miktar {2} olamaz.</value></data>
   <data name="record_is_final" xml:space="preserve"><value>Bu kayıt kesinleşmiştir; değiştirilemez veya silinemez. Bunun yerine ters kayıt girin.</value></data>
   <data name="already_exists" xml:space="preserve"><value>Bu değerlere sahip bir kayıt zaten var.</value></data>
   <data name="invalid_reference" xml:space="preserve"><value>İstek, var olmayan ya da hâlâ kullanılan bir kayda başvuruyor.</value></data>
