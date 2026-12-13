@@ -4,7 +4,7 @@
 <title>ERP Grad | HR assignments</title>
 <style>
 :root{color-scheme:dark;--panel:#162637;--line:#344a5b;--muted:#afc2d2;--mint:#78ebc3}*{box-sizing:border-box}body{margin:0;background:#0b1520;color:#edf5fa;font:15px system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:28px clamp(16px,4vw,44px)}.tag,.muted,p{color:var(--muted)}.tag{display:flex;justify-content:space-between}.hero,.panel{border:1px solid var(--line);border-radius:15px;padding:22px}.hero{background:linear-gradient(135deg,#193b4c,#18392d);margin:18px 0}.panel{background:var(--panel);margin:14px 0}.kicker,strong{color:var(--mint)}h1{margin:5px 0;font-size:clamp(29px,5vw,45px)}h2{font-size:19px;margin-top:0}p{line-height:1.5}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}label{display:grid;gap:6px;font-weight:650}select,input{min-height:43px;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#0c1a26;color:inherit}button{margin-top:14px;padding:10px 16px;border:0;border-radius:8px;background:var(--mint);color:#042419;font-weight:800;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}:focus-visible{outline:2px solid var(--mint);outline-offset:3px}#notice{min-height:24px;color:var(--mint)}#notice[data-error=true]{color:#ffd297}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}th,td{padding:11px 9px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:13px}
-[hidden]{display:none!important} #login-panel{max-width:640px}</style>
+[hidden]{display:none!important} .report-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.report-controls button{margin:0}.report-controls label{max-width:400px}.status{min-height:24px;color:var(--mint)}.status[data-error=true]{color:#ffd297} #login-panel{max-width:640px}</style>
 <main>
 <div class="tag"><b>ERP Grad · Hire to Retire</b><span>Development preview</span></div>
 <section class="hero"><div class="kicker">EMPLOYEE MANAGEMENT</div><h1>Assignments and history</h1><p>Save a new assignment without removing the employee’s previous assignment.</p></section>
@@ -18,27 +18,66 @@
 <label>Position<select id="position" required></select></label>
 <label>Supervisor (optional)<select id="manager"></select></label>
 <label>Start date<input id="day" type="date" required></label>
-</form><button id="save" form="form" disabled>Save assignment</button>
+</form>
+<button id="save" form="form" disabled>Save assignment</button>
+<button id="retry" type="button" hidden>Retry the same save</button>
 <button id="sign-out" type="button">Sign out</button></section>
 <p id="notice" role="status" aria-live="polite">Sign in with an HR or Admin account to start.</p>
-<section class="panel" id="report" hidden><h2 id="history-title">Assignment history</h2><p id="empty">No assignments for this employee.</p><div class="scroll"><table id="tab" hidden><thead><tr><th scope="col">Status</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Supervisor</th><th scope="col">Start date</th><th scope="col">End date (inclusive)</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="panel" id="report" hidden><h2 id="history-title">Assignment history</h2>
+<div class="report-controls">
+<label>Employee history<select id="history-employee"></select></label>
+<button id="refresh-history" type="button">Refresh history</button>
+</div>
+<p id="report-notice" class="status" role="status"></p><p id="empty" hidden>No assignments for this employee.</p><div class="scroll"><table id="tab" hidden><thead><tr><th scope="col">Status</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Supervisor</th><th scope="col">Start date</th><th scope="col">End date (inclusive)</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let token=null, model=null, loginVersion=0, reportVersion=0, busy=false;
-function notice(message,error=false){$("notice").textContent=message;$("notice").dataset.error=String(error)}
-function signedOut(){loginVersion++;reportVersion++;token=null;model=null;$("login-panel").hidden=false;$("entry").hidden=true;$("report").hidden=true;$("save").disabled=true;$("rows").replaceChildren()}
+let token=null, model=null, supervisors=[], pending=null;
+let loginVersion=0, reportVersion=0, optionsVersion=0;
+let busy=false, optionsReady=false;
+function notice(message,error=false,id="notice"){
+ const item=$(id);
+ item.textContent=message;
+ item.dataset.error=String(error);
+}
+function syncControls(){
+ const frozen=busy||Boolean(pending);
+ for(const field of $("form").elements)field.disabled=frozen;
+ $("manager").disabled=frozen||!optionsReady;
+ $("save").disabled=!token||frozen||!optionsReady||!$("employee").value||!$("department").value||!$("position").value;
+ $("sign-out").disabled=busy;
+ $("retry").hidden=!pending;
+ $("retry").disabled=busy||!token;
+ $("refresh-history").disabled=!token||!$("history-employee").value;
+}
+function signedOut(){
+ loginVersion++;reportVersion++;optionsVersion++;
+ token=null;model=null;supervisors=[];pending=null;optionsReady=false;
+ $("login-panel").hidden=false;$("entry").hidden=true;$("report").hidden=true;
+ $("rows").replaceChildren();
+ for(const id of ["employee","department","position","manager","history-employee"])$(id).replaceChildren();
+ notice("",false,"report-notice");syncControls();
+}
+class HttpError extends Error{
+ constructor(status,message){super(message);this.status=status;}
+}
 async function request(path,options={},requiresLogin=true){
+ const version=loginVersion;
  const headers=new Headers(options.headers);
  headers.set("Accept-Language","en");
- if(requiresLogin && token)headers.set("Authorization","Bearer "+token);
+ if(requiresLogin&&token)headers.set("Authorization","Bearer "+token);
  const res=await fetch(path,{...options,headers,cache:"no-store"});
- const body=await res.json().catch(()=>({}));
+ const body=await res.json().catch(()=>null);
  if(!res.ok){
-   if(requiresLogin && res.status===401)signedOut();
-   throw new Error(body.title || (res.status===403?"This screen requires an HR or Admin account.":"The request could not be completed."));
+   if(requiresLogin&&res.status===401&&version===loginVersion){
+     const interrupted=pending||busy;
+     signedOut();
+     notice(interrupted?"Your session ended. Sign in and check history before saving again.":"Your session ended. Sign in again.",true);
+   }
+   throw new HttpError(res.status,body?.title||(res.status===403?"This screen requires an HR or Admin account.":"The request could not be completed."));
  }
+ if(body===null)throw new Error("The server response could not be read.");
  return body;
 }
 function options(id,list,optional=false){
@@ -48,31 +87,68 @@ function options(id,list,optional=false){
  for(const row of list)select.add(new Option(row.label+" · "+row.code,String(row.id)));
  if([...select.options].some(row=>row.value===previous))select.value=previous;
 }
+function assignableEmployee(){
+ return model?.employees.find(row=>row.id===Number($("employee").value));
+}
+function updateStartDate(){
+ $("day").min=assignableEmployee()?.hiredOn??"";
+ if($("day").min&&$("day").value<$("day").min)$("day").value=$("day").min;
+}
+function showSupervisors(){
+ const worker=assignableEmployee();
+ options("manager",supervisors.filter(row=>row.employeeId!==worker?.id),true);
+}
 async function optionsRefresh(initial=false){
- const version=loginVersion;
- const next=await request("/api/hr/assignments/options");
- if(version!==loginVersion)return;
- model=next;
- options("employee",next.employees);options("department",next.departments);options("position",next.positions);options("manager",next.supervisors,true);
- $("day").max=next.today;if(initial)$("day").value=next.today;
- $("save").disabled=!next.employees.length || !next.departments.length || !next.positions.length;
+ const version=loginVersion,seq=++optionsVersion,day=initial?"":$("day").value;
+ optionsReady=false;syncControls();
+ if(!initial&&(!day||!$("day").validity.valid))return;
+ try{
+   const suffix=day?"?startsOn="+encodeURIComponent(day):"";
+   const next=await request("/api/hr/assignments/options"+suffix);
+   if(version!==loginVersion||seq!==optionsVersion)return;
+   model=next;
+   options("employee",next.employees);
+   options("department",next.departments);
+   options("position",next.positions);
+   options("history-employee",next.historyEmployees);
+   $("day").max=next.today;
+   if(initial)$("day").value=next.today;
+   updateStartDate();
+   if($("day").value!==(initial?next.today:day))return optionsRefresh();
+   supervisors=next.supervisors;showSupervisors();optionsReady=true;
+ }catch(error){
+   if(version!==loginVersion||seq!==optionsVersion)return;
+   throw error;
+ }finally{
+   if(version===loginVersion&&seq===optionsVersion)syncControls();
+ }
 }
 async function history(){
- const version=++reportVersion,id=Number($("employee").value),e=model?.employees.find(row=>row.id===id);
- $("history-title").textContent=e?"Assignment history · "+e.label:"Assignment history";
+ const version=loginVersion,seq=++reportVersion;
+ const id=Number($("history-employee").value);
+ const employee=model?.historyEmployees.find(row=>row.id===id);
+ $("history-title").textContent=employee?"Assignment history · "+employee.label:"Assignment history";
  $("rows").replaceChildren();$("tab").hidden=true;$("empty").hidden=true;
- if(!e){$("empty").hidden=false;return;}
- $("day").min=e.hiredOn;
- const list=await request("/api/hr/assignments/history/"+id);
- if(version!==reportVersion)return;
- $("empty").hidden=Boolean(list.length);$("tab").hidden=!list.length;
- $("rows").replaceChildren(...list.map(item=>{
-   const row=document.createElement("tr");
-   for(const value of [item.endsOn?"Closed":"Current",item.department,item.position,item.supervisor??"No supervisor",item.startsOn,item.endsOn??"Open"]){
-     const cell=document.createElement("td");cell.textContent=value;row.append(cell);
-   }
-   return row;
- }));
+ notice("",false,"report-notice");
+ if(!employee)return false;
+ notice("Loading history…",false,"report-notice");
+ try{
+   const list=await request("/api/hr/assignments/history/"+id);
+   if(version!==loginVersion||seq!==reportVersion)return false;
+   $("rows").replaceChildren(...list.map(item=>{
+     const row=document.createElement("tr");
+     for(const value of [item.endsOn?"Closed":"Current",item.department,item.position,item.supervisor??"No supervisor",item.startsOn,item.endsOn??"Open"]){
+       const cell=document.createElement("td");cell.textContent=value;row.append(cell);
+     }
+     return row;
+   }));
+   $("empty").hidden=Boolean(list.length);$("tab").hidden=!list.length;
+   notice("",false,"report-notice");
+   return true;
+ }catch(error){
+   if(version===loginVersion&&seq===reportVersion)notice("History could not load. Select Refresh history to try again.",true,"report-notice");
+   return false;
+ }
 }
 $("login").onsubmit=async event=>{
  event.preventDefault();$("sign-in").disabled=true;
@@ -80,26 +156,83 @@ $("login").onsubmit=async event=>{
  $("password").value="";
  try{
    const response=await request("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({userName:$("username").value,password})},false);
+   if(!response.accessToken)throw new Error("The sign-in response did not contain a session.");
    token=response.accessToken;
-   await optionsRefresh(true);await history();
+   const version=loginVersion;
+   await optionsRefresh(true);
+   if(version!==loginVersion){notice("Your session ended. Sign in again.",true);return;}
+   if(model.historyEmployees.some(row=>String(row.id)===$("employee").value))$("history-employee").value=$("employee").value;
    $("login-panel").hidden=true;$("entry").hidden=false;$("report").hidden=false;
-   notice("Ready. Assignment history comes from PostgreSQL.");
+   notice("Ready. Assignment history comes from PostgreSQL.");syncControls();
+   await history();
+   if(version!==loginVersion)notice("Your session ended. Sign in again.",true);
  }catch(error){signedOut();notice(error.message,true);}
  finally{$("sign-in").disabled=false;}
 };
-$("sign-out").onclick=()=>{signedOut();notice("Signed out.")};
-$("employee").onchange=()=>history().catch(error=>notice(error.message,true));
-$("form").onsubmit=async event=>{
- event.preventDefault();if(busy||!token)return;
- const requestBody={employeeId:Number($("employee").value),departmentId:Number($("department").value),positionId:Number($("position").value),supervisorAssignmentId:$("manager").value?Number($("manager").value):null,startsOn:$("day").value};
- busy=true;$("save").disabled=true;$("sign-out").disabled=true;
- for(const input of $("form").elements)input.disabled=true;
- try{
-   await request("/api/hr/assignments",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},body:JSON.stringify(requestBody)});
-   try{await optionsRefresh();await history();notice("Assignment saved. The previous assignment remains in history.");}
-   catch(error){notice("Assignment saved, but history could not refresh. Reload before submitting again.",true);}
- }catch(error){notice(error.message+" Check history before retrying if the connection was interrupted.",true);}
- finally{busy=false;$("sign-out").disabled=false;for(const input of $("form").elements)input.disabled=false;$("save").disabled=!token||!model?.employees.length||!model?.departments.length||!model?.positions.length;}
+$("sign-out").onclick=()=>{
+ if(pending&&!window.confirm("This save has not been confirmed. Signing out will disable safe retry. After signing in again, check its history before entering another assignment."))return;
+ signedOut();notice("Signed out.");
 };
+$("employee").onchange=()=>{
+ const before=$("day").value;
+ updateStartDate();
+ if(before!==$("day").value)refreshSupervisorOptions();
+ else showSupervisors();
+};
+function refreshSupervisorOptions(){
+ optionsRefresh().catch(error=>notice(error.message,true));
+}
+$("day").onchange=refreshSupervisorOptions;
+$("history-employee").onchange=()=>void history();
+$("refresh-history").onclick=()=>void history();
+
+async function submit(attempt){
+ if(busy||!token||attempt.version!==loginVersion)return;
+ busy=true;syncControls();
+ try{
+   let saved;
+   try{
+     saved=await request("/api/hr/assignments",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":attempt.key},body:attempt.body});
+     if(!Number.isInteger(saved.assignmentId)||saved.employeeId!==attempt.employeeId)throw new Error("The save response could not be verified.");
+   }catch(error){
+     if(attempt.version!==loginVersion){
+       notice("Your session ended before the save was confirmed. Sign in and check history before saving again.",true);
+       return;
+     }
+     const uncertain=!(error instanceof HttpError)||error.status>=500||[408,425,429].includes(error.status);
+     pending=uncertain?attempt:null;
+     notice(uncertain?"Save not confirmed. Use Retry the same save to send exactly the same request, or check its history.":error.message,true);
+     if(uncertain&&model.historyEmployees.some(row=>row.id===attempt.employeeId)){
+       $("history-employee").value=String(attempt.employeeId);
+       void history();
+     }
+     return;
+   }
+   if(attempt.version!==loginVersion)return;
+   pending=null;
+   const receipt="Assignment saved (#"+saved.assignmentId+").";
+   notice(receipt);
+   let refreshedOptions=true;
+   try{await optionsRefresh();}catch{refreshedOptions=false;}
+   if(attempt.version!==loginVersion){notice(receipt+" Sign in again to view its history.");return;}
+   $("history-employee").value=String(saved.employeeId);
+   const loaded=await history();
+   if(attempt.version!==loginVersion){notice(receipt+" Sign in again to view its history.");return;}
+   if(!refreshedOptions){
+     notice(receipt+" Entry options could not refresh. Re-select the date or sign in again before entering another assignment.",true);
+   }else if(!loaded&&$("history-employee").value===String(saved.employeeId)){
+     notice(receipt+" History did not refresh; use Refresh history instead of saving again.");
+   }else{
+     notice(receipt+" The previous assignment remains in history.");
+   }
+ }finally{busy=false;syncControls();}
+}
+$("form").onsubmit=event=>{
+ event.preventDefault();if(busy||!token||pending||!optionsReady||!$("form").checkValidity())return;
+ const employeeId=Number($("employee").value);
+ const body=JSON.stringify({employeeId,departmentId:Number($("department").value),positionId:Number($("position").value),supervisorAssignmentId:$("manager").value?Number($("manager").value):null,startsOn:$("day").value});
+ void submit({version:loginVersion,key:crypto.randomUUID(),body,employeeId});
+};
+$("retry").onclick=()=>{if(pending)void submit(pending);};
 </script>
 </html>

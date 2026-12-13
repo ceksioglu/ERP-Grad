@@ -10,10 +10,16 @@ public sealed class AssignmentTests(ErpApi api) : IClassFixture<ErpApi>
     private readonly HttpClient hr = api.LoginAs(ErpRoles.HR);
     private const string Path = "/api/hr/assignments";
 
+    private async Task<AssignmentOptions> OptionsAsync(DateOnly? day = null)
+    {
+        var suffix = day is DateOnly date ? FormattableString.Invariant($"?startsOn={date:yyyy-MM-dd}") : "";
+        return await (await hr.GetAsync(Path + "/options" + suffix, TestContext.Current.CancellationToken))
+            .ReadAsync<AssignmentOptions>();
+    }
+
     private async Task<AssignmentRequest> RequestAsync()
     {
-        var options = await (await hr.GetAsync(Path + "/options", TestContext.Current.CancellationToken))
-            .ReadAsync<AssignmentOptions>();
+        var options = await OptionsAsync();
         // The integration class shares one DB, so each test owns its employee and prior assignment.
         var department = options.Departments.First().Id;
         var position = options.Positions.First().Id;
@@ -72,10 +78,16 @@ public sealed class AssignmentTests(ErpApi api) : IClassFixture<ErpApi>
         var before = await HistoryAsync(request.EmployeeId);
         await (await hr.PostWithKeyAsync(Path, request with { StartsOn = request.StartsOn!.Value.AddDays(1) }))
             .AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_employee_date");
-        await api.QueryAsync<int>("UPDATE core.department SET is_active = FALSE WHERE department_id = $1 RETURNING department_id", request.DepartmentId);
-        await (await hr.PostWithKeyAsync(Path, request))
+        var inactiveDepartment = await api.QueryAsync<int>(
+            """
+            INSERT INTO core.department (department_code, department_name, is_active)
+            VALUES ($1, $2, FALSE) RETURNING department_id
+            """,
+            $"HR-{Guid.NewGuid():N}"[..10], $"HR inactive test {Guid.NewGuid():N}");
+        await (await hr.PostWithKeyAsync(Path, request with { DepartmentId = inactiveDepartment }))
             .AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_inactive_selection");
         Assert.Equal(before.ToArray(), (await HistoryAsync(request.EmployeeId)).ToArray());
+        await api.AssertConsistentAsync();
     }
 
     [Fact]
@@ -87,6 +99,98 @@ public sealed class AssignmentTests(ErpApi api) : IClassFixture<ErpApi>
         var response = await hr.PostWithKeyAsync(Path, request with { SupervisorAssignmentId = old.AssignmentId });
         await response.AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_supervisor_cycle");
         Assert.Single(await HistoryAsync(request.EmployeeId), row => row.EndsOn is null);
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-10")]
+    public async Task Accepts_a_supervisor_covering_the_start_date_and_reports_the_labels()
+    {
+        var manager = await RequestAsync();
+        var report = await RequestAsync();
+        var options = await OptionsAsync(report.StartsOn!.Value);
+        var supervisor = Assert.Single(options.Supervisors, option => option.EmployeeId == manager.EmployeeId);
+        var response = await hr.PostWithKeyAsync(Path, report with { SupervisorAssignmentId = supervisor.Id });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var history = Assert.Single(await HistoryAsync(report.EmployeeId), row => row.EndsOn is null);
+        Assert.Equal(supervisor.Label, history.Supervisor);
+        Assert.Equal(options.Departments.Single(x => x.Id == report.DepartmentId).Label, history.Department);
+        Assert.Equal(options.Positions.Single(x => x.Id == report.PositionId).Label, history.Position);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-10")]
+    public async Task Past_options_include_former_supervisor_only_in_their_recorded_period()
+    {
+        var manager = await RequestAsync();
+        var report = await RequestAsync();
+        var managerExit = manager.StartsOn!.Value.AddDays(-5);
+        var managerRow = Assert.Single(await HistoryAsync(manager.EmployeeId));
+        await api.QueryAsync<int>(
+            """
+            WITH closed_assignment AS (
+                UPDATE hr.assignment SET ends_on = $1 WHERE assignment_id = $2 RETURNING employment_id
+            ), closed_employment AS (
+                UPDATE hr.employment SET status = 'TERMINATED', left_on = $1, leaving_reason = 'RESIGNED'
+                WHERE employment_id IN (SELECT employment_id FROM closed_assignment) RETURNING employee_id
+            )
+            UPDATE core.employee SET is_active = FALSE
+            WHERE employee_id IN (SELECT employee_id FROM closed_employment) RETURNING employee_id
+            """, managerExit, managerRow.AssignmentId);
+        var today = await OptionsAsync();
+        Assert.DoesNotContain(today.Employees, option => option.Id == manager.EmployeeId);
+        Assert.Contains(today.HistoryEmployees, option => option.Id == manager.EmployeeId);
+        Assert.DoesNotContain(today.Supervisors, option => option.Id == managerRow.AssignmentId);
+
+        var backdated = await OptionsAsync(managerExit);
+        var supervisor = Assert.Single(backdated.Supervisors, option => option.Id == managerRow.AssignmentId);
+        Assert.Equal(manager.EmployeeId, supervisor.EmployeeId);
+        var response = await hr.PostWithKeyAsync(Path, report with
+        { StartsOn = managerExit, SupervisorAssignmentId = managerRow.AssignmentId });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(supervisor.Label, Assert.Single(await HistoryAsync(report.EmployeeId), x => x.EndsOn is null).Supervisor);
+        await (await hr.PostWithKeyAsync(Path, report with { SupervisorAssignmentId = managerRow.AssignmentId }))
+            .AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_supervisor_date");
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-10")]
+    public async Task Rejects_an_indirect_chain_back_to_the_same_employee()
+    {
+        var a = await RequestAsync();
+        var b = await RequestAsync();
+        var openA = Assert.Single(await HistoryAsync(a.EmployeeId));
+        var date = b.StartsOn!.Value.AddDays(-5);
+        var saveB = await hr.PostWithKeyAsync(Path, b with { StartsOn = date, SupervisorAssignmentId = openA.AssignmentId });
+        Assert.Equal(HttpStatusCode.Created, saveB.StatusCode);
+        var savedB = await saveB.ReadAsync<AssignmentSaved>();
+        await (await hr.PostWithKeyAsync(Path, a with { SupervisorAssignmentId = savedB.AssignmentId }))
+            .AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_supervisor_cycle");
+        Assert.Equal(openA, Assert.Single(await HistoryAsync(a.EmployeeId)));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-10")]
+    public async Task Manager_transfer_cannot_break_a_report_start_but_can_follow_it()
+    {
+        var manager = await RequestAsync();
+        var report = await RequestAsync();
+        var oldManagerRow = Assert.Single(await HistoryAsync(manager.EmployeeId));
+        var reportStart = report.StartsOn!.Value.AddDays(-4);
+        var savedReport = await hr.PostWithKeyAsync(Path,
+            report with { StartsOn = reportStart, SupervisorAssignmentId = oldManagerRow.AssignmentId });
+        Assert.Equal(HttpStatusCode.Created, savedReport.StatusCode);
+        await (await hr.PostWithKeyAsync(Path, manager with { StartsOn = reportStart }))
+            .AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_supervisor_period_in_use");
+        Assert.Equal(oldManagerRow, Assert.Single(await HistoryAsync(manager.EmployeeId)));
+
+        var validTransfer = await hr.PostWithKeyAsync(Path, manager with { StartsOn = reportStart.AddDays(1) });
+        Assert.Equal(HttpStatusCode.Created, validTransfer.StatusCode);
+        Assert.Equal(reportStart, (await HistoryAsync(manager.EmployeeId)).Single(row => row.AssignmentId == oldManagerRow.AssignmentId).EndsOn);
+        Assert.NotNull(Assert.Single(await HistoryAsync(report.EmployeeId), row => row.EndsOn is null).Supervisor);
+        await api.AssertConsistentAsync();
     }
 
     [Fact]

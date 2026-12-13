@@ -29,9 +29,32 @@ Every "Backend" rule starting with HR (HR-9 is already covered by the foundation
 
 In a development environment, open `/hr/assignments` and sign in with a development HR or Admin account. Use a disposable database for the demo. The original assignment/trace layout now calls the same-origin .NET API, not the Python demo database. No salaries are queried or displayed.
 
-- `GET /api/hr/assignments/options`: active employees, departments and positions, with available supervisor assignments.
+- `GET /api/hr/assignments/options?startsOn=YYYY-MM-DD`: active employees, departments and positions for data entry, supervisors available on the selected date (today if omitted), and a separate history list that includes former employees.
 - `POST /api/hr/assignments`: create an assignment with an Idempotency-Key; the prior row ends the previous day. Validates dates, active employee/department/position and supervision, in one transaction.
 - `GET /api/hr/assignments/history/{employeeId}`: SQL-backed history of all assignment periods for that employee, newest first. This is the HR report for this slice.
+
+### Rehearse the English preview locally
+
+Use the exact revision under review, the .NET 10 SDK and a fresh Docker Compose project with no real employee data. From the repository root in Bash, run:
+
+```bash
+demo_project="erp-hr-jury-$(date +%s)"
+export ERP_DB_PORT=55433
+docker compose -p "$demo_project" up -d --wait db
+export ConnectionStrings__Erp="Host=127.0.0.1;Port=${ERP_DB_PORT};Database=erp;Username=erp;Password=erp_local"
+ERP_DB_CONNECTION="$ConnectionStrings__Erp" dotnet run --project src/Erp.Migrator -- --seed
+(
+  read -r -s -p "Rehearsal-only password (8+ characters, upper/lowercase and a digit): " DevelopmentUsers__Password
+  printf '\n'
+  export DevelopmentUsers__Password
+  export Jwt__SigningKey="$(openssl rand -hex 48)"
+  ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/Erp.Api --no-launch-profile -- --urls http://127.0.0.1:55840
+)
+```
+
+If either port is busy, choose a free local port and use it consistently. The example sets API credentials only for the rehearsal process; it does not overwrite existing user secrets. Open `http://127.0.0.1:55840/hr/assignments` on the same computer and sign in as `hr` with the rehearsal password. Use a sample employee with a current assignment that started before today. Pick a new department and position, use today's date, and save. The selected employee's history should show the new assignment and the previous assignment ending yesterday. Use **Refresh history** to re-read without writing; the history selector may also include former employees. If a save outcome is unknown, retry the same save only while still signed in to the same session. After a sign-out or reload, check history before submitting again.
+
+Stop the API with Ctrl+C, then run `docker compose -p "$demo_project" down -v` in the same shell to remove only the rehearsal project. This is a standalone Development preview, not proof of an integrated jury build.
 
 Physical relationship map (see [shared dictionary](../../database/docs/data-dictionary.md#hr) for columns):
 

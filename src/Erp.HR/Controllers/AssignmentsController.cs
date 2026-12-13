@@ -13,9 +13,9 @@ namespace Erp.HR.Controllers;
 [Route("api/hr/assignments")]
 public sealed class AssignmentsController(ICommandRunner commands, AssignmentQueries queries) : ControllerBase
 {
-    /// <summary>Active employees, departments, positions and supervisor assignments for HR data entry.</summary>
+    /// <summary>Active assignment choices, supervisors covering the start date, and employee history choices.</summary>
     [HttpGet("options")]
-    public Task<AssignmentOptions> Options(CancellationToken ct) => queries.OptionsAsync(ct);
+    public Task<AssignmentOptions> Options([FromQuery] DateOnly? startsOn, CancellationToken ct) => queries.OptionsAsync(startsOn, ct);
 
     /// <summary>Assignment history for one employee, including closed periods and their supervisors.</summary>
     [HttpGet("history/{employeeId:int}")]

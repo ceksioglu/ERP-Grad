@@ -10,4 +10,5 @@
   <data name="hr_assignment_date_order" xml:space="preserve"><value>Yeni başlangıç mevcut atama tarihlerinden sonra olmalıdır.</value></data>
   <data name="hr_assignment_supervisor_date" xml:space="preserve"><value>Başlangıç tarihinde geçerli ataması olan bir yönetici seçin.</value></data>
   <data name="hr_assignment_supervisor_cycle" xml:space="preserve"><value>Çalışan kendisinin doğrudan veya dolaylı yöneticisi olamaz.</value></data>
+  <data name="hr_assignment_supervisor_period_in_use" xml:space="preserve"><value>Bu transfer, bağlı bir atamanın başlangıcından önce yönetici atamasını sonlandırır. Daha ileri bir başlangıç tarihi seçin.</value></data>
 </root>

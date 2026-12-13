@@ -16,10 +16,11 @@ public sealed record AssignmentRequest(
 
 public sealed record AssignmentSaved(int AssignmentId, int EmployeeId, DateOnly StartsOn);
 public sealed record AssignmentOption(int Id, string Label, string Code);
+public sealed record SupervisorOption(int Id, string Label, string Code, int EmployeeId);
 public sealed record EmployeeOption(int Id, string Label, string Code, DateOnly HiredOn);
 public sealed record AssignmentOptions(DateOnly Today, IReadOnlyList<EmployeeOption> Employees,
     IReadOnlyList<AssignmentOption> Departments, IReadOnlyList<AssignmentOption> Positions,
-    IReadOnlyList<AssignmentOption> Supervisors);
+    IReadOnlyList<SupervisorOption> Supervisors, IReadOnlyList<AssignmentOption> HistoryEmployees);
 public sealed record AssignmentHistoryRow(int AssignmentId, string Department, string Position, string? Supervisor,
     DateOnly StartsOn, DateOnly? EndsOn);
 
@@ -60,8 +61,14 @@ internal sealed class SaveAssignmentHandler(HRDbContext db, TimeProvider time) :
         if (await rows.AnyAsync(a => a.StartsOn >= day || a.EndsOn >= day, ct))
             throw new ErpException(HrErrors.DateOrder);
 
+        var openRows = rows.Where(a => a.EndsOn == null);
+        var closingIds = openRows.Select(a => (int?)a.AssignmentId);
+        // HR-10 applies at each report's start, so a backdated closure must not invalidate it.
+        if (await db.Assignments.AnyAsync(a => a.StartsOn >= day && closingIds.Contains(a.SupervisorAssignmentId), ct))
+            throw new ErpException(HrErrors.SupervisorPeriodInUse);
+
         // Close before inserting: the exclusion constraint is checked for each statement.
-        await rows.Where(a => a.EndsOn == null)
+        await openRows
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.EndsOn, day.AddDays(-1)), ct);
         var assignment = new Assignment
         {
@@ -78,35 +85,36 @@ internal sealed class SaveAssignmentHandler(HRDbContext db, TimeProvider time) :
 
     private async Task EnsureSupervisorAsync(int managerId, int employeeId, DateOnly day, CancellationToken ct)
     {
-        var graph = from a in db.Assignments.AsNoTracking()
-                    join e in db.Employments on a.EmploymentId equals e.EmploymentId
-                    join p in db.Employees on e.EmployeeId equals p.EmployeeId
-                    select new
-                    {
-                        a.AssignmentId, a.SupervisorAssignmentId, a.StartsOn, a.EndsOn,
-                        e.EmployeeId, e.HiredOn, e.LeftOn, e.Status, p.IsActive,
-                    };
-
-        var current = await graph.SingleOrDefaultAsync(x => x.AssignmentId == managerId, ct);
-        if (current is null || !current.IsActive || current.Status != "ACTIVE" ||
-            current.HiredOn > day || current.LeftOn < day || current.StartsOn > day || current.EndsOn < day)
+        var graph = db.Assignments.AsNoTracking();
+        var node = await SupervisorPeriods.Covering(db, day).Include(a => a.Employment)
+            .SingleOrDefaultAsync(a => a.AssignmentId == managerId, ct);
+        if (node is null)
             throw new ErpException(HrErrors.SupervisorDate);
 
         var seen = new HashSet<int>();
-        while (current is not null)
+        while (true)
         {
-            if (current.EmployeeId == employeeId || !seen.Add(current.AssignmentId))
+            if (node.Employment.EmployeeId == employeeId || !seen.Add(node.AssignmentId))
                 throw new ErpException(HrErrors.SupervisorCycle);
-            if (current.SupervisorAssignmentId is not int parent)
+            if (node.SupervisorAssignmentId is not int parent)
                 break;
-            current = await graph.SingleOrDefaultAsync(x => x.AssignmentId == parent, ct);
+            node = await graph.Include(a => a.Employment).SingleAsync(a => a.AssignmentId == parent, ct);
         }
     }
 }
 
+internal static class SupervisorPeriods
+{
+    // Current employment status cannot reconstruct past leave or separation. Use the recorded period.
+    internal static IQueryable<Assignment> Covering(HRDbContext db, DateOnly day) =>
+        db.Assignments.AsNoTracking().Where(a =>
+            a.StartsOn <= day && (a.EndsOn == null || a.EndsOn >= day) &&
+            a.Employment.HiredOn <= day && (a.Employment.LeftOn == null || a.Employment.LeftOn >= day));
+}
+
 public sealed class AssignmentQueries(HRDbContext db, TimeProvider time)
 {
-    public async Task<AssignmentOptions> OptionsAsync(CancellationToken ct)
+    public async Task<AssignmentOptions> OptionsAsync(DateOnly? startsOn, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
         var employees = await (
@@ -120,15 +128,20 @@ public sealed class AssignmentQueries(HRDbContext db, TimeProvider time)
             .Select(d => new AssignmentOption(d.DepartmentId, d.DepartmentName, d.DepartmentCode)).ToListAsync(ct);
         var positions = await db.Positions.AsNoTracking().Where(p => p.IsActive).OrderBy(p => p.PositionTitle)
             .Select(p => new AssignmentOption(p.PositionId, p.PositionTitle, p.PositionCode)).ToListAsync(ct);
+        var day = startsOn ?? today;
         var supervisors = await (
-            from a in db.Assignments.AsNoTracking()
-            join j in db.Employments on a.EmploymentId equals j.EmploymentId
-            join e in db.Employees on j.EmployeeId equals e.EmployeeId
-            where a.EndsOn == null && a.StartsOn <= today && j.Status == "ACTIVE" && j.LeftOn == null && e.IsActive
+            from a in SupervisorPeriods.Covering(db, day)
+            join e in db.Employees.AsNoTracking() on a.Employment.EmployeeId equals e.EmployeeId
+            where day <= today
             orderby e.LastName, e.FirstName, a.AssignmentId
-            select new AssignmentOption(a.AssignmentId, e.FirstName + " " + e.LastName, e.EmployeeNo)
+            select new SupervisorOption(a.AssignmentId, e.FirstName + " " + e.LastName, e.EmployeeNo, e.EmployeeId)
         ).ToListAsync(ct);
-        return new AssignmentOptions(today, employees, departments, positions, supervisors);
+        var historyEmployees = await db.Employees.AsNoTracking()
+            .Where(e => e.Employments.Any(j => j.Assignments.Any()))
+            .OrderBy(e => e.LastName).ThenBy(e => e.FirstName).ThenBy(e => e.EmployeeId)
+            .Select(e => new AssignmentOption(e.EmployeeId, e.FirstName + " " + e.LastName, e.EmployeeNo))
+            .ToListAsync(ct);
+        return new AssignmentOptions(today, employees, departments, positions, supervisors, historyEmployees);
     }
 
     public async Task<IReadOnlyList<AssignmentHistoryRow>> HistoryAsync(int employeeId, CancellationToken ct)
