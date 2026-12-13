@@ -1,0 +1,36 @@
+using Erp.HR.Features;
+using Erp.Shared.Commands;
+using Erp.Shared.Users;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Erp.HR.Controllers;
+
+[ApiController]
+[Authorize(Policy = ErpPolicies.WriteHR)]
+[Route("api/hr/employments")]
+public sealed class EmploymentsController(ICommandRunner commands, EmploymentQueries queries) : ControllerBase
+{
+    /// <summary>Creates a Core employee and their first active employment period.</summary>
+    [HttpPost]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<EmploymentSaved>> Hire(HireRequest input, CancellationToken cancellationToken)
+    {
+        var saved = await commands.ExecuteAsync(new HireEmployee(input), cancellationToken);
+        return CreatedAtAction(nameof(History), new { employeeId = saved.EmployeeId }, saved);
+    }
+
+    /// <summary>Starts a new active period for a separated employee, preserving their identity and history.</summary>
+    [HttpPost("{employeeId:int}/rehire")]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<EmploymentSaved>> Rehire(int employeeId, RehireRequest input, CancellationToken cancellationToken)
+    {
+        var saved = await commands.ExecuteAsync(new RehireEmployee(employeeId, input), cancellationToken);
+        return CreatedAtAction(nameof(History), new { employeeId = saved.EmployeeId }, saved);
+    }
+
+    /// <summary>Lists employment periods for one employee, including closed periods.</summary>
+    [HttpGet("{employeeId:int}/history")]
+    public Task<IReadOnlyList<EmploymentPeriod>> History(int employeeId, CancellationToken cancellationToken) =>
+        queries.HistoryAsync(employeeId, cancellationToken);
+}

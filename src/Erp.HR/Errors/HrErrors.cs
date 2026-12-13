@@ -14,8 +14,13 @@ internal static class HrErrors
     internal static readonly ErpError SupervisorPeriodInUse = new("hr_assignment_supervisor_period_in_use", StatusCodes.Status409Conflict, typeof(Messages));
     internal static readonly ErpError SupervisorCycle = new("hr_assignment_supervisor_cycle", StatusCodes.Status409Conflict, typeof(Messages));
 
+    internal static readonly ErpError HireDate = new("hr_employment_hire_date", StatusCodes.Status409Conflict, typeof(Messages));
+    internal static readonly ErpError NotSeparated = new("hr_employment_not_separated", StatusCodes.Status409Conflict, typeof(Messages));
+    internal static readonly ErpError RehireDate = new("hr_employment_rehire_date", StatusCodes.Status409Conflict, typeof(Messages));
+
     internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
         ["hr.assignment_no_overlap"] = DateOrder,
+        ["hr.employment_no_overlap"] = RehireDate,
     });
 }
