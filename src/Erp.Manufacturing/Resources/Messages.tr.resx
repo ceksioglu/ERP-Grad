@@ -18,6 +18,7 @@
   <data name="bom_in_use" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu sonlandırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
   <data name="bom_component_duplicate" xml:space="preserve"><value>Ürün ağacında bu bileşen için zaten bir satır var. O satırı değiştirin.</value></data>
   <data name="invalid_bom_dates" xml:space="preserve"><value>Ürün ağacının geçerlilik bitişi başlangıcından önce olamaz.</value></data>
+  <data name="date_too_early" xml:space="preserve"><value>{0} çok erken bir tarih. {1} veya sonrası bir tarih girin.</value></data>
   <data name="quantity_must_be_positive" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
   <data name="invalid_scrap_percent" xml:space="preserve"><value>Fire oranı %0 veya daha fazla, %100'den az olmalıdır.</value></data>
   <data name="work_center_not_found" xml:space="preserve"><value>{0} numaralı iş merkezi yok.</value></data>

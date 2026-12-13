@@ -67,6 +67,20 @@ public sealed class PlanTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task A_plan_dated_before_2000_is_refused()
+    {
+        var plan = await production.NewPlanAsync();
+        var emptyDate = new PlanRequest("Empty date", DateOnly.MinValue, PlanningData.PeriodEnd); // sent as 0001-01-01
+
+        var created = await production.PostAsJsonAsync("/api/production-plans", emptyDate, Cancel);
+        var changed = await production.PutAsJsonAsync($"/api/production-plans/{plan.PlanId}", emptyDate, Cancel);
+
+        await created.AssertProblemAsync(HttpStatusCode.BadRequest, "date_too_early");
+        await changed.AssertProblemAsync(HttpStatusCode.BadRequest, "date_too_early");
+        Assert.Equal(PlanningData.PeriodStart, (await production.GetPlanAsync(plan.PlanId)).PeriodStart);
+    }
+
+    [Fact]
     public async Task Whole_items_are_planned_in_whole_numbers()
     {
         var table = await admin.NewItemAsync(consumable: false); // counted in pieces
