@@ -30,20 +30,31 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             throw new ErpException(PurchasingErrors.AmountInvalid);
         }
         // A return counts as settled once a credit note is linked to it, which lifts the payment hold (PUR-12). So a
-        // note settles returns only when it credits at least their value at the order price: a partial credit can be
-        // recorded without linking the returns, and they stay unsettled until a note covers them.
+        // note settles returns only when it credits their full value, net at the order price and the VAT on it at the
+        // rate they were billed at: a partial credit can be recorded without linking the returns, and they stay
+        // unsettled until a note covers them.
         var returnIds = (request.ReturnIds ?? []).Distinct().Order().ToList();
         if (returnIds.Count > 0)
         {
             var returns = await db.PurchaseReturns.AsNoTracking()
                 .Where(r => returnIds.Contains(r.ReturnId))
-                .Select(r => new { r.Quantity, r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice })
+                .Select(r => new
+                {
+                    r.Quantity,
+                    r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
+                    TaxRate = db.SupplierInvoiceLines
+                        .Where(l => l.ReceiptLineId == r.ReceiptLineId)
+                        .OrderBy(l => l.InvoiceId == invoice.InvoiceId ? 0 : 1).ThenBy(l => l.InvoiceLineId)
+                        .Select(l => (decimal?)l.TaxRate)
+                        .FirstOrDefault(),
+                })
                 .ToListAsync(cancellationToken);
-            var returnsValue = returns.Sum(r => Money.Net(r.Quantity, r.UnitPrice));
-            if (request.SubtotalAmount < returnsValue)
+            var returnsNet = returns.Sum(r => Money.Net(r.Quantity, r.UnitPrice));
+            var returnsTax = returns.Sum(r => Money.Tax(Money.Net(r.Quantity, r.UnitPrice), r.TaxRate ?? InvoiceHandlers.DefaultTaxRate));
+            if (request.SubtotalAmount < returnsNet || request.TaxAmount < returnsTax)
             {
                 throw new ErpException(PurchasingErrors.CreditNoteBelowReturns,
-                    request.SubtotalAmount.ToString("0.00", CultureInfo.InvariantCulture), returnsValue.ToString("0.00", CultureInfo.InvariantCulture));
+                    Cents(request.SubtotalAmount), Cents(request.TaxAmount), Cents(returnsNet), Cents(returnsTax));
             }
         }
         var creditNoteNo = request.CreditNoteNo!.Trim();
@@ -163,4 +174,6 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw new ErpException(PurchasingErrors.InvoiceNotFound, invoiceId);
+
+    private static string Cents(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 }
