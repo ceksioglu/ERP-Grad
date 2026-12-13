@@ -54,6 +54,8 @@ ERP_DB_CONNECTION="$ConnectionStrings__Erp" dotnet run --project src/Erp.Migrato
 
 If either port is busy, choose a free local port and use it consistently. The example sets API credentials only for the rehearsal process; it does not overwrite existing user secrets. Open `http://127.0.0.1:55840/hr/assignments` on the same computer and sign in as `hr` with the rehearsal password. Use a sample employee with a current assignment that started before today. Pick a new department and position, use today's date, and save. The selected employee's history should show the new assignment and the previous assignment ending yesterday. Use **Refresh history** to re-read without writing; the history selector may also include former employees. If a save outcome is unknown, retry the same save only while still signed in to the same session. After a sign-out or reload, check history before submitting again.
 
+The preview times out individual requests after 10 seconds. An unconfirmed save is retried only with the same request and key in the current session. To run the deterministic timeout checks for the preview script: `node --test src/Erp.HR/Demo/Assignments.test.mjs`.
+
 Stop the API with Ctrl+C, then run `docker compose -p "$demo_project" down -v` in the same shell to remove only the rehearsal project. This is a standalone Development preview, not proof of an integrated jury build.
 
 Physical relationship map (see [shared dictionary](../../database/docs/data-dictionary.md#hr) for columns):
