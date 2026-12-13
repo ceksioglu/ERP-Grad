@@ -112,6 +112,7 @@ erDiagram
     production_order ||--o{ production_order_operation : ""
     stock_movement ||--o| production_receipt : ""
     production_order ||--o{ production_receipt : ""
+    production_plan |o--o{ purchase_requisition : ""
 ```
 
 ## Plan to Manufacture tables
@@ -134,7 +135,9 @@ erDiagram
 | [`production.production_order_operation`](data-dictionary.md#productionproduction_order_operation) | A step of a production order. |
 | [`production.production_receipt`](data-dictionary.md#productionproduction_receipt) | Finished goods received from a production order. |
 
-## Tables it shares with the other cycles
+## Tables of the other cycles it's linked with
+
+`purchasing.purchase_requisition` links to the production plan whose shortages it covers: approving a plan creates it (MFG-23).
 
 | Table | What it holds |
 | --- | --- |
@@ -142,5 +145,6 @@ erDiagram
 | [`core.employee`](data-dictionary.md#coreemployee) | Who a person is. Job, department and salary are in `hr`. |
 | [`core.item`](data-dictionary.md#coreitem) | A type of product or material, not one physical piece. |
 | [`inventory.stock_movement`](data-dictionary.md#inventorystock_movement) | The stock ledger. Every change in stock is one row, and rows never change. |
+| [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | A department's request to buy something. |
 | [`sales.sales_order_line`](data-dictionary.md#salessales_order_line) | One item on a sales order. |
 | [`sales.shipment`](data-dictionary.md#salesshipment) | One order line shipped from one location. |

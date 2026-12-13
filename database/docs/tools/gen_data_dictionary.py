@@ -333,8 +333,8 @@ def keys(table, kind):
     return [c for c in table["constraints"] if c["kind"] == kind]
 
 
-def diagram(tables):
-    """Mermaid diagram of the tables and their links. Links to core.employee are left out."""
+def diagram(tables, others=()):
+    """Mermaid diagram of the tables and their links, and the links other tables have to them. Links to core.employee are left out."""
     lines = ["```mermaid", "erDiagram"]
     for t in tables:
         primary = {c for k in keys(t, "p") for c in k["columns"]}
@@ -345,10 +345,12 @@ def diagram(tables):
             if marks:
                 lines.append(f"        {c['type'].split('(')[0].replace('character varying', 'varchar')} {c['name']} {', '.join(marks)}")
         lines.append("    }")
-    for t in tables:
+    own = {t["name"] for t in tables}
+    for t in [*tables, *others]:
         optional = {c["name"] for c in t["columns"] if not c["required"]}
         unique = [k["columns"] for k in keys(t, "u") + keys(t, "p")]
-        for target in sorted({k["target"] for k in keys(t, "f")} - {"core.employee"}):
+        targets = {k["target"] for k in keys(t, "f")} - {"core.employee"}
+        for target in sorted(targets if t["name"] in own else targets & own):
             links = [k for k in keys(t, "f") if k["target"] == target]
             parent = "|o" if all(set(k["columns"]) & optional for k in links) else "||"
             child = "o|" if all(k["columns"][:1] in unique for k in links) else "o{"
@@ -357,10 +359,11 @@ def diagram(tables):
 
 
 def p2m_erd(tables):
-    """All of Plan to Manufacture in one diagram: its three schemas, and the other cycles' tables they link to."""
+    """All of Plan to Manufacture in one diagram: its three schemas, and the other cycles' tables linked to or from them."""
     own = [t for schema in P2M for t in tables if t["name"].startswith(schema + ".")]
     names = {t["name"] for t in own}
-    shared = sorted({k["target"] for t in own for k in keys(t, "f")} - names)
+    incoming = [t for t in tables if t["name"] not in names and names & {k["target"] for k in keys(t, "f")}]
+    shared = sorted({k["target"] for t in own for k in keys(t, "f")} - names | {t["name"] for t in incoming})
 
     def listed(name):
         return f"| [`{name}`](data-dictionary.md#{name.replace('.', '')}) | {TABLES[name]} |"
@@ -371,9 +374,11 @@ def p2m_erd(tables):
             "`p2m-process-flow.svg`) show the first prototype, not this schema.", "",
             "Each box lists a table's keys. A forked line end means that many rows there can belong to one row at the other end. "
             "Links to `core.employee` (who approved, received, operated ...) are left out to keep the diagram readable.", "",
-            *diagram(own),
+            *diagram(own, incoming),
             "## Plan to Manufacture tables", "", "| Table | What it holds |", "| --- | --- |", *map(listed, sorted(names)), "",
-            "## Tables it shares with the other cycles", "", "| Table | What it holds |", "| --- | --- |", *map(listed, shared)]
+            "## Tables of the other cycles it's linked with", "",
+            "`purchasing.purchase_requisition` links to the production plan whose shortages it covers: approving a plan creates it (MFG-23).", "",
+            "| Table | What it holds |", "| --- | --- |", *map(listed, shared)]
 
 
 def main():
