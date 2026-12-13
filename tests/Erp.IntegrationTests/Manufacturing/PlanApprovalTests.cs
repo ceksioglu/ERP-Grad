@@ -142,6 +142,34 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "MFG-5")]
+    [Trait("Rule", "MFG-23")]
+    public async Task Short_parts_are_made_and_bought_for_the_first_day_they_are_short()
+    {
+        var (table, legs, wood, screws) = await FactoryAsync();
+        var plan = await production.NewPlanAsync(); // from 1 January
+        // One table on 2 January and ten on 1 February need 4.12 and 41.2 legs. The 15 in stock cover the first.
+        await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 1, start: new DateOnly(2027, 1, 2), finish: new DateOnly(2027, 1, 5))).ReadAsync<PlanDetails>();
+        await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 10)).ReadAsync<PlanDetails>();
+
+        var preview = await RequirementsAsync(plan.PlanId);
+        var approved = await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
+        var call = Assert.Single(RequisitionCalls(plan.PlanId));
+
+        // 45.32 less 15 is 30.32 short on 1 February: 31 legs, finished the day before, not before 2 January.
+        Assert.Equal([(legs.ItemId, 31m, new DateOnly(2027, 1, 28), new DateOnly(2027, 1, 31))],
+            preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate)));
+        Assert.Equal((legs.ItemId, 31m, new DateOnly(2027, 1, 28)), approved.Lines[2] is var line ? (line.ItemId, line.PlannedQuantity, line.PlannedStartDate) : default);
+        Assert.Equal((45.32m, 15m, 31m, 0m, new DateOnly(2027, 1, 2)), Components(preview)[legs.ItemId]); // still first needed on 2 January
+        // Wood: 31 x 0.06 x 1.08 = 2.0088 for the legs on 28 January, 0.5 in stock. Screws: 5.5 packs, 1 in stock, short from 1 February.
+        Assert.Equal(
+            new Dictionary<int, decimal> { [wood.ItemId] = 1.509m, [screws.ItemId] = 5m },
+            ((IReadOnlyList<ShortageLine>)call.Arguments[1]!).ToDictionary(shortage => shortage.ItemId, shortage => shortage.Quantity));
+        Assert.Equal(new DateOnly(2027, 1, 28), call.Arguments[2]);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "MFG-23")]
     public async Task A_part_the_plan_makes_too_late_is_bought_and_the_saved_requirements_say_so()
     {
