@@ -19,6 +19,29 @@ public sealed class BomTests(ErpApi api) : IClassFixture<ErpApi>
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
+    // 0001-01-01 is what an empty date looks like when a client sends it anyway.
+    [Theory]
+    [InlineData("0001-01-01")]
+    [InlineData("1999-12-31")]
+    public async Task A_BOM_dated_before_2000_is_refused(string date)
+    {
+        var day = DateOnly.ParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var item = await admin.NewItemAsync();
+        var part = await admin.NewItemAsync(manufacturable: false);
+        var bom = await production.BomAsync(item.ItemId, [part.ItemId], from: new DateOnly(2000, 1, 1));
+
+        var created = await production.PostAsJsonAsync("/api/boms", new NewBomRequest(item.ItemId, null, day, null), Cancel);
+        var changed = await production.PutAsJsonAsync($"/api/boms/{bom.BomId}", new BomRequest(1, day, null), Cancel);
+        var copied = await production.NewRevisionAsync(bom.BomId, day);
+        var earliest = await (await production.ApproveAsync(bom.BomId)).ReadAsync<BomDetails>(); // 2000 itself is fine
+
+        var problem = await created.AssertProblemAsync(HttpStatusCode.BadRequest, "date_too_early");
+        Assert.Contains(date, problem.GetProperty("title").GetString());
+        await changed.AssertProblemAsync(HttpStatusCode.BadRequest, "date_too_early");
+        await copied.AssertProblemAsync(HttpStatusCode.BadRequest, "date_too_early");
+        Assert.Equal(("APPROVED", new DateOnly(2000, 1, 1)), (earliest.Status, earliest.EffectiveFrom));
+    }
+
     [Fact]
     [Trait("Rule", "MFG-3")]
     public async Task Production_drafts_a_BOM_and_approving_it_records_the_approver()
