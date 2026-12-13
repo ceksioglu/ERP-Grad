@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Returns to suppliers</title>
+<link rel="stylesheet" href="/purchasing/assets/purchasing.css">
+<main>
+<div class="tag"><b>ERP Grad · Purchase to Pay</b>
+<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions">Requisitions</a><a href="/purchasing/orders">Orders</a><a href="/purchasing/goods-receipts">Goods receipts</a><a href="/purchasing/invoices">Invoices</a><a href="/purchasing/returns" aria-current="page">Returns</a><a href="/purchasing/payments">Payments</a></nav>
+<span>Development preview</span></div>
+<section class="hero"><div class="kicker">PURCHASING · STEP 5</div><h1>Returns to suppliers</h1>
+<p>Send accepted goods back to the supplier. The goods leave stock with a purchase return movement. If the supplier will send replacements, the order line can be received again; otherwise ask the supplier for a credit note.</p></section>
+
+<section class="panel" id="login-panel"><h2>Sign in</h2>
+<form id="login">
+<label>Username<input id="username" required autocomplete="username" value="purchasing"></label>
+<label>Password<input id="password" required type="password" autocomplete="current-password"></label>
+</form>
+<button id="sign-in" form="login">Sign in</button>
+<p id="login-note">Use a Purchasing or Admin account to record documents. Any signed-in account can read them.</p></section>
+
+<div id="app" hidden>
+<section class="panel"><p id="who"></p>
+<p id="notice" class="status" role="status" aria-live="polite"></p>
+<div id="saved" class="saved" hidden></div>
+<p id="refresh-notice" class="status" role="status"></p>
+<button id="retry" type="button" hidden>Retry the same request</button>
+<button id="refresh" type="button" class="secondary">Refresh</button>
+<button id="sign-out" type="button" class="secondary">Sign out</button></section>
+
+<section class="panel"><h2>Return goods</h2>
+<form id="return-head" class="grid">
+<label>Goods receipt<select id="receipt"></select></label>
+<label>Returned on<input id="returned-on" type="date"></label>
+</form>
+<p id="receipt-note"></p>
+<div class="scroll"><table id="lines-table" hidden><thead><tr><th>Line</th><th>Item</th><th class="num">Accepted</th><th class="num">Returned</th><th class="num">Can return</th><th>Quantity</th><th>Reason</th><th>Replacement coming</th><th></th></tr></thead>
+<tbody id="lines"></tbody></table></div></section>
+
+<section class="panel"><h2>Returns</h2>
+<label>Order<select id="order-filter"></select></label>
+<p id="list-note" class="status"></p>
+<div class="scroll"><table><thead><tr><th>Return ID</th><th>Order</th><th>Receipt line</th><th>Item</th><th>Location</th><th class="num">Quantity</th><th>Stock movement</th><th>Reason</th><th>Credit note</th></tr></thead>
+<tbody id="list"></tbody></table></div></section>
+</div>
+</main>
+<script src="/purchasing/assets/purchasing.js"></script>
+<script>
+"use strict";
+let receipt = null;            // the chosen receipt, with its lines
+const chooseReceipt = turns(); // answers for an earlier choice are ignored
+let highlight = null;          // the return just recorded
+let items = new Map(), locations = new Map(), orders = new Map();
+
+async function loadReceipts() {
+  const rows = await all("/api/goods-receipts");
+  const keep = $("receipt").value;
+  fill($("receipt"), rows.length ? "Choose a receipt" : "No goods receipts yet", rows, r => `${r.receiptNo} (ID ${r.receiptId}) · ${r.orderNo} · ${r.receivedOn}`, r => r.receiptId);
+  if (rows.some(r => String(r.receiptId) === keep)) $("receipt").value = keep;
+}
+
+async function loadReceipt() {
+  const id = Number($("receipt").value);
+  const isCurrent = chooseReceipt();
+  receipt = null; $("lines").replaceChildren(); $("lines-table").hidden = true; $("receipt-note").textContent = "";
+  page.update();
+  if (!id) return;
+  try {
+    const r = await api(`/api/goods-receipts/${id}`);
+    if (!isCurrent()) return;
+    receipt = r;
+    $("receipt-note").textContent = `${r.receiptNo} for ${r.orderNo} (${r.orderStatusLabel}), received ${r.receivedOn} at ${locations.get(r.locationId)?.locationCode ?? r.locationId}, delivery note ${r.deliveryNoteNo}.`;
+    $("returned-on").min = r.receivedOn;
+    for (const l of r.lines) {
+      const left = l.acceptedQuantity - l.returnedQuantity;
+      const quantity = el("input", {type: "number", min: "0.001", max: String(left), step: "any", className: "quantity", oninput: () => page.update()});
+      const reason = el("input", {maxLength: 1000, className: "reason", placeholder: "Why it goes back", oninput: () => page.update()});
+      const replacement = el("input", {type: "checkbox", className: "replacement"});
+      const tr = el("tr", {dataset: {lineId: l.receiptLineId}},
+        cell(l.lineNo), cell(`${l.itemCode} · ${items.get(l.itemId)?.itemName ?? ""}`), cell(fmt(l.acceptedQuantity), "num"), cell(fmt(l.returnedQuantity), "num"),
+        cell(fmt(left), "num"), el("td", {}, quantity), el("td", {}, reason), el("td", {}, el("label", {className: "check"}, replacement, "Yes")),
+        el("td", {}, el("button", {type: "button", className: "return", textContent: "Return", onclick: () => returnLine(l, quantity, reason, replacement)})));
+      tr.dataset.left = String(left);
+      $("lines").append(tr);
+    }
+    $("lines-table").hidden = r.lines.length === 0;
+  } catch (err) { if (isCurrent()) say($("receipt-note"), err.message, true); }
+  page.update();
+}
+
+function returnLine(line, quantity, reason, replacement) {
+  const r = receipt;
+  return write({what: `Returning ${line.itemCode} from ${r.receiptNo}`, path: `/api/goods-receipts/${r.receiptId}/lines/${line.receiptLineId}/returns`,
+    body: {quantity: Number(quantity.value), reason: reason.value.trim(), replacementExpected: replacement.checked, returnedOn: $("returned-on").value || null},
+    saved: x => {
+      highlight = x.returnId;
+      say($("notice"), `Returned ${fmt(x.quantity)} ${line.itemCode} from ${r.receiptNo}. ` +
+        (x.creditNoteId ? "" : replacement.checked ? "The order line can be received again." : "Ask the supplier for a credit note and record it on the invoice."));
+      showSaved(`Return ID ${x.returnId} · ${fmt(x.quantity)} ${line.itemCode} · stock movement ${x.movementId}`,
+        el("p", {}, el("a", {href: `/purchasing/invoices?orderId=${x.orderId}`, textContent: "Invoices for this order"}), " · ",
+          el("a", {href: `/purchasing/orders?id=${x.orderId}`, textContent: "The order"})));
+      $("order-filter").value = String(x.orderId);
+    },
+    refresh: () => Promise.all([loadReceipt(), loadList()])});
+}
+
+async function loadList() {
+  const orderId = $("order-filter").value;
+  const rows = await all("/api/purchase-returns" + (orderId ? "?orderId=" + orderId : ""));
+  const body = $("list"); body.replaceChildren();
+  for (const x of rows) {
+    body.append(el("tr", {className: x.returnId === highlight ? "highlight" : ""},
+      cell(x.returnId), cell(orders.get(x.orderId)?.orderNo ?? x.orderId), cell(x.receiptLineId), cell(items.get(x.itemId)?.itemCode ?? x.itemId),
+      cell(locations.get(x.locationId)?.locationCode ?? x.locationId), cell(fmt(x.quantity), "num"), cell(x.movementId), cell(x.reason),
+      x.creditNoteId ? cell(`Credit note ${x.creditNoteId}`) : el("td", {}, el("a", {href: `/purchasing/invoices?orderId=${x.orderId}`, textContent: "Not credited yet"}))));
+  }
+  say($("list-note"), rows.length ? `${rows.length} return${rows.length === 1 ? "" : "s"}.` : "No returns.");
+}
+
+$("receipt").addEventListener("change", () => loadReceipt());
+$("order-filter").addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
+
+screen({
+  async start() {
+    const [itemRows, locationRows, orderRows] = await Promise.all([lookup.items(), lookup.locations(), all("/api/purchase-orders")]);
+    items = byId(itemRows, "itemId"); locations = byId(locationRows, "locationId"); orders = byId(orderRows, "orderId");
+    fill($("order-filter"), "All orders", orderRows, o => `${o.orderNo} · ${o.supplierName}`, o => o.orderId);
+    $("returned-on").value = today(); $("returned-on").max = today();
+    await Promise.all([loadReceipts(), loadList()]);
+    const id = param("receiptId");
+    if (id) { $("receipt").value = id; await loadReceipt(); }
+  },
+  async refresh() {
+    await Promise.all([loadReceipts(), loadList()]);
+    if (receipt) await loadReceipt();
+  },
+  update() {
+    const lock = locked() || !canWrite;
+    $("receipt").disabled = lock; $("returned-on").disabled = lock;
+    for (const tr of $("lines").children) {
+      const quantity = Number(tr.querySelector(".quantity").value);
+      for (const input of tr.querySelectorAll("input")) input.disabled = lock || Number(tr.dataset.left) <= 0;
+      tr.querySelector(".return").disabled = lock || !(quantity > 0) || quantity > Number(tr.dataset.left) || !tr.querySelector(".reason").value.trim();
+    }
+  },
+});
+</script>

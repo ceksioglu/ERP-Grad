@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Supplier invoices</title>
+<link rel="stylesheet" href="/purchasing/assets/purchasing.css">
+<main>
+<div class="tag"><b>ERP Grad · Purchase to Pay</b>
+<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions">Requisitions</a><a href="/purchasing/orders">Orders</a><a href="/purchasing/goods-receipts">Goods receipts</a><a href="/purchasing/invoices" aria-current="page">Invoices</a><a href="/purchasing/returns">Returns</a><a href="/purchasing/payments">Payments</a></nav>
+<span>Development preview</span></div>
+<section class="hero"><div class="kicker">PURCHASING · STEP 4</div><h1>Supplier invoices and matching</h1>
+<p>Record the supplier's invoice against the goods we received. The three-way match compares each line with the order and the receipt; only a matched invoice can be approved and paid. Credit notes lower what we owe.</p></section>
+
+<section class="panel" id="login-panel"><h2>Sign in</h2>
+<form id="login">
+<label>Username<input id="username" required autocomplete="username" value="purchasing"></label>
+<label>Password<input id="password" required type="password" autocomplete="current-password"></label>
+</form>
+<button id="sign-in" form="login">Sign in</button>
+<p id="login-note">Use a Purchasing or Admin account to record documents. Any signed-in account can read them.</p></section>
+
+<div id="app" hidden>
+<section class="panel"><p id="who"></p>
+<p id="notice" class="status" role="status" aria-live="polite"></p>
+<div id="saved" class="saved" hidden></div>
+<p id="refresh-notice" class="status" role="status"></p>
+<button id="retry" type="button" hidden>Retry the same request</button>
+<button id="refresh" type="button" class="secondary">Refresh</button>
+<button id="sign-out" type="button" class="secondary">Sign out</button></section>
+
+<section class="panel"><h2>Record a supplier invoice</h2>
+<form id="create-form">
+<label>Purchase order<select id="order" required></select></label>
+<label>Supplier's invoice no<input id="invoice-no" required maxlength="50"></label>
+<label>Issued on<input id="issued-on" type="date" required></label>
+<label>Due on (optional)<input id="due-on" type="date" placeholder="From the payment terms"></label>
+</form>
+<p id="order-note"></p>
+<div class="scroll"><table id="bill-table" hidden><thead><tr><th>Receipt</th><th>Item</th><th class="num">Accepted</th><th class="num">Returned</th><th class="num">Billed</th><th class="num">Not yet billed</th><th class="num">Order price</th><th>Quantity</th><th>Unit price</th><th>Tax %</th></tr></thead>
+<tbody id="bill-lines"></tbody></table></div>
+<button id="create" type="submit" form="create-form" disabled>Record invoice</button></section>
+
+<div class="columns">
+<section class="panel"><h2>Invoices</h2>
+<label>Status<select id="status-filter"><option value="">All</option><option>RECEIVED</option><option>APPROVED</option><option>DISPUTED</option><option>CANCELLED</option></select></label>
+<p id="list-note" class="status"></p>
+<div class="scroll"><table><thead><tr><th>Invoice</th><th>Order</th><th>Supplier</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
+<tbody id="list" class="pick"></tbody></table></div></section>
+
+<section class="panel" id="detail"><h2 id="detail-title">Choose an invoice</h2>
+<p id="detail-empty">Pick one from the list, or record one above.</p>
+<div id="detail-body" hidden>
+<dl class="facts" id="facts"></dl>
+<h3>Three-way match <span id="match-badge" class="badge"></span></h3>
+<p id="match-note"></p>
+<div class="scroll"><table><thead><tr><th>Line</th><th>Item</th><th class="num">Ordered</th><th class="num">Accepted</th><th class="num">Returned</th><th class="num">Billed on receipt</th><th class="num">This invoice</th><th class="num">Order price</th><th class="num">Invoice price</th><th class="num">Qty var.</th><th class="num">Price var.</th><th class="num">Amount var.</th><th>Match</th></tr></thead>
+<tbody id="match"></tbody></table></div>
+<div id="add-lines" hidden><h3>Add lines</h3>
+<p>Lines can be added until the invoice is approved, for example once the rest of the goods arrive. They can't be changed afterwards.</p>
+<div class="scroll"><table><thead><tr><th>Receipt</th><th>Item</th><th class="num">Accepted</th><th class="num">Returned</th><th class="num">Billed</th><th class="num">Not yet billed</th><th class="num">Order price</th><th>Quantity</th><th>Unit price</th><th>Tax %</th></tr></thead>
+<tbody id="add-lines-body"></tbody></table></div>
+<button id="add" type="button" disabled>Add these lines</button></div>
+<div id="actions"><button id="approve" type="button" hidden>Approve</button><button id="dispute" type="button" class="secondary" hidden>Dispute</button><button id="resolve" type="button" hidden>Resolve dispute</button><button id="cancel" type="button" class="danger" hidden>Cancel invoice</button></div>
+<p id="next"></p>
+<h3>All invoices on this order</h3>
+<p id="order-billing"></p>
+<div class="scroll"><table><thead><tr><th>Invoice</th><th>Status</th><th class="num">Total</th><th>Lines</th><th>Match</th></tr></thead><tbody id="siblings"></tbody></table></div>
+<h3>Credit notes</h3>
+<div class="scroll"><table><thead><tr><th>Credit note</th><th>Issued</th><th>Reason</th><th class="num">Total</th><th>Returns</th><th></th></tr></thead><tbody id="credit-notes"></tbody></table></div>
+<div id="credit" hidden>
+<form id="credit-form">
+<label>Credit note no<input id="credit-no" required maxlength="48"></label>
+<label>Issued on<input id="credit-issued" type="date" required></label>
+<label>Reason<input id="credit-reason" required maxlength="1000"></label>
+<label>Subtotal<input id="credit-subtotal" type="number" min="0" step="0.01" required></label>
+<label>Tax<input id="credit-tax" type="number" min="0" step="0.01" value="0" required></label>
+</form>
+<div id="credit-returns"></div>
+<button id="issue-credit" type="submit" form="credit-form" disabled>Record credit note</button></div>
+</div></section>
+</div>
+</div>
+</main>
+<script src="/purchasing/assets/purchasing.js"></script>
+<script>
+"use strict";
+let current = null;           // {invoice, match, notes, siblings, billable}
+const choose = turns();       // invoice choice: answers for an earlier choice are ignored
+const chooseOrder = turns();  // order choice in the record form
+let orderLines = null;        // the billable receipt lines of the order chosen in the record form
+let orders = new Map(), suppliers = new Map();
+
+const actions = {approve: "Approve", dispute: "Dispute", resolve: "Resolve", cancel: "Cancel"};
+const allowed = {RECEIVED: ["approve", "dispute", "cancel"], APPROVED: ["dispute", "cancel"], DISPUTED: ["resolve", "cancel"]};
+
+/** The receipt lines of an order, with what can still be billed on each. */
+async function billable(orderId) {
+  const [order, receipts] = await Promise.all([api(`/api/purchase-orders/${orderId}`), all(`/api/goods-receipts?orderId=${orderId}`)]);
+  const details = await Promise.all(receipts.map(r => api(`/api/goods-receipts/${r.receiptId}`)));
+  const prices = byId(order.lines, "orderLineId");
+  const lines = details.flatMap(r => r.lines.map(l => ({...l, receiptNo: r.receiptNo, orderPrice: prices.get(l.orderLineId)?.unitPrice,
+    itemName: prices.get(l.orderLineId)?.itemName ?? "", open: Math.max(0, l.acceptedQuantity - l.returnedQuantity - l.billedQuantity)})));
+  return {order, lines};
+}
+
+/** Fills a table body with one row per receipt line, with quantity, price and tax inputs. */
+function billRows(body, lines) {
+  body.replaceChildren(...lines.map(l => el("tr", {dataset: {receiptLineId: l.receiptLineId}},
+    cell(`${l.receiptNo} / ${l.lineNo}`), cell(`${l.itemCode} · ${l.itemName}`), cell(fmt(l.acceptedQuantity), "num"), cell(fmt(l.returnedQuantity), "num"),
+    cell(fmt(l.billedQuantity), "num"), cell(fmt(l.open), "num"), cell(money(l.orderPrice), "num"),
+    el("td", {}, el("input", {type: "number", min: "0", step: "any", value: l.open, className: "quantity", oninput: () => page.update()})),
+    el("td", {}, el("input", {type: "number", min: "0", step: "0.01", placeholder: money(l.orderPrice), className: "price", oninput: () => page.update()})),
+    el("td", {}, el("input", {type: "number", min: "0", max: "100", step: "any", placeholder: "Default", className: "tax", oninput: () => page.update()})))));
+  if (!lines.length) body.append(el("tr", {}, el("td", {colSpan: 10, textContent: "Nothing received on this order yet."})));
+}
+
+function billLines(body) {
+  return [...body.children].filter(tr => tr.dataset.receiptLineId).map(tr => {
+    const price = tr.querySelector(".price").value, tax = tr.querySelector(".tax").value;
+    return {receiptLineId: Number(tr.dataset.receiptLineId), quantity: Number(tr.querySelector(".quantity").value || 0),
+      unitPrice: price === "" ? null : Number(price), taxRate: tax === "" ? null : Number(tax)};
+  }).filter(l => l.quantity > 0);
+}
+
+async function loadOrders() {
+  const rows = (await Promise.all(["APPROVED", "SENT", "CLOSED"].map(s => all(`/api/purchase-orders?status=${s}`)))).flat().sort((a, b) => b.orderId - a.orderId);
+  const keep = $("order").value;
+  fill($("order"), rows.length ? "Choose an order" : "No approved, sent or closed orders", rows, o => `${o.orderNo} · ${o.supplierName} · ${o.statusLabel}`, o => o.orderId);
+  if (rows.some(o => String(o.orderId) === keep)) $("order").value = keep;
+}
+
+async function chooseOrderForBill() {
+  const id = Number($("order").value);
+  const isCurrent = chooseOrder();
+  orderLines = null; $("bill-lines").replaceChildren(); $("bill-table").hidden = true; $("order-note").textContent = "";
+  page.update();
+  if (!id) return;
+  try {
+    const result = await billable(id);
+    if (!isCurrent()) return;
+    orderLines = result;
+    $("order-note").textContent = `${result.order.orderNo}: ${result.order.supplierName}, ${result.order.currencyCode}, ordered ${result.order.orderedOn}. ` +
+      "Quantities start at what is received and not yet billed; leave a price empty to use the order price.";
+    $("issued-on").min = result.order.orderedOn;
+    billRows($("bill-lines"), result.lines);
+    $("bill-table").hidden = false;
+  } catch (err) { if (isCurrent()) say($("order-note"), err.message, true); }
+  page.update();
+}
+
+async function loadList() {
+  const status = $("status-filter").value;
+  const rows = await all("/api/supplier-invoices" + (status ? "?status=" + status : ""));
+  const body = $("list"); body.replaceChildren();
+  for (const i of rows) {
+    const tr = el("tr", {dataset: {id: i.invoiceId}, onclick: () => pick(i.invoiceId)},
+      cell(i.invoiceNo), cell(orders.get(i.orderId)?.orderNo ?? i.orderId), cell(suppliers.get(i.supplierId)?.supplierName ?? i.supplierId),
+      cell(money(i.totalAmount, i.currencyCode), "num"), cell(money(i.balanceDue, i.currencyCode), "num"), cell(i.statusLabel));
+    if (current && i.invoiceId === current.invoice.invoiceId) tr.className = "highlight";
+    body.append(tr);
+  }
+  say($("list-note"), rows.length ? `${rows.length} invoice${rows.length === 1 ? "" : "s"}.` : "No invoices with this status.");
+}
+
+function pick(id) {
+  if (locked()) { say($("notice"), "Finish or retry the request above first.", true); return Promise.resolve(); }
+  return open(id).catch(err => say($("notice"), err.message, true));
+}
+
+async function open(id) {
+  const isCurrent = choose();
+  try {
+    const invoice = await api(`/api/supplier-invoices/${id}`);
+    const [match, notes, siblingRows, bill, returns] = await Promise.all([
+      api(`/api/supplier-invoices/${id}/three-way-match`), api(`/api/supplier-invoices/${id}/credit-notes`),
+      all(`/api/supplier-invoices?orderId=${invoice.orderId}`),
+      invoice.status === "RECEIVED" ? billable(invoice.orderId) : Promise.resolve(null),
+      all(`/api/purchase-returns?orderId=${invoice.orderId}`)]);
+    const siblings = await Promise.all(siblingRows.map(async s => s.status === "CANCELLED" ? {...s, match: null}
+      : {...s, match: s.invoiceId === id ? match : await api(`/api/supplier-invoices/${s.invoiceId}/three-way-match`)}));
+    if (isCurrent()) render({invoice, match, notes, siblings, bill, returns});
+  } catch (err) { if (isCurrent()) throw err; }
+}
+
+const badge = (ok, yes, no) => el("span", {className: "badge " + (ok ? "ok" : "no"), textContent: ok ? yes : no});
+
+function render(state) {
+  current = state;
+  const {invoice: i, match, notes, siblings, bill, returns} = state;
+  const c = i.currencyCode;
+  $("detail-title").textContent = `${i.invoiceNo} · ${i.statusLabel}`;
+  $("detail-empty").hidden = true; $("detail-body").hidden = false;
+  const facts = [["Order", i.orderNo], ["Supplier", suppliers.get(i.supplierId)?.supplierName ?? i.supplierId], ["Issued on", i.issuedOn], ["Due on", i.dueOn],
+    ["Subtotal", money(i.subtotalAmount, c)], ["Tax", money(i.taxAmount, c)], ["Total", money(i.totalAmount, c)], ["Paid", money(i.paidAmount, c)],
+    ["Credited", money(i.creditedAmount, c)], ["Refunded", money(i.refundedAmount, c)], ["Balance due", money(i.balanceDue, c)], ["Status", i.statusLabel]];
+  $("facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", {textContent: k}), el("dd", {textContent: v}))));
+
+  // The API decides the match: an invoice with no lines is not matched, and neither is one with any unmatched line.
+  $("match-badge").className = "badge " + (match.matched ? "ok" : "no");
+  $("match-badge").textContent = match.matched ? "Matched" : "Not matched";
+  const unmatched = match.lines.filter(l => !l.matched).length;
+  $("match-note").textContent = !match.lines.length ? "Not matched: this invoice has no lines yet. Add its lines before it can be approved."
+    : match.matched ? "Every line agrees with the order and the goods kept (accepted minus returned)."
+    : `${unmatched} of ${match.lines.length} line${match.lines.length === 1 ? "" : "s"} don't agree with the order or the goods kept. It can't be approved until they do.`;
+  $("match").replaceChildren(...match.lines.map(l => el("tr", {},
+    cell(l.lineNo), cell(l.itemCode), cell(fmt(l.orderedQuantity), "num"), cell(fmt(l.acceptedQuantity), "num"), cell(fmt(l.returnedQuantity), "num"),
+    cell(fmt(l.billedQuantity), "num"), cell(fmt(l.invoiceQuantity), "num"), cell(money(l.orderPrice), "num"), cell(money(l.invoicePrice), "num"),
+    cell(fmt(l.quantityVariance), "num"), cell(money(l.priceVariance), "num"), cell(money(l.amountVariance), "num"), el("td", {}, badge(l.matched, "Yes", "No")))));
+  if (!match.lines.length) $("match").append(el("tr", {}, el("td", {colSpan: 13, textContent: "No lines."})));
+
+  $("add-lines").hidden = !bill;
+  if (bill) billRows($("add-lines-body"), bill.lines);
+
+  // Every invoice on the order: billing is complete only when each one that isn't cancelled is matched.
+  const live = siblings.filter(s => s.status !== "CANCELLED");
+  const complete = live.length > 0 && live.every(s => s.match.matched);
+  $("order-billing").replaceChildren(badge(complete, "Order billing matched", "Order billing incomplete"), " ",
+    complete ? `All ${live.length} invoice${live.length === 1 ? "" : "s"} on ${i.orderNo} match.`
+      : `${live.filter(s => !s.match.matched).length} of ${live.length} invoice${live.length === 1 ? "" : "s"} on ${i.orderNo} not matched.`);
+  $("siblings").replaceChildren(...siblings.map(s => el("tr", {className: s.invoiceId === i.invoiceId ? "highlight" : ""},
+    el("td", {}, el("a", {href: `?id=${s.invoiceId}`, textContent: s.invoiceNo, onclick: e => { e.preventDefault(); pick(s.invoiceId); }})), cell(s.statusLabel),
+    cell(money(s.totalAmount, s.currencyCode), "num"), cell(s.match ? String(s.match.lines.length) : ""),
+    el("td", {}, s.match ? badge(s.match.matched, "Matched", s.match.lines.length ? "Not matched" : "Not matched (no lines)") : "Cancelled"))));
+
+  $("credit-notes").replaceChildren(...notes.map(n => el("tr", {},
+    cell(n.creditNoteNo + (n.reversesCreditNoteId ? " (reversal)" : n.reversedByCreditNoteId ? " (reversed)" : "")), cell(n.issuedOn), cell(n.reason),
+    cell(money(n.totalAmount, c), "num"), cell(n.returnIds.join(", ")),
+    el("td", {}, !n.reversesCreditNoteId && !n.reversedByCreditNoteId
+      ? el("button", {type: "button", className: "secondary reverse", textContent: "Reverse", onclick: () => reverseNote(n)}) : ""))));
+  if (!notes.length) $("credit-notes").append(el("tr", {}, el("td", {colSpan: 6, textContent: "No credit notes."})));
+  $("credit").hidden = i.status === "CANCELLED";
+  const unsettled = returns.filter(r => r.creditNoteId === null);
+  $("credit-returns").replaceChildren(...(unsettled.length ? [el("p", {textContent: "Returns this credit note settles (optional):"})] : []),
+    ...unsettled.map(r => el("label", {className: "check"}, el("input", {type: "checkbox", value: r.returnId, className: "return"}),
+      `Return ${r.returnId}: ${fmt(r.quantity)} of receipt line ${r.receiptLineId}, ${r.reason}`)));
+
+  const next = $("next"); next.replaceChildren();
+  if (i.status === "APPROVED" && i.balanceDue > 0) next.append("Next: ", el("a", {href: `/purchasing/payments?supplierId=${i.supplierId}&invoiceId=${i.invoiceId}`, textContent: `pay ${money(i.balanceDue, c)}`}), ".");
+  for (const tr of $("list").children) tr.className = Number(tr.dataset.id) === i.invoiceId ? "highlight" : "";
+  page.update();
+}
+
+function after(text) {
+  return x => { say($("notice"), text(x)); showSaved(`Invoice ID ${x.invoiceId} · ${x.invoiceNo} · ${x.statusLabel} · balance ${money(x.balanceDue, x.currencyCode)}`); };
+}
+const reload = id => async () => { await open(id); await loadList(); };
+
+function change(action) {
+  const i = current.invoice;
+  return write({what: `${actions[action]} ${i.invoiceNo}`, path: `/api/supplier-invoices/${i.invoiceId}/${action}`,
+    saved: after(x => `${x.invoiceNo} is now ${x.statusLabel}.`), refresh: reload(i.invoiceId)});
+}
+for (const action of Object.keys(actions)) $(action).addEventListener("click", () => change(action));
+
+$("create-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("create").disabled) return;
+  return write({what: "Recording the invoice", path: "/api/supplier-invoices",
+    body: {orderId: orderLines.order.orderId, invoiceNo: $("invoice-no").value.trim(), issuedOn: $("issued-on").value, dueOn: $("due-on").value || null,
+      lines: billLines($("bill-lines"))},
+    saved: x => { after(y => `Recorded ${y.invoiceNo} for ${y.orderNo}: ${money(y.totalAmount, y.currencyCode)}.`)(x); $("invoice-no").value = ""; $("due-on").value = ""; },
+    refresh: async x => { await chooseOrderForBill(); await open(x.invoiceId); await loadList(); }});
+});
+
+$("add").addEventListener("click", () => {
+  const i = current.invoice;
+  return write({what: `Adding lines to ${i.invoiceNo}`, path: `/api/supplier-invoices/${i.invoiceId}/lines`, body: {lines: billLines($("add-lines-body"))},
+    saved: after(x => `Added lines to ${x.invoiceNo}. Total ${money(x.totalAmount, x.currencyCode)}.`), refresh: reload(i.invoiceId)});
+});
+
+$("credit-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("issue-credit").disabled) return;
+  const i = current.invoice;
+  return write({what: `Recording a credit note on ${i.invoiceNo}`, path: `/api/supplier-invoices/${i.invoiceId}/credit-notes`,
+    body: {creditNoteNo: $("credit-no").value.trim(), issuedOn: $("credit-issued").value, reason: $("credit-reason").value.trim(),
+      subtotalAmount: Number($("credit-subtotal").value), taxAmount: Number($("credit-tax").value || 0),
+      returnIds: [...$("credit-returns").querySelectorAll("input")].filter(b => b.checked).map(b => Number(b.value))},
+    saved: n => { say($("notice"), `Recorded credit note ${n.creditNoteNo} for ${money(n.totalAmount, i.currencyCode)} on ${i.invoiceNo}.`);
+      showSaved(`Credit note ID ${n.creditNoteId} · ${n.creditNoteNo} · ${money(n.totalAmount, i.currencyCode)}`);
+      for (const id of ["credit-no", "credit-reason", "credit-subtotal"]) $(id).value = ""; $("credit-tax").value = "0"; },
+    refresh: reload(i.invoiceId)});
+});
+
+function reverseNote(note) {
+  const i = current.invoice;
+  return write({what: `Reversing credit note ${note.creditNoteNo}`, path: `/api/supplier-invoices/${i.invoiceId}/credit-notes/${note.creditNoteId}/reverse`,
+    saved: n => { say($("notice"), `Reversed ${note.creditNoteNo} with ${n.creditNoteNo}.`); showSaved(`Credit note ID ${n.creditNoteId} · ${n.creditNoteNo} reverses ${note.creditNoteNo}`); },
+    refresh: reload(i.invoiceId)});
+}
+
+$("order").addEventListener("change", () => chooseOrderForBill());
+$("status-filter").addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
+for (const id of ["invoice-no", "issued-on", "due-on", "credit-no", "credit-issued", "credit-reason", "credit-subtotal", "credit-tax"]) $(id).addEventListener("input", () => page.update());
+
+screen({
+  async start() {
+    const [supplierRows, orderRows] = await Promise.all([lookup.suppliers(), all("/api/purchase-orders")]);
+    suppliers = byId(supplierRows, "supplierId"); orders = byId(orderRows, "orderId");
+    $("issued-on").value = today(); $("issued-on").max = today();
+    $("credit-issued").value = today(); $("credit-issued").max = today();
+    await Promise.all([loadOrders(), loadList()]);
+    const orderId = param("orderId");
+    if (orderId) { $("order").value = orderId; await chooseOrderForBill(); }
+    const id = Number(param("id"));
+    if (id) await open(id);
+  },
+  async refresh() {
+    await Promise.all([loadOrders(), loadList()]);
+    if (current) await open(current.invoice.invoiceId);
+  },
+  update() {
+    const lock = locked() || !canWrite;
+    for (const id of ["order", "invoice-no", "issued-on", "due-on"]) $(id).disabled = lock;
+    for (const input of $("bill-lines").querySelectorAll("input")) input.disabled = lock;
+    $("create").disabled = lock || !orderLines || !$("invoice-no").value.trim() || !$("issued-on").value;
+    for (const input of $("add-lines-body").querySelectorAll("input")) input.disabled = lock;
+    $("add").disabled = lock || billLines($("add-lines-body")).length === 0;
+    const status = current?.invoice.status;
+    for (const action of Object.keys(actions)) { $(action).hidden = !(allowed[status] || []).includes(action); $(action).disabled = lock; }
+    $("approve").disabled = lock || !current?.match.matched;
+    for (const b of $("credit-notes").querySelectorAll("button")) b.disabled = lock;
+    for (const id of ["credit-no", "credit-issued", "credit-reason", "credit-subtotal", "credit-tax"]) $(id).disabled = lock;
+    for (const b of $("credit-returns").querySelectorAll("input")) b.disabled = lock;
+    $("issue-credit").disabled = lock || !$("credit-no").value.trim() || !$("credit-reason").value.trim() || !$("credit-issued").value || $("credit-subtotal").value === "";
+  },
+});
+</script>

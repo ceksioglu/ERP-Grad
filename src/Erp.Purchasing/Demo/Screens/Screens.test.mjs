@@ -1,0 +1,159 @@
+// Tests for the Purchasing screens. Run with: node --test src/Erp.Purchasing/Demo/Screens/
+// The pages' scripts run in a small fake DOM (fake-dom.mjs), with fetch answered by each test.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { load, json } from './fake-dom.mjs';
+
+const page = items => json({items, page: 1, pageSize: 200, total: items.length});
+const requisition = (id, status = 'DRAFT', lines = []) => ({
+  requisitionId: id, requisitionNo: `PR-${id}`, departmentId: 3, requestedOn: '2026-12-13', requiredBy: '2026-12-20', priority: 'MEDIUM',
+  priorityLabel: 'Medium', status, statusLabel: status, notes: null, lines,
+});
+const lookups = path => {
+  if (path.startsWith('/api/departments')) return page([{departmentId: 3, departmentCode: 'STN', departmentName: 'Purchasing', isActive: true}]);
+  if (path.startsWith('/api/items')) return page([{itemId: 2, itemCode: 'HM-0002', itemName: 'Board', unitLabel: 'Piece', isPurchasable: true, isActive: true}]);
+  if (path.startsWith('/api/suppliers')) return page([{supplierId: 2, supplierCode: 'T-0002', supplierName: 'Supplier', isActive: true}]);
+  if (path.startsWith('/api/stock-locations')) return page([{locationId: 1, locationCode: 'DEPO', locationName: 'Main'}]);
+  return null;
+};
+
+async function fillDraft(s) {
+  s.node('department').value = '3';
+  s.node('required-by').value = '2026-12-20';
+  await s.node('department').fire('change');
+}
+
+test('after an unclear 503 the form stays locked and Retry sends the same values with the same key, once', async () => {
+  const posts = [];
+  const s = load('Requisitions.html', (path, options) => {
+    if (options?.method === 'POST' && path === '/api/purchase-requisitions') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body});
+      return Promise.resolve(posts.length === 1 ? json({title: 'Service unavailable'}, 503) : json(requisition(7)));
+    }
+    if (path.startsWith('/api/purchase-requisitions')) return Promise.resolve(path.includes('/7') ? json(requisition(7)) : page([]));
+    return Promise.resolve(lookups(path));
+  });
+  await s.started;
+  await fillDraft(s);
+  assert.equal(s.node('create').disabled, false);
+
+  await s.node('create-form').fire('submit');
+  assert.equal(s.node('retry').hidden, false);
+  assert.match(s.node('notice').textContent, /HTTP 503/);
+  assert.equal(s.node('department').disabled, true); // the values sent stay as they were
+  assert.equal(s.node('create').disabled, true);      // no second, new request
+  s.node('department').value = '9';                   // even if something changes, Retry sends what was sent
+
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[1], posts[0]);
+  assert.equal(JSON.parse(posts[0].body).departmentId, 3);
+  assert.equal(s.node('retry').hidden, true);
+  assert.match(s.node('saved').textContent, /Requisition ID 7/);
+});
+
+test('a refused request (4xx) is final: no Retry, and the form unlocks', async () => {
+  const s = load('Requisitions.html', (path, options) => {
+    if (options?.method === 'POST') return Promise.resolve(json({title: 'The department is inactive.', code: 'purchasing_department_inactive'}, 409));
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  await fillDraft(s);
+  await s.node('create-form').fire('submit');
+  assert.equal(s.node('retry').hidden, true);
+  assert.equal(s.node('notice').textContent, 'The department is inactive.');
+  assert.equal(s.node('notice').dataset.error, 'true');
+  assert.equal(s.node('create').disabled, false);
+});
+
+test('when the save works but the refresh fails, the confirmation stays and Refresh only reads', async () => {
+  let posts = 0, listFails = false;
+  const s = load('Requisitions.html', (path, options) => {
+    if (options?.method === 'POST') { posts++; return Promise.resolve(json(requisition(8))); }
+    if (path.startsWith('/api/purchase-requisitions?')) return Promise.resolve(listFails ? json({title: 'Gateway timeout'}, 504) : page([requisition(8)]));
+    if (path === '/api/purchase-requisitions/8') return Promise.resolve(json(requisition(8)));
+    return Promise.resolve(lookups(path));
+  });
+  await s.started;
+  await fillDraft(s);
+  listFails = true;
+  await s.node('create-form').fire('submit');
+  assert.equal(posts, 1);
+  assert.match(s.node('saved').textContent, /Requisition ID 8 · PR-8/);
+  assert.equal(s.node('saved').hidden, false);
+  assert.match(s.node('refresh-notice').textContent, /didn't refresh.*Gateway timeout/);
+  assert.equal(s.node('retry').hidden, true); // it was saved: nothing to retry
+
+  listFails = false;
+  await s.node('refresh').fire('click');
+  assert.equal(posts, 1); // Refresh never saves again
+  assert.equal(s.node('refresh-notice').textContent, '');
+  assert.match(s.node('saved').textContent, /Requisition ID 8/);
+});
+
+test('a late answer or a late error for an earlier choice is ignored', async () => {
+  const answers = {};
+  const order = id => ({orderId: id, orderNo: `PO-${id}`, supplierId: 2, supplierName: 'Supplier', orderedOn: '2026-12-01', expectedOn: '2026-12-20',
+    paymentTermsDays: 30, currencyCode: 'TRY', status: 'DRAFT', statusLabel: 'Draft', netAmount: 0, lines: []});
+  const s = load('Orders.html', path => {
+    const m = path.match(/^\/api\/purchase-orders\/(\d+)$/);
+    if (m) return new Promise((resolve, reject) => { answers[m[1]] = {resolve, reject}; });
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  const first = s.run('pick(1)');
+  const second = s.run('pick(2)');
+  answers['2'].resolve(json(order(2)));
+  await second;
+  answers['1'].reject(new TypeError('network down')); // the earlier choice fails last
+  await first;
+  assert.equal(s.run('current.orderId'), 2);
+  assert.equal(s.node('detail-title').textContent, 'PO-2 · Draft');
+  assert.equal(s.node('notice').textContent, ''); // its error isn't shown under the later choice
+});
+
+test('an invoice with no lines is not matched, cannot be approved, and leaves the order billing incomplete', async () => {
+  const invoice = (id, status) => ({invoiceId: id, invoiceNo: `INV-${id}`, orderId: 5, orderNo: 'PO-5', supplierId: 2, currencyCode: 'TRY', issuedOn: '2026-12-13',
+    dueOn: '2027-01-12', subtotalAmount: 0, taxAmount: 0, totalAmount: id === 1 ? 120 : 0, paidAmount: 0, creditedAmount: 0, refundedAmount: 0,
+    balanceDue: 0, status, statusLabel: status, recordedBy: 4, approvedBy: null, lines: []});
+  const matchLine = {invoiceLineId: 1, lineNo: 1, receiptLineId: 1, itemCode: 'HM-0002', orderedQuantity: 1, orderPrice: 100, acceptedQuantity: 1, returnedQuantity: 0,
+    billedQuantity: 1, invoiceQuantity: 1, invoicePrice: 100, quantityVariance: 0, priceVariance: 0, amountVariance: 0, orderLineBilledQuantity: 1, orderLineKeptQuantity: 1, matched: true};
+  const s = load('Invoices.html', path => {
+    if (path === '/api/supplier-invoices/2') return Promise.resolve(json(invoice(2, 'RECEIVED')));
+    if (path === '/api/supplier-invoices/1/three-way-match') return Promise.resolve(json({invoiceId: 1, matched: true, lines: [matchLine]}));
+    // The API says an invoice with no lines is not matched.
+    if (path === '/api/supplier-invoices/2/three-way-match') return Promise.resolve(json({invoiceId: 2, matched: false, lines: []}));
+    if (path === '/api/supplier-invoices/2/credit-notes') return Promise.resolve(json([]));
+    if (path.startsWith('/api/supplier-invoices?orderId=5')) return Promise.resolve(page([invoice(1, 'APPROVED'), invoice(2, 'RECEIVED')]));
+    if (path === '/api/purchase-orders/5') return Promise.resolve(json({orderId: 5, orderNo: 'PO-5', lines: []}));
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  await s.run('pick(2)');
+  assert.equal(s.node('match-badge').textContent, 'Not matched');
+  assert.match(s.node('match-note').textContent, /no lines/);
+  assert.equal(s.node('approve').disabled, true);
+  assert.match(s.node('order-billing').textContent, /Order billing incomplete.*1 of 2 invoices on PO-5 not matched/);
+});
+
+test('payment amounts add up in cents, and an amount above the balance blocks the payment', async () => {
+  const s = load('Payments.html', path => {
+    if (path.startsWith('/api/supplier-invoices?supplierId=2')) return Promise.resolve(page([
+      {invoiceId: 1, invoiceNo: 'INV-1', supplierId: 2, currencyCode: 'TRY', issuedOn: '2026-12-01', dueOn: '2026-12-31', totalAmount: 10, balanceDue: 0.3, status: 'APPROVED', statusLabel: 'Approved'},
+      {invoiceId: 2, invoiceNo: 'INV-2', supplierId: 2, currencyCode: 'TRY', issuedOn: '2026-12-01', dueOn: '2026-12-31', totalAmount: 10, balanceDue: 5, status: 'DISPUTED', statusLabel: 'Disputed'},
+    ]));
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '?supplierId=2');
+  await s.started;
+  const rows = s.node('open').children;
+  assert.equal(rows.length, 1); // a disputed invoice can't be paid (PUR-13)
+  const amount = rows[0].querySelector('.amount');
+  amount.value = '0.1';
+  s.run('page.update()');
+  assert.equal(s.run('totalCents()'), 10);
+  assert.equal(s.node('pay').disabled, false);
+  amount.value = '0.31';
+  s.run('page.update()');
+  assert.equal(s.node('pay').disabled, true);
+  assert.match(s.node('total').textContent, /more than the invoice allows/);
+});

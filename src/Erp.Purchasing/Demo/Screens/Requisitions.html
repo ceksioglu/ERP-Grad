@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Purchase requisitions</title>
+<link rel="stylesheet" href="/purchasing/assets/purchasing.css">
+<main>
+<div class="tag"><b>ERP Grad · Purchase to Pay</b>
+<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions" aria-current="page">Requisitions</a><a href="/purchasing/orders">Orders</a><a href="/purchasing/goods-receipts">Goods receipts</a><a href="/purchasing/invoices">Invoices</a><a href="/purchasing/returns">Returns</a><a href="/purchasing/payments">Payments</a></nav>
+<span>Development preview</span></div>
+<section class="hero"><div class="kicker">PURCHASING · STEP 1</div><h1>Purchase requisitions</h1>
+<p>A department asks for goods. Create a draft, add its lines, submit it, and approve or reject it. An approved requisition becomes a purchase order with one click.</p></section>
+
+<section class="panel" id="login-panel"><h2>Sign in</h2>
+<form id="login">
+<label>Username<input id="username" required autocomplete="username" value="purchasing"></label>
+<label>Password<input id="password" required type="password" autocomplete="current-password"></label>
+</form>
+<button id="sign-in" form="login">Sign in</button>
+<p id="login-note">Use a Purchasing or Admin account to record documents. Any signed-in account can read them.</p></section>
+
+<div id="app" hidden>
+<section class="panel"><p id="who"></p>
+<p id="notice" class="status" role="status" aria-live="polite"></p>
+<div id="saved" class="saved" hidden></div>
+<p id="refresh-notice" class="status" role="status"></p>
+<button id="retry" type="button" hidden>Retry the same request</button>
+<button id="refresh" type="button" class="secondary">Refresh</button>
+<button id="sign-out" type="button" class="secondary">Sign out</button></section>
+
+<section class="panel"><h2>New requisition</h2>
+<form id="create-form">
+<label>Department<select id="department" required></select></label>
+<label>Required by<input id="required-by" type="date" required></label>
+<label>Priority<select id="priority"><option value="LOW">Low</option><option value="MEDIUM" selected>Medium</option><option value="HIGH">High</option><option value="URGENT">Urgent</option></select></label>
+<label>Notes (optional)<input id="notes" maxlength="2000"></label>
+</form>
+<button id="create" type="submit" form="create-form" disabled>Create draft</button></section>
+
+<div class="columns">
+<section class="panel"><h2>Requisitions</h2>
+<label>Status<select id="status-filter"><option value="">All</option><option>DRAFT</option><option>SUBMITTED</option><option>APPROVED</option><option>REJECTED</option><option>CLOSED</option><option>CANCELLED</option></select></label>
+<p id="list-note" class="status"></p>
+<div class="scroll"><table><thead><tr><th>No</th><th>Department</th><th>Required by</th><th>Priority</th><th>Status</th></tr></thead>
+<tbody id="list" class="pick"></tbody></table></div></section>
+
+<section class="panel" id="detail"><h2 id="detail-title">Choose a requisition</h2>
+<p id="detail-empty">Pick one from the list, or create a draft above.</p>
+<div id="detail-body" hidden>
+<dl class="facts" id="facts"></dl>
+<div class="scroll"><table><thead><tr><th>Line</th><th>Item</th><th class="num">Quantity</th><th class="num">Est. unit cost</th><th></th></tr></thead>
+<tbody id="lines"></tbody></table></div>
+<div id="add-line" hidden><h3>Add a line</h3>
+<form id="line-form">
+<label>Item<select id="line-item" required></select></label>
+<label>Quantity<input id="line-quantity" type="number" min="0.001" step="any" required></label>
+<label>Est. unit cost (optional)<input id="line-cost" type="number" min="0" step="0.01"></label>
+</form>
+<button id="add" type="submit" form="line-form" disabled>Add line</button></div>
+<div id="actions"><button id="submit" type="button" hidden>Submit for approval</button><button id="approve" type="button" hidden>Approve</button><button id="reject" type="button" class="danger" hidden>Reject</button><button id="cancel" type="button" class="danger" hidden>Cancel requisition</button></div>
+<div id="to-order" hidden><h3>Order it</h3>
+<p>Orders every line from one supplier at the supplier's list prices, and closes the requisition.</p>
+<form id="order-form">
+<label>Supplier<select id="order-supplier" required></select></label>
+<label>Expected on (optional)<input id="order-expected" type="date"></label>
+</form>
+<button id="make-order" type="submit" form="order-form" disabled>Create purchase order</button></div>
+</div></section>
+</div>
+</div>
+</main>
+<script src="/purchasing/assets/purchasing.js"></script>
+<script>
+"use strict";
+let current = null;          // the requisition on the right
+const choose = turns();      // answers for an earlier choice are ignored
+let departments = new Map();
+
+const actions = {submit: "Submit", approve: "Approve", reject: "Reject", cancel: "Cancel"};
+const allowed = {DRAFT: ["submit", "cancel"], SUBMITTED: ["approve", "reject", "cancel"]};
+
+async function loadList() {
+  const status = $("status-filter").value;
+  const rows = await all("/api/purchase-requisitions" + (status ? "?status=" + status : ""));
+  const body = $("list"); body.replaceChildren();
+  for (const r of rows) {
+    const d = departments.get(r.departmentId);
+    const tr = el("tr", {dataset: {id: r.requisitionId}, onclick: () => pick(r.requisitionId)},
+      cell(r.requisitionNo), cell(d ? d.departmentName : r.departmentId), cell(r.requiredBy), cell(r.priorityLabel), cell(r.statusLabel));
+    if (current && r.requisitionId === current.requisitionId) tr.className = "highlight";
+    body.append(tr);
+  }
+  say($("list-note"), rows.length ? `${rows.length} requisition${rows.length === 1 ? "" : "s"}.` : "No requisitions with this status.");
+}
+
+function pick(id) {
+  if (locked()) { say($("notice"), "Finish or retry the request above first.", true); return Promise.resolve(); }
+  return open(id).catch(err => say($("notice"), err.message, true));
+}
+
+async function open(id) {
+  const isCurrent = choose();
+  try {
+    const r = await api(`/api/purchase-requisitions/${id}`);
+    if (isCurrent()) render(r);
+  } catch (err) { if (isCurrent()) throw err; }
+}
+
+function render(r) {
+  current = r;
+  $("detail-title").textContent = `${r.requisitionNo} · ${r.statusLabel}`;
+  $("detail-empty").hidden = true; $("detail-body").hidden = false;
+  const d = departments.get(r.departmentId);
+  const facts = [["Department", d ? `${d.departmentCode} · ${d.departmentName}` : r.departmentId], ["Requested on", r.requestedOn],
+    ["Required by", r.requiredBy], ["Priority", r.priorityLabel], ["Status", r.statusLabel], ["Notes", r.notes || "None"]];
+  $("facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", {textContent: k}), el("dd", {textContent: v}))));
+  $("lines").replaceChildren(...r.lines.map(l => el("tr", {},
+    cell(l.lineNo), cell(`${l.itemCode} · ${l.itemName}`), cell(fmt(l.quantity), "num"), cell(money(l.estimatedUnitCost), "num"),
+    el("td", {}, r.status === "DRAFT" ? el("button", {type: "button", className: "secondary remove", textContent: "Remove", onclick: () => removeLine(l)}) : ""))));
+  if (!r.lines.length) $("lines").append(el("tr", {}, el("td", {colSpan: 5, textContent: "No lines yet."})));
+  for (const tr of $("list").children) tr.className = Number(tr.dataset.id) === r.requisitionId ? "highlight" : "";
+  $("order-expected").min = today();
+  $("order-expected").value = r.requiredBy > today() ? r.requiredBy : today();
+  page.update();
+}
+
+function change(action) {
+  const r = current;
+  return write({
+    what: `${actions[action]} ${r.requisitionNo}`, path: `/api/purchase-requisitions/${r.requisitionId}/${action}`,
+    saved: x => { choose(); render(x); say($("notice"), `${x.requisitionNo} is now ${x.statusLabel}.`); showSaved(`${x.requisitionNo} · ${x.statusLabel}`); },
+    refresh: () => loadList(),
+  });
+}
+for (const action of Object.keys(actions)) $(action).addEventListener("click", () => change(action));
+
+function removeLine(line) {
+  const r = current;
+  return write({
+    what: `Removing line ${line.lineNo} of ${r.requisitionNo}`, method: "DELETE",
+    path: `/api/purchase-requisitions/${r.requisitionId}/lines/${line.requisitionLineId}`,
+    saved: x => { choose(); render(x); say($("notice"), `Removed ${line.itemCode} from ${x.requisitionNo}.`); showSaved(`${x.requisitionNo}: ${x.lines.length} line${x.lines.length === 1 ? "" : "s"}`); },
+    refresh: () => loadList(),
+  });
+}
+
+$("create-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("create").disabled) return;
+  return write({
+    what: "Creating the requisition", path: "/api/purchase-requisitions",
+    body: {departmentId: Number($("department").value), requiredBy: $("required-by").value, priority: $("priority").value, notes: $("notes").value.trim() || null, lines: []},
+    saved: x => { choose(); render(x); $("notes").value = ""; say($("notice"), `Created ${x.requisitionNo} as a draft. Add its lines, then submit it.`); showSaved(`Requisition ID ${x.requisitionId} · ${x.requisitionNo}`); },
+    refresh: () => loadList(),
+  });
+});
+
+$("line-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("add").disabled) return;
+  const r = current;
+  const cost = $("line-cost").value;
+  return write({
+    what: `Adding a line to ${r.requisitionNo}`, path: `/api/purchase-requisitions/${r.requisitionId}/lines`,
+    body: {itemId: Number($("line-item").value), quantity: Number($("line-quantity").value), estimatedUnitCost: cost === "" ? null : Number(cost)},
+    saved: x => { choose(); render(x); $("line-quantity").value = ""; $("line-cost").value = ""; say($("notice"), `Added a line to ${x.requisitionNo}.`); showSaved(`${x.requisitionNo}: ${x.lines.length} line${x.lines.length === 1 ? "" : "s"}`); },
+    refresh: () => loadList(),
+  });
+});
+
+$("order-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("make-order").disabled) return;
+  const r = current;
+  return write({
+    what: `Ordering ${r.requisitionNo}`, path: `/api/purchase-requisitions/${r.requisitionId}/purchase-orders`,
+    body: {supplierId: Number($("order-supplier").value), expectedOn: $("order-expected").value || null},
+    saved: o => {
+      say($("notice"), `Created ${o.orderNo} for ${o.supplierName} from ${r.requisitionNo}. The requisition is closed.`);
+      showSaved(`Order ID ${o.orderId} · ${o.orderNo} · ${money(o.netAmount, o.currencyCode)}`,
+        el("p", {}, el("a", {href: `/purchasing/orders?id=${o.orderId}`, textContent: `Open ${o.orderNo} to approve and send it`})));
+    },
+    refresh: async () => { await open(r.requisitionId); await loadList(); },
+  });
+});
+
+$("status-filter").addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
+for (const id of ["department", "required-by", "line-item", "line-quantity", "order-supplier"]) {
+  $(id).addEventListener("input", () => page.update()); $(id).addEventListener("change", () => page.update());
+}
+
+screen({
+  async start() {
+    const [deps, items, suppliers] = await Promise.all([lookup.departments(), lookup.items(), lookup.suppliers()]);
+    departments = byId(deps, "departmentId");
+    fill($("department"), "Choose a department", deps.filter(d => d.isActive), d => `${d.departmentCode} · ${d.departmentName}`, d => d.departmentId);
+    fill($("line-item"), "Choose an item", items.filter(i => i.isActive), i => `${i.itemCode} · ${i.itemName} (${i.unitLabel})`, i => i.itemId);
+    fill($("order-supplier"), "Choose a supplier", suppliers.filter(s => s.isActive), s => `${s.supplierCode} · ${s.supplierName}`, s => s.supplierId);
+    $("required-by").min = today();
+    await loadList();
+    const id = Number(param("id"));
+    if (id) await open(id);
+  },
+  async refresh() {
+    await loadList();
+    if (current) await open(current.requisitionId);
+  },
+  update() {
+    const lock = locked() || !canWrite;
+    for (const id of ["department", "required-by", "priority", "notes"]) $(id).disabled = lock;
+    $("create").disabled = lock || !$("department").value || !$("required-by").value;
+    const status = current?.status;
+    $("add-line").hidden = status !== "DRAFT";
+    for (const id of ["line-item", "line-quantity", "line-cost"]) $(id).disabled = lock;
+    $("add").disabled = lock || !$("line-item").value || !(Number($("line-quantity").value) > 0);
+    for (const b of $("lines").querySelectorAll("button")) b.disabled = lock;
+    for (const action of Object.keys(actions)) { $(action).hidden = !(allowed[status] || []).includes(action); $(action).disabled = lock; }
+    $("submit").disabled = lock || !current?.lines.length;
+    $("to-order").hidden = status !== "APPROVED";
+    for (const id of ["order-supplier", "order-expected"]) $(id).disabled = lock;
+    $("make-order").disabled = lock || !$("order-supplier").value;
+  },
+});
+</script>
