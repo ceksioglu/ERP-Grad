@@ -68,6 +68,21 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task An_order_with_a_matched_invoice_and_one_without_lines_is_incomplete_not_matched()
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(quantity: 2);
+        await data.ApprovedInvoiceAsync(receipt); // matched
+        var empty = await (await data.RecordInvoiceAsync(order.OrderId)).ReadAsync<InvoiceDetails>(); // no lines yet
+        var emptyMatch = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{empty.InvoiceId}/three-way-match", Cancel))
+            .ReadAsync<ThreeWayMatch>();
+
+        var report = await RunReportAsync(Monday(Today));
+
+        Assert.False(emptyMatch.Matched);
+        Assert.Equal(("INCOMPLETE", 2L), (report[order.OrderNo].ThreeWayMatch, report[order.OrderNo].Invoices));
+    }
+
+    [Fact]
     public async Task A_week_without_activity_is_empty()
     {
         await data.ApprovedOrderAsync(quantity: 1);

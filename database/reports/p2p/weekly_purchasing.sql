@@ -32,6 +32,8 @@ invoiced AS (
            count(*) AS invoice_count,
            count(*) FILTER (WHERE i.status = 'RECEIVED') AS awaiting_approval,
            count(*) FILTER (WHERE i.status = 'DISPUTED') AS disputed,
+           -- An invoice with no lines yet isn't matched (the API says so), so the order can't be MATCHED.
+           count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM purchasing.supplier_invoice_line il WHERE il.invoice_id = i.invoice_id)) AS without_lines,
            sum(i.total_amount) AS invoiced_total,
            sum(i.total_amount - i.credited_amount - i.paid_amount + i.refunded_amount) AS balance_due
     FROM purchasing.supplier_invoice i
@@ -96,8 +98,9 @@ report AS (
            coalesce(v.invoice_count, 0) AS invoices,
            CASE WHEN v.invoice_count IS NULL THEN 'NOT INVOICED'
                 WHEN m.all_matched IS NULL THEN 'NO LINES YET'
-                WHEN m.all_matched THEN 'MATCHED'
-                ELSE 'VARIANCE' END AS three_way_match,
+                WHEN NOT m.all_matched THEN 'VARIANCE'
+                WHEN v.without_lines > 0 THEN 'INCOMPLETE'
+                ELSE 'MATCHED' END AS three_way_match,
            coalesce(v.awaiting_approval, 0) AS awaiting_approval,
            coalesce(v.disputed, 0) AS disputed,
            coalesce(v.invoiced_total, 0)::numeric(22,2) AS invoiced_total,
