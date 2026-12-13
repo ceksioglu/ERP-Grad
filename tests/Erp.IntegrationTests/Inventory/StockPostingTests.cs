@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
-using Erp.Inventory.Posting;
 using Erp.IntegrationTests.Foundation.TestApi;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Inventory.Posting;
 using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Users;
 using Npgsql;
@@ -190,6 +190,23 @@ public sealed class StockPostingTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Contains("HM-0002", problem.GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.OK, cubicMetres.StatusCode);
         Assert.Equal(1.5m, await BalanceAsync(location, CubicMetres));
+    }
+
+    [Fact]
+    public async Task Quantities_finer_than_the_three_decimals_stored_are_refused_not_rounded()
+    {
+        var location = await NewLocationAsync();
+
+        var tooFine = await PostAsync(In(location, CubicMetres, 1), In(location, CubicMetres, 1.0004m));
+        var pieces = await PostAsync(In(location, Pieces, 1.0004m)); // counted whole: that's the reason to give
+        Assert.Equal(0m, await BalanceAsync(location, CubicMetres)); // the 1 posted with it isn't saved either
+        var stored = await PostedAsync(In(location, CubicMetres, 1.2340m)); // a zero at the end changes nothing
+
+        var problem = await tooFine.AssertProblemAsync(HttpStatusCode.BadRequest, "quantity_too_precise");
+        Assert.Contains("HM-0001", problem.GetProperty("title").GetString());
+        await pieces.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        Assert.Equal(1.234m, await api.QueryAsync<decimal>("SELECT quantity FROM inventory.stock_movement WHERE movement_id = $1", stored));
+        Assert.Equal(1.234m, await BalanceAsync(location, CubicMetres));
     }
 
     [Fact]
