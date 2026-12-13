@@ -293,6 +293,73 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Theory]
+    [Trait("Rule", "MFG-23")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_part_whose_BOM_starts_after_production_would_have_to_is_bought_if_it_can_be(bool purchasable)
+    {
+        var chair = await admin.NewItemAsync(consumable: false);
+        var seat = await admin.NewItemAsync(purchasable: purchasable, leadTimeDays: 4);
+        var fabric = await admin.NewItemAsync(manufacturable: false);
+        await ApprovedBomAsync(chair.ItemId, (seat.ItemId, 1m, 0m));
+        await ApprovedBomAsync(seat.ItemId, new DateOnly(2027, 2, 1), (fabric.ItemId, 1m, 0m));
+        await RoutedAsync(chair.ItemId);
+        await RoutedAsync(seat.ItemId);
+        await CountAsync(seat.ItemId, 2);
+        await CountAsync(fabric.ItemId, 100);
+        var plan = await production.NewPlanAsync();
+        // The 2 seats in stock cover 2 January. 5 are short on 1 February: made, they'd start on 27 January, before their BOM.
+        await (await production.AddPlanLineAsync(plan.PlanId, chair.ItemId, 2, start: new DateOnly(2027, 1, 2), finish: new DateOnly(2027, 1, 5))).ReadAsync<PlanDetails>();
+        await (await production.AddPlanLineAsync(plan.PlanId, chair.ItemId, 5)).ReadAsync<PlanDetails>();
+
+        var preview = await production.GetAsync($"/api/production-plans/{plan.PlanId}/requirements", Cancel);
+        var approve = await ApproveAsync(plan.PlanId);
+
+        if (purchasable)
+        {
+            var previewed = await preview.ReadAsync<PlanRequirements>();
+            Assert.Empty(previewed.LinesToAdd);
+            Assert.Equal((7m, 2m, 0m, 5m, new DateOnly(2027, 1, 2)), Components(previewed)[seat.ItemId]);
+            Assert.Equal(2, (await approve.ReadAsync<PlanDetails>()).Lines.Count);
+            Assert.Equal(Components(previewed), Components(await RequirementsAsync(plan.PlanId)));
+            var call = Assert.Single(RequisitionCalls(plan.PlanId));
+            Assert.Equal([(seat.ItemId, 5m)], ((IReadOnlyList<ShortageLine>)call.Arguments[1]!).Select(line => (line.ItemId, line.Quantity)));
+            Assert.Equal(new DateOnly(2027, 2, 1), call.Arguments[2]);
+        }
+        else
+        {
+            await preview.AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
+            await approve.AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
+            Assert.Empty(RequisitionCalls(plan.PlanId));
+        }
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task A_part_is_made_if_its_BOM_is_in_effect_when_production_starts_even_if_it_ends_before_the_part_is_short()
+    {
+        var chair = await admin.NewItemAsync(consumable: false);
+        var seat = await admin.NewItemAsync(leadTimeDays: 4);
+        var fabric = await admin.NewItemAsync(manufacturable: false);
+        await ApprovedBomAsync(chair.ItemId, (seat.ItemId, 1m, 0m));
+        await ApprovedBomAsync(seat.ItemId, January, new DateOnly(2027, 1, 30), (fabric.ItemId, 1m, 0m));
+        await RoutedAsync(chair.ItemId);
+        await RoutedAsync(seat.ItemId);
+        await CountAsync(fabric.ItemId, 100);
+        var plan = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(plan.PlanId, chair.ItemId, 5)).ReadAsync<PlanDetails>(); // seats needed 1 February
+
+        var preview = await RequirementsAsync(plan.PlanId);
+        var approved = await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
+
+        Assert.Equal([(seat.ItemId, 5m, new DateOnly(2027, 1, 27), new DateOnly(2027, 1, 31))],
+            preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate)));
+        Assert.Equal([(chair.ItemId, 5m), (seat.ItemId, 5m)], approved.Lines.Select(line => (line.ItemId, line.PlannedQuantity)));
+        Assert.Empty(RequisitionCalls(plan.PlanId));
+        await api.AssertConsistentAsync();
+    }
+
     [Fact]
     public async Task Only_a_draft_with_lines_is_approved_and_only_once()
     {
@@ -363,9 +430,11 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 
     private Task ApprovedBomAsync(int itemId, params (int Component, decimal Quantity, decimal Scrap)[] lines) => ApprovedBomAsync(itemId, January, lines);
 
-    private async Task ApprovedBomAsync(int itemId, DateOnly from, params (int Component, decimal Quantity, decimal Scrap)[] lines)
+    private Task ApprovedBomAsync(int itemId, DateOnly from, params (int Component, decimal Quantity, decimal Scrap)[] lines) => ApprovedBomAsync(itemId, from, null, lines);
+
+    private async Task ApprovedBomAsync(int itemId, DateOnly from, DateOnly? to, params (int Component, decimal Quantity, decimal Scrap)[] lines)
     {
-        var bom = await production.NewBomAsync(itemId, from);
+        var bom = await production.NewBomAsync(itemId, from, to);
         foreach (var (component, quantity, scrap) in lines)
         {
             await (await production.AddLineAsync(bom.BomId, component, quantity, scrap)).ReadAsync<object>();
