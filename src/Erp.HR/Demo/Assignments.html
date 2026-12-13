@@ -75,6 +75,7 @@ const $=id=>document.getElementById(id);
 let token=null, model=null, supervisors=[], pending=null;
 let loginVersion=0, reportVersion=0, optionsVersion=0;
 let busy=false, optionsReady=false, preparingHire=false, verifiedAccount=null;
+let assignmentReceiptAwaitingHistory=null;
 const hireStorageKey="erp.hr.hire.pending.v1";
 function pendingHire(){
  const value=sessionStorage.getItem(hireStorageKey);
@@ -105,11 +106,14 @@ function notice(message,error=false,id="notice"){
  item.textContent=message;
  item.dataset.error=String(error);
 }
+function assignmentReady(){
+ return Boolean(token&&verifiedAccount&&optionsReady&&$("employee").value&&$("department").value&&$("position").value);
+}
 function syncControls(){
  const frozen=busy||preparingHire||Boolean(pending)||Boolean(employmentAttempt)||Boolean(statusAttempt);
  for(const field of $("form").elements)field.disabled=frozen;
- $("manager").disabled=frozen||!optionsReady;
- $("save").disabled=!token||frozen||!optionsReady||!$("employee").value||!$("department").value||!$("position").value;
+ $("manager").disabled=frozen||!optionsReady||!$("employee").value;
+ $("save").disabled=frozen||!assignmentReady();
  $("sign-out").disabled=busy||preparingHire;
  $("retry").hidden=!pending;
  $("retry").disabled=busy||!token;
@@ -127,7 +131,7 @@ function syncControls(){
  $("status-retry").disabled=!token||busy;
 }
 function signedOut(){
- loginVersion++;reportVersion++;optionsVersion++;
+ loginVersion++;reportVersion++;optionsVersion++;assignmentReceiptAwaitingHistory=null;
  clearTimeline();
  employmentReadVersion++; formerReadVersion++; employmentAttempt=null; statusAttempt=null; formerPeople=[]; formerReady=false;
  $("employment").hidden=true; $("employment-table").hidden=true; $("employment-rows").replaceChildren();
@@ -191,12 +195,17 @@ const seedLabels={
  ]),
 };
 const displayLabel=(kind,label)=>seedLabels[kind]?.get(label)??label;
-function options(id,list,optional=false){
- const select=$(id),previous=select.value;
+const assignmentPrompts=new Map([
+ ["employee","Select an employee"],["department","Select a department"],["position","Select a position"]
+]);
+function options(id,list,optional=false,preserve=true){
+ const select=$(id),previous=preserve?select.value:"";
+ const prompt=optional?"No supervisor":assignmentPrompts.get(id);
  select.replaceChildren();
- if(optional)select.add(new Option("No supervisor",""));
+ if(prompt)select.add(new Option(prompt,""));
  for(const row of list)select.add(new Option(displayLabel(id,row.label)+" · "+row.code,String(row.id)));
  if([...select.options].some(row=>row.value===previous))select.value=previous;
+ else if(prompt)select.value="";
 }
 function assignableEmployee(){
  return model?.employees.find(row=>row.id===Number($("employee").value));
@@ -207,20 +216,20 @@ function updateStartDate(){
 }
 function showSupervisors(){
  const worker=assignableEmployee();
- options("manager",supervisors.filter(row=>row.employeeId!==worker?.id),true);
+ options("manager",worker?supervisors.filter(row=>row.employeeId!==worker.id):[],true);
 }
 async function optionsRefresh(initial=false){
- const version=loginVersion,seq=++optionsVersion,day=initial?"":$("day").value;
+ const version=loginVersion,account=verifiedAccount,seq=++optionsVersion,day=initial?"":$("day").value;
  optionsReady=false;syncControls();
  if(!initial&&(!day||!$("day").validity.valid))return;
  try{
    const suffix=day?"?startsOn="+encodeURIComponent(day):"";
    const next=await request("/api/hr/assignments/options"+suffix);
-   if(version!==loginVersion||seq!==optionsVersion)return;
+   if(version!==loginVersion||account!==verifiedAccount||seq!==optionsVersion)return;
    model=next;
-   options("employee",next.employees);
-   options("department",next.departments);
-   options("position",next.positions);
+   options("employee",next.employees,false,!initial);
+   options("department",next.departments,false,!initial);
+   options("position",next.positions,false,!initial);
    options("history-employee",next.historyEmployees);
    $("day").max=next.today;
    if(initial)$("day").value=next.today;
@@ -234,7 +243,7 @@ async function optionsRefresh(initial=false){
    if(version===loginVersion&&seq===optionsVersion)syncControls();
  }
 }
-async function history(){
+async function history(expectedAssignmentId=null){
  const version=loginVersion,seq=++reportVersion;
  const id=Number($("history-employee").value);
  const employee=model?.historyEmployees.find(row=>row.id===id);
@@ -254,6 +263,10 @@ async function history(){
      return row;
    }));
    $("empty").hidden=Boolean(list.length);$("tab").hidden=!list.length;
+   if(expectedAssignmentId!==null&&!list.some(row=>row.assignmentId===expectedAssignmentId)){
+     notice("The saved assignment is not in this history yet. Select Refresh employee records to check again.",true,"report-notice");
+     return false;
+   }
    notice("",false,"report-notice");
    return true;
  }catch(error){
@@ -276,7 +289,8 @@ $("login").onsubmit=async event=>{
    verifiedAccount=account.userId;
    await optionsRefresh(true);
    if(version!==loginVersion){notice("Your session ended. Sign in again.",true);return;}
-   if(model.historyEmployees.some(row=>String(row.id)===$("employee").value))$("history-employee").value=$("employee").value;
+   const initialReportEmployee=model.employees?.[0]?.id;
+   if(model.historyEmployees.some(row=>row.id===initialReportEmployee))$("history-employee").value=String(initialReportEmployee);
    $("login-panel").hidden=true;$("entry").hidden=false;$("report").hidden=false;
    for(const id of ["hire-date","rehire-date"]){$(id).max=model.today;$(id).value=model.today;}
    $("employment").hidden=false;
@@ -297,14 +311,25 @@ $("employee").onchange=()=>{
  const before=$("day").value;
  updateStartDate();
  if(before!==$("day").value)refreshSupervisorOptions();
- else showSupervisors();
+ else{showSupervisors();syncControls();}
 };
+$("department").onchange=syncControls;
+$("position").onchange=syncControls;
 function refreshSupervisorOptions(){
  optionsRefresh().catch(error=>notice(error.message,true));
 }
 $("day").onchange=refreshSupervisorOptions;
 $("history-employee").onchange=()=>{notice("",false,"status-notice");void refreshEmployeeRecords();};
-$("refresh-history").onclick=()=>void refreshEmployeeRecords();
+$("refresh-history").onclick=async()=>{
+ const tracked=assignmentReceiptAwaitingHistory;
+ const matches=tracked&&tracked.version===loginVersion&&tracked.account===verifiedAccount&&
+   $("history-employee").value===String(tracked.employeeId);
+ const reports=await refreshEmployeeRecords(null,null,matches?tracked.assignmentId:null);
+ if(!matches||!reports.assignment||assignmentReceiptAwaitingHistory!==tracked||
+    $("history-employee").value!==String(tracked.employeeId)||$("notice").textContent!==tracked.message)return;
+ assignmentReceiptAwaitingHistory=null;
+ notice(tracked.receipt+" Assignment history verified."+reportsReloadHint({...tracked.reports,assignment:true}));
+};
 
 async function submit(attempt){
  if(busy||!token||attempt.version!==loginVersion)return;
@@ -331,24 +356,28 @@ async function submit(attempt){
    if(attempt.version!==loginVersion)return;
    pending=null;
    const receipt="Assignment saved (#"+saved.assignmentId+").";
+   assignmentReceiptAwaitingHistory=null;
    notice(receipt);
    let refreshedOptions=true;
    try{await optionsRefresh();}catch{refreshedOptions=false;}
    if(attempt.version!==loginVersion){notice(receipt+" Sign in again to view its history.");return;}
    $("history-employee").value=String(saved.employeeId);
-   const reports=await refreshEmployeeRecords();
+   const reports=await refreshEmployeeRecords(null,null,saved.assignmentId);
    if(attempt.version!==loginVersion){notice(receipt+" Sign in again to view its history.");return;}
    if(!refreshedOptions){
      notice(receipt+" Entry options could not refresh. Re-select the date or sign in again before entering another assignment.",true);
    }else if($("history-employee").value===String(saved.employeeId)){
-     notice(receipt+(reports.assignment?" The previous assignment remains in history.":"")+reportsReloadHint(reports));
+     const message=receipt+(reports.assignment?" The previous assignment remains in history.":"")+reportsReloadHint(reports);
+     if(!reports.assignment)assignmentReceiptAwaitingHistory={receipt,message,reports,employeeId:saved.employeeId,
+       assignmentId:saved.assignmentId,version:loginVersion,account:verifiedAccount};
+     notice(message);
    }else{
      notice(receipt);
    }
  }finally{busy=false;syncControls();}
 }
 $("form").onsubmit=event=>{
- event.preventDefault();if(busy||!token||pending||employmentAttempt||statusAttempt||!optionsReady||!$("form").checkValidity())return;
+ event.preventDefault();if(busy||preparingHire||pending||employmentAttempt||statusAttempt||!assignmentReady()||!$("form").checkValidity())return;
  const employeeId=Number($("employee").value);
  const body=JSON.stringify({employeeId,departmentId:Number($("department").value),positionId:Number($("position").value),supervisorAssignmentId:$("manager").value?Number($("manager").value):null,startsOn:$("day").value});
  void submit({version:loginVersion,key:crypto.randomUUID(),body,employeeId});
@@ -373,12 +402,12 @@ async function refreshFormer(){
    if(version===loginVersion&&seq===formerReadVersion)employmentNotice("Former employees could not load. Select Refresh former employees.",true);
  }finally{if(version===loginVersion&&seq===formerReadVersion)syncControls();}
 }
-async function refreshEmployeeRecords(expectedPeriodId=null,onEmploymentReadback=null){
+async function refreshEmployeeRecords(expectedPeriodId=null,onEmploymentReadback=null,expectedAssignmentId=null){
  const id=Number($("history-employee").value);
  const selected=model?.historyEmployees.find(row=>row.id===id);
  const worker=selected?{employeeId:id,label:selected.label+" · "+selected.code}:null;
  const [assignment,employment,timeline]=await Promise.all([
-   history(),
+   history(expectedAssignmentId),
    readEmployment(worker,expectedPeriodId).then(verified=>{
      if(verified&&onEmploymentReadback)onEmploymentReadback();
      return verified;

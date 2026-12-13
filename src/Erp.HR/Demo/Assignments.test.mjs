@@ -13,7 +13,7 @@ function preview(fetch, storage = new Map()) {
   let lastId = 0;
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
-      value: '7', dataset: {}, elements: [], options: [], children: [], reset() {},
+      value: '7', min: '', validity: {valid: true}, dataset: {}, elements: [], options: [], children: [], reset() {},
       append(child) { this.children.push(child); },
       add(option) { this.options.push(option); },
       replaceChildren(...children) { this.children = children; this.options = []; },
@@ -389,9 +389,9 @@ test('English department and position labels preserve dropdown codes, IDs, selec
   p.run('options("department",[{id:7,label:"Depo ve Sevkiyat",code:"DEP"},{id:8,label:"Özel Ekip",code:"CUSTOM"}]);');
   p.run('options("position",[{id:7,label:"Depo Sorumlusu",code:"POS-09"}]);');
   p.run('options("employee",[{id:7,label:"İbrahim Aydın",code:"E-0007"}]);');
-  assert.deepEqual(p.node('department').options.map(o=>[o.text,o.value]),[['Warehouse & Dispatch · DEP','7'],['Özel Ekip · CUSTOM','8']]);
-  assert.deepEqual(p.node('position').options.map(o=>[o.text,o.value]),[['Warehouse Supervisor · POS-09','7']]);
-  assert.deepEqual(p.node('employee').options.map(o=>[o.text,o.value]),[['İbrahim Aydın · E-0007','7']]);
+  assert.deepEqual(p.node('department').options.map(o=>[o.text,o.value]),[['Select a department',''],['Warehouse & Dispatch · DEP','7'],['Özel Ekip · CUSTOM','8']]);
+  assert.deepEqual(p.node('position').options.map(o=>[o.text,o.value]),[['Select a position',''],['Warehouse Supervisor · POS-09','7']]);
+  assert.deepEqual(p.node('employee').options.map(o=>[o.text,o.value]),[['Select an employee',''],['İbrahim Aydın · E-0007','7']]);
   assert.equal(p.node('department').value,'7');
   assert.equal(p.run('displayLabel("department","depo ve sevkiyat")'),'depo ve sevkiyat');
 });
@@ -429,4 +429,91 @@ test('all known seed department and position labels are covered',()=>{
     for(const [name,label] of rows)
       assert.equal(p.run(`displayLabel(${JSON.stringify(kind)},${JSON.stringify(name)})`),label);
   }
+});
+
+const pickerData={today:'2026-12-13',
+ employees:[{id:7,label:'Ibrahim',code:'E-0007',hiredOn:'2021-01-18'},{id:9,label:'Osman',code:'E-0009',hiredOn:'2018-08-13'}],
+ departments:[{id:7,label:'Quality Control',code:'QC'},{id:9,label:'Warehouse',code:'WH'}],
+ positions:[{id:7,label:'Specialist',code:'P-01'},{id:9,label:'Manager',code:'P-02'}],
+ historyEmployees:[{id:7,label:'Ibrahim',code:'E-0007'}],
+ supervisors:[{id:7,employeeId:7,label:'Ibrahim',code:'E-0007'},{id:9,employeeId:9,label:'Osman',code:'E-0009'}]};
+test('required assignment pickers start blank and only intentionally selected IDs can be posted',async()=>{
+ const p=preview(async()=>({ok:true,json:async()=>pickerData}));
+ p.run('token="demo";verifiedAccount=4; submit=async attempt=>captured=attempt; let captured=null;');
+ await p.run('optionsRefresh(true)');
+ for(const id of ['employee','department','position','manager'])assert.equal(p.node(id).value,'');
+ assert.equal(p.node('save').disabled,true);
+ assert.equal(p.node('manager').disabled,true);
+ const send=()=>p.run('$("form").onsubmit({preventDefault(){}});captured;');
+ assert.equal(send(),null);
+ p.node('employee').value='7';p.run('$("employee").onchange()');
+ p.node('department').value='9';p.run('$("department").onchange()');
+ assert.equal(p.node('save').disabled,true);
+ assert.equal(send(),null);
+ assert.deepEqual(p.node('manager').options.map(x=>x.value),['','9']);
+ p.node('position').value='7';p.run('$("position").onchange()');
+ assert.equal(p.node('save').disabled,false);
+ assert.deepEqual(JSON.parse(send().body),{employeeId:7,departmentId:9,positionId:7,supervisorAssignmentId:null,startsOn:'2026-12-13'});
+ await p.run('optionsRefresh()');
+ assert.deepEqual(['employee','department','position'].map(id=>p.node(id).value),['7','9','7']);
+ p.node('manager').value='9';p.node('employee').value='';p.run('$("employee").onchange()');
+ assert.equal(p.node('manager').value,'');
+ assert.equal(p.node('manager').disabled,true);
+ assert.equal(p.node('save').disabled,true);
+});
+
+test('a removed required option resets to its placeholder and a late earlier response cannot restore it',async()=>{
+ let late;
+ let seen=0;
+ const updated={...pickerData,departments:[pickerData.departments[0]]};
+ const p=preview(async()=>{
+   seen++;
+   if(seen===2)return new Promise(resolve=>{late=()=>resolve({ok:true,json:async()=>pickerData});});
+   return {ok:true,json:async()=>seen===1?pickerData:updated};
+ });
+ p.run('token="demo";verifiedAccount=4;');
+ await p.run('optionsRefresh(true)');
+ p.node('employee').value='7';p.node('department').value='9';p.node('position').value='7';
+ const earlier=p.run('optionsRefresh()');
+ await p.run('optionsRefresh()');
+ assert.equal(p.node('department').value,'');
+ assert.equal(p.node('save').disabled,true);
+ late();await earlier;
+ assert.equal(p.node('department').value,'');
+ assert.deepEqual(p.node('department').options.map(x=>x.value),['','7']);
+ assert.equal(p.node('employee').value,'7');
+ assert.equal(p.node('position').value,'7');
+});
+
+test('successful refresh verifies the exact scoped assignment receipt without retrying the write',async()=>{
+ let posts=0, response='error';
+ const p=preview(async(path,req)=>{
+   if(req.method==='POST'){
+     posts++;
+     return {ok:true,json:async()=>({assignmentId:24,employeeId:7})};
+   }
+   if(path==='/api/hr/assignments/history/7'){
+     if(response==='error')return {ok:false,status:502,json:async()=>({title:'Unavailable'})};
+     return {ok:true,json:async()=>[{assignmentId:response==='verified'?24:23,startsOn:'2026-12-13',endsOn:null}]};
+   }
+   if(path==='/api/hr/assignments/history/9')return {ok:true,json:async()=>[{assignmentId:24,startsOn:'2026-12-13',endsOn:null}]};
+   throw new Error('unexpected '+path);
+ });
+ p.run('token="demo";verifiedAccount=4;model={historyEmployees:[{id:7,label:"Ibrahim",code:"E-0007"},{id:9,label:"Osman",code:"E-0009"}]}; optionsRefresh=async()=>{};readEmployment=async()=>true;loadTimeline=async()=>false;');
+ await p.run('submit({version:loginVersion,key:"test",body:"{}",employeeId:7})');
+ assert.match(p.node('notice').textContent,/Assignment saved \(#24\).*assignment history.*status timeline/);
+ response='wrong';
+ await p.run('$("refresh-history").onclick()');
+ assert.match(p.node('report-notice').textContent,/not in this history/);
+ assert.match(p.node('notice').textContent,/Could not refresh assignment history/);
+ p.node('history-employee').value='9';
+ await p.run('$("refresh-history").onclick()');
+ assert.match(p.node('notice').textContent,/Could not refresh assignment history/);
+ p.node('history-employee').value='7';
+ response='verified';
+ await p.run('$("refresh-history").onclick()');
+ assert.match(p.node('notice').textContent,/Assignment saved \(#24\). Assignment history verified/);
+ assert.match(p.node('notice').textContent,/status timeline could not refresh/);
+ assert.doesNotMatch(p.node('notice').textContent,/Could not refresh assignment history/);
+ assert.equal(posts,1);
 });
