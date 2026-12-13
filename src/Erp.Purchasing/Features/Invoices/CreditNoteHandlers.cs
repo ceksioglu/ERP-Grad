@@ -29,6 +29,23 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         {
             throw new ErpException(PurchasingErrors.AmountInvalid);
         }
+        // A return counts as settled once a credit note is linked to it, which lifts the payment hold (PUR-12). So a
+        // note settles returns only when it credits at least their value at the order price: a partial credit can be
+        // recorded without linking the returns, and they stay unsettled until a note covers them.
+        var returnIds = (request.ReturnIds ?? []).Distinct().Order().ToList();
+        if (returnIds.Count > 0)
+        {
+            var returns = await db.PurchaseReturns.AsNoTracking()
+                .Where(r => returnIds.Contains(r.ReturnId))
+                .Select(r => new { r.Quantity, r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice })
+                .ToListAsync(cancellationToken);
+            var returnsValue = returns.Sum(r => Money.Net(r.Quantity, r.UnitPrice));
+            if (request.SubtotalAmount < returnsValue)
+            {
+                throw new ErpException(PurchasingErrors.CreditNoteBelowReturns,
+                    request.SubtotalAmount.ToString("0.00", CultureInfo.InvariantCulture), returnsValue.ToString("0.00", CultureInfo.InvariantCulture));
+            }
+        }
         var creditNoteNo = request.CreditNoteNo!.Trim();
         if (await db.SupplierCreditNotes.AnyAsync(c => c.InvoiceId == invoice.InvoiceId && c.CreditNoteNo == creditNoteNo, cancellationToken))
         {
@@ -57,7 +74,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         await db.SaveChangesAsync(cancellationToken);
 
         // Link the returns this note settles: unlinked ones on the same order only.
-        foreach (var returnId in (request.ReturnIds ?? []).Distinct().Order())
+        foreach (var returnId in returnIds)
         {
             var linked = await db.PurchaseReturns
                 .Where(r => r.ReturnId == returnId && r.OrderId == invoice.OrderId && r.CreditNoteId == null)
