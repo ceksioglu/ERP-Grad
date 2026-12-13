@@ -50,7 +50,17 @@ internal sealed class SaveAssignmentHandler(HRDbContext db, TimeProvider time) :
             !await db.Employees.AnyAsync(e => e.EmployeeId == input.EmployeeId && e.IsActive, ct))
             throw new ErpException(HrErrors.EmployeeDate);
 
-        if (!await db.Departments.AnyAsync(dept => dept.DepartmentId == input.DepartmentId && dept.IsActive, ct) ||
+        // Keep the destination department active through the assignment transaction.
+        // PostgreSQL rechecks is_active if a concurrent deactivation commits while this lock waits.
+        var department = await db.Departments
+            .FromSql($"""
+                SELECT * FROM core.department
+                WHERE department_id = {input.DepartmentId} AND is_active
+                FOR SHARE
+                """)
+            .AsNoTracking()
+            .SingleOrDefaultAsync(ct);
+        if (department is null ||
             !await db.Positions.AnyAsync(pos => pos.PositionId == input.PositionId && pos.IsActive, ct))
             throw new ErpException(HrErrors.InvalidSelection);
 

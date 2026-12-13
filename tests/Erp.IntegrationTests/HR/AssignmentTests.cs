@@ -2,6 +2,7 @@ using System.Net;
 using Erp.HR.Features;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Users;
+using Npgsql;
 
 namespace Erp.IntegrationTests.HR;
 
@@ -87,6 +88,66 @@ public sealed class AssignmentTests(ErpApi api) : IClassFixture<ErpApi>
         await (await hr.PostWithKeyAsync(Path, request with { DepartmentId = inactiveDepartment }))
             .AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_inactive_selection");
         Assert.Equal(before.ToArray(), (await HistoryAsync(request.EmployeeId)).ToArray());
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "HR-8")]
+    public async Task Transfer_waits_for_department_deactivation_and_preserves_existing_assignment()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var request = await RequestAsync();
+        var before = Assert.Single(await HistoryAsync(request.EmployeeId));
+        var department = await api.QueryAsync<int>(
+            """
+            INSERT INTO core.department (department_code, department_name)
+            VALUES ($1, $2) RETURNING department_id
+            """,
+            $"HR-{Guid.NewGuid():N}"[..10], $"HR closing test {Guid.NewGuid():N}");
+        request = request with { DepartmentId = department };
+
+        await using var closer = new NpgsqlConnection(api.ConnectionString);
+        await closer.OpenAsync(ct);
+        await using var closing = await closer.BeginTransactionAsync(ct);
+        await using var deactivate = new NpgsqlCommand(
+            "UPDATE core.department SET is_active = FALSE WHERE department_id = $1", closer, closing);
+        deactivate.Parameters.Add(new() { Value = department });
+        Assert.Equal(1, await deactivate.ExecuteNonQueryAsync(ct));
+
+        var transfer = hr.PostWithKeyAsync(Path, request);
+        await using var observer = new NpgsqlConnection(api.ConnectionString);
+        await observer.OpenAsync(ct);
+        await using var blockingCheck = new NpgsqlCommand(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND query LIKE '%FOR SHARE%'
+                  AND $1 = ANY(pg_blocking_pids(pid))
+            )
+            """, observer);
+        blockingCheck.Parameters.Add(new() { Value = closer.ProcessID });
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var sawDepartmentLock = false;
+        while (!transfer.IsCompleted && !timeout.IsCancellationRequested)
+        {
+            sawDepartmentLock = (bool)(await blockingCheck.ExecuteScalarAsync(ct))!;
+            if (sawDepartmentLock)
+                break;
+            await Task.Delay(25, ct);
+        }
+
+        await closing.CommitAsync(ct);
+        using var response = await transfer.WaitAsync(TimeSpan.FromSeconds(15), ct);
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "hr_assignment_inactive_selection");
+        Assert.True(sawDepartmentLock, "The assignment must wait for the department row lock.");
+        Assert.False(await api.QueryAsync<bool>(
+            "SELECT is_active FROM core.department WHERE department_id = $1", department));
+        Assert.Equal(before, Assert.Single(await HistoryAsync(request.EmployeeId)));
+        Assert.Null(before.EndsOn);
+        Assert.Equal(0, await api.QueryAsync<long>(
+            "SELECT count(*) FROM hr.assignment WHERE department_id = $1", department));
         await api.AssertConsistentAsync();
     }
 
