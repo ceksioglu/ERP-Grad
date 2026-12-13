@@ -42,7 +42,7 @@ public sealed record ComponentRequirement(
 /// <param name="ItemName">Its name.</param>
 /// <param name="PlannedQuantity">How much to make.</param>
 /// <param name="PlannedStartDate">When it starts: its lead time before it finishes.</param>
-/// <param name="PlannedFinishDate">The day before the first line that needs it starts.</param>
+/// <param name="PlannedFinishDate">The day before the plan is first short of it.</param>
 public sealed record SubAssemblyLine(int ItemId, string ItemCode, string ItemName, decimal PlannedQuantity, DateOnly PlannedStartDate, DateOnly PlannedFinishDate);
 
 /// <summary>
@@ -90,14 +90,14 @@ internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQuerie
         plan.ApprovedBy = user.EmployeeId;
         await db.SaveChangesAsync(cancellationToken);
 
-        // MFG-23: one requisition for everything the plan has to buy, needed when the first of it is.
+        // MFG-23: one requisition for everything the plan has to buy, needed when the plan is first short of any of it.
         var toBuy = explosion.Components.Where(component => component.ToBuy > 0).ToList();
         if (toBuy.Count > 0)
         {
             await requisitions.CreateForShortagesAsync(
                 plan.ProductionPlanId,
                 [.. toBuy.Select(component => new ShortageLine(component.Item.ItemId, component.ToBuy))],
-                toBuy.Min(component => component.NeededBy),
+                toBuy.Min(component => component.ShortFrom!.Value),
                 cancellationToken);
         }
         return await queries.GetAsync(plan.ProductionPlanId, cancellationToken);

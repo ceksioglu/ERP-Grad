@@ -65,10 +65,10 @@ public sealed class PlanQueries(ManufacturingDbContext db)
             needs.Select(need =>
             {
                 var (item, onHand) = (items[need.Key], snapshot.GetValueOrDefault(need.Key));
-                var shortage = PlanExplosion.Shortage([.. need], onHand, forStock[need.Key]); // as approval worked it out
+                var shortage = PlanExplosion.ShortageOf([.. need], onHand, forStock[need.Key]); // as approval worked it out
                 return Row(
                     item, need.Sum(part => part.Quantity), onHand, forStock[need.Key].Sum(line => line.PlannedQuantity),
-                    shortage > 0 ? Quantities.RoundUp(shortage, item, fractions) : 0, need.Min(part => part.NeededBy));
+                    shortage is null ? 0 : Quantities.RoundUp(shortage.Quantity, item, fractions), need.Min(part => part.NeededBy));
             }),
             []);
     }
