@@ -71,3 +71,15 @@ erDiagram
 ```
 
 This pull request covers HR-2, HR-3, and assignment supervision under HR-10. Hiring, leave, separation and salary UI are separate.
+
+## Hire and rehire slice
+
+These HR/Admin API actions record employment periods. They do not provision an ERP sign-in account, create a department assignment, change leave status or separate an employee.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /api/hr/employments` | Create a new employee through Core and open the first ACTIVE employment in the same transaction. Input: firstName, lastName, optional email and phone, and hiredOn (ISO date). |
+| `POST /api/hr/employments/{employeeId}/rehire` | Reactivate the same employee, preserve earlier periods and open a new ACTIVE period. Input: hiredOn (ISO date), after the previous period's inclusive last day and no later than today. |
+| `GET /api/hr/employments/{employeeId}/history` | Read recorded employment periods newest first, with stable status codes and localized labels. |
+
+Both POSTs require an `Idempotency-Key`. If a response is lost, retry the same body with the same key. To verify locally, use the isolated database setup above and an HR or Admin account. On a clean sample dataset, hire an employee, confirm that a second rehire is refused for the active employee, then use a separately prepared, already-separated sample employee to demonstrate rehire and confirm both periods with GET. Do not simulate separation on the live database. The employment entry routes are separate from the assignment preview.
