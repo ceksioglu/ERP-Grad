@@ -18,13 +18,17 @@ internal static class EngineeringData
 
     public static string NewCode() => $"T-{Random.Shared.Next(100_000_000):D8}";
 
-    /// <summary>A new item, made by an Admin. By default a part that's both made and used up in production.</summary>
-    public static async Task<ItemDetails> NewItemAsync(this HttpClient admin, bool manufacturable = true, bool consumable = true)
+    /// <summary>
+    /// A new item, made by an Admin. By default a part that's both made and used up in production, counted in pieces,
+    /// bought only if it's neither made nor used up (every item needs a role, CORE-1).
+    /// </summary>
+    public static async Task<ItemDetails> NewItemAsync(
+        this HttpClient admin, bool manufacturable = true, bool consumable = true, bool? purchasable = null, string unit = "PIECE", int? leadTimeDays = null)
     {
         var response = await admin.PostAsJsonAsync("/api/items", new ItemRequest(
-            NewCode(), "Test part", null, "SEMI_FINISHED", "PIECE",
-            IsPurchasable: !manufacturable && !consumable, // every item needs a role (CORE-1)
-            manufacturable, consumable, IsSellable: false, IsSerialized: false, null, null, null, null), Cancel);
+            NewCode(), "Test part", null, "SEMI_FINISHED", unit,
+            purchasable ?? (!manufacturable && !consumable),
+            manufacturable, consumable, IsSellable: false, IsSerialized: false, null, null, null, leadTimeDays), Cancel);
         return await response.ReadAsync<ItemDetails>();
     }
 
@@ -36,8 +40,8 @@ internal static class EngineeringData
         return await response.ReadAsync<BomDetails>();
     }
 
-    public static Task<HttpResponseMessage> AddLineAsync(this HttpClient client, int bomId, int componentId, decimal quantity = 1m) =>
-        client.PostAsJsonAsync($"/api/boms/{bomId}/lines", new BomLineRequest(componentId, quantity, 0), Cancel);
+    public static Task<HttpResponseMessage> AddLineAsync(this HttpClient client, int bomId, int componentId, decimal quantity = 1m, decimal scrapPercent = 0) =>
+        client.PostAsJsonAsync($"/api/boms/{bomId}/lines", new BomLineRequest(componentId, quantity, scrapPercent), Cancel);
 
     public static Task<HttpResponseMessage> ApproveAsync(this HttpClient client, int bomId) =>
         client.PostWithKeyAsync($"/api/boms/{bomId}/approve", new { });
