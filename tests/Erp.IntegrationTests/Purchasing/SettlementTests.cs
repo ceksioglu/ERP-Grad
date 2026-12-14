@@ -587,4 +587,33 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task A_cancelled_invoices_tax_rate_never_decides_what_settles_a_return()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 6);
+        var location = await data.NewLocationAsync();
+        var returnedFrom = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 3)).ReadAsync<ReceiptDetails>();
+        var other = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 3)).ReadAsync<ReceiptDetails>();
+        var atZero = await (await data.RecordInvoiceAsync(order.OrderId, [new { receiptLineId = returnedFrom.Lines[0].ReceiptLineId, quantity = 3m, taxRate = 0m }]))
+            .ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{atZero.InvoiceId}/cancel")).ReadAsync<InvoiceDetails>();
+        await data.ApprovedInvoiceAsync(returnedFrom); // bills the same 3 at 20%
+        var creditedOn = await data.ApprovedInvoiceAsync(other); // another invoice of the order, 4320.00
+        var returned = await (await data.Purchasing.PostWithKeyAsync(
+                $"/api/goods-receipts/{returnedFrom.ReceiptId}/lines/{returnedFrom.Lines[0].ReceiptLineId}/returns",
+                new { quantity = 2, reason = "Scratched", replacementExpected = true }))
+            .ReadAsync<ReturnDetails>();
+        var url = $"/api/supplier-invoices/{creditedOn.InvoiceId}/credit-notes";
+
+        var netOnly = await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = "CN-NET", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 0, returnIds = new[] { returned.ReturnId } });
+        var full = await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = "CN-FULL", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId } });
+
+        await netOnly.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal([returned.ReturnId], (await full.ReadAsync<CreditNoteDetails>()).ReturnIds);
+        await api.AssertConsistentAsync();
+    }
 }

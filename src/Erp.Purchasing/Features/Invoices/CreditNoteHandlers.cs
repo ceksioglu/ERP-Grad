@@ -43,7 +43,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                     r.Quantity,
                     r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
                     TaxRate = db.SupplierInvoiceLines
-                        .Where(l => l.ReceiptLineId == r.ReceiptLineId)
+                        .Where(l => l.ReceiptLineId == r.ReceiptLineId && l.SupplierInvoice.Status != "CANCELLED") // a cancelled invoice bills nothing
                         .OrderBy(l => l.InvoiceId == invoice.InvoiceId ? 0 : 1).ThenBy(l => l.InvoiceLineId)
                         .Select(l => (decimal?)l.TaxRate)
                         .FirstOrDefault(),
