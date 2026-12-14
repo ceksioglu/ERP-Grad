@@ -7,3 +7,7 @@ schema production
 table core.item
 # Read only: the department each work centre belongs to
 table core.department
+# Read only: customer orders that plan lines produce for (MFG-6, MFG-7). Their planned quantity changes only
+# through Sales' ISalesPlanning (MFG-8).
+table sales.sales_order
+table sales.sales_order_line

@@ -43,6 +43,10 @@ public partial class ManufacturingDbContext : DbContext
 
     public virtual DbSet<RoutingOperation> RoutingOperations { get; set; }
 
+    public virtual DbSet<SalesOrder> SalesOrders { get; set; }
+
+    public virtual DbSet<SalesOrderLine> SalesOrderLines { get; set; }
+
     public virtual DbSet<WorkCenter> WorkCenters { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -546,6 +550,11 @@ public partial class ManufacturingDbContext : DbContext
             entity.HasOne(d => d.ProductionPlan).WithMany(p => p.ProductionPlanLines)
                 .HasForeignKey(d => d.ProductionPlanId)
                 .HasConstraintName("production_plan_line_production_plan_id_fkey");
+
+            entity.HasOne(d => d.SalesOrderLine).WithMany(p => p.ProductionPlanLines)
+                .HasPrincipalKey(p => new { p.OrderLineId, p.ItemId })
+                .HasForeignKey(d => new { d.SalesOrderLineId, d.ItemId })
+                .HasConstraintName("plan_line_matches_sale");
         });
 
         modelBuilder.Entity<ProductionReceipt>(entity =>
@@ -648,6 +657,89 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => d.WorkCenterId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("routing_operation_work_center_id_fkey");
+        });
+
+        modelBuilder.Entity<SalesOrder>(entity =>
+        {
+            entity.HasKey(e => e.OrderId).HasName("sales_order_pkey");
+
+            entity.ToTable("sales_order", "sales");
+
+            entity.HasIndex(e => e.CustomerId, "ix_sales_order_customer");
+
+            entity.HasIndex(e => e.CreatedBy, "ix_sales_order_employee");
+
+            entity.HasIndex(e => e.OrderNo, "sales_order_order_no_key").IsUnique();
+
+            entity.Property(e => e.OrderId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("order_id");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.CurrencyCode)
+                .HasMaxLength(3)
+                .HasColumnName("currency_code");
+            entity.Property(e => e.CustomerId).HasColumnName("customer_id");
+            entity.Property(e => e.OrderNo)
+                .HasMaxLength(24)
+                .HasColumnName("order_no");
+            entity.Property(e => e.OrderedOn).HasColumnName("ordered_on");
+            entity.Property(e => e.Status)
+                .HasMaxLength(10)
+                .HasDefaultValueSql("'DRAFT'::character varying")
+                .HasColumnName("status");
+        });
+
+        modelBuilder.Entity<SalesOrderLine>(entity =>
+        {
+            entity.HasKey(e => e.OrderLineId).HasName("sales_order_line_pkey");
+
+            entity.ToTable("sales_order_line", "sales");
+
+            entity.HasIndex(e => e.ItemId, "ix_sales_order_line_item");
+
+            entity.HasIndex(e => new { e.OrderId, e.LineNo }, "sales_order_line_order_id_line_no_key").IsUnique();
+
+            entity.HasIndex(e => new { e.OrderLineId, e.ItemId }, "sales_order_line_order_line_id_item_id_key").IsUnique();
+
+            entity.HasIndex(e => new { e.OrderLineId, e.OrderId, e.ItemId }, "sales_order_line_order_line_id_order_id_item_id_key").IsUnique();
+
+            entity.Property(e => e.OrderLineId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("order_line_id");
+            entity.Property(e => e.InvoicedQuantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("invoiced_quantity");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LineNo).HasColumnName("line_no");
+            entity.Property(e => e.OrderId).HasColumnName("order_id");
+            entity.Property(e => e.PlannedQuantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("planned_quantity");
+            entity.Property(e => e.Quantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("quantity");
+            entity.Property(e => e.ReturnedQuantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("returned_quantity");
+            entity.Property(e => e.ShippedQuantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("shipped_quantity");
+            entity.Property(e => e.TaxRate)
+                .HasPrecision(5, 2)
+                .HasColumnName("tax_rate");
+            entity.Property(e => e.UnitPrice)
+                .HasPrecision(12, 2)
+                .HasColumnName("unit_price");
+
+            entity.HasOne(d => d.Item).WithMany(p => p.SalesOrderLines)
+                .HasForeignKey(d => d.ItemId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_order_line_item_id_fkey");
+
+            entity.HasOne(d => d.Order).WithMany(p => p.SalesOrderLines)
+                .HasForeignKey(d => d.OrderId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("sales_order_line_order_id_fkey");
         });
 
         modelBuilder.Entity<WorkCenter>(entity =>

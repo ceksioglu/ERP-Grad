@@ -37,4 +37,7 @@
   <data name="engineering_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
   <data name="engineering_status.APPROVED" xml:space="preserve"><value>Onaylı</value></data>
   <data name="engineering_status.OBSOLETE" xml:space="preserve"><value>Kullanım dışı</value></data>
+  <data name="plan_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
+  <data name="plan_status.APPROVED" xml:space="preserve"><value>Onaylı</value></data>
+  <data name="plan_status.CLOSED" xml:space="preserve"><value>Kapalı</value></data>
 </root>

@@ -50,4 +50,6 @@ public partial class Item
     public virtual ICollection<ProductionPlanLine> ProductionPlanLines { get; set; } = new List<ProductionPlanLine>();
 
     public virtual ICollection<Routing> Routings { get; set; } = new List<Routing>();
+
+    public virtual ICollection<SalesOrderLine> SalesOrderLines { get; set; } = new List<SalesOrderLine>();
 }
