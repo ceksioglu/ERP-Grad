@@ -108,9 +108,12 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
             var quantityVariance = r.BilledQuantity - (r.AcceptedQuantity - r.ReturnedQuantity);
             var priceVariance = r.UnitPrice - r.OrderPrice;
             var amountVariance = Money.Net(r.Quantity, r.UnitPrice) - Money.Net(r.Quantity, r.OrderPrice);
+            // A free line (0 on the order and the invoice) costs nothing however much of it is billed or returned, so
+            // only its price is checked: a returned free item never holds up paying the rest of the invoice.
+            var free = r.OrderPrice == 0 && r.UnitPrice == 0;
             return new MatchLine(r.InvoiceLineId, r.LineNo, r.ReceiptLineId, r.ItemCode, r.OrderedQuantity, r.OrderPrice, r.AcceptedQuantity,
                 r.ReturnedQuantity, r.BilledQuantity, r.Quantity, r.UnitPrice, quantityVariance, priceVariance, amountVariance,
-                orderLineBilled, orderLineKept, quantityVariance <= 0 && priceVariance == 0 && orderLineBilled <= orderLineKept);
+                orderLineBilled, orderLineKept, free || (quantityVariance <= 0 && priceVariance == 0 && orderLineBilled <= orderLineKept));
         }).ToList();
         return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines);
     }

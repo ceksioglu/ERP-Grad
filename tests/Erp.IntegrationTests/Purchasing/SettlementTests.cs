@@ -639,4 +639,61 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    public async Task One_note_settles_returns_from_several_receipt_lines_for_what_their_lines_were_billed()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 3, unitPrice: 10.02m);
+        var location = await data.NewLocationAsync();
+        var receipts = new List<ReceiptDetails>();
+        for (var i = 0; i < 3; i++)
+        {
+            receipts.Add(await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 1)).ReadAsync<ReceiptDetails>());
+        }
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [.. receipts.Select(r => Bill(r.Lines[0], 1))])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var returnIds = new List<int>();
+        foreach (var receipt in receipts)
+        {
+            returnIds.Add((await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>()).ReturnId);
+        }
+
+        var credit = await CreditAsync(invoice.InvoiceId, "CN-3-LINES", 30.06m, 6.00m, [.. returnIds]); // 3 x (10.02 + 2.00)
+
+        Assert.Equal((30.06m, 6.00m), (invoice.SubtotalAmount, invoice.TaxAmount));
+        Assert.Equal(returnIds.Order(), (await credit.ReadAsync<CreditNoteDetails>()).ReturnIds.Order());
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task A_returned_free_item_never_holds_up_paying_the_invoice()
+    {
+        var order = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            expectedOn = Today.AddDays(7),
+            lines = new[] { new { itemId = Board, quantity = 1m, unitPrice = (decimal?)BoardPrice }, new { itemId = Board, quantity = 1m, unitPrice = (decimal?)0m } },
+        }, Cancel)).ReadAsync<OrderDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/approve", new { })).ReadAsync<OrderDetails>();
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/receipts", new
+        {
+            locationId = location,
+            deliveryNoteNo = "IRS-FREE",
+            lines = order.Lines.Select(l => new { l.OrderLineId, acceptedQuantity = 1m, rejectedQuantity = 0m }).ToArray(),
+        })).ReadAsync<ReceiptDetails>();
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [.. receipt.Lines.Select(l => Bill(l, 1))])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var free = receipt.Lines.Single(l => l.OrderLineId == order.Lines.Single(o => o.UnitPrice == 0).OrderLineId);
+        await (await data.Purchasing.PostWithKeyAsync($"/api/goods-receipts/{receipt.ReceiptId}/lines/{free.ReceiptLineId}/returns",
+            new { quantity = 1m, reason = "Damaged", replacementExpected = false })).ReadAsync<ReturnDetails>();
+
+        var paid = await data.PayAsync(invoice.InvoiceId, 1440);
+        var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
+
+        Assert.Equal(1440m, invoice.TotalAmount);
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        Assert.True(match.Matched);
+        await api.AssertConsistentAsync();
+    }
 }
