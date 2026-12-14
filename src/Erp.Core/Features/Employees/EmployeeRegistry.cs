@@ -1,16 +1,19 @@
+using Erp.Core.Accounts;
 using Erp.Core.Data;
 using Erp.Core.Errors;
 using Erp.Core.Features.MasterData;
+using Erp.Core.Features.Users;
 using Erp.Shared.Contracts.Core;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Erp.Shared.Validation;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Core.Features.Employees;
 
 /// <summary>The real <see cref="IEmployees"/>, for HR.</summary>
-internal sealed class EmployeeRegistry(CoreDbContext core, IAdminAccounts admins) : IEmployees
+internal sealed class EmployeeRegistry(CoreDbContext core, AuthDbContext auth, UserManager<AppUser> users, IAdminAccounts admins) : IEmployees
 {
     public async Task<CreatedEmployee> CreateAsync(EmployeeDetails details, CancellationToken cancellationToken)
     {
@@ -36,8 +39,45 @@ internal sealed class EmployeeRegistry(CoreDbContext core, IAdminAccounts admins
 
     public async Task ReactivateAsync(int employeeId, CancellationToken cancellationToken)
     {
-        (await LockAsync(employeeId, cancellationToken)).IsActive = true;
+        var employee = await LockAsync(employeeId, cancellationToken);
+        if (employee.IsActive)
+        {
+            return;
+        }
+        employee.IsActive = true;
         await core.SaveChangesAsync(cancellationToken);
+        if (!await IsAwayAsync(employeeId, cancellationToken))
+        {
+            await LockAccountOfAsync(employeeId, cancellationToken); // CORE-10
+        }
+    }
+
+    /// <summary>
+    /// Whether the employee is on leave or suspended, so this is a return to the same job. Anything else counts as a
+    /// rehire, also a period that's already ACTIVE: if a caller gets the order wrong, the account is locked, not opened.
+    /// </summary>
+    private Task<bool> IsAwayAsync(int employeeId, CancellationToken cancellationToken) =>
+        core.Database.SqlQuery<bool>(
+                $"""
+                SELECT EXISTS (SELECT 1 FROM hr.employment
+                               WHERE employee_id = {employeeId} AND left_on IS NULL AND status IN ('ON_LEAVE', 'SUSPENDED')) AS "Value"
+                """)
+            .SingleAsync(cancellationToken);
+
+    /// <summary>
+    /// Locks the employee's account, if they have one, until an Admin unlocks it. No CORE-9 check: the employee was
+    /// inactive until now, so they weren't an Admin who could sign in.
+    /// </summary>
+    private async Task LockAccountOfAsync(int employeeId, CancellationToken cancellationToken)
+    {
+        var userId = await auth.Users
+            .Where(user => user.EmployeeId == employeeId)
+            .Select(user => (int?)user.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (userId is { } id)
+        {
+            await users.LockUntilUnlockedAsync(await auth.LockAccountAsync(id, cancellationToken));
+        }
     }
 
     private static void Apply(EmployeeDetails details, Employee employee)

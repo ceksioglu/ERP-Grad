@@ -81,7 +81,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
 |---|---|---|---|
 | `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | foundation | everyone | INV-1 … INV-8 |
 | `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | foundation | HR | CORE-9 |
-| `IEmployees.CreateAsync / UpdateAsync / DeactivateAsync / ReactivateAsync` | foundation | HR | CORE-2, CORE-9 |
+| `IEmployees.CreateAsync / UpdateAsync / DeactivateAsync / ReactivateAsync` | foundation | HR | CORE-2, CORE-9, CORE-10 |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel | P2M | MFG-8 |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 | P2M | MFG-23 |
 | `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu | Sales | SAL-16 |
