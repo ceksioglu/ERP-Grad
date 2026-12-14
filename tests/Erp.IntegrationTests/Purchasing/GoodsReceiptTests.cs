@@ -68,6 +68,9 @@ public sealed class GoodsReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((await first.ReadAsync<ReceiptDetails>()).ReceiptId, (await retry.ReadAsync<ReceiptDetails>()).ReceiptId);
         Assert.Equal("true", retry.Headers.GetValues(IdempotencyKey.ReplayedHeaderName).Single());
         Assert.Equal(4m, await data.StockAsync(location));
+        // What the goods receipt screen relies on when its first answer is lost or unreadable: one receipt, one movement.
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM purchasing.goods_receipt WHERE order_id = $1", order.OrderId));
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM inventory.stock_movement WHERE location_id = $1", location));
         await api.AssertConsistentAsync();
     }
 

@@ -393,3 +393,29 @@ test('an unconfirmed receipt comes back only for the user who sent it', async ()
   assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
   assert.match(s.node('notice').textContent, /Posted GR-9/);
 });
+
+for (const [name, unreadable] of [
+  ['a body that is not JSON', {ok: true, status: 201, json: async () => { throw new SyntaxError('Unexpected token <'); }}],
+  ['an empty body', {ok: true, status: 201, json: async () => null}],
+  ['a body without the receipt', {ok: true, status: 201, json: async () => ({title: 'Created'})}],
+]) {
+  test(`a 201 with ${name} keeps the original request and key until the receipt is confirmed`, async () => {
+    const posts = [];
+    const s = screen(receiptsServer(posts, () => Promise.resolve(unreadable)));
+    await readyToPost(s);
+
+    await s.node('receipt-form').fire('submit');
+    assert.equal(posts.length, 1);
+    assert.equal(s.node('retry').hidden, false);
+    assert.equal(s.node('save').disabled, true); // no second save with a new key
+    assert.equal(s.node('delivery-note').disabled, true);
+    assert.match(s.node('notice').textContent, /accepted the receipt, but its answer couldn't be read/);
+    assert.ok(s.storage.has('erp.purchasing.goods-receipt.pending'));
+
+    await s.node('retry').fire('click');
+    assert.equal(posts.length, 2);
+    assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+    assert.match(s.node('notice').textContent, /Posted GR-9/);
+    assert.equal(s.storage.has('erp.purchasing.goods-receipt.pending'), false);
+  });
+}
