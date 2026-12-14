@@ -231,8 +231,11 @@ test('when the refresh after a posted receipt fails, the confirmation stays and 
 
 // fetch that never answers until its signal aborts, like a request that hangs
 const hang = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), {once: true}));
+// The account a token belongs to: login hands out "token:<user name>"; any other token is an unnamed account.
+const whoHas = auth => auth?.startsWith('Bearer token:') ? auth.slice('Bearer token:'.length) : '';
 const receiptsServer = (posts, firstPost) => (path, options) => {
-  if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'new-token'}));
+  if (path === '/api/auth/login') return Promise.resolve(json({accessToken: `token:${JSON.parse(options.body).userName}`}));
+  if (path === '/api/auth/me') return Promise.resolve(json({userName: whoHas(options.headers.get('Authorization'))}));
   if (path === '/api/purchase-orders/4') return Promise.resolve(json(orderWith(4, 'ITEM')));
   if (path.endsWith('/receipts')) {
     posts.push({key: options.headers.get('Idempotency-Key'), body: options.body, auth: options.headers.get('Authorization')});
@@ -286,7 +289,7 @@ test('a session that expires during the save keeps the receipt; after signing in
   await s.node('retry').fire('click');
   assert.equal(posts.length, 2);
   assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
-  assert.equal(posts[1].auth, 'Bearer new-token');
+  assert.equal(posts[1].auth, 'Bearer token:');
   assert.match(s.node('notice').textContent, /Posted GR-9/);
   assert.equal(s.storage.has('erp.purchasing.goods-receipt.pending'), false);
 });
@@ -419,3 +422,67 @@ for (const [name, unreadable] of [
     assert.equal(s.storage.has('erp.purchasing.goods-receipt.pending'), false);
   });
 }
+
+test('after a reload the locked form shows exactly what Retry will send', async () => {
+  const posts = [];
+  const storage = new Map();
+  const first = screen(receiptsServer(posts, () => new Promise(() => {})), storage);
+  await readyToPost(first);
+  first.node('delivery-note').value = 'IRS-RELOAD';
+  const accepted = first.node('lines').querySelector('.accepted');
+  accepted.value = '4';
+  await accepted.fire('input');
+  first.node('receipt-form').fire('submit');
+  await new Promise(r => setImmediate(r));
+
+  storage.set('erp.purchasing.token', 'old-token');
+  const reloaded = screen(receiptsServer(posts, () => assert.fail('only one first post')), storage);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(reloaded.node('retry').hidden, false);
+  assert.equal(reloaded.node('delivery-note').value, 'IRS-RELOAD');
+  assert.equal(reloaded.node('location').value, '1');
+  assert.equal(reloaded.node('lines').querySelector('.accepted').value, '4');
+  assert.equal(reloaded.node('delivery-note').disabled, true);
+  assert.match(reloaded.node('notice').textContent, /IRS-RELOAD.*accepted 4, rejected 0.*Retry sends exactly this/);
+});
+
+test('signing in as another account on another screen never hands over an unconfirmed receipt', async () => {
+  const posts = [];
+  const storage = new Map();
+  const s = screen(receiptsServer(posts, () => Promise.resolve(failed(503, 'Service Unavailable'))), storage);
+  s.node('username').value = 'purchasing';
+  await s.node('login').fire('submit');
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+  await s.node('receipt-form').fire('submit');
+  assert.equal(s.node('retry').hidden, false);
+
+  // The Orders screen shares the token: sign out there and sign in as admin, then open Goods receipts.
+  storage.set('erp.purchasing.token', 'token:admin');
+  const asAdmin = screen(receiptsServer(posts, () => assert.fail('admin must not retry')), storage);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(asAdmin.node('retry').hidden, true);
+  assert.equal(asAdmin.node('delivery-note').disabled, false);
+  assert.doesNotMatch(asAdmin.node('notice').textContent, /unconfirmed/);
+  assert.equal(posts.length, 1);
+
+  storage.set('erp.purchasing.token', 'token:purchasing'); // purchasing signs in again
+  const back = screen(receiptsServer(posts, () => assert.fail('only one first post')), storage);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(back.node('retry').hidden, false);
+  await back.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.equal(posts[1].auth, 'Bearer token:purchasing');
+});
+
+test('a list that fails while the page opens keeps the session and says so', async () => {
+  const storage = new Map([['erp.purchasing.token', 'token:purchasing']]);
+  const s = screen(path => Promise.resolve(path === '/api/auth/me' ? json({userName: 'purchasing'})
+    : path.startsWith('/api/stock-locations') ? failed(503, 'Service Unavailable') : json(path.includes('report') ? [] : {items: []})), storage);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(storage.get('erp.purchasing.token'), 'token:purchasing');
+  assert.equal(s.node('entry').hidden, false);
+  assert.match(s.node('notice').textContent, /Couldn't load the page \(Service Unavailable\).*still signed in/);
+});
