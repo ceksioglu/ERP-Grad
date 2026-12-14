@@ -616,4 +616,27 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal([returned.ReturnId], (await full.ReadAsync<CreditNoteDetails>()).ReturnIds);
         await api.AssertConsistentAsync();
     }
+
+    [Theory]
+    [InlineData(2, 66.66, 13.33)] // per return 33.33 + 6.67 would want 13.34
+    [InlineData(3, 99.99, 20.00)] // per return it would want 20.01, more than the 20.00 billed
+    public async Task Returns_credited_together_are_settled_by_a_note_for_what_was_billed_without_a_cent_from_rounding(int count, decimal subtotal, decimal tax)
+    {
+        var (order, receipt, location) = await data.ReceivedOrderAsync(quantity: 3, unitPrice: 33.33m);
+        var invoice = await data.ApprovedInvoiceAsync(receipt); // 99.99 + 20.00 VAT
+        var returnIds = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            returnIds.Add((await (await ReturnAsync(receipt, 1, replacement: true)).ReadAsync<ReturnDetails>()).ReturnId);
+        }
+        var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, count)).ReadAsync<ReceiptDetails>();
+        var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], count)])).ReadAsync<InvoiceDetails>();
+
+        var credit = await CreditAsync(invoice.InvoiceId, "CN-ROUND", subtotal, tax, [.. returnIds]);
+        var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
+
+        Assert.Equal(returnIds.Order(), (await credit.ReadAsync<CreditNoteDetails>()).ReturnIds.Order());
+        Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
+        await api.AssertConsistentAsync();
+    }
 }
