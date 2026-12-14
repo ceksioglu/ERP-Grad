@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Sales.Features.Invoices;
 using Erp.Sales.Features.Orders;
@@ -115,6 +116,39 @@ public sealed class SalesPaymentTests(ErpApi api) : IClassFixture<ErpApi>
         using var invalidPageNumber = await client.GetAsync($"{payments}?page=0", Ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalidPageNumber.StatusCode);
         await api.AssertConsistentAsync();
+    }
+
+    [Theory]
+    [InlineData("en-US", "Issued", "Payment")]
+    [InlineData("tr-TR", "Düzenlendi", "Tahsilat")]
+    public async Task Invoice_and_payment_lists_include_localized_labels_beside_unchanged_codes(
+        string language, string invoiceLabel, string paymentLabel)
+    {
+        var invoice = await CreateInvoiceAsync();
+        using var recorded = await RecordAsync(invoice, Input(40m));
+        Assert.Equal(HttpStatusCode.Created, recorded.StatusCode);
+
+        async Task<JsonElement> ReadOnlyListItemAsync(string path)
+        {
+            using var reader = api.LoginAs(ErpRoles.Production);
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add("Accept-Language", language);
+            using var response = await reader.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var page = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: Ct);
+            return Assert.Single(page.GetProperty("items").EnumerateArray());
+        }
+
+        var invoiceRow = await ReadOnlyListItemAsync($"{Orders}/{invoice.OrderId}/invoices");
+        Assert.Equal(invoice.InvoiceId, invoiceRow.GetProperty("invoiceId").GetInt32());
+        Assert.Equal("ISSUED", invoiceRow.GetProperty("status").GetString());
+        Assert.Equal(invoiceLabel, invoiceRow.GetProperty("statusLabel").GetString());
+        Assert.Equal(80m, invoiceRow.GetProperty("balanceDue").GetDecimal());
+
+        var paymentRow = await ReadOnlyListItemAsync(Path(invoice));
+        Assert.Equal("PAYMENT", paymentRow.GetProperty("paymentType").GetString());
+        Assert.Equal(paymentLabel, paymentRow.GetProperty("paymentTypeLabel").GetString());
+        Assert.Equal(40m, paymentRow.GetProperty("amount").GetDecimal());
     }
 
     [Fact, Trait("Rule", "SAL-12"), Trait("Rule", "CORE-7")]

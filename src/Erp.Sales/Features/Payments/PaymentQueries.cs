@@ -2,6 +2,7 @@ using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
+using Erp.Shared.Resources;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,12 +16,20 @@ public sealed class PaymentQueries(SalesDbContext db, ICurrentUser user)
         if (!await db.CustomerInvoices.AnyAsync(row => row.InvoiceId == invoiceId && row.OrderId == orderId, ct))
             throw new ErpException(SalesErrors.InvoiceNotFound);
 
-        return await db.CustomerPayments.AsNoTracking()
+        var page = await db.CustomerPayments.AsNoTracking()
             .Where(row => row.InvoiceId == invoiceId && row.Invoice.OrderId == orderId)
             .OrderByDescending(row => row.PaymentId)
-            .Select(row => new PaymentHistoryItem(row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn, row.Amount,
-                row.Invoice.Order.CurrencyCode, row.PaymentType, row.ReversesPaymentId))
+            .Select(row => new
+            {
+                row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn, row.Amount, row.Invoice.Order.CurrencyCode,
+                row.PaymentType, row.ReversesPaymentId
+            })
             .ToPageAsync(paging, ct);
+
+        return new Paged<PaymentHistoryItem>(
+            [.. page.Items.Select(row => new PaymentHistoryItem(row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn,
+                row.Amount, row.CurrencyCode, row.PaymentType, row.ReversesPaymentId,
+                Labels.Get("customer_payment_type", row.PaymentType)))], page.Page, page.PageSize, page.Total);
     }
 
     public async Task<PaymentView> GetAsync(int orderId, int invoiceId, int paymentId, CancellationToken ct)

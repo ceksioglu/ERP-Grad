@@ -49,4 +49,21 @@ shipment quantities posted on or before the issue date and not already
 billed can be used. Partial shipments can be invoiced in stages, consuming
 the earliest eligible quantities first. A repeated request uses the saved
 receipt; other requests re-check remaining quantity under the order lock.
-Serialized and returned shipments, credit notes and payments are excluded.
+Serialized and returned shipments are excluded from invoicing. Credit notes are not in this scope.
+
+Signed-in users can list an order's invoices with
+`GET /api/sales-orders/{orderId}/invoices` (newest ID first, with the same pagination as orders)
+and read a single invoice at the Location above. The list and detail return the status code and
+its localized `statusLabel`, along with the total, amount paid and balance due.
+
+### Customer payments
+
+Use `POST /api/sales-orders/{orderId}/invoices/{invoiceId}/payments` to record money already
+received, not to transfer funds. This requires Sales or Admin and a UUID `Idempotency-Key`.
+Supply `paymentNo`, `paidOn` and `amount`. Partial payments are allowed; payments above the
+remaining balance are refused, and retrying the same request returns its original receipt.
+
+Signed-in users can use `GET` on the same collection to read paginated payment history,
+newest ID first, with `paymentType` and its localized `paymentTypeLabel`. The Location returned
+by a successful POST opens the individual receipt at `GET .../payments/{paymentId}`.
+Payment reversals, refunds, returns and credit notes are separate follow-up work.

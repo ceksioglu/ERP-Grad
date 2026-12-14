@@ -15,7 +15,7 @@ public sealed record PaymentReceipt(
     PaymentView Payment, decimal InvoiceTotal, decimal PaidAmount, decimal BalanceDue);
 
 public sealed record PaymentHistoryItem(int PaymentId, string PaymentNo, int InvoiceId, DateOnly PaidOn, decimal Amount,
-    string CurrencyCode, string PaymentType, int? ReversesPaymentId);
+    string CurrencyCode, string PaymentType, int? ReversesPaymentId, string PaymentTypeLabel);
 
 
 public sealed record RecordPayment(int OrderId, int InvoiceId, PaymentInput Input) : ICreateCommand<PaymentReceipt>;
