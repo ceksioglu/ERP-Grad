@@ -20,4 +20,6 @@ public partial class MaterialMovement
     public string MovementType { get; set; } = null!;
 
     public virtual ProductionOrderComponent ProductionOrderComponent { get; set; } = null!;
+
+    public virtual StockMovement StockMovement { get; set; } = null!;
 }

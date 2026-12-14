@@ -48,4 +48,7 @@
   <data name="operation_status.WAITING" xml:space="preserve"><value>Bekliyor</value></data>
   <data name="operation_status.IN_PROGRESS" xml:space="preserve"><value>Devam ediyor</value></data>
   <data name="operation_status.COMPLETED" xml:space="preserve"><value>Tamamlandı</value></data>
+  <data name="item_unit_status.IN_STOCK" xml:space="preserve"><value>Stokta</value></data>
+  <data name="item_unit_status.SHIPPED" xml:space="preserve"><value>Sevk edildi</value></data>
+  <data name="item_unit_status.SCRAPPED" xml:space="preserve"><value>Hurdaya ayrıldı</value></data>
 </root>

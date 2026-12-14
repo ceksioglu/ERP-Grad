@@ -55,5 +55,7 @@ public partial class Item
 
     public virtual ICollection<StockBalance> StockBalances { get; set; } = new List<StockBalance>();
 
+    public virtual ICollection<StockMovement> StockMovements { get; set; } = new List<StockMovement>();
+
     public virtual UnitOfMeasure UnitCodeNavigation { get; set; } = null!;
 }

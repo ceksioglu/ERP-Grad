@@ -68,8 +68,8 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
 
     /// <summary>
     /// Adds a line to a draft. For a customer order line, its quantity counts toward the order line's planned
-    /// quantity right away (MFG-8). 400 unknown_item, unknown_sales_order_line, invalid_plan_line_dates or
-    /// fractional_quantity (CORE-6); 409 plan_not_draft, plan_line_outside_period (MFG-5), item_inactive or
+    /// quantity right away (MFG-8). 400 unknown_item, unknown_sales_order_line, invalid_plan_line_dates,
+    /// fractional_quantity (CORE-6) or quantity_too_precise; 409 plan_not_draft, plan_line_outside_period (MFG-5), item_inactive or
     /// item_not_manufacturable (MFG-1), plan_line_item_mismatch (MFG-6), sales_order_not_confirmed or
     /// plan_line_before_order (MFG-7), or Sales' error when the order line would be planned above its quantity (MFG-8).
     /// </summary>

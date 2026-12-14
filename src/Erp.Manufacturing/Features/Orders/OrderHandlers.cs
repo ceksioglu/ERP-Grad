@@ -148,6 +148,15 @@ internal sealed class OrderHandlers(
         Ensure(order, OrderStatus.Released, ManufacturingErrors.OrderNotReleased); // MFG-13
         var startedOn = command.StartedOn ?? Today;
         rules.EnsureNotInFuture(startedOn); // CORE-7
+        // MFG-14: material issued while the order was released can't end up dated before its start. Issues lock the
+        // order too, so none slips in meanwhile.
+        var firstIssue = await db.MaterialMovements
+            .Where(material => material.ProductionOrderId == order.ProductionOrderId && material.MovementType == "PROD_ISSUE")
+            .MinAsync(material => (DateOnly?)material.StockMovement.MovedOn, cancellationToken);
+        if (firstIssue is { } issuedOn && issuedOn < startedOn)
+        {
+            throw new ErpException(ManufacturingErrors.StartAfterMaterialIssued, order.OrderNo, Quantities.Day(issuedOn));
+        }
         order.Status = OrderStatus.InProgress;
         order.ActualStartDate = startedOn; // starting needs a start date
         await db.SaveChangesAsync(cancellationToken);
