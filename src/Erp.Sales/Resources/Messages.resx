@@ -51,4 +51,11 @@
   <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Serialized items are not supported by this shipment flow yet.</value></data>
   <data name="planned_within_ordered" xml:space="preserve"><value>The planned quantity must be between zero and the ordered quantity.</value></data>
   <data name="sales_planned_quantity_invalid_precision" xml:space="preserve"><value>Use at most three decimal places for the planned quantity change.</value></data>
+  <data name="sales_invoice_not_found" xml:space="preserve"><value>The invoice does not belong to this order.</value></data>
+  <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Enter a valid invoice number and distinct order lines with up to three quantity decimals.</value></data>
+  <data name="sales_invoice_date" xml:space="preserve"><value>The issue date cannot precede the order or its billed shipments, and payment cannot be due before issue.</value></data>
+  <data name="sales_invoice_order_not_confirmed" xml:space="preserve"><value>Only confirmed orders can be invoiced.</value></data>
+  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>This invoice flow does not support serialized or returned shipments.</value></data>
+  <data name="sales_invoice_over_shipped" xml:space="preserve"><value>The invoice exceeds the shipped quantity not yet billed.</value></data>
+  <data name="sales_invoice_no_taken" xml:space="preserve"><value>This invoice number is already in use.</value></data>
 </root>

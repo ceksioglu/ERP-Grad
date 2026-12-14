@@ -38,4 +38,6 @@ public partial class Item
     public bool IsActive { get; set; }
 
     public virtual ICollection<SalesOrderLine> SalesOrderLines { get; set; } = new List<SalesOrderLine>();
+
+    public virtual ICollection<StockMovement> StockMovements { get; set; } = new List<StockMovement>();
 }
