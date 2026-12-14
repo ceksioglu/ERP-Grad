@@ -1,5 +1,6 @@
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
+using Erp.Manufacturing.Features.Engineering;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Erp.Shared.Resources;
@@ -67,7 +68,7 @@ public sealed class PlanQueries(ManufacturingDbContext db)
                 var shortage = PlanExplosion.ShortageOf([.. need], onHand, forStock[need.Key]); // as approval worked it out
                 return Row(
                     item, need.Sum(part => part.Quantity), onHand, forStock[need.Key].Sum(line => line.PlannedQuantity),
-                    shortage is null ? 0 : PlanExplosion.RoundUp(shortage.Quantity, item, fractions), need.Min(part => part.NeededBy));
+                    shortage is null ? 0 : Quantities.RoundUp(shortage.Quantity, item, fractions), need.Min(part => part.NeededBy));
             }),
             []);
     }

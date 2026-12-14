@@ -40,4 +40,12 @@
   <data name="plan_status.DRAFT" xml:space="preserve"><value>Draft</value></data>
   <data name="plan_status.APPROVED" xml:space="preserve"><value>Approved</value></data>
   <data name="plan_status.CLOSED" xml:space="preserve"><value>Closed</value></data>
+  <data name="production_order_status.PLANNED" xml:space="preserve"><value>Planned</value></data>
+  <data name="production_order_status.RELEASED" xml:space="preserve"><value>Released</value></data>
+  <data name="production_order_status.IN_PROGRESS" xml:space="preserve"><value>In progress</value></data>
+  <data name="production_order_status.COMPLETED" xml:space="preserve"><value>Completed</value></data>
+  <data name="production_order_status.CANCELLED" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="operation_status.WAITING" xml:space="preserve"><value>Waiting</value></data>
+  <data name="operation_status.IN_PROGRESS" xml:space="preserve"><value>In progress</value></data>
+  <data name="operation_status.COMPLETED" xml:space="preserve"><value>Completed</value></data>
 </root>

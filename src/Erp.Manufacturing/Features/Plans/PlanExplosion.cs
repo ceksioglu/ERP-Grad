@@ -1,4 +1,3 @@
-using System.Globalization;
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
 using Erp.Manufacturing.Features.Engineering;
@@ -100,7 +99,7 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             bomsByItem[itemId].SingleOrDefault(bom => bom.EffectiveFrom <= day && (bom.EffectiveTo == null || bom.EffectiveTo >= day));
         Bom Makeable(Item item, DateOnly start)
         {
-            var bom = BomOn(item.ItemId, start) ?? throw new ErpException(ManufacturingErrors.NoBomInEffect, item.ItemCode, Day(start));
+            var bom = BomOn(item.ItemId, start) ?? throw new ErpException(ManufacturingErrors.NoBomInEffect, item.ItemCode, Quantities.Day(start));
             return routed.Contains(item.ItemId) ? bom : throw new ErpException(ManufacturingErrors.NoApprovedRouting, item.ItemCode);
         }
 
@@ -148,9 +147,9 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                 {
                     if (start < plan.PeriodStart)
                     {
-                        throw new ErpException(ManufacturingErrors.SubAssemblyBeforePeriod, item.ItemCode, Day(start), Day(plan.PeriodStart)); // MFG-5
+                        throw new ErpException(ManufacturingErrors.SubAssemblyBeforePeriod, item.ItemCode, Quantities.Day(start), Quantities.Day(plan.PeriodStart)); // MFG-5
                     }
-                    made = RoundUp(shortage.Quantity, item, fractions);
+                    made = Quantities.RoundUp(shortage.Quantity, item, fractions);
                     var line = new ProductionPlanLine
                     {
                         ProductionPlanId = plan.ProductionPlanId,
@@ -165,11 +164,11 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                 }
                 else if (item is { IsActive: true, IsPurchasable: true })
                 {
-                    bought = RoundUp(shortage.Quantity, item, fractions);
+                    bought = Quantities.RoundUp(shortage.Quantity, item, fractions);
                 }
                 else
                 {
-                    throw new ErpException(ManufacturingErrors.ShortageCannotBeSupplied, item.ItemCode, Day(shortage.From));
+                    throw new ErpException(ManufacturingErrors.ShortageCannotBeSupplied, item.ItemCode, Quantities.Day(shortage.From));
                 }
             }
             components.Add(new ComponentNeed(item, gross, stock, planned + made, bought, neededBy, shortage?.From));
@@ -196,10 +195,4 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             .ToList();
         return missing is [var first, ..] ? new Shortage(missing.Max(day => day.Quantity), first.From) : null;
     }
-
-    /// <summary>A shortage rounded up: to whole units where the item's unit has no fractions (CORE-6), else to 3 decimals.</summary>
-    internal static decimal RoundUp(decimal quantity, Item item, IReadOnlyDictionary<string, bool> fractions) =>
-        fractions.GetValueOrDefault(item.UnitCode) ? Math.Ceiling(quantity * 1000) / 1000 : Math.Ceiling(quantity);
-
-    internal static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
