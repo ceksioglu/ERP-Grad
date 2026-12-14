@@ -1,5 +1,6 @@
 using System.Globalization;
 using Erp.Purchasing.Data;
+using Erp.Shared.Resources;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -11,7 +12,11 @@ public sealed record ReceiptReportRow(
     int ReceiptId, string ReceiptNo, DateOnly ReceivedOn, string OrderNo, string OrderStatus, string SupplierCode, string SupplierName,
     string LocationCode, string DeliveryNoteNo, int LineNo, string ItemCode, string ItemName, decimal AcceptedQuantity,
     decimal RejectedQuantity, string? RejectionReason, int? MovementId, decimal StockQuantityPosted, decimal BilledQuantity,
-    decimal ReturnedQuantity, string ReceivedBy, string? InspectedBy);
+    decimal ReturnedQuantity, string ReceivedBy, string? InspectedBy)
+{
+    /// <summary>The order status in the caller's language (purchase_order_status).</summary>
+    public string OrderStatusLabel => Labels.Get("purchase_order_status", OrderStatus);
+}
 
 /// <summary>
 /// The goods receipt report. It runs database/reports/p2p/goods-receipts.sql, the same file a person runs with psql,
