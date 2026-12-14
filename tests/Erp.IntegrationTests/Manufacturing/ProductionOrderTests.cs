@@ -21,24 +21,11 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    /// <summary>
-    /// A table made of half a pack of screws and 0.1 m3 of wood (10% scrap), cut and assembled; its BOM and routing are
-    /// approved from January 2027. An approved plan makes 10 tables from 1 to 10 February 2027.
-    /// </summary>
+    /// <summary>The shared factory: an approved plan making 10 tables from screws and wood (<see cref="ProductionData"/>).</summary>
     private async Task<(ItemDetails Table, int BomId, int PlanId, int LineId)> ApprovedPlanAsync()
     {
-        var table = await admin.NewItemAsync(consumable: false);
-        var screws = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "PACK");
-        var wood = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
-        var bom = await production.NewBomAsync(table.ItemId, new DateOnly(2027, 1, 1));
-        await (await production.AddLineAsync(bom.BomId, screws.ItemId, 0.5m)).ReadAsync<BomDetails>();
-        await (await production.AddLineAsync(bom.BomId, wood.ItemId, 0.1m, 10)).ReadAsync<BomDetails>();
-        await (await production.ApproveAsync(bom.BomId)).ReadAsync<BomDetails>();
-        await production.RoutingAsync(table.ItemId, [await WorkCenterAsync("WC-KESIM"), await WorkCenterAsync("WC-MONTAJ")], approve: true);
-        var plan = await production.NewPlanAsync();
-        var line = (await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 10)).ReadAsync<PlanDetails>()).Lines.Single();
-        await (await production.PostWithKeyAsync($"/api/production-plans/{plan.PlanId}/approve", new { })).ReadAsync<PlanDetails>();
-        return (table, bom.BomId, plan.PlanId, line.PlanLineId);
+        var factory = await api.ApprovedPlanAsync(admin, production);
+        return (factory.Table, factory.BomId, factory.PlanId, factory.LineId);
     }
 
     [Fact]
@@ -262,7 +249,7 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
             .ReadAsync<BomDetails>();
         await (await production.AddLineAsync(bom.BomId, legs.ItemId, 3m)).ReadAsync<BomDetails>();
         await (await production.ApproveAsync(bom.BomId)).ReadAsync<BomDetails>();
-        await production.RoutingAsync(table.ItemId, [await WorkCenterAsync("WC-MONTAJ")], approve: true);
+        await production.RoutingAsync(table.ItemId, [await api.WorkCenterAsync("WC-MONTAJ")], approve: true);
         var plan = await production.NewPlanAsync();
         var line = (await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 2)).ReadAsync<PlanDetails>()).Lines.Single();
         await (await production.PostWithKeyAsync($"/api/production-plans/{plan.PlanId}/approve", new { })).ReadAsync<PlanDetails>();
@@ -325,10 +312,9 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     private Task<HttpResponseMessage> CreateAsync(int lineId, decimal quantity, DateOnly? start = null, int? responsible = null) =>
-        production.PostWithKeyAsync("/api/production-orders", new NewOrderRequest(lineId, quantity, start, start?.AddDays(5), responsible));
+        production.CreateOrderAsync(lineId, quantity, start, responsible);
 
-    private Task<HttpResponseMessage> Act(int orderId, string action, DateOnly? on = null) =>
-        production.PostWithKeyAsync($"/api/production-orders/{orderId}/{action}", new OrderDateRequest(on));
+    private Task<HttpResponseMessage> Act(int orderId, string action, DateOnly? on = null) => production.OrderActionAsync(orderId, action, on);
 
     private Task<HttpResponseMessage> Operation(int orderId, int operationId, string action) =>
         production.PostWithKeyAsync($"/api/production-orders/{orderId}/operations/{operationId}/{action}", new { });
@@ -338,9 +324,6 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
 
     private Task<decimal> AssignedAsync(int lineId) =>
         api.QueryAsync<decimal>("SELECT assigned_quantity FROM planning.production_plan_line WHERE production_plan_line_id = $1", lineId);
-
-    private Task<int> WorkCenterAsync(string code) =>
-        api.QueryAsync<int>("SELECT work_center_id FROM engineering.work_center WHERE work_center_code = $1", code);
 
     private Task<int> EmployeeIdAsync() =>
         api.QueryAsync<int>("SELECT employee_id FROM core.employee WHERE employee_no = $1", Erp.Core.Accounts.DevelopmentUsers.For(ErpRoles.Production).EmployeeNo);
