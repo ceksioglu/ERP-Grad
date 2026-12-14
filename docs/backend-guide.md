@@ -187,7 +187,7 @@ internal sealed class IssueMaterialHandler(ManufacturingDbContext db, IStockPost
 Points to keep:
 
 - **Who and when:** the employee is `ICurrentUser.EmployeeId`, never a field in the request. Today is `TimeProvider`, never `DateTime.Now` (banned at build time).
-- **Posting dates and whole quantities:** `IStockPosting` checks its own movements. For a document date or line with no stock movement (an order line, a payment), inject `IPostingRules` and call `EnsureNotInFuture(date)` (CORE-7, 400 `posting_date_in_future`) and `EnsureWholeQuantitiesAsync(lines)` (CORE-6, 400 `fractional_quantity`). Planned and due dates may be in the future; don't check those.
+- **Posting dates and whole quantities:** `IStockPosting` checks its own movements. For a document date or line with no stock movement (an order line, a payment), inject `IPostingRules` and call `EnsureNotInFuture(date)` (CORE-7, 400 `posting_date_in_future`) and `EnsureWholeQuantitiesAsync(lines)` (CORE-6, 400 `fractional_quantity`). It also refuses more than the 3 decimals quantities are stored with (400 `quantity_too_precise`), which the database would round without saying so. Planned and due dates may be in the future; don't check those.
 - **Every movement needs its document in the same command** (INV-2), as the material movement above. If one is missing, the command fails just before it commits (500): that's a bug to fix, not a user error. Only stock count adjustments and reversals stand alone.
 - **Correcting your own document:** `IStockPosting.ReverseAsync(movementId, reason)` posts the reversal (dated today, same location, item and quantity); undo your running totals in the same command.
 - **Throw `ErpException`** for a broken rule. Everything the command wrote is rolled back.
@@ -281,6 +281,8 @@ The log is shared by your test class, so look for your own arguments rather than
 **Owning a contract.** Implement it in your module (`internal sealed class SalesPlanning : ISalesPlanning`) and register it in `AddServices`: `services.AddScoped<ISalesPlanning, SalesPlanning>()`. The host adds stand-ins only for contracts no module registered. Test it through your callers' endpoints, or through a test endpoint as `tests/Erp.IntegrationTests/Foundation/TestApi` does. Changing a contract's signature is a foundation pull request, agreed with its callers.
 
 **HR:** `core.employee` belongs to Core, so HR changes it through `IEmployees`, inside its own hire and leave commands: `CreateAsync` gives the next E- number, and `DeactivateAsync` refuses to remove the last Admin who can sign in (409 `last_admin`). When a command changes only an `hr.employment` status (on leave, suspended), call `IAdminAccounts.EnsureEmployeeCanLeaveAsync` first, for the same check.
+
+Core refuses to close a department that still has staff (HR-8, 409 `department_has_staff`). Someone counts up to and including the last day of their assignment, unless they've left the company. For that to hold while two people work at once, lock the department when you assign someone, and check it on the row you locked: `SELECT * FROM core.department WHERE department_id = {id} AND is_active FOR SHARE`. Closing it then waits for your command and counts the new assignment; if it was closed first, you get no row.
 
 **Sales and Purchasing:** a new order must refuse an inactive customer or supplier (CORE-3). The rule-coverage report lists CORE-3 for both cycles, and counts a CORE-3 test only for the cycle whose test folder it's in.
 

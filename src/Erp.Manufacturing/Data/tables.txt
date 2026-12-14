@@ -1,0 +1,18 @@
+# Tables ManufacturingDbContext maps, for scripts/scaffold.sh.
+# "schema x": every table in a schema this module owns. "table x.y": a table it only reads.
+schema engineering
+schema planning
+schema production
+# Read only: the items BOMs and routings are for, and their roles (MFG-1)
+table core.item
+# Read only: the department each work centre belongs to
+table core.department
+# Read only: customer orders that plan lines produce for (MFG-6, MFG-7). Their planned quantity changes only
+# through Sales' ISalesPlanning (MFG-8).
+table sales.sales_order
+table sales.sales_order_line
+# Read only: stock on hand when a plan is approved (the plan's stock snapshot), and which units allow fractions
+table inventory.stock_balance
+table core.unit_of_measure
+# Read only: the day each material movement and receipt was posted, so MFG-18 can compare them by date
+table inventory.stock_movement

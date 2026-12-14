@@ -162,7 +162,10 @@ public sealed class DepartmentsController(ICommandRunner commands, DepartmentQue
     public Task<DepartmentDetails> Update(int id, DepartmentRequest body, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new UpdateDepartment(id, body), cancellationToken);
 
-    /// <summary>Retires a department.</summary>
+    /// <summary>
+    /// Retires a department. 409 department_has_staff while anyone who hasn't left is assigned to it, also on leave or
+    /// suspended (HR-8).
+    /// </summary>
     [HttpPost("{id:int}/deactivate")]
     [Authorize(Policy = ErpPolicies.Admin)]
     public Task<DepartmentDetails> Deactivate(int id, CancellationToken cancellationToken) => commands.ExecuteAsync(new SetDepartmentActive(id, false), cancellationToken);
