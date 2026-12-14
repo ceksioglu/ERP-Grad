@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Purchasing.Features.Receipts;
 
 internal sealed class ReceiptHandlers(
-    PurchasingDbContext db, ICurrentUser user, TimeProvider time, IPostingRules rules, IStockPosting stock, ReceiptQueries queries)
+    PurchasingDbContext db, ICurrentUser user, TimeProvider time, IPostingRules rules, IStockPosting stock, IEmployeeStatus employees,
+    ReceiptQueries queries)
     : ICommandHandler<PostGoodsReceipt, ReceiptDetails>
 {
     public async Task<ReceiptDetails> HandleAsync(PostGoodsReceipt command, CancellationToken cancellationToken)
@@ -32,6 +33,12 @@ internal sealed class ReceiptHandlers(
         if (receivedOn < order.OrderedOn)
         {
             throw new ErpException(PurchasingErrors.ReceiptBeforeOrderDate, Day(receivedOn), Day(order.OrderedOn)); // PUR-5
+        }
+
+        // CORE-2: the inspector named on the receipt is an active employee too, not only the caller.
+        if (request.InspectedBy is { } inspector && inspector != user.EmployeeId && !await employees.IsActiveAsync(inspector, cancellationToken))
+        {
+            throw new ErpException(PurchasingErrors.InspectorNotActive, inspector);
         }
 
         var orderLines = await db.PurchaseOrderLines.AsNoTracking()

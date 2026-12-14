@@ -52,10 +52,14 @@ internal sealed class ReturnHandlers(PurchasingDbContext db, TimeProvider time, 
 
         if (request.ReplacementExpected)
         {
+            // A CLOSED order with every line received was closed by its last receipt, so the replacement reopens it.
+            // One closed by hand with lines still open stays closed: the buyer decided not to wait for more goods.
+            var closedByReceipt = order.Status == "CLOSED"
+                && !await db.PurchaseOrderLines.AnyAsync(l => l.OrderId == order.OrderId && l.ReceivedQuantity < l.Quantity, cancellationToken);
             // The supplier owes the goods again: they can be received on the order once more.
             await db.PurchaseOrderLines.Where(l => l.OrderLineId == line.OrderLineId)
                 .ExecuteUpdateAsync(set => set.SetProperty(l => l.ReceivedQuantity, l => l.ReceivedQuantity - request.Quantity), cancellationToken);
-            if (order.Status == "CLOSED")
+            if (closedByReceipt)
             {
                 order.Status = "SENT";
             }

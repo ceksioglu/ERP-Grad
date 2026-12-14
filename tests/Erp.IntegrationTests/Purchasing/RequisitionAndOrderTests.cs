@@ -50,6 +50,60 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task A_requisition_line_is_ordered_once_unless_its_order_is_cancelled()
+    {
+        var requisition = await ApprovedRequisitionAsync();
+        var requisitionLineId = requisition.Lines[0].RequisitionLineId;
+        var first = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders", new { supplierId = BoardSupplier }))
+            .ReadAsync<OrderDetails>();
+        var orderAgain = () => data.Purchasing.PostAsJsonAsync("/api/purchase-orders",
+            new { supplierId = BoardSupplier, expectedOn = Today.AddDays(7), lines = new[] { new { quantity = 5m, requisitionLineId } } }, Cancel);
+
+        var twice = await orderAgain();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{first.OrderId}/cancel", new { })).ReadAsync<OrderDetails>();
+        var afterCancel = await orderAgain();
+
+        await twice.AssertProblemAsync(HttpStatusCode.Conflict, "requisition_line_already_ordered");
+        Assert.Equal(HttpStatusCode.Created, afterCancel.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task A_requisition_orders_only_the_lines_not_yet_ordered_by_hand()
+    {
+        var requisition = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions", new
+        {
+            departmentId = PurchasingDepartment,
+            requiredBy = Today.AddDays(10),
+            lines = new[] { new { itemId = Board, quantity = 5m }, new { itemId = Board, quantity = 2m } },
+        }, Cancel)).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/submit", new { })).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/approve", new { })).ReadAsync<RequisitionDetails>();
+        var (first, second) = (requisition.Lines[0].RequisitionLineId, requisition.Lines[1].RequisitionLineId);
+        var repeated = await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            expectedOn = Today.AddDays(7),
+            lines = new[] { new { quantity = 5m, requisitionLineId = first }, new { quantity = 5m, requisitionLineId = first } },
+        }, Cancel);
+        await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders",
+            new { supplierId = BoardSupplier, expectedOn = Today.AddDays(7), lines = new[] { new { quantity = 5m, requisitionLineId = first } } }, Cancel)).ReadAsync<OrderDetails>();
+        var url = $"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders";
+
+        var rest = await (await data.Purchasing.PostWithKeyAsync(url, new { supplierId = BoardSupplier })).ReadAsync<OrderDetails>();
+        var closed = await (await data.Purchasing.GetAsync($"/api/purchase-requisitions/{requisition.RequisitionId}", Cancel)).ReadAsync<RequisitionDetails>();
+        var nothingLeft = await data.Purchasing.PostWithKeyAsync(url, new { supplierId = BoardSupplier });
+
+        await repeated.AssertProblemAsync(HttpStatusCode.BadRequest, "order_requisition_line_repeated");
+        Assert.Equal(second, Assert.Single(rest.Lines).RequisitionLineId);
+        Assert.Equal("CLOSED", closed.Status);
+        await nothingLeft.AssertProblemAsync(HttpStatusCode.Conflict, "requisition_nothing_left_to_order");
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "PUR-1")]
     public async Task Items_that_are_not_purchasable_or_inactive_are_refused()
     {
@@ -119,5 +173,41 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
     {
         using var scope = api.Services.CreateScope();
         Assert.Equal("RequisitionService", scope.ServiceProvider.GetRequiredService<IRequisitionService>().GetType().Name);
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task Ordering_a_line_by_hand_while_the_whole_requisition_is_ordered_neither_deadlocks_nor_orders_twice()
+    {
+        var requisitions = new List<RequisitionDetails>();
+        for (var i = 0; i < 16; i++)
+        {
+            requisitions.Add(await ApprovedRequisitionAsync());
+        }
+
+        // Each requisition twice: once by hand, line by line, and once as a whole.
+        var responses = await Http.ParallelAsync(requisitions.Count * 2, n =>
+        {
+            var requisition = requisitions[(n - 1) / 2];
+            return n % 2 == 0
+                ? data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+                {
+                    supplierId = BoardSupplier,
+                    expectedOn = Today.AddDays(7),
+                    lines = new[] { new { quantity = 5m, requisitionLineId = requisition.Lines[0].RequisitionLineId } },
+                }, Cancel)
+                : data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders", new { supplierId = BoardSupplier });
+        });
+
+        Assert.All(responses, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict }));
+        Assert.Equal(requisitions.Count, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(0L, await api.QueryAsync<long>(
+            """
+            SELECT count(*) FROM (SELECT l.requisition_line_id FROM purchasing.purchase_order_line l
+                                  JOIN purchasing.purchase_order o ON o.order_id = l.order_id
+                                  WHERE l.requisition_line_id = ANY($1) AND o.status <> 'CANCELLED'
+                                  GROUP BY l.requisition_line_id HAVING count(*) > 1) twice
+            """, requisitions.Select(r => r.Lines[0].RequisitionLineId).ToArray()));
+        await api.AssertConsistentAsync();
     }
 }

@@ -45,6 +45,16 @@ Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modu
 
 Statuses, priorities, payment types and payment methods go out with a label in the caller's language next to the code (`status` and `statusLabel`); the labels are in `Erp.Shared/Resources/Labels.resx` and `Labels.tr.resx`.
 
+A return with `replacementExpected` lowers the order line's received quantity, so the replacement can be received. An order its last receipt closed reopens as `SENT`. An order closed by hand while lines were still open stays `CLOSED`: the buyer chose not to wait for more goods.
+
+**What an order line can be billed for (PUR-12).** Everything billed on the line by invoices that aren't cancelled, less returns a credit note has settled, can't exceed what the line's receipts kept (accepted minus returned). It's not compared with the ordered quantity: on a line that isn't fully delivered, that would let replacement goods be billed and paid twice. Approval checks this against every live invoice, so a replacement invoice is approved only once the return it replaces is credited. A failed match says `order line billed X vs kept Y`.
+
+**The payment hold.** Before a payment, the same check runs, but only invoices someone approved count as billed. A replacement invoice that is only recorded doesn't hold up paying the approved original. Returned goods that aren't credited yet do: the original is paid again once the credit note is in (`invoice_order_line_overbilled`). The same happens after a credit note for returned goods is reversed. A return counts as credited only when a credit note covering its full value is linked to it, both the net at the order price and the VAT at the rate it was billed at, added up over the returns it names and rounded down to the cent once, so rounding never asks for more than was billed: a note for less is refused with `credit_note_below_returns` if it names the return, and can be recorded without it, so a partial credit never lifts the hold.
+
+**Amounts.** Payments, allocations and credit notes take at most two decimals (`purchasing_amount_too_precise`), because the database would round a finer amount and leave the running totals off by a cent. A refund must be assigned to invoices in full (`refund_not_allocated`): it only pays back overpayments.
+
+**Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on the invoice, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 48 characters; a reversal number is at most 50 (the column), so when the suffix wouldn't fit, the end of the original number is cut to make room.
+
 Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
 
 ### Code

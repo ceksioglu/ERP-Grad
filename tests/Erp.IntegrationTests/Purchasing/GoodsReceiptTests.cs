@@ -166,4 +166,27 @@ public sealed class GoodsReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         await cancel.AssertProblemAsync(HttpStatusCode.Conflict, "purchase_order_has_receipts");
         Assert.Equal("CLOSED", (await close.ReadAsync<OrderDetails>()).Status);
     }
+
+    [Fact]
+    [Trait("Rule", "CORE-2")]
+    public async Task The_inspector_is_an_active_employee()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 2);
+        var location = await data.NewLocationAsync();
+        var inactive = await api.QueryAsync<int>(
+            "SELECT max(employee_id) FROM core.employee e WHERE NOT EXISTS (SELECT 1 FROM auth.\"user\" u WHERE u.employee_id = e.employee_id)");
+        await api.ExecuteAsync("UPDATE hr.employment SET status = 'SUSPENDED' WHERE employee_id = $1 AND status = 'ACTIVE'", inactive);
+        await api.ExecuteAsync("UPDATE core.employee SET is_active = false WHERE employee_id = $1", inactive);
+        Task<HttpResponseMessage> ReceiveAsync(int inspectedBy) => data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/receipts", new
+        {
+            locationId = location,
+            deliveryNoteNo = "IRS-TEST",
+            inspectedBy,
+            lines = new[] { new { orderLineId = order.Lines[0].OrderLineId, acceptedQuantity = 1m } },
+        });
+
+        await (await ReceiveAsync(inactive)).AssertProblemAsync(HttpStatusCode.Conflict, "receipt_inspector_not_active");
+        await (await ReceiveAsync(999_999)).AssertProblemAsync(HttpStatusCode.Conflict, "receipt_inspector_not_active");
+        Assert.Equal(0m, await data.StockAsync(location));
+    }
 }

@@ -14,6 +14,7 @@
   <data name="purchasing_quantity_invalid" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
   <data name="purchasing_price_invalid" xml:space="preserve"><value>Fiyatlar negatif olamaz.</value></data>
   <data name="purchasing_amount_invalid" xml:space="preserve"><value>Tutarlar sıfırdan büyük olmalıdır.</value></data>
+  <data name="purchasing_amount_too_precise" xml:space="preserve"><value>Tutarlar en fazla 2 ondalık basamaklı olabilir, bu yüzden tutar {0} olamaz.</value></data>
   <data name="purchasing_tax_rate_invalid" xml:space="preserve"><value>Vergi oranı 0 ile 100 arasında olmalıdır.</value></data>
   <data name="purchasing_currency_invalid" xml:space="preserve"><value>TRY gibi üç harfli bir para birimi kodu kullanın.</value></data>
   <data name="requisition_not_found" xml:space="preserve"><value>{0} numaralı satın alma talebi yok.</value></data>
@@ -62,6 +63,7 @@
   <data name="payment_before_invoice" xml:space="preserve"><value>{0} ödeme tarihi, {1} tedarikçi faturasının tarihinden önce.</value></data>
   <data name="payment_exceeds_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcundan fazla.</value></data>
   <data name="refund_exceeds_overpaid" xml:space="preserve"><value>İade, faturada fazla ödenen tutardan fazla.</value></data>
+  <data name="refund_not_allocated" xml:space="preserve"><value>İade yalnızca fazla ödemeleri geri öder, bu yüzden tamamı faturalara dağıtılmalıdır: iade {0}, dağıtılan {1}.</value></data>
   <data name="allocation_exceeds_payment" xml:space="preserve"><value>Faturalara dağıtılan tutarlar ödeme tutarını aşıyor.</value></data>
   <data name="payment_allocations_required" xml:space="preserve"><value>Ödemeyi en az bir faturaya dağıtın.</value></data>
   <data name="payment_invoice_repeated" xml:space="preserve"><value>{0} tedarikçi faturası bu ödemede birden fazla kez geçiyor.</value></data>
@@ -71,6 +73,7 @@
   <data name="supplier_payment_already_reversed" xml:space="preserve"><value>Bu tedarikçi ödemesi zaten ters kayıtla geri alınmış.</value></data>
   <data name="supplier_payment_reversal_final" xml:space="preserve"><value>{0} ödemesi zaten bir ters kayıt; geri alınamaz. Bunun yerine yeni bir ödeme kaydedin.</value></data>
   <data name="credit_note_not_found" xml:space="preserve"><value>{0} numaralı alacak dekontu bu tedarikçi faturasında yok.</value></data>
+  <data name="credit_note_below_returns" xml:space="preserve"><value>Alacak dekontu {0} artı {1} KDV alacaklandırıyor, ancak kapatacağı iadelerin değeri {2} artı {3} KDV. Dekontu iadeler olmadan kaydedin veya iadelerin KDV dahil tam değerini alacaklandırın.</value></data>
   <data name="credit_note_number_taken" xml:space="preserve"><value>Bu faturada bu numaralı bir alacak dekontu zaten var.</value></data>
   <data name="credit_note_exceeds_total" xml:space="preserve"><value>Alacak dekontları fatura toplamını aşamaz.</value></data>
   <data name="credit_note_already_reversed" xml:space="preserve"><value>Bu alacak dekontu zaten ters kayıtla geri alınmış.</value></data>
@@ -80,4 +83,11 @@
   <data name="return_nothing_accepted" xml:space="preserve"><value>{0} numaralı kabul satırında iade edilecek kabul edilmiş mal yok.</value></data>
   <data name="purchase_return_not_found" xml:space="preserve"><value>{0} numaralı satın alma iadesi yok.</value></data>
   <data name="return_before_receipt" xml:space="preserve"><value>Mallar, teslim alındıkları {1} tarihinden önce, {0} tarihinde iade edilemez.</value></data>
+  <data name="requisition_line_already_ordered" xml:space="preserve"><value>{1} talebinin {0} numaralı satırı zaten {2} satın alma siparişinde.</value></data>
+  <data name="purchase_order_has_invoices" xml:space="preserve"><value>{0} satın alma siparişinin iptal edilmemiş tedarikçi faturaları var; sipariş iptal edilemez. Önce faturaları iptal edin.</value></data>
+  <data name="reversal_leaves_refund" xml:space="preserve"><value>{0} tedarikçi faturasında, bu iptalden sonra fazla ödemeyi aşacak bir iade var. Önce iadeyi iptal edin.</value></data>
+  <data name="receipt_inspector_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; muayene eden olarak kaydedilemez.</value></data>
+  <data name="order_requisition_line_repeated" xml:space="preserve"><value>{0} numaralı talep satırı bu siparişte birden fazla kez geçiyor.</value></data>
+  <data name="requisition_nothing_left_to_order" xml:space="preserve"><value>{0} satın alma talebinin tüm satırları zaten bir satın alma siparişinde.</value></data>
+  <data name="invoice_order_line_overbilled" xml:space="preserve"><value>{0} tedarikçi faturası ödenemez: siparişe teslim alınıp elde tutulandan fazla fatura kesilmiş ({1}). Önce iade edilen mallar için bir alacak dekontu kaydedin.</value></data>
 </root>

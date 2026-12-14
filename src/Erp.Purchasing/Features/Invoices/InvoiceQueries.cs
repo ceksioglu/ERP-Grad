@@ -47,9 +47,12 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
 
     /// <summary>
     /// PUR-12: every line of the invoice against its receipt line and order line, from the stored figures only.
-    /// A line matches when the receipt line isn't billed for more than was kept and the price is the order price.
+    /// A line matches when the receipt line isn't billed for more than was kept, the order line isn't billed for more
+    /// than was received and kept on all its receipt lines (returns settled by a credit note don't count), and the
+    /// price is the order price. With <paramref name="approvedOnly"/>, only invoices someone approved count as billed
+    /// on the order line: the payment hold uses that, so an invoice nobody approved yet doesn't hold up one that was.
     /// </summary>
-    public async Task<ThreeWayMatch> MatchAsync(int id, CancellationToken cancellationToken)
+    public async Task<ThreeWayMatch> MatchAsync(int id, CancellationToken cancellationToken, bool approvedOnly = false)
     {
         var invoice = await db.SupplierInvoices.AsNoTracking()
             .Where(i => i.InvoiceId == id)
@@ -64,6 +67,7 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
                 l.InvoiceLineId,
                 l.LineNo,
                 l.ReceiptLineId,
+                l.GoodsReceiptLine.OrderLineId,
                 l.GoodsReceiptLine.PurchaseOrderLine.Item.ItemCode,
                 OrderedQuantity = l.GoodsReceiptLine.PurchaseOrderLine.Quantity,
                 OrderPrice = l.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
@@ -74,14 +78,39 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
                 l.UnitPrice,
             })
             .ToListAsync(cancellationToken);
+
+        // The order line as a whole: a return with a replacement lets the line be received, and so billed, again.
+        // Billed on live invoices, less returns a credit note has settled, can't exceed what all the line's receipts
+        // kept (accepted minus returned). Not what was ordered: that would let replacements be billed twice while the
+        // line isn't fully delivered.
+        var orderLineIds = rows.Select(r => r.OrderLineId).Distinct().ToList();
+        var keptOnOrderLine = await db.GoodsReceiptLines.AsNoTracking()
+            .Where(r => orderLineIds.Contains(r.OrderLineId))
+            .GroupBy(r => r.OrderLineId)
+            .Select(g => new { OrderLineId = g.Key, Quantity = g.Sum(r => r.AcceptedQuantity - r.ReturnedQuantity) })
+            .ToDictionaryAsync(x => x.OrderLineId, x => x.Quantity, cancellationToken);
+        var billedOnOrderLine = await db.SupplierInvoiceLines.AsNoTracking()
+            .Where(l => orderLineIds.Contains(l.GoodsReceiptLine.OrderLineId) && l.SupplierInvoice.Status != "CANCELLED"
+                && (!approvedOnly || l.SupplierInvoice.ApprovedBy != null))
+            .GroupBy(l => l.GoodsReceiptLine.OrderLineId)
+            .Select(g => new { OrderLineId = g.Key, Quantity = g.Sum(l => l.Quantity) })
+            .ToDictionaryAsync(x => x.OrderLineId, x => x.Quantity, cancellationToken);
+        var creditedReturns = await db.PurchaseReturns.AsNoTracking()
+            .Where(r => orderLineIds.Contains(r.GoodsReceiptLine.OrderLineId) && r.CreditNoteId != null)
+            .GroupBy(r => r.GoodsReceiptLine.OrderLineId)
+            .Select(g => new { OrderLineId = g.Key, Quantity = g.Sum(r => r.Quantity) })
+            .ToDictionaryAsync(x => x.OrderLineId, x => x.Quantity, cancellationToken);
+
         var lines = rows.Select(r =>
         {
+            var orderLineBilled = billedOnOrderLine.GetValueOrDefault(r.OrderLineId) - creditedReturns.GetValueOrDefault(r.OrderLineId);
+            var orderLineKept = keptOnOrderLine.GetValueOrDefault(r.OrderLineId);
             var quantityVariance = r.BilledQuantity - (r.AcceptedQuantity - r.ReturnedQuantity);
             var priceVariance = r.UnitPrice - r.OrderPrice;
             var amountVariance = Money.Net(r.Quantity, r.UnitPrice) - Money.Net(r.Quantity, r.OrderPrice);
             return new MatchLine(r.InvoiceLineId, r.LineNo, r.ReceiptLineId, r.ItemCode, r.OrderedQuantity, r.OrderPrice, r.AcceptedQuantity,
                 r.ReturnedQuantity, r.BilledQuantity, r.Quantity, r.UnitPrice, quantityVariance, priceVariance, amountVariance,
-                quantityVariance <= 0 && priceVariance == 0);
+                orderLineBilled, orderLineKept, quantityVariance <= 0 && priceVariance == 0 && orderLineBilled <= orderLineKept);
         }).ToList();
         return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines);
     }
