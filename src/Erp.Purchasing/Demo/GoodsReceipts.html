@@ -6,7 +6,7 @@
 :root{color-scheme:dark;--panel:#162637;--line:#344a5b;--muted:#afc2d2;--mint:#78ebc3;--warn:#ffd297}
 *{box-sizing:border-box}body{margin:0;background:#0b1520;color:#edf5fa;font:15px system-ui,sans-serif}
 main{max-width:1180px;margin:auto;padding:28px clamp(16px,4vw,44px)}
-.tag{display:flex;justify-content:space-between;color:var(--muted)}
+.tag{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted)}.tag nav{display:flex;flex-wrap:wrap;gap:4px 14px}.tag nav a{text-decoration:none;color:var(--muted)}.tag nav a[aria-current=page]{color:var(--mint);font-weight:700}
 .hero,.panel{border:1px solid var(--line);border-radius:15px;padding:22px}
 .hero{background:linear-gradient(135deg,#193b4c,#2b3a18);margin:18px 0}.panel{background:var(--panel);margin:14px 0}
 .kicker{color:var(--mint);font-weight:700}h1{margin:5px 0;font-size:clamp(29px,5vw,45px)}h2{font-size:19px;margin-top:0}p{color:var(--muted);line-height:1.5}
@@ -26,7 +26,9 @@ code{background:#0c1a26;border:1px solid var(--line);border-radius:6px;padding:2
 [hidden]{display:none!important}
 </style>
 <main>
-<div class="tag"><b>ERP Grad · Purchase to Pay</b><span>Development preview</span></div>
+<div class="tag"><b>ERP Grad · Purchase to Pay</b>
+<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions">Requisitions</a><a href="/purchasing/orders">Orders</a><a href="/purchasing/goods-receipts" aria-current="page">Goods receipts</a><a href="/purchasing/invoices">Invoices</a><a href="/purchasing/returns">Returns</a><a href="/purchasing/payments">Payments</a></nav>
+<span>Development preview</span></div>
 <section class="hero"><div class="kicker">PURCHASING</div><h1>Goods receipts</h1>
 <p>Record a delivery against an approved purchase order. Accepted goods enter stock; rejected goods don't. The receipt then appears in the SQL report below, from the same database.</p></section>
 
