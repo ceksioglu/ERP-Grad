@@ -41,7 +41,8 @@
 
 <div class="columns">
 <section class="panel"><h2>Invoices</h2>
-<label>Status<select id="status-filter"><option value="">All</option><option>RECEIVED</option><option>APPROVED</option><option>DISPUTED</option><option>CANCELLED</option></select></label>
+<div class="grid"><label>Status<select id="status-filter"><option value="">All</option><option>RECEIVED</option><option>APPROVED</option><option>DISPUTED</option><option>CANCELLED</option></select></label>
+<label>Order<select id="order-filter"><option value="">All orders</option></select></label></div>
 <p id="list-note" class="status"></p>
 <div class="scroll"><table><thead><tr><th>Invoice</th><th>Order</th><th>Supplier</th><th class="num">Total</th><th class="num">Balance</th><th>Status</th></tr></thead>
 <tbody id="list" class="pick"></tbody></table></div></section>
@@ -150,9 +151,13 @@ async function chooseOrderForBill() {
 const listing = turns(); // a late list answer for an earlier filter is ignored
 async function loadList() {
   const status = $("status-filter").value;
+  const orderId = $("order-filter").value;
   const isCurrent = listing();
+  const query = new URLSearchParams();
+  if (status) query.set("status", status);
+  if (orderId) query.set("orderId", orderId);
   let rows;
-  try { rows = await all("/api/supplier-invoices" + (status ? "?status=" + status : "")); }
+  try { rows = await all("/api/supplier-invoices" + (query.toString() ? "?" + query : "")); }
   catch (err) { if (isCurrent()) throw err; return; }
   if (!isCurrent()) return;
   const body = $("list"); body.replaceChildren();
@@ -163,7 +168,8 @@ async function loadList() {
     if (current && i.invoiceId === current.invoice.invoiceId) tr.className = "highlight";
     body.append(tr);
   }
-  say($("list-note"), rows.length ? `${rows.length} invoice${rows.length === 1 ? "" : "s"}.` : "No invoices with this status.");
+  say($("list-note"), rows.length ? `${rows.length} invoice${rows.length === 1 ? "" : "s"}.` : "No invoices with these filters.");
+  return rows;
 }
 
 function pick(id) {
@@ -294,19 +300,23 @@ function reverseNote(note) {
 }
 
 $("order").addEventListener("change", () => chooseOrderForBill());
-$("status-filter").addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
+for (const id of ["status-filter", "order-filter"]) $(id).addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
 for (const id of ["invoice-no", "issued-on", "due-on", "credit-no", "credit-issued", "credit-reason", "credit-subtotal", "credit-tax"]) $(id).addEventListener("input", () => page.update());
 
 screen({
   async start() {
     const [supplierRows, orderRows] = await Promise.all([lookup.suppliers(), all("/api/purchase-orders")]);
     suppliers = byId(supplierRows, "supplierId"); orders = byId(orderRows, "orderId");
+    fill($("order-filter"), "All orders", orderRows, o => `${o.orderNo} · ${o.supplierName}`, o => o.orderId);
     $("issued-on").value = today(); $("issued-on").max = today();
     $("credit-issued").value = today(); $("credit-issued").max = today();
-    await Promise.all([loadOrders(), loadList()]);
+    // ?orderId= (from the Orders and Returns screens): that order's invoices, the newest one open, and the order
+    // chosen in the form to record another.
     const orderId = param("orderId");
+    if (orderId) $("order-filter").value = orderId;
+    const [, rows] = await Promise.all([loadOrders(), loadList()]);
     if (orderId) { $("order").value = orderId; await chooseOrderForBill(); }
-    const id = Number(param("id"));
+    const id = Number(param("id")) || (orderId && rows?.length ? (rows.find(i => i.status !== "CANCELLED") ?? rows[0]).invoiceId : 0);
     if (id) await open(id);
   },
   async refresh() {

@@ -383,3 +383,43 @@ test('another account never gets the unconfirmed save; the account that started 
   assert.equal(posts.length, 2);
   assert.deepEqual(posts[1], posts[0]);
 });
+
+test('a list that fails while a screen opens keeps the user signed in, says why, and Refresh starts it again', async () => {
+  let suppliersFail = true;
+  const s = load('Requisitions.html', path => {
+    if (path.startsWith('/api/suppliers') && suppliersFail) return Promise.resolve(json({title: 'Service unavailable'}, 503));
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  assert.equal(s.node('app').hidden, false); // still signed in
+  assert.equal(s.node('login-panel').hidden, true);
+  assert.match(s.node('refresh-notice').textContent, /couldn't load: Service unavailable.*Refresh/);
+  suppliersFail = false;
+  await s.node('refresh').fire('click');
+  assert.equal(s.node('refresh-notice').textContent, '');
+  assert.ok(s.node('order-supplier').children.length > 1); // the supplier list is loaded now
+});
+
+test("the invoice screen opened for an order lists that order's invoices and opens its newest live one", async () => {
+  const listed = [];
+  const invoice = (id, status) => ({invoiceId: id, invoiceNo: `INV-${id}`, orderId: 5, orderNo: 'PO-5', supplierId: 2, currencyCode: 'TRY', issuedOn: '2026-12-13',
+    dueOn: '2027-01-12', subtotalAmount: 0, taxAmount: 0, totalAmount: 0, paidAmount: 0, creditedAmount: 0, refundedAmount: 0, balanceDue: 0,
+    status, statusLabel: status, recordedBy: 4, approvedBy: null, lines: []});
+  const s = load('Invoices.html', path => {
+    if (path.startsWith('/api/supplier-invoices?')) {
+      listed.push(path);
+      return Promise.resolve(page(path.includes('orderId=5') ? [invoice(4, 'CANCELLED'), invoice(3, 'APPROVED')] : [invoice(9, 'RECEIVED')]));
+    }
+    const m = path.match(/^\/api\/supplier-invoices\/(\d+)(\/three-way-match|\/credit-notes)?$/);
+    if (m && !m[2]) return Promise.resolve(json(invoice(Number(m[1]), Number(m[1]) === 4 ? 'CANCELLED' : 'APPROVED')));
+    if (m && m[2] === '/credit-notes') return Promise.resolve(json([]));
+    if (m) return Promise.resolve(json({invoiceId: Number(m[1]), matched: true, lines: []}));
+    if (path === '/api/purchase-orders/5') return Promise.resolve(json({orderId: 5, orderNo: 'PO-5', supplierName: 'Supplier', currencyCode: 'TRY', orderedOn: '2026-12-01', lines: []}));
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '?orderId=5');
+  await s.started;
+  assert.ok(listed.some(p => p.includes('orderId=5') && !p.includes('pageSize=200&page=1&orderId')));
+  assert.equal(s.node('order-filter').value, '5');
+  assert.equal([...s.node('list').children].length, 2);
+  assert.equal(s.run('current.invoice.invoiceId'), 3); // the live invoice, not the cancelled one
+});

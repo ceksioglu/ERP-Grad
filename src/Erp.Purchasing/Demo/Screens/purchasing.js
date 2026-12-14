@@ -194,8 +194,22 @@ function signOut(message) {
   if (message) { const p = $("login-note"); p.textContent = message; p.dataset.error = "true"; }
 }
 
+let ready = false; // the page has started: its lists and choices are loaded
+
+/** Starts the page once signed in. If something fails to load (other than the session), the user stays signed in
+ * and sees why; Refresh starts it again. */
 async function begin() {
+  ready = false;
   show(true);
+  try { await startPage(); ready = true; say($("refresh-notice"), ""); }
+  catch (err) {
+    if (err.signedOut) return; // signOut has already said why
+    say($("refresh-notice"), `The screen couldn't load: ${err.message}. Press Refresh to try again.`, true);
+    updateBar();
+  }
+}
+
+async function startPage() {
   me = await api("/api/auth/me");
   canWrite = me.roles.includes("Purchasing") || me.roles.includes("Admin");
   $("who").textContent = `Signed in as ${me.userName}${me.employeeName ? " (" + me.employeeName + ")" : ""}` +
@@ -228,8 +242,8 @@ function screen(definition) {
   });
   $("sign-out").addEventListener("click", () => signOut());
   $("retry").addEventListener("click", () => posting.pending && !posting.busy ? send(posting.pending) : null);
-  $("refresh").addEventListener("click", () => refreshAfter(() => page.refresh()));
-  started = token ? begin().catch(() => signOut()) : Promise.resolve();
+  $("refresh").addEventListener("click", () => ready ? refreshAfter(() => page.refresh()) : begin());
+  started = token ? begin() : Promise.resolve();
   return started;
 }
 let started = Promise.resolve(); // the page's start, for the tests
