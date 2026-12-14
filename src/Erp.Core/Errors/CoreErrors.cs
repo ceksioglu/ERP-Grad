@@ -35,6 +35,10 @@ public static class CoreErrors
     public static readonly ErpError SupplierNotFound = Error("supplier_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError DepartmentNotFound = Error("department_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError DepartmentLoop = Error("department_loop", StatusCodes.Status400BadRequest);
+
+    /// <summary>HR-8. Arguments: department code, number of people.</summary>
+    public static readonly ErpError DepartmentHasStaff = Error("department_has_staff", StatusCodes.Status409Conflict);
+
     public static readonly ErpError ItemNotFound = Error("item_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError ItemUnitInUse = Error("item_unit_in_use", StatusCodes.Status409Conflict);
     public static readonly ErpError EmployeeNotFound = Error("employee_not_found", StatusCodes.Status404NotFound);

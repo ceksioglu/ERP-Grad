@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="unknown_item" xml:space="preserve"><value>There's no item with id {0}.</value></data>
+  <data name="item_inactive" xml:space="preserve"><value>Item {0} is no longer in use.</value></data>
+  <data name="item_not_manufacturable" xml:space="preserve"><value>Item {0} isn't made in production, so it can't have a BOM or a routing.</value></data>
+  <data name="component_not_consumable" xml:space="preserve"><value>Item {0} isn't used up in production, so it can't be a component.</value></data>
+  <data name="bom_not_found" xml:space="preserve"><value>There's no BOM with id {0}.</value></data>
+  <data name="bom_line_not_found" xml:space="preserve"><value>BOM {0} has no line with id {1}.</value></data>
+  <data name="bom_cycle" xml:space="preserve"><value>{0} can't go into the BOM of {1}: {1} would become a component of itself.</value></data>
+  <data name="bom_not_draft" xml:space="preserve"><value>Revision {1} of the BOM for {0} isn't a draft, so it can't change. Create a new revision instead.</value></data>
+  <data name="bom_not_approved" xml:space="preserve"><value>Revision {1} of the BOM for {0} isn't approved.</value></data>
+  <data name="bom_has_no_lines" xml:space="preserve"><value>Revision {1} of the BOM for {0} has no lines, so it can't be approved.</value></data>
+  <data name="bom_overlap" xml:space="preserve"><value>Another approved revision of this item's BOM is in effect on some of these dates. Approved revisions of one item can't overlap.</value></data>
+  <data name="bom_in_use" xml:space="preserve"><value>Revision {1} of the BOM for {0} can't be ended or retired: production order {2} still needs it.</value></data>
+  <data name="bom_component_duplicate" xml:space="preserve"><value>The BOM already has a line for this component. Change that line instead.</value></data>
+  <data name="invalid_bom_dates" xml:space="preserve"><value>A BOM can't stop being in effect before it starts.</value></data>
+  <data name="date_too_early" xml:space="preserve"><value>{0} is too early. Use a date from {1} on.</value></data>
+  <data name="quantity_must_be_positive" xml:space="preserve"><value>Quantities must be greater than zero.</value></data>
+  <data name="invalid_scrap_percent" xml:space="preserve"><value>Scrap must be at least 0% and less than 100%.</value></data>
+  <data name="work_center_not_found" xml:space="preserve"><value>There's no work centre with id {0}.</value></data>
+  <data name="work_center_code_taken" xml:space="preserve"><value>Another work centre already has this code.</value></data>
+  <data name="work_center_inactive" xml:space="preserve"><value>Work centre {0} is no longer in use.</value></data>
+  <data name="work_center_in_use" xml:space="preserve"><value>Work centre {0} can't be retired: revision {2} of the routing for {1} still uses it.</value></data>
+  <data name="unknown_department" xml:space="preserve"><value>There's no department with id {0}.</value></data>
+  <data name="department_inactive" xml:space="preserve"><value>Department {0} is no longer in use.</value></data>
+  <data name="invalid_capacity" xml:space="preserve"><value>A work centre's capacity must be more than 0 and at most 24 hours a day.</value></data>
+  <data name="invalid_hourly_rate" xml:space="preserve"><value>The hourly rate can't be negative.</value></data>
+  <data name="routing_not_found" xml:space="preserve"><value>There's no routing with id {0}.</value></data>
+  <data name="operation_not_found" xml:space="preserve"><value>Routing {0} has no operation with id {1}.</value></data>
+  <data name="routing_not_draft" xml:space="preserve"><value>Revision {1} of the routing for {0} isn't a draft, so it can't change. Create a new revision instead.</value></data>
+  <data name="routing_not_approved" xml:space="preserve"><value>Revision {1} of the routing for {0} isn't approved.</value></data>
+  <data name="routing_has_no_operations" xml:space="preserve"><value>Revision {1} of the routing for {0} has no operations, so it can't be approved.</value></data>
+  <data name="routing_in_use" xml:space="preserve"><value>Revision {1} of the routing for {0} can't be retired: production order {2} still needs it.</value></data>
+  <data name="operation_no_taken" xml:space="preserve"><value>The routing already has an operation with this number.</value></data>
+  <data name="invalid_operation_no" xml:space="preserve"><value>Operation numbers must be greater than zero.</value></data>
+  <data name="invalid_minutes" xml:space="preserve"><value>Setup and run times can't be negative.</value></data>
+  <data name="unknown_work_center" xml:space="preserve"><value>There's no work centre with id {0}.</value></data>
+  <data name="plan_not_found" xml:space="preserve"><value>There's no production plan with id {0}.</value></data>
+  <data name="plan_line_not_found" xml:space="preserve"><value>Production plan {0} has no line with id {1}.</value></data>
+  <data name="plan_not_draft" xml:space="preserve"><value>Production plan {0} isn't a draft, so it can't change. Put new needs into a new plan.</value></data>
+  <data name="invalid_plan_period" xml:space="preserve"><value>A plan period can't end before it starts.</value></data>
+  <data name="invalid_plan_line_dates" xml:space="preserve"><value>A plan line can't finish before it starts.</value></data>
+  <data name="plan_line_outside_period" xml:space="preserve"><value>Plan lines must start and finish within the plan period, {0} to {1}.</value></data>
+  <data name="unknown_sales_order_line" xml:space="preserve"><value>There's no sales order line with id {0}.</value></data>
+  <data name="plan_line_item_mismatch" xml:space="preserve"><value>A plan line for a sales order line must make the item that was ordered.</value></data>
+  <data name="sales_order_not_confirmed" xml:space="preserve"><value>Sales order {0} isn't confirmed, so production can't be planned for it.</value></data>
+  <data name="plan_line_before_order" xml:space="preserve"><value>Sales order {0} is dated {1}, so production for it can't start earlier.</value></data>
+  <data name="plan_has_no_lines" xml:space="preserve"><value>Production plan {0} has no lines, so it can't be approved.</value></data>
+  <data name="no_bom_in_effect" xml:space="preserve"><value>{0} has no approved BOM in effect on {1}, so it can't be made then.</value></data>
+  <data name="no_approved_routing" xml:space="preserve"><value>{0} has no approved routing, so it can't be made.</value></data>
+  <data name="sub_assembly_before_period" xml:space="preserve"><value>{0} would have to start on {1} to be ready in time, before the plan period starts on {2}. Start the lines that need it later, or plan it in an earlier plan.</value></data>
+  <data name="shortage_cannot_be_supplied" xml:space="preserve"><value>Not enough {0} is in stock for {1}, and it can neither be bought nor made then.</value></data>
+  <data name="plan_not_approved" xml:space="preserve"><value>Production plan {0} isn't approved.</value></data>
+  <data name="plan_has_open_orders" xml:space="preserve"><value>Production plan {0} can't be closed: production order {1} isn't finished.</value></data>
+  <data name="production_order_not_found" xml:space="preserve"><value>There's no production order with id {0}.</value></data>
+  <data name="unknown_plan_line" xml:space="preserve"><value>There's no production plan line with id {0}.</value></data>
+  <data name="order_exceeds_plan_line" xml:space="preserve"><value>Production orders can't add up to more than their plan line's quantity.</value></data>
+  <data name="invalid_order_dates" xml:space="preserve"><value>A production order can't finish before it starts.</value></data>
+  <data name="responsible_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be responsible for a production order.</value></data>
+  <data name="order_not_planned" xml:space="preserve"><value>Production order {0} isn't planned, so it can't be released.</value></data>
+  <data name="order_not_released" xml:space="preserve"><value>Production order {0} isn't released, so it can't start.</value></data>
+  <data name="start_after_material_issued" xml:space="preserve"><value>Material was issued to production order {0} on {1}, so it can't start later than that.</value></data>
+  <data name="order_not_in_progress" xml:space="preserve"><value>Production order {0} isn't in progress.</value></data>
+  <data name="order_finished" xml:space="preserve"><value>Production order {0} is already completed or cancelled.</value></data>
+  <data name="nothing_received" xml:space="preserve"><value>Nothing has been received from production order {0} yet, so it can't be completed.</value></data>
+  <data name="finish_before_start" xml:space="preserve"><value>A production order can't finish before it started.</value></data>
+  <data name="order_operation_not_found" xml:space="preserve"><value>Production order {0} has no operation with id {1}.</value></data>
+  <data name="operation_not_waiting" xml:space="preserve"><value>Operation {0} has already started.</value></data>
+  <data name="operation_not_started" xml:space="preserve"><value>Operation {0} hasn't started, or is already completed.</value></data>
+  <data name="previous_operation_not_started" xml:space="preserve"><value>Operation {0} can't start before operation {1} has started.</value></data>
+  <data name="previous_operation_not_completed" xml:space="preserve"><value>Operation {0} can't be completed before operation {1} is.</value></data>
+  <data name="order_not_open_for_material" xml:space="preserve"><value>Material is issued to released or in-progress orders only, and returned from those or completed ones; production order {0} is neither.</value></data>
+  <data name="material_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so material can't be issued or returned before that.</value></data>
+  <data name="component_not_in_order" xml:space="preserve"><value>That item isn't a component of this production order.</value></data>
+  <data name="issue_exceeds_requirement" xml:space="preserve"><value>That would issue more material than the production order requires.</value></data>
+  <data name="return_exceeds_issued" xml:space="preserve"><value>More {0} would come back than had been issued to the order by {1}.</value></data>
+  <data name="return_used_by_receipts" xml:space="preserve"><value>The goods received from production order {0} by {2} used that {1}, so that much can't come back.</value></data>
+  <data name="order_has_receipts" xml:space="preserve"><value>Goods have been received from production order {0}, so it can't be cancelled. Complete it instead.</value></data>
+  <data name="order_not_started_for_receipt" xml:space="preserve"><value>Goods are received only from in-progress or completed orders, and production order {0} isn't one.</value></data>
+  <data name="receipt_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so nothing can be received from it before that.</value></data>
+  <data name="receipt_exceeds_planned" xml:space="preserve"><value>That would receive more than the production order's planned quantity.</value></data>
+  <data name="material_not_issued" xml:space="preserve"><value>Not enough {1} had been issued to production order {0} by {2} for that many units.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>A receipt of a serialized item lists one serial number for each unit received: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} isn't serialized, so its receipts have no serial numbers.</value></data>
+  <data name="duplicate_serial_number" xml:space="preserve"><value>Serial number {0} is listed twice.</value></data>
+  <data name="serial_number_taken" xml:space="preserve"><value>One of these serial numbers is already used for this item.</value></data>
+  <data name="item_unit_not_in_stock" xml:space="preserve"><value>Unit {0} of this item isn't in stock.</value></data>
+  <data name="invalid_serial_number" xml:space="preserve"><value>Serial number &quot;{0}&quot; must have 1 to 40 characters.</value></data>
+</root>

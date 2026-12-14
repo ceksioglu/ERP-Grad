@@ -43,6 +43,7 @@
   <data name="supplier_not_found" xml:space="preserve"><value>{0} numaralı tedarikçi yok.</value></data>
   <data name="department_not_found" xml:space="preserve"><value>{0} numaralı departman yok.</value></data>
   <data name="department_loop" xml:space="preserve"><value>{0} departmanı {1} altına konamaz: {1} zaten onun alt departmanlarından biri.</value></data>
+  <data name="department_has_staff" xml:space="preserve"><value>{0} departmanında hâlâ çalışan var ({1}). Kapatmadan önce onları başka bir departmana geçirin veya ayrılışlarını kaydedin.</value></data>
   <data name="item_not_found" xml:space="preserve"><value>{0} numaralı malzeme yok.</value></data>
   <data name="item_unit_in_use" xml:space="preserve"><value>{0} malzemesinin birimi değiştirilemez: {1} biriminde stoku, siparişi veya başka kayıtları var.</value></data>
   <data name="employee_not_found" xml:space="preserve"><value>{0} numaralı çalışan yok.</value></data>

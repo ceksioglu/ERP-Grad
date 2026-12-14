@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="unknown_item" xml:space="preserve"><value>{0} numaralı malzeme yok.</value></data>
+  <data name="item_inactive" xml:space="preserve"><value>{0} malzemesi artık kullanılmıyor.</value></data>
+  <data name="item_not_manufacturable" xml:space="preserve"><value>{0} malzemesi üretimde yapılmıyor; ürün ağacı veya rota tanımlanamaz.</value></data>
+  <data name="component_not_consumable" xml:space="preserve"><value>{0} malzemesi üretimde tüketilmiyor; bileşen olamaz.</value></data>
+  <data name="bom_not_found" xml:space="preserve"><value>{0} numaralı ürün ağacı yok.</value></data>
+  <data name="bom_line_not_found" xml:space="preserve"><value>{0} numaralı ürün ağacında {1} numaralı satır yok.</value></data>
+  <data name="bom_cycle" xml:space="preserve"><value>{0}, {1} ürün ağacına eklenemez: {1} kendi bileşeni olur.</value></data>
+  <data name="bom_not_draft" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
+  <data name="bom_not_approved" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu onaylı değil.</value></data>
+  <data name="bom_has_no_lines" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonunda satır yok; onaylanamaz.</value></data>
+  <data name="bom_overlap" xml:space="preserve"><value>Bu malzemenin onaylı başka bir ürün ağacı revizyonu bu tarihlerin bir kısmında geçerli. Bir malzemenin onaylı revizyonları çakışamaz.</value></data>
+  <data name="bom_in_use" xml:space="preserve"><value>{0} ürün ağacının {1} revizyonu sonlandırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
+  <data name="bom_component_duplicate" xml:space="preserve"><value>Ürün ağacında bu bileşen için zaten bir satır var. O satırı değiştirin.</value></data>
+  <data name="invalid_bom_dates" xml:space="preserve"><value>Ürün ağacının geçerlilik bitişi başlangıcından önce olamaz.</value></data>
+  <data name="date_too_early" xml:space="preserve"><value>{0} çok erken bir tarih. {1} veya sonrası bir tarih girin.</value></data>
+  <data name="quantity_must_be_positive" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
+  <data name="invalid_scrap_percent" xml:space="preserve"><value>Fire oranı %0 veya daha fazla, %100'den az olmalıdır.</value></data>
+  <data name="work_center_not_found" xml:space="preserve"><value>{0} numaralı iş merkezi yok.</value></data>
+  <data name="work_center_code_taken" xml:space="preserve"><value>Bu kodu kullanan başka bir iş merkezi var.</value></data>
+  <data name="work_center_inactive" xml:space="preserve"><value>{0} iş merkezi artık kullanılmıyor.</value></data>
+  <data name="work_center_in_use" xml:space="preserve"><value>{0} iş merkezi kullanımdan kaldırılamaz: {1} rotasının {2} revizyonu hâlâ onu kullanıyor.</value></data>
+  <data name="unknown_department" xml:space="preserve"><value>{0} numaralı departman yok.</value></data>
+  <data name="department_inactive" xml:space="preserve"><value>{0} departmanı artık kullanılmıyor.</value></data>
+  <data name="invalid_capacity" xml:space="preserve"><value>İş merkezinin kapasitesi günde 0 saatten fazla, en çok 24 saat olmalıdır.</value></data>
+  <data name="invalid_hourly_rate" xml:space="preserve"><value>Saatlik ücret negatif olamaz.</value></data>
+  <data name="routing_not_found" xml:space="preserve"><value>{0} numaralı rota yok.</value></data>
+  <data name="operation_not_found" xml:space="preserve"><value>{0} numaralı rotada {1} numaralı operasyon yok.</value></data>
+  <data name="routing_not_draft" xml:space="preserve"><value>{0} rotasının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
+  <data name="routing_not_approved" xml:space="preserve"><value>{0} rotasının {1} revizyonu onaylı değil.</value></data>
+  <data name="routing_has_no_operations" xml:space="preserve"><value>{0} rotasının {1} revizyonunda operasyon yok; onaylanamaz.</value></data>
+  <data name="routing_in_use" xml:space="preserve"><value>{0} rotasının {1} revizyonu kullanımdan kaldırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
+  <data name="operation_no_taken" xml:space="preserve"><value>Rotada bu numaralı bir operasyon zaten var.</value></data>
+  <data name="invalid_operation_no" xml:space="preserve"><value>Operasyon numaraları sıfırdan büyük olmalıdır.</value></data>
+  <data name="invalid_minutes" xml:space="preserve"><value>Hazırlık ve işlem süreleri negatif olamaz.</value></data>
+  <data name="unknown_work_center" xml:space="preserve"><value>{0} numaralı iş merkezi yok.</value></data>
+  <data name="plan_not_found" xml:space="preserve"><value>{0} numaralı üretim planı yok.</value></data>
+  <data name="plan_line_not_found" xml:space="preserve"><value>{0} numaralı üretim planında {1} numaralı satır yok.</value></data>
+  <data name="plan_not_draft" xml:space="preserve"><value>{0} üretim planı taslak değil, değiştirilemez. Yeni ihtiyaçları yeni bir plana ekleyin.</value></data>
+  <data name="invalid_plan_period" xml:space="preserve"><value>Plan döneminin bitişi başlangıcından önce olamaz.</value></data>
+  <data name="invalid_plan_line_dates" xml:space="preserve"><value>Plan satırının bitişi başlangıcından önce olamaz.</value></data>
+  <data name="plan_line_outside_period" xml:space="preserve"><value>Plan satırları plan dönemi içinde ({0} – {1}) başlayıp bitmelidir.</value></data>
+  <data name="unknown_sales_order_line" xml:space="preserve"><value>{0} numaralı satış siparişi satırı yok.</value></data>
+  <data name="plan_line_item_mismatch" xml:space="preserve"><value>Bir satış siparişi satırı için plan satırı, siparişteki malzemeyi üretmelidir.</value></data>
+  <data name="sales_order_not_confirmed" xml:space="preserve"><value>{0} satış siparişi onaylı değil; bu sipariş için üretim planlanamaz.</value></data>
+  <data name="plan_line_before_order" xml:space="preserve"><value>{0} satış siparişinin tarihi {1}; bu sipariş için üretim daha önce başlayamaz.</value></data>
+  <data name="plan_has_no_lines" xml:space="preserve"><value>{0} üretim planında satır yok; onaylanamaz.</value></data>
+  <data name="no_bom_in_effect" xml:space="preserve"><value>{0} için {1} tarihinde geçerli onaylı ürün ağacı yok; o tarihte üretilemez.</value></data>
+  <data name="no_approved_routing" xml:space="preserve"><value>{0} için onaylı rota yok; üretilemez.</value></data>
+  <data name="sub_assembly_before_period" xml:space="preserve"><value>{0} zamanında hazır olmak için {1} tarihinde başlamalı; bu, {2} tarihinde başlayan plan döneminden önce. Ona ihtiyaç duyan satırları daha geç başlatın veya önceki bir planda planlayın.</value></data>
+  <data name="shortage_cannot_be_supplied" xml:space="preserve"><value>{1} tarihi için yeterli {0} stokta yok; bu malzeme o tarihte ne satın alınabilir ne de üretilebilir.</value></data>
+  <data name="plan_not_approved" xml:space="preserve"><value>{0} üretim planı onaylı değil.</value></data>
+  <data name="plan_has_open_orders" xml:space="preserve"><value>{0} üretim planı kapatılamaz: {1} numaralı üretim emri bitmedi.</value></data>
+  <data name="production_order_not_found" xml:space="preserve"><value>{0} numaralı üretim emri yok.</value></data>
+  <data name="unknown_plan_line" xml:space="preserve"><value>{0} numaralı üretim planı satırı yok.</value></data>
+  <data name="order_exceeds_plan_line" xml:space="preserve"><value>Üretim emirlerinin toplamı plan satırının miktarını aşamaz.</value></data>
+  <data name="invalid_order_dates" xml:space="preserve"><value>Üretim emrinin bitişi başlangıcından önce olamaz.</value></data>
+  <data name="responsible_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; bir üretim emrinden sorumlu olamaz.</value></data>
+  <data name="order_not_planned" xml:space="preserve"><value>{0} üretim emri planlanmış durumda değil; serbest bırakılamaz.</value></data>
+  <data name="order_not_released" xml:space="preserve"><value>{0} üretim emri serbest bırakılmamış; başlatılamaz.</value></data>
+  <data name="start_after_material_issued" xml:space="preserve"><value>{0} üretim emrine {1} tarihinde malzeme çıkıldı; emir bu tarihten sonra başlayamaz.</value></data>
+  <data name="order_not_in_progress" xml:space="preserve"><value>{0} üretim emri devam etmiyor.</value></data>
+  <data name="order_finished" xml:space="preserve"><value>{0} üretim emri zaten tamamlanmış veya iptal edilmiş.</value></data>
+  <data name="nothing_received" xml:space="preserve"><value>{0} üretim emrinden henüz ürün alınmadı; tamamlanamaz.</value></data>
+  <data name="finish_before_start" xml:space="preserve"><value>Üretim emri başladığı tarihten önce bitemez.</value></data>
+  <data name="order_operation_not_found" xml:space="preserve"><value>{0} numaralı üretim emrinde {1} numaralı operasyon yok.</value></data>
+  <data name="operation_not_waiting" xml:space="preserve"><value>{0} operasyonu zaten başladı.</value></data>
+  <data name="operation_not_started" xml:space="preserve"><value>{0} operasyonu başlamadı veya zaten tamamlandı.</value></data>
+  <data name="previous_operation_not_started" xml:space="preserve"><value>{1} operasyonu başlamadan {0} operasyonu başlayamaz.</value></data>
+  <data name="previous_operation_not_completed" xml:space="preserve"><value>{1} operasyonu tamamlanmadan {0} operasyonu tamamlanamaz.</value></data>
+  <data name="order_not_open_for_material" xml:space="preserve"><value>Malzeme yalnızca serbest bırakılmış veya devam eden üretim emirlerine çıkılır; iade bunlardan veya tamamlanmış emirlerden alınır. {0} üretim emri bunlardan değil.</value></data>
+  <data name="material_before_start" xml:space="preserve"><value>{0} üretim emri {1} tarihinde başladı; malzeme bu tarihten önce çıkılamaz veya iade alınamaz.</value></data>
+  <data name="component_not_in_order" xml:space="preserve"><value>Bu malzeme bu üretim emrinin bileşeni değil.</value></data>
+  <data name="issue_exceeds_requirement" xml:space="preserve"><value>Bu, üretim emrinin ihtiyacından fazla malzeme çıkışı olur.</value></data>
+  <data name="return_exceeds_issued" xml:space="preserve"><value>{1} tarihine kadar emre çıkılandan daha fazla {0} iade edilmiş olur.</value></data>
+  <data name="return_used_by_receipts" xml:space="preserve"><value>{0} üretim emrinden {2} tarihine kadar alınan ürünler bu {1} malzemesini kullandı; bu kadarı iade edilemez.</value></data>
+  <data name="order_has_receipts" xml:space="preserve"><value>{0} üretim emrinden ürün alındı; iptal edilemez. Bunun yerine tamamlayın.</value></data>
+  <data name="order_not_started_for_receipt" xml:space="preserve"><value>Ürün yalnızca devam eden veya tamamlanmış üretim emirlerinden alınır; {0} üretim emri bunlardan değil.</value></data>
+  <data name="receipt_before_start" xml:space="preserve"><value>{0} üretim emri {1} tarihinde başladı; bu tarihten önce ürün alınamaz.</value></data>
+  <data name="receipt_exceeds_planned" xml:space="preserve"><value>Bu, üretim emrinin planlanan miktarından fazla ürün alınması olur.</value></data>
+  <data name="material_not_issued" xml:space="preserve"><value>{0} üretim emrine {2} tarihine kadar o kadar birim için yeterli {1} çıkılmamıştı.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>Seri numaralı bir ürünün girişinde alınan her birim için bir seri numarası verilir: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} seri numaralı değil; girişlerinde seri numarası olmaz.</value></data>
+  <data name="duplicate_serial_number" xml:space="preserve"><value>{0} seri numarası iki kez yazılmış.</value></data>
+  <data name="serial_number_taken" xml:space="preserve"><value>Bu seri numaralarından biri bu malzeme için zaten kullanılıyor.</value></data>
+  <data name="item_unit_not_in_stock" xml:space="preserve"><value>Bu malzemenin {0} numaralı birimi stokta değil.</value></data>
+  <data name="invalid_serial_number" xml:space="preserve"><value>&quot;{0}&quot; seri numarası 1 ile 40 karakter arasında olmalıdır.</value></data>
+</root>
