@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Generate docs/p2m-data-dictionary.md from an installed database.
+"""Generate docs/p2m-data-dictionary.md from a database of the first P2M prototype.
+
+Legacy: the prototype's scripts are in git at commit 0e92969. gen_data_dictionary.py describes the current schema.
 
 Types, nullability, defaults, constraints and triggers are read from the PostgreSQL
 catalog, so the dictionary always matches the physical schema. Only the meaning of
@@ -275,6 +277,9 @@ def table_section(rel, description, meanings, is_view=False):
 def main():
     doc = [
         "# P2M Data Dictionary",
+        "",
+        "> **Legacy: first P2M prototype (November 2026).** For the current schema, use the "
+        "[P2M diagram](p2m-current-erd.md) and the [data dictionary](data-dictionary.md).",
         "",
         "This dictionary describes the installed Plan to Manufacture (P2M) schema and the parts of the shared "
         "stock ledger it extends. It is generated from the PostgreSQL catalog by "

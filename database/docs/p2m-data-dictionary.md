@@ -1,5 +1,7 @@
 # P2M Data Dictionary
 
+> **Legacy: first P2M prototype (November 2026).** For the current schema, use the [P2M diagram](p2m-current-erd.md) and the [data dictionary](data-dictionary.md).
+
 This dictionary describes the installed Plan to Manufacture (P2M) schema and the parts of the shared stock ledger it extends. It is generated from the PostgreSQL catalog by `tools/gen_p2m_data_dictionary.py`; edit meanings there and regenerate rather than editing this file. PK is a primary key, FK is a foreign key, UQ is a unique constraint, and CK is a check constraint. Constraint references below each table give the exact PostgreSQL definitions.
 
 The shared master tables `public.item`, `public.employee`, `public.department`, `public.customer`, `public.supplier`, the O2C tables `sales.sales_order` and `sales.sales_order_line`, and `inventory.stock_location` are used unchanged and are described in `o2c-data-dictionary.md`.
