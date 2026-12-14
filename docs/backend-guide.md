@@ -282,6 +282,8 @@ The log is shared by your test class, so look for your own arguments rather than
 
 **HR:** `core.employee` belongs to Core, so HR changes it through `IEmployees`, inside its own hire and leave commands: `CreateAsync` gives the next E- number, and `DeactivateAsync` refuses to remove the last Admin who can sign in (409 `last_admin`). When a command changes only an `hr.employment` status (on leave, suspended), call `IAdminAccounts.EnsureEmployeeCanLeaveAsync` first, for the same check.
 
+Core refuses to close a department that still has staff (HR-8, 409 `department_has_staff`). Someone counts up to and including the last day of their assignment, unless they've left the company. For that to hold while two people work at once, lock the department when you assign someone, and check it on the row you locked: `SELECT * FROM core.department WHERE department_id = {id} AND is_active FOR SHARE`. Closing it then waits for your command and counts the new assignment; if it was closed first, you get no row.
+
 **Sales and Purchasing:** a new order must refuse an inactive customer or supplier (CORE-3). The rule-coverage report lists CORE-3 for both cycles, and counts a CORE-3 test only for the cycle whose test folder it's in.
 
 ## 8. Changing the schema
