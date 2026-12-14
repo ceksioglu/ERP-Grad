@@ -565,6 +565,8 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var before = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
 
         var partialLinked = await CreditAsync(first.InvoiceId, "CN-PART", 1, 0, returned.ReturnId); // TRY 1 for a TRY 2,880 return
+        var netOnly = await CreditAsync(first.InvoiceId, "CN-NET", 2400, 0, returned.ReturnId); // the net, but none of the 480 VAT
+        var shortOnTax = await CreditAsync(first.InvoiceId, "CN-TAX", 2400, 479.99m, returned.ReturnId);
         var unchanged = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
         await (await CreditAsync(first.InvoiceId, "CN-PART-2", 1, 0)).ReadAsync<CreditNoteDetails>(); // allowed, but settles no return
         var approveAfterPartial = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
@@ -575,11 +577,66 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
 
         var problem = await partialLinked.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
         Assert.Contains("2400.00", problem.GetProperty("title").GetString());
+        var noTax = await netOnly.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Contains("480.00", noTax.GetProperty("title").GetString());
+        await shortOnTax.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
         Assert.Equal(before, unchanged);
         await approveAfterPartial.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
         await payAfterPartial.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_not_approved");
         Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
         Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task A_cancelled_invoices_tax_rate_never_decides_what_settles_a_return()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 6);
+        var location = await data.NewLocationAsync();
+        var returnedFrom = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 3)).ReadAsync<ReceiptDetails>();
+        var other = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 3)).ReadAsync<ReceiptDetails>();
+        var atZero = await (await data.RecordInvoiceAsync(order.OrderId, [new { receiptLineId = returnedFrom.Lines[0].ReceiptLineId, quantity = 3m, taxRate = 0m }]))
+            .ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{atZero.InvoiceId}/cancel")).ReadAsync<InvoiceDetails>();
+        await data.ApprovedInvoiceAsync(returnedFrom); // bills the same 3 at 20%
+        var creditedOn = await data.ApprovedInvoiceAsync(other); // another invoice of the order, 4320.00
+        var returned = await (await data.Purchasing.PostWithKeyAsync(
+                $"/api/goods-receipts/{returnedFrom.ReceiptId}/lines/{returnedFrom.Lines[0].ReceiptLineId}/returns",
+                new { quantity = 2, reason = "Scratched", replacementExpected = true }))
+            .ReadAsync<ReturnDetails>();
+        var url = $"/api/supplier-invoices/{creditedOn.InvoiceId}/credit-notes";
+
+        var netOnly = await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = "CN-NET", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 0, returnIds = new[] { returned.ReturnId } });
+        var full = await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = "CN-FULL", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId } });
+
+        await netOnly.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal([returned.ReturnId], (await full.ReadAsync<CreditNoteDetails>()).ReturnIds);
+        await api.AssertConsistentAsync();
+    }
+
+    [Theory]
+    [InlineData(2, 66.66, 13.33)] // per return 33.33 + 6.67 would want 13.34
+    [InlineData(3, 99.99, 20.00)] // per return it would want 20.01, more than the 20.00 billed
+    public async Task Returns_credited_together_are_settled_by_a_note_for_what_was_billed_without_a_cent_from_rounding(int count, decimal subtotal, decimal tax)
+    {
+        var (order, receipt, location) = await data.ReceivedOrderAsync(quantity: 3, unitPrice: 33.33m);
+        var invoice = await data.ApprovedInvoiceAsync(receipt); // 99.99 + 20.00 VAT
+        var returnIds = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            returnIds.Add((await (await ReturnAsync(receipt, 1, replacement: true)).ReadAsync<ReturnDetails>()).ReturnId);
+        }
+        var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, count)).ReadAsync<ReceiptDetails>();
+        var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], count)])).ReadAsync<InvoiceDetails>();
+
+        var credit = await CreditAsync(invoice.InvoiceId, "CN-ROUND", subtotal, tax, [.. returnIds]);
+        var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
+
+        Assert.Equal(returnIds.Order(), (await credit.ReadAsync<CreditNoteDetails>()).ReturnIds.Order());
+        Assert.Equal("APPROVED", (await approved.ReadAsync<InvoiceDetails>()).Status);
         await api.AssertConsistentAsync();
     }
 }

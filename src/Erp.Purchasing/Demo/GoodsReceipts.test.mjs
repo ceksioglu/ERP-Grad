@@ -153,7 +153,7 @@ test('a late error for an earlier order is ignored', async () => {
   assert.equal(s.node('save').disabled, false);
 });
 
-for (const status of [502, 503, 504]) {
+for (const status of [500, 502, 503, 504]) {
   test(`an ambiguous ${status} keeps Retry with the original values and key`, async () => {
     const posts = [];
     const s = screen((path, options) => {
@@ -309,3 +309,113 @@ test('an unconfirmed receipt survives a reload: the new page retries it with the
   assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
   assert.match(reloaded.node('notice').textContent, /Posted GR-9/);
 });
+
+test('a response whose body never finishes counts as no answer: Retry comes back with the same key', async () => {
+  const posts = [];
+  const s = screen(receiptsServer(posts, () => Promise.resolve({ok: true, status: 201, json: () => new Promise(() => {})})));
+  await readyToPost(s);
+
+  const saving = s.node('receipt-form').fire('submit');
+  await new Promise(r => setImmediate(r));
+  assert.equal(s.node('save').disabled, true);
+  const timeout = [...s.timers.values()].find(t => t.ms === 20000);
+  assert.ok(timeout, 'the timeout is still running while the body is read');
+  timeout.fn();
+  await saving;
+
+  assert.equal(s.node('retry').hidden, false);
+  assert.match(s.node('notice').textContent, /No answer from the server/);
+  await s.node('retry').fire('click');
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.match(s.node('notice').textContent, /Posted GR-9/);
+});
+
+test('a late error from an earlier report filter never replaces the current report message', async () => {
+  const answers = [];
+  const s = screen(() => new Promise(resolve => answers.push(resolve)));
+  s.node('report-receipt').value = '1';
+  const first = s.node('run-report').fire('click');
+  s.node('report-receipt').value = '2';
+  const second = s.node('run-report').fire('click');
+  await Promise.all([first, second]);
+  answers[1](json([{receiptId: 2}]));
+  await new Promise(r => setImmediate(r));
+  answers[0](failed(500, 'Report 1 failed')); // the earlier filter fails, late
+  await new Promise(r => setImmediate(r));
+
+  assert.equal(s.node('report-notice').textContent, '1 receipt line.');
+  assert.equal(s.node('report-notice').dataset.error, 'false');
+  assert.equal(s.node('report-rows').children.length, 1);
+});
+
+test('a reload while the first save is still in flight keeps the receipt for Retry with the same key', async () => {
+  const posts = [];
+  const storage = new Map();
+  const first = screen(receiptsServer(posts, () => new Promise(() => {})), storage); // the page goes away before any answer
+  await readyToPost(first);
+  first.node('receipt-form').fire('submit');
+  await new Promise(r => setImmediate(r));
+  assert.equal(posts.length, 1);
+
+  const reloaded = screen(receiptsServer(posts, () => assert.fail('only one first post')), storage);
+  reloaded.node('password').value = 'secret';
+  await reloaded.node('login').fire('submit');
+  assert.equal(reloaded.node('retry').hidden, false);
+  assert.match(reloaded.node('notice').textContent, /still unconfirmed/);
+  await reloaded.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.match(reloaded.node('notice').textContent, /Posted GR-9/);
+});
+
+test('an unconfirmed receipt comes back only for the user who sent it', async () => {
+  const posts = [];
+  const storage = new Map();
+  const s = screen(receiptsServer(posts, () => Promise.resolve(failed(401, 'Unauthorized'))), storage);
+  s.node('username').value = 'Ayse';
+  await s.node('login').fire('submit');
+  await readyToPost(s);
+  await s.node('receipt-form').fire('submit'); // the session ends: signed out with the receipt unconfirmed
+  assert.equal(s.node('entry').hidden, true);
+
+  s.node('username').value = 'mehmet';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('retry').hidden, true); // someone else: nothing to retry, the form is theirs
+  assert.equal(s.node('delivery-note').disabled, false);
+  assert.doesNotMatch(s.node('notice').textContent, /unconfirmed/);
+  s.run('signOut()');
+
+  s.node('username').value = 'ayse ';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('retry').hidden, false);
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.match(s.node('notice').textContent, /Posted GR-9/);
+});
+
+for (const [name, unreadable] of [
+  ['a body that is not JSON', {ok: true, status: 201, json: async () => { throw new SyntaxError('Unexpected token <'); }}],
+  ['an empty body', {ok: true, status: 201, json: async () => null}],
+  ['a body without the receipt', {ok: true, status: 201, json: async () => ({title: 'Created'})}],
+]) {
+  test(`a 201 with ${name} keeps the original request and key until the receipt is confirmed`, async () => {
+    const posts = [];
+    const s = screen(receiptsServer(posts, () => Promise.resolve(unreadable)));
+    await readyToPost(s);
+
+    await s.node('receipt-form').fire('submit');
+    assert.equal(posts.length, 1);
+    assert.equal(s.node('retry').hidden, false);
+    assert.equal(s.node('save').disabled, true); // no second save with a new key
+    assert.equal(s.node('delivery-note').disabled, true);
+    assert.match(s.node('notice').textContent, /accepted the receipt, but its answer couldn't be read/);
+    assert.ok(s.storage.has('erp.purchasing.goods-receipt.pending'));
+
+    await s.node('retry').fire('click');
+    assert.equal(posts.length, 2);
+    assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+    assert.match(s.node('notice').textContent, /Posted GR-9/);
+    assert.equal(s.storage.has('erp.purchasing.goods-receipt.pending'), false);
+  });
+}

@@ -6,4 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Revision codes, tested on their own -->
+    <InternalsVisibleTo Include="Erp.UnitTests" />
+  </ItemGroup>
 </Project>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="1340" viewBox="0 0 1460 1340">
+<svg xmlns="http://www.w3.org/2000/svg" width="1460" height="1380" viewBox="0 -40 1460 1380">
+<rect x="0" y="-40" width="1460" height="40" fill="#fff2da"/>
+<text x="730.0" y="-14.0" font-family="Helvetica,Arial,'Liberation Sans',sans-serif" font-size="16" font-weight="bold" fill="#562b00" text-anchor="middle">Legacy: first P2M prototype. The current schema is in p2m-current-erd.md.</text>
 <rect x="0" y="0" width="1460" height="1340" fill="#ffffff"/>
 <text x="730.0" y="44.0" font-family="Helvetica,Arial,'Liberation Sans',sans-serif" font-size="26" fill="#16263a" text-anchor="middle">Furniture ERP | Plan to Manufacture (physical model)</text>
 <rect x="42" y="250" width="240" height="694" rx="6" fill="#e9f0f8" stroke="#e9f0f8"/>

@@ -14,7 +14,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
       ICommandHandler<AddInvoiceLines, InvoiceDetails>,
       ICommandHandler<ChangeInvoiceStatus, InvoiceDetails>
 {
-    private const decimal DefaultTaxRate = 20;
+    internal const decimal DefaultTaxRate = 20;
 
     public async Task<InvoiceDetails> HandleAsync(RecordInvoice command, CancellationToken cancellationToken)
     {
