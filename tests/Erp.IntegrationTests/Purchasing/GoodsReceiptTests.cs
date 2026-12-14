@@ -212,6 +212,9 @@ public sealed class GoodsReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         var row = Assert.Single(byId);
         Assert.Equal((receipt.ReceiptId, receipt.ReceiptNo, order.OrderNo, "HM-0002", "IRS-TEST"), (row.ReceiptId, row.ReceiptNo, row.OrderNo, row.ItemCode, row.DeliveryNoteNo));
         Assert.Equal((6m, 2m, "Broken edge", 6m, receipt.Lines[0].MovementId), (row.AcceptedQuantity, row.RejectedQuantity, row.RejectionReason, row.StockQuantityPosted, row.MovementId));
+        var orderNow = await (await data.Purchasing.GetAsync($"/api/purchase-orders/{order.OrderId}", Cancel)).ReadAsync<OrderDetails>();
+        Assert.Equal((orderNow.Status, orderNow.StatusLabel), (row.OrderStatus, row.OrderStatusLabel)); // the label, as the order shows it
+        Assert.NotEqual(row.OrderStatus, row.OrderStatusLabel);
         Assert.Contains(today, r => r.ReceiptId == receipt.ReceiptId);
         Assert.True(today.Count >= 2);
         Assert.Empty(future);

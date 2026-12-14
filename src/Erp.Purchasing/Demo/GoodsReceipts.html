@@ -77,7 +77,7 @@ code{background:#0c1a26;border:1px solid var(--line);border-radius:6px;padding:2
 "use strict";
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem("erp.purchasing.token");
-let user = sessionStorage.getItem("erp.purchasing.user") ?? ""; // who signed in, so an unconfirmed receipt goes back only to them
+let user = "";             // who the token belongs to, from GET /api/auth/me: an unconfirmed receipt goes back only to them
 let order = null;          // the chosen order, with its lines
 let pending = null;        // {orderId, body, key, user} of a receipt not yet confirmed; kept in sessionStorage
 const pendingKey = who => "erp.purchasing.goods-receipt.pending" + (who ? ":" + who : ""); // one per user
@@ -107,7 +107,8 @@ let saving = false;        // a receipt is being posted
 let reportVersion = 0;     // bumped on every report run: answers and errors for an older run are ignored
 let posted = "";           // the confirmation of the last receipt posted
 
-const today = () => new Date().toISOString().slice(0, 10);
+// The local date, not UTC: from midnight to 03:00 in Turkey the UTC date is still yesterday.
+const today = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const fmt = n => Number(n).toLocaleString("en-US", {maximumFractionDigits: 3});
 const cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text ?? ""; if (cls) td.className = cls; return td; };
 function say(el, text, error = false) { el.textContent = text; el.dataset.error = String(error); }
@@ -163,7 +164,6 @@ $("login").addEventListener("submit", async e => {
   try {
     const result = await api("/api/auth/login", {method: "POST", body: JSON.stringify({userName: $("username").value, password: $("password").value})});
     token = result.accessToken; sessionStorage.setItem("erp.purchasing.token", token);
-    user = $("username").value.trim().toLowerCase(); sessionStorage.setItem("erp.purchasing.user", user);
     await start();
   } catch (err) { alertLogin(err.message); }
   finally { $("sign-in").disabled = false; }
@@ -171,16 +171,35 @@ $("login").addEventListener("submit", async e => {
 $("sign-out").addEventListener("click", () => signOut());
 
 async function start() {
+  // The account comes from the token itself, so a sign-in on another Purchasing screen (which shares the token)
+  // can never hand this account someone else's unconfirmed receipt.
+  const me = await api("/api/auth/me");
+  user = String(me?.userName ?? "").trim().toLowerCase();
   const kept = restoredPending() ?? (pending && (pending.user ?? "") === user ? pending : null);
   if (!saving) pending = kept;
   show(true);
   $("received-on").value = today(); $("received-on").max = today();
   await Promise.all([loadOrders(pending?.orderId), loadLocations(), runReport()]);
   if (pending && !saving) {
-    say($("notice"), `The receipt for delivery note ${pending.body.deliveryNoteNo} is still unconfirmed. Retry sends it with the same key, so it's posted only once.`, true);
+    fillForm(pending.body);
+    say($("notice"), `The receipt below is still unconfirmed: ${describe(pending.body)}. Retry sends exactly this, with the same key, so it's posted only once.`, true);
   }
   update();
 }
+
+// After a reload the locked form shows what Retry will send, not the defaults.
+function fillForm(body) {
+  $("location").value = String(body.locationId); $("delivery-note").value = body.deliveryNoteNo;
+  $("received-on").value = body.receivedOn; $("notes").value = body.notes ?? "";
+  for (const tr of $("lines").children) {
+    const line = body.lines.find(l => l.orderLineId === Number(tr.dataset.orderLineId));
+    tr.querySelector(".accepted").value = String(line?.acceptedQuantity ?? 0);
+    tr.querySelector(".rejected").value = String(line?.rejectedQuantity ?? 0);
+    tr.querySelector(".reason").value = line?.rejectionReason ?? "";
+  }
+}
+const describe = body => `delivery note ${body.deliveryNoteNo}, received ${body.receivedOn}, ` +
+  body.lines.map(l => `order line ${l.orderLineId}: accepted ${fmt(l.acceptedQuantity)}, rejected ${fmt(l.rejectedQuantity)}`).join("; ");
 
 async function loadOrders(selectId) {
   const [approved, sent] = await Promise.all([
@@ -189,7 +208,9 @@ async function loadOrders(selectId) {
   const select = $("order");
   select.replaceChildren(new Option(orders.length ? "Choose an order" : "No approved or sent orders", ""));
   for (const o of orders) select.add(new Option(`${o.orderNo} · ${o.supplierName} · ${o.statusLabel}`, o.orderId));
-  if (selectId && orders.some(o => o.orderId === selectId)) select.value = String(selectId);
+  // An unconfirmed receipt's order stays choosable even if it's no longer approved or sent (the receipt may have closed it).
+  if (selectId && !orders.some(o => o.orderId === selectId)) select.add(new Option(`Order ${selectId} (unconfirmed receipt)`, selectId));
+  if (selectId) select.value = String(selectId);
   await loadOrder();
 }
 
@@ -352,7 +373,7 @@ async function runReport() {
     for (const r of rows) {
       const tr = document.createElement("tr");
       if (r.receiptId === highlight) tr.className = "highlight";
-      tr.append(cell(r.receiptId), cell(r.receiptNo), cell(r.receivedOn), cell(`${r.orderNo} (${r.orderStatus})`), cell(r.supplierName),
+      tr.append(cell(r.receiptId), cell(r.receiptNo), cell(r.receivedOn), cell(`${r.orderNo} (${r.orderStatusLabel})`), cell(r.supplierName),
         cell(r.locationCode), cell(r.deliveryNoteNo), cell(r.lineNo), cell(r.itemCode), cell(fmt(r.acceptedQuantity), "num"),
         cell(fmt(r.rejectedQuantity), "num"), cell(r.rejectionReason), cell(fmt(r.stockQuantityPosted), "num"), cell(r.movementId),
         cell(fmt(r.billedQuantity), "num"), cell(fmt(r.returnedQuantity), "num"), cell(r.receivedBy));
@@ -370,5 +391,6 @@ $("run-report").addEventListener("click", () => { highlight = Number($("report-r
 $("clear-report").addEventListener("click", () => { for (const id of ["report-receipt", "report-from", "report-to"]) $(id).value = ""; runReport(); });
 
 pending = restoredPending();
-if (token) start().catch(() => signOut());
+// A list that fails to load keeps the session: say so, and a reload tries again.
+if (token) start().catch(err => { if (!err.signedOut) say($("notice"), `Couldn't load the page (${err.message}). You're still signed in: reload to try again.`, true); });
 </script>
