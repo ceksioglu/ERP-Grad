@@ -62,4 +62,5 @@
   <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>This invoice is not open for payment.</value></data>
   <data name="sales_payment_over_balance" xml:space="preserve"><value>The payment exceeds the outstanding invoice balance.</value></data>
   <data name="sales_payment_no_taken" xml:space="preserve"><value>This payment number is already in use.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>This payment cannot be reversed.</value></data>
 </root>

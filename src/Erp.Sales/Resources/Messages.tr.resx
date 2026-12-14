@@ -62,4 +62,5 @@
   <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>Bu fatura ödemeye açık değil.</value></data>
   <data name="sales_payment_over_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcunu aşıyor.</value></data>
   <data name="sales_payment_no_taken" xml:space="preserve"><value>Bu ödeme numarası zaten kullanılıyor.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>Bu tahsilat ters kayıtla düzeltilemez.</value></data>
 </root>

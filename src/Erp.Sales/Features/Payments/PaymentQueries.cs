@@ -37,7 +37,7 @@ public sealed class PaymentQueries(SalesDbContext db, ICurrentUser user)
         _ = user.EmployeeId;
         return await db.CustomerPayments.AsNoTracking()
             .Where(row => row.PaymentId == paymentId && row.InvoiceId == invoiceId
-                && row.Invoice.OrderId == orderId && row.PaymentType == "PAYMENT" && row.ReversesPaymentId == null)
+                && row.Invoice.OrderId == orderId && row.PaymentType == "PAYMENT")
             .Select(row => new PaymentView(row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn,
                 row.Amount, row.Invoice.Order.CurrencyCode))
             .SingleOrDefaultAsync(ct) ?? throw new ErpException(SalesErrors.PaymentNotFound);

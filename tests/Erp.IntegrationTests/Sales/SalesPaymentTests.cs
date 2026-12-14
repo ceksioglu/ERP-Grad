@@ -270,6 +270,31 @@ public sealed class SalesPaymentTests(ErpApi api) : IClassFixture<ErpApi>
         await AssertStateAsync(invoice, 1, 90m, 0m);
     }
 
+    [Fact, Trait("Rule", "SAL-14")]
+    public async Task Reversal_appends_one_row_and_reopens_balance()
+    {
+        var invoice = await CreateInvoiceAsync();
+        using var payment = await RecordAsync(invoice, Input(40m));
+        var original = await payment.ReadAsync<PaymentReceipt>();
+        var path = $"{Path(invoice)}/{original.Payment.PaymentId}/reverse";
+        var key = Guid.NewGuid();
+        var input = new PaymentReversalInput(No("REV-", 32), Today);
+        using var response = await client.PostWithKeyAsync(path, input, key);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reversed = await response.ReadAsync<PaymentReceipt>();
+        Assert.Equal(0m, reversed.PaidAmount);
+        Assert.Equal(120m, reversed.BalanceDue);
+        using var detail = await client.GetAsync(response.Headers.Location, Ct);
+        Assert.Equal(reversed.Payment, await detail.ReadAsync<PaymentView>());
+        using var replay = await client.PostWithKeyAsync(path, input, key);
+        Assert.Equal(reversed, await replay.ReadAsync<PaymentReceipt>());
+        using var repeat = await client.PostWithKeyAsync(path, input with { PaymentNo = No("REV-", 32) });
+        await repeat.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_reversal_unavailable");
+        await AssertStateAsync(invoice, 2, 0m, 120m);
+        Assert.Equal(original.Payment.PaymentId, await api.QueryAsync<int>(
+            "SELECT reverses_payment_id FROM sales.customer_payment WHERE payment_id=$1", reversed.Payment.PaymentId));
+    }
+
     private async Task AssertStateAsync(InvoiceView invoice, long count, decimal paid, decimal balance)
     {
         Assert.Equal(count, await api.QueryAsync<long>("SELECT count(*) FROM sales.customer_payment WHERE invoice_id=$1", invoice.InvoiceId));

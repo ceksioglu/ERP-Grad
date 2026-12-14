@@ -19,3 +19,7 @@ public sealed record PaymentHistoryItem(int PaymentId, string PaymentNo, int Inv
 
 
 public sealed record RecordPayment(int OrderId, int InvoiceId, PaymentInput Input) : ICreateCommand<PaymentReceipt>;
+
+public sealed record PaymentReversalInput([Required, StringLength(32)] string PaymentNo, DateOnly PaidOn);
+public sealed record ReversePayment(int OrderId, int InvoiceId, int PaymentId, PaymentReversalInput Input)
+    : ICreateCommand<PaymentReceipt>;
