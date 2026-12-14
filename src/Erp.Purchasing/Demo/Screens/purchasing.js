@@ -6,9 +6,11 @@
 //    the same key, so it is saved once;
 //  - once a write is saved, its confirmation stays on the screen even if the lists fail to refresh, and Refresh only
 //    reads again, it never saves again;
-//  - a request that gets no answer within requestTimeoutMs is given up on, so a save never stays locked for ever;
-//  - the request waiting for Retry is kept, with its key, when the session ends and while signed out, and in
-//    sessionStorage if the page reloads, so the user signs in again and retries the same save, not a new one;
+//  - a request whose whole answer (status and body) doesn't arrive within requestTimeoutMs is given up on, so a save
+//    never stays locked for ever; a success whose body can't be read counts as unclear too;
+//  - a write is kept in sessionStorage before it is sent, under the account that sends it, and dropped only once
+//    its answer is read. So after a timeout, a session that ends, or a reload during the save, that same account
+//    signs in and retries the same save with the same key; another account never sees or sends it.
 //  - an answer for an earlier choice (a slow load, a late error, an earlier list filter) is ignored once the user
 //    has chosen something else.
 
@@ -49,20 +51,30 @@ async function api(path, options = {}) {
   headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", "Bearer " + token);
+  // One timer covers the whole answer, the body included: a body that stalls halfway is given up on too.
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), requestTimeoutMs);
-  let res;
-  try { res = await fetch(path, {...options, headers, cache: "no-store", signal: abort.signal}); }
-  catch (err) {
-    // No answer: the request may or may not have reached the server. A status of 0 marks it as unclear.
-    throw Object.assign(new Error(abort.signal.aborted ? `No answer within ${requestTimeoutMs / 1000} seconds` : err.message), {status: 0});
+  let timer;
+  const timedOut = new Promise((_, reject) => {
+    timer = setTimeout(() => { abort.abort(); reject(new Error(`No complete answer within ${requestTimeoutMs / 1000} seconds`)); }, requestTimeoutMs);
+  });
+  timedOut.catch(() => {}); // handled where it is raced
+  const unclearError = err => Object.assign(new Error(err.message), {status: 0}); // status 0: may or may not have been saved
+  let res, data = null, unreadable = false;
+  try {
+    res = await Promise.race([fetch(path, {...options, headers, cache: "no-store", signal: abort.signal}), timedOut]);
+    if (res.status !== 204 && !(res.status === 401 && token)) {
+      try { data = await Promise.race([res.json(), timedOut]); }
+      catch (err) { if (abort.signal.aborted) throw err; unreadable = true; } // not JSON (a proxy page, an empty body)
+    }
+  } catch (err) {
+    throw unclearError(abort.signal.aborted ? {message: `No complete answer within ${requestTimeoutMs / 1000} seconds`} : err);
   } finally { clearTimeout(timer); }
   if (res.status === 401 && token) {
     signOut(posting.busy || posting.pending ? "Your session ended before the save was confirmed. Sign in again, then Retry sends the same request with the same key."
       : "Your session ended. Sign in again.");
     throw Object.assign(new Error("Signed out"), {status: 401, signedOut: true});
   }
-  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (res.ok && unreadable) throw unclearError({message: `The server answered ${res.status} but its answer couldn't be read`});
   if (!res.ok) {
     const error = new Error(data?.detail || data?.title || `Request failed (${res.status})`);
     error.status = res.status; error.code = data?.code; throw error;
@@ -73,22 +85,24 @@ async function api(path, options = {}) {
 /** True when a write may or may not have been saved: no answer, a timeout, or a server error such as 503. */
 const unclear = err => !err.status || err.status === 408 || err.status >= 500;
 
-// The request waiting for Retry, kept per screen in sessionStorage so a reload or a new sign-in doesn't lose its key.
-const PENDING_KEY = "erp.purchasing.pending:" + (globalThis.location?.pathname ?? "");
+// The unconfirmed write, kept per screen and per account in sessionStorage, so a reload or a new sign-in doesn't lose
+// its key, and another account signing in on the same tab never sees or sends it.
+const pendingKey = userName => `erp.purchasing.pending:${globalThis.location?.pathname ?? ""}:${userName}`;
 function keepPending(attempt) {
   posting.pending = attempt;
-  const {what, path, method, body, key} = attempt;
-  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({what, path, method, body, key})); } catch { /* storage full or off: memory only */ }
+  const {what, path, method, body, key, userName} = attempt;
+  try { sessionStorage.setItem(pendingKey(userName), JSON.stringify({what, path, method, body, key, userName})); }
+  catch { /* storage full or off: memory only */ }
 }
 function dropPending() {
+  if (posting.pending) { try { sessionStorage.removeItem(pendingKey(posting.pending.userName)); } catch { /* nothing kept */ } }
   posting.pending = null;
-  try { sessionStorage.removeItem(PENDING_KEY); } catch { /* nothing kept */ }
 }
-/** A request kept from before a reload: its own confirmation code is gone, so the screen shows a plain one. */
-function restoredPending() {
+/** This account's write kept from before a reload: its own confirmation code is gone, so the screen shows a plain one. */
+function restoredPending(userName) {
   let stored = null;
-  try { stored = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? "null"); } catch { stored = null; }
-  if (!stored?.key || !stored.path) return null;
+  try { stored = JSON.parse(sessionStorage.getItem(pendingKey(userName)) ?? "null"); } catch { stored = null; }
+  if (!stored?.key || !stored.path || stored.userName !== userName) return null;
   return {...stored, saved: () => { say($("notice"), `${stored.what}: saved.`); showSaved(`${stored.what}: saved`, "The screen has reloaded to show it."); }};
 }
 
@@ -100,7 +114,6 @@ function turns() {
 
 // One write at a time per screen. While it runs, or while its answer is unclear, the forms stay locked.
 const posting = {busy: false, pending: null};
-posting.pending = restoredPending();
 const locked = () => posting.busy || posting.pending !== null;
 let page = {start: async () => {}, refresh: async () => {}, update: () => {}};
 
@@ -109,6 +122,7 @@ let page = {start: async () => {}, refresh: async () => {}, update: () => {}};
  * confirmation and must not fail; refresh reloads lists and may fail without hiding the confirmation.
  */
 async function send(attempt) {
+  keepPending(attempt); // kept before it is sent: a reload or a lost answer can't lose its key
   posting.busy = true; page.update(); updateBar();
   say($("notice"), `${attempt.what}…`); say($("refresh-notice"), "");
   let result;
@@ -121,13 +135,13 @@ async function send(attempt) {
     posting.busy = false;
     if (err.signedOut) {
       // Refused before it ran; but if an earlier try got no answer, that one may have been saved. Keep the key.
-      keepPending(attempt);
       say($("notice"), `${attempt.what}: not confirmed, because the session ended. Sign in again, then Retry sends the same request with the same key.`, true);
     } else if (unclear(err)) {
-      keepPending(attempt);
       say($("notice"), `No clear answer from the server (${err.status ? "HTTP " + err.status : err.message}), so it may or may not be saved. ` +
         "Retry sends the same values with the same key, so it's saved only once. Refresh only reads, so you can check first.", true);
     } else { dropPending(); say($("notice"), err.message, true); }
+    // Someone else signed in meanwhile: the write stays kept for its own account, out of this one's hands.
+    if (posting.pending && me && posting.pending.userName !== me.userName) { posting.pending = null; say($("notice"), ""); }
     page.update(); updateBar();
     return null;
   }
@@ -153,7 +167,7 @@ async function refreshAfter(load) {
 /** Starts a write with a new key. */
 function write(attempt) {
   if (locked() || !canWrite) return Promise.resolve(null);
-  return send({...attempt, key: crypto.randomUUID()});
+  return send({...attempt, key: crypto.randomUUID(), userName: me.userName});
 }
 
 /** The confirmation box: a title and some lines, kept until the next write. */
@@ -186,6 +200,11 @@ async function begin() {
   canWrite = me.roles.includes("Purchasing") || me.roles.includes("Admin");
   $("who").textContent = `Signed in as ${me.userName}${me.employeeName ? " (" + me.employeeName + ")" : ""}` +
     (canWrite ? "" : ". This account can read but not record purchasing documents.");
+  // Only the account that started an unconfirmed write gets it back; another account's stays kept for that account.
+  if (!posting.busy && posting.pending?.userName !== me.userName) {
+    if (posting.pending) say($("notice"), ""); // another account's write: not shown, still kept for that account
+    posting.pending = restoredPending(me.userName);
+  }
   updateBar();
   await page.start();
   page.update(); updateBar();

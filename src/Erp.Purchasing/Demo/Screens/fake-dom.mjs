@@ -31,10 +31,11 @@ export const json = (data, status = 200) => ({ok: status < 400, status, json: as
 
 /**
  * Loads a page. fetch(path, options) answers every request; the page starts signed in as purchasing. storage is its
- * sessionStorage: pass the same Map to a second load to act as a reload of the page.
+ * sessionStorage: pass the same Map to a second load to act as a reload of the page. user.name is who /api/auth/me
+ * says is signed in; change it to sign in as another account.
  * Returns {node(id), run(code), started}: started resolves once the page's start() has finished.
  */
-export function load(file, fetch, search = '', storage = new Map([['erp.purchasing.token', 'token']])) {
+export function load(file, fetch, search = '', storage = new Map([['erp.purchasing.token', 'token']]), user = {name: 'purchasing'}) {
   const html = readFileSync(new URL('./' + file, import.meta.url), 'utf8');
   const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
   const nodes = new Map();
@@ -42,7 +43,7 @@ export function load(file, fetch, search = '', storage = new Map([['erp.purchasi
   let keys = 0;
   const ctx = createContext({
     fetch: (path, options) => path === '/api/auth/me'
-      ? Promise.resolve(json({userName: 'purchasing', employeeName: 'Test', roles: ['Purchasing']}))
+      ? Promise.resolve(json({userName: user.name, employeeName: 'Test', roles: ['Purchasing']}))
       : fetch(path, options),
     Headers, URLSearchParams, Date, Number, JSON, Promise, Math, Object, Map, Set, String, Error, TypeError,
     setTimeout, clearTimeout, AbortController,

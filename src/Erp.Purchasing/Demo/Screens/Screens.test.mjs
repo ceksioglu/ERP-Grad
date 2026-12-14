@@ -198,7 +198,7 @@ test('a save that never answers times out: Retry and Refresh come back, and Retr
   s.run('requestTimeoutMs = 20');
   await fillDraft(s);
   await s.node('create-form').fire('submit');
-  assert.match(s.node('notice').textContent, /No answer within 0.02 seconds/);
+  assert.match(s.node('notice').textContent, /No complete answer within 0.02 seconds/);
   assert.equal(s.node('retry').hidden, false);
   assert.equal(s.node('refresh').disabled, false); // the user can check before retrying
   assert.equal(s.node('create').disabled, true);
@@ -268,5 +268,118 @@ test('a reload keeps the unconfirmed save, so Retry sends the same request and k
   assert.equal(posts.length, 2);
   assert.deepEqual(posts[1], posts[0]);
   assert.match(after.node('saved').textContent, /saved/);
-  assert.equal(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html'), false);
+  assert.equal(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html:purchasing'), false);
+});
+
+test('an answer whose body stalls halfway is given up on, and Retry sends the same key', async () => {
+  const posts = [];
+  const s = load('Requisitions.html', (path, options) => {
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body});
+      // The first answer's status and headers arrive (201), then its body never finishes.
+      if (posts.length === 1) return Promise.resolve({ok: true, status: 201, json: () => new Promise(() => {})});
+      return Promise.resolve(json(requisition(12)));
+    }
+    if (path === '/api/purchase-requisitions/12') return Promise.resolve(json(requisition(12)));
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  s.run('requestTimeoutMs = 20');
+  await fillDraft(s);
+  await s.node('create-form').fire('submit');
+  assert.match(s.node('notice').textContent, /No complete answer within 0.02 seconds/);
+  assert.equal(s.node('retry').hidden, false);
+  assert.equal(s.node('saved').textContent, ''); // nothing is shown as saved from a half answer
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[1], posts[0]);
+  assert.match(s.node('saved').textContent, /Requisition ID 12/);
+});
+
+test('a success whose body is not readable counts as unclear, and keeps the request and key', async () => {
+  const posts = [];
+  const s = load('Requisitions.html', (path, options) => {
+    if (options?.method === 'POST') {
+      posts.push(options.headers.get('Idempotency-Key'));
+      if (posts.length === 1) return Promise.resolve({ok: true, status: 201, json: () => Promise.reject(new SyntaxError('Unexpected token <'))});
+      return Promise.resolve(json(requisition(13)));
+    }
+    return Promise.resolve(lookups(path) ?? page([]));
+  });
+  await s.started;
+  await fillDraft(s);
+  await s.node('create-form').fire('submit');
+  assert.match(s.node('notice').textContent, /answered 201 but its answer couldn't be read/);
+  assert.equal(s.node('retry').hidden, false);
+  await s.node('retry').fire('click');
+  assert.equal(posts[1], posts[0]);
+});
+
+test('a reload while the save is still running keeps it: it was stored before it was sent', async () => {
+  const storage = new Map([['erp.purchasing.token', 'token']]);
+  const posts = [];
+  const fetch = (path, options) => {
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body});
+      return posts.length === 1 ? new Promise(() => {}) : Promise.resolve(json(requisition(14))); // the first never answers: the page reloads
+    }
+    return Promise.resolve(lookups(path) ?? page([]));
+  };
+  const before = load('Requisitions.html', fetch, '', storage);
+  await before.started;
+  await fillDraft(before);
+  before.node('create-form').fire('submit'); // still running
+  assert.equal(posts.length, 1);
+  assert.ok(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html:purchasing'));
+
+  const after = load('Requisitions.html', fetch, '', storage);
+  await after.started;
+  assert.equal(after.node('retry').hidden, false);
+  assert.match(after.node('notice').textContent, /still unconfirmed/);
+  await after.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[1], posts[0]);
+  assert.equal(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html:purchasing'), false);
+});
+
+test('another account never gets the unconfirmed save; the account that started it does', async () => {
+  const storage = new Map([['erp.purchasing.token', 'token']]);
+  const posts = [];
+  const user = {name: 'purchasing'};
+  const fetch = (path, options) => {
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'token-' + user.name}));
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body});
+      return Promise.resolve(posts.length === 1 ? json({title: 'Service unavailable'}, 503) : json(requisition(15)));
+    }
+    return Promise.resolve(lookups(path) ?? page([]));
+  };
+  const s = load('Requisitions.html', fetch, '', storage, user);
+  await s.started;
+  await fillDraft(s);
+  await s.node('create-form').fire('submit');
+  assert.equal(s.node('retry').hidden, false);
+
+  // Sign out, and sign in on the same tab as another account.
+  await s.node('sign-out').fire('click');
+  user.name = 'admin';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('retry').hidden, true);
+  assert.equal(s.node('notice').textContent, '');
+  assert.equal(s.node('create').disabled, false); // admin works as normal
+  assert.ok(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html:purchasing')); // still kept for its owner
+
+  // A reload as admin doesn't bring it back either.
+  const asAdmin = load('Requisitions.html', fetch, '', storage, user);
+  await asAdmin.started;
+  assert.equal(asAdmin.node('retry').hidden, true);
+
+  // Back as the account that started it: Retry sends the same request and key.
+  await asAdmin.node('sign-out').fire('click');
+  user.name = 'purchasing';
+  await asAdmin.node('login').fire('submit');
+  assert.equal(asAdmin.node('retry').hidden, false);
+  await asAdmin.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual(posts[1], posts[0]);
 });
