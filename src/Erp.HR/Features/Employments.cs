@@ -19,7 +19,7 @@ public sealed record HireRequest(
 
 public sealed record RehireRequest([Required] DateOnly? HiredOn);
 
-public sealed record EmploymentSaved(int EmployeeId, int EmploymentId, string EmployeeNo, DateOnly HiredOn, string Status);
+public sealed record EmploymentSaved(int EmployeeId, int EmploymentId, string EmployeeNo, DateOnly HiredOn, string Status, string StatusLabel = "");
 
 public sealed record RehireChoice(int EmployeeId, string EmployeeNo, string FirstName, string LastName, DateOnly LeftOn);
 
@@ -76,8 +76,10 @@ internal sealed class RehireEmployeeHandler(HRDbContext db, IEmployees employees
 
 internal static class EmploymentEntry
 {
+    private static readonly DateOnly EarliestHireDate = new(1950, 1, 1);
+
     internal static DateOnly HireDate(DateOnly? hiredOn, TimeProvider time) =>
-        hiredOn is DateOnly day && day <= DateOnly.FromDateTime(time.GetLocalNow().DateTime)
+        hiredOn is DateOnly day && day >= EarliestHireDate && day <= DateOnly.FromDateTime(time.GetLocalNow().DateTime)
             ? day
             : throw new ErpException(HrErrors.HireDate);
 
