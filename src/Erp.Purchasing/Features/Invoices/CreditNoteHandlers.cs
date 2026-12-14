@@ -43,14 +43,17 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                     r.Quantity,
                     r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
                     TaxRate = db.SupplierInvoiceLines
-                        .Where(l => l.ReceiptLineId == r.ReceiptLineId)
+                        .Where(l => l.ReceiptLineId == r.ReceiptLineId && l.SupplierInvoice.Status != "CANCELLED") // a cancelled invoice bills nothing
                         .OrderBy(l => l.InvoiceId == invoice.InvoiceId ? 0 : 1).ThenBy(l => l.InvoiceLineId)
                         .Select(l => (decimal?)l.TaxRate)
                         .FirstOrDefault(),
                 })
                 .ToListAsync(cancellationToken);
-            var returnsNet = returns.Sum(r => Money.Net(r.Quantity, r.UnitPrice));
-            var returnsTax = returns.Sum(r => Money.Tax(Money.Net(r.Quantity, r.UnitPrice), r.TaxRate ?? InvoiceHandlers.DefaultTaxRate));
+            // Added up unrounded, then rounded down to the cent once: the invoice rounds per line and suppliers work
+            // out the VAT on the note's total, so rounding each return first could ask for a cent more than was billed
+            // and leave a return that no note can settle.
+            var returnsNet = decimal.Round(returns.Sum(r => r.Quantity * r.UnitPrice), 2, MidpointRounding.ToZero);
+            var returnsTax = decimal.Round(returns.Sum(r => r.Quantity * r.UnitPrice * (r.TaxRate ?? InvoiceHandlers.DefaultTaxRate) / 100), 2, MidpointRounding.ToZero);
             if (request.SubtotalAmount < returnsNet || request.TaxAmount < returnsTax)
             {
                 throw new ErpException(PurchasingErrors.CreditNoteBelowReturns,
