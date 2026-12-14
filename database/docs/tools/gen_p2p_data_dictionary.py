@@ -299,7 +299,7 @@ def main():
         text = rules.get(rule, ("", ""))[0]
         out.append(f"| {rule} | {text} | {'<br>'.join(f'`{o}`' for o in objects) or '—'} | "
                    f"{'<br>'.join(files)} | {'<br>'.join(f'`{t}`' for t in tests.get(rule, [])) or '—'} |")
-    out += ["", "## Tables", ""] + base.diagram("purchasing", [tables[n] for n in ORDER])
+    out += ["", "## Tables", ""] + base.diagram([tables[n] for n in ORDER])
     for name in ORDER:
         t = tables[name]
         out += [f"### `{name}`", "", base.TABLES[name], "", "Written by:", ""]
