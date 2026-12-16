@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Draw the P2M diagrams as standalone SVG files (no Graphviz needed).
+"""Draw the diagrams of the first P2M prototype as standalone SVG files (no Graphviz needed).
+
+Legacy: gen_data_dictionary.py draws the current schema (p2m-current-erd.md).
 
     python3 database/docs/tools/gen_p2m_diagrams.py
 
@@ -17,6 +19,7 @@ import pathlib
 
 DOCS = pathlib.Path(__file__).resolve().parent.parent
 FONT = "Helvetica,Arial,'Liberation Sans',sans-serif"
+BANNER = 40  # height of the notice above each drawing
 INK = "#16263a"
 MUTED = "#536277"
 EDGE = "#546b81"
@@ -78,8 +81,12 @@ class Svg:
     def save(self, name):
         body = "\n".join(self.parts)
         svg = (f'<?xml version="1.0" encoding="UTF-8"?>\n'
-               f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.width}" height="{self.height}" '
-               f'viewBox="0 0 {self.width} {self.height}">\n{body}\n</svg>\n')
+               f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.width}" height="{self.height + BANNER}" '
+               f'viewBox="0 {-BANNER} {self.width} {self.height + BANNER}">\n'
+               f'<rect x="0" y="{-BANNER}" width="{self.width}" height="{BANNER}" fill="#fff2da"/>\n'
+               f'<text x="{self.width / 2}" y="{-BANNER / 2 + 6}" font-family="{FONT}" font-size="16" font-weight="bold" fill="#562b00" '
+               f'text-anchor="middle">Legacy: first P2M prototype. The current schema is in p2m-current-erd.md.</text>\n'
+               f'{body}\n</svg>\n')
         (DOCS / name).write_text(svg, encoding="utf-8")
         print(f"wrote {DOCS / name}")
 
