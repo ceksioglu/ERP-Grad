@@ -104,3 +104,5 @@ erDiagram
 
 For the standalone PostgreSQL report, run `psql -v employee_id=7 -f database/reports/h2r/employment-status-timeline.sql`
 in an authorized HR database session (use only a verified synthetic ID for demos). The application UI uses its own HR/Admin-protected API.
+
+For a standalone read-only report in Development, open `/hr/assignment-history-report`, sign in as HR or Admin, and choose the employee. The table uses the same assignment-history GET endpoint, including assignment IDs and historical periods. For a same-database peer check, run `psql -v employee_id=7 -f database/reports/h2r/assignment-history.sql` with the approved read-only HR database role; use the employee ID shown on the report, not the example.
