@@ -19,4 +19,6 @@
   <data name="hr_employment_status_SUSPENDED" xml:space="preserve"><value>Suspended</value></data>
   <data name="hr_employment_status_TERMINATED" xml:space="preserve"><value>Terminated</value></data>
   <data name="hr_employment_status_RETIRED" xml:space="preserve"><value>Retired</value></data>
+  <data name="hr_employment_invalid_transition" xml:space="preserve"><value>Only an active employment can be paused, and only leave or suspension can return to active.</value></data>
+  <data name="employment_status_stale" xml:space="preserve"><value>The employment period or its status changed. Refresh the employee records and choose the action again.</value></data>
 </root>

@@ -19,4 +19,6 @@
   <data name="hr_employment_status_SUSPENDED" xml:space="preserve"><value>Askıda</value></data>
   <data name="hr_employment_status_TERMINATED" xml:space="preserve"><value>İşten ayrılmış</value></data>
   <data name="hr_employment_status_RETIRED" xml:space="preserve"><value>Emekli</value></data>
+  <data name="hr_employment_invalid_transition" xml:space="preserve"><value>Yalnızca aktif çalışma dönemi duraklatılabilir; yalnızca izin veya askı durumundan aktif çalışmaya dönülebilir.</value></data>
+  <data name="employment_status_stale" xml:space="preserve"><value>Çalışma dönemi veya durumu değişti. Çalışan kayıtlarını yenileyip işlemi yeniden seçin.</value></data>
 </root>

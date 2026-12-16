@@ -39,6 +39,12 @@ public sealed class EmploymentsController(ICommandRunner commands, EmploymentQue
     public Task<IReadOnlyList<RehireChoice>> RehireOptions(CancellationToken cancellationToken) =>
         queries.RehireOptionsAsync(cancellationToken);
 
+    /// <summary>Puts an active employee on leave or suspension, or returns them to active work.</summary>
+    [HttpPost("{employeeId:int}/status")]
+    [RequiresIdempotencyKey]
+    public Task<EmploymentPeriod> ChangeStatus(int employeeId, EmploymentStatusRequest input, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ChangeEmploymentStatus(employeeId, input), cancellationToken);
+
     /// <summary>Lists employment periods for one employee, including closed periods.</summary>
     [HttpGet("{employeeId:int}/history")]
     public Task<IReadOnlyList<EmploymentPeriod>> History(int employeeId, CancellationToken cancellationToken) =>
