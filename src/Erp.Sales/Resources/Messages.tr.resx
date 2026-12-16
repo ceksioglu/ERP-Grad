@@ -70,4 +70,5 @@
   <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Sevkiyat belgesi bulunamadı.</value></data>
   <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Sevkiyat sorumlusunu yalnızca belgeyi oluşturan çalışan veya yönetici değiştirebilir.</value></data>
   <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Etkin ve kilidi açık Satış veya Yönetici hesabı bulunan bir çalışan seçin.</value></data>
+  <data name="sales_shipment_document_required" xml:space="preserve"><value>Numaralı bir sevkiyat belgesi hazırlayın ve atanan çalışanın belgeyi tamamlamasını sağlayın.</value></data>
 </root>
