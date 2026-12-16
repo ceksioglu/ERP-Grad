@@ -366,6 +366,8 @@ test('another account never gets the unconfirmed save; the account that started 
   await s.node('login').fire('submit');
   assert.equal(s.node('retry').hidden, true);
   assert.equal(s.node('notice').textContent, '');
+  assert.equal(s.node('department').value, ''); // admin starts with an empty form, not purchasing's values
+  await fillDraft(s);
   assert.equal(s.node('create').disabled, false); // admin works as normal
   assert.ok(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html:purchasing')); // still kept for its owner
 
@@ -422,4 +424,123 @@ test("the invoice screen opened for an order lists that order's invoices and ope
   assert.equal(s.node('order-filter').value, '5');
   assert.equal([...s.node('list').children].length, 2);
   assert.equal(s.run('current.invoice.invoiceId'), 3); // the live invoice, not the cancelled one
+});
+
+// Session boundaries, shared by every Purchasing screen: nothing of one account stays on the screen, in memory or in
+// a late answer for the next account.
+
+const tick = () => new Promise(r => setTimeout(r, 5));
+const draftOrder = id => ({orderId: id, orderNo: `PO-${id}`, supplierId: 2, supplierName: 'Supplier', orderedOn: '2026-12-01', expectedOn: '2026-12-20',
+  paymentTermsDays: 30, currencyCode: 'TRY', status: 'DRAFT', statusLabel: 'Draft', netAmount: 0,
+  lines: [{orderLineId: 1, lineNo: 1, itemCode: 'HM-0002', itemName: 'Board', quantity: 5, unitPrice: 10, receivedQuantity: 0, openQuantity: 5, netAmount: 50}]});
+
+async function signInAs(s, user, name) {
+  await s.node('sign-out').fire('click');
+  user.name = name;
+  s.node('username').value = name;
+  await s.node('login').fire('submit');
+}
+
+test('signing out clears the lists, the open document, the choices and the confirmation of the account that leaves', async () => {
+  const user = {name: 'purchasing'};
+  const s = load('Orders.html', (path, options) => {
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'token-' + user.name}));
+    if (path === '/api/purchase-orders/5') return Promise.resolve(json(draftOrder(5)));
+    if (options?.method === 'POST') return Promise.resolve(json({...draftOrder(5), status: 'APPROVED', statusLabel: 'Approved'}));
+    if (path.startsWith('/api/purchase-orders')) return Promise.resolve(page([draftOrder(5)]));
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '', undefined, user);
+  await s.started;
+  await s.run('pick(5)');
+  s.node('supplier').value = '2';
+  s.node('notes').value = 'purchasing notes';
+  await s.run('change("approve")');
+  assert.equal(s.node('saved').hidden, false);
+  assert.ok(s.node('list').children.length > 0);
+  assert.ok(s.node('lines').children.length > 0);
+
+  await s.node('sign-out').fire('click');
+  assert.equal(s.node('app').hidden, true);
+  assert.equal(s.node('saved').hidden, true);
+  assert.equal(s.node('saved').children.length, 0);
+  for (const id of ['list', 'facts', 'lines', 'receipts', 'invoices', 'next', 'supplier', 'line-item']) assert.equal(s.node(id).children.length, 0, id);
+  assert.equal(s.node('supplier').value, '');
+  assert.equal(s.node('detail-body').hidden, true);
+  assert.equal(s.node('detail-empty').hidden, false);
+  for (const id of ['who', 'notice', 'detail-title', 'list-note']) assert.equal(s.node(id).textContent, '', id);
+  assert.equal(s.run('current'), null);
+  assert.equal(s.run('me'), null);
+  assert.equal(s.run('Object.keys(cache).length'), 0); // master data is read again by the next account
+});
+
+test('an answer for the account that signed out never reaches the next account, and a late 401 never signs it out', async () => {
+  const user = {name: 'purchasing'};
+  const held = {};
+  const s = load('Orders.html', (path, options) => {
+    const auth = options?.headers?.get('Authorization');
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'token-' + user.name}));
+    if (auth === 'Bearer token' && path === '/api/purchase-orders/5') return new Promise(resolve => { held.order = resolve; });
+    if (auth === 'Bearer token' && path.startsWith('/api/purchase-orders?')) return new Promise(resolve => { held.list = resolve; });
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '', undefined, user);
+  const starting = s.started; // purchasing's list is still loading
+  s.run('pick(5)');
+  await tick();
+  await signInAs(s, user, 'admin');
+  assert.equal(s.node('app').hidden, false);
+
+  held.order(json(draftOrder(5)));
+  held.list(json({title: 'Unauthorized'}, 401)); // purchasing's old token expired: not admin's business
+  await tick();
+  assert.equal(s.run('current'), null);
+  assert.equal(s.node('detail-body').hidden, true);
+  assert.equal(s.node('lines').children.length, 0);
+  assert.equal(s.node('app').hidden, false); // admin is still signed in
+  assert.equal(s.run('token'), 'token-admin');
+  assert.equal(s.node('login-note').textContent, '');
+  void starting;
+});
+
+test('a write answered after its account signed out stays with that account: never shown to, or sent by, the next one', async () => {
+  const user = {name: 'purchasing'};
+  const storage = new Map([['erp.purchasing.token', 'token']]);
+  const posts = [];
+  let answerFirst;
+  const s = load('Requisitions.html', (path, options) => {
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'token-' + user.name}));
+    if (options?.method === 'POST') {
+      posts.push({key: options.headers.get('Idempotency-Key'), body: options.body, auth: options.headers.get('Authorization')});
+      return posts.length === 1 ? new Promise(resolve => { answerFirst = resolve; }) : Promise.resolve(json(requisition(16)));
+    }
+    if (path === '/api/purchase-requisitions/16') return Promise.resolve(json(requisition(16)));
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '', storage, user);
+  await s.started;
+  await fillDraft(s);
+  s.node('create-form').fire('submit');
+  await tick();
+  const ownKey = 'erp.purchasing.pending:/purchasing/Requisitions.html:purchasing';
+  assert.ok(storage.has(ownKey));
+
+  await signInAs(s, user, 'admin');
+  answerFirst(json({title: 'Service unavailable'}, 503)); // purchasing's save answers now, in admin's session
+  await tick();
+  assert.equal(s.node('retry').hidden, true);
+  assert.doesNotMatch(s.node('notice').textContent, /503|unconfirmed/);
+  assert.equal(s.node('department').disabled, false); // admin's form isn't locked by someone else's save
+  assert.equal(s.run('posting.pending'), null);
+  assert.ok(storage.has(ownKey)); // still kept for its owner
+  assert.equal(storage.has('erp.purchasing.pending:/purchasing/Requisitions.html:admin'), false);
+
+  s.node('retry').hidden = false; // even a forced Retry sends nothing for admin
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 1);
+
+  await signInAs(s, user, 'purchasing');
+  assert.equal(s.node('retry').hidden, false);
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body], [posts[0].key, posts[0].body]);
+  assert.equal(posts[1].auth, 'Bearer token-purchasing');
+  assert.equal(storage.has(ownKey), false);
 });

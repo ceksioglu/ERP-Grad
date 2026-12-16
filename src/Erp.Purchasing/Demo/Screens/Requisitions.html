@@ -194,6 +194,8 @@ for (const id of ["department", "required-by", "line-item", "line-quantity", "or
 }
 
 screen({
+  // Signing out: forget what this account chose and saw (purchasing.js clears the shared parts).
+  reset() { current = null; departments = new Map(); },
   async start() {
     const [deps, items, suppliers] = await Promise.all([lookup.departments(), lookup.items(), lookup.suppliers()]);
     departments = byId(deps, "departmentId");

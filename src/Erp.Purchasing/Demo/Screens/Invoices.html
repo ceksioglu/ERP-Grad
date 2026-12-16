@@ -304,6 +304,13 @@ for (const id of ["status-filter", "order-filter"]) $(id).addEventListener("chan
 for (const id of ["invoice-no", "issued-on", "due-on", "credit-no", "credit-issued", "credit-reason", "credit-subtotal", "credit-tax"]) $(id).addEventListener("input", () => page.update());
 
 screen({
+  // Signing out: forget what this account chose and saw (purchasing.js clears the shared parts).
+  reset() {
+    current = null; orderLines = null; orders = new Map(); suppliers = new Map();
+    for (const id of ["bill-lines", "match", "add-lines-body", "order-billing", "siblings", "credit-notes", "credit-returns"]) $(id).replaceChildren();
+    for (const id of ["order-note", "match-badge", "match-note"]) $(id).textContent = "";
+    $("bill-table").hidden = true;
+  },
   async start() {
     const [supplierRows, orderRows] = await Promise.all([lookup.suppliers(), all("/api/purchase-orders")]);
     suppliers = byId(supplierRows, "supplierId"); orders = byId(orderRows, "orderId");

@@ -191,6 +191,11 @@ for (const id of ["supplier", "expected-on", "line-item", "line-quantity"]) {
 }
 
 screen({
+  // Signing out: forget what this account chose and saw (purchasing.js clears the shared parts).
+  reset() {
+    current = null;
+    for (const id of ["receipts", "invoices"]) $(id).replaceChildren();
+  },
   async start() {
     const [suppliers, items] = await Promise.all([lookup.suppliers(), lookup.items()]);
     fill($("supplier"), "Choose a supplier", suppliers.filter(s => s.isActive), s => `${s.supplierCode} · ${s.supplierName}`, s => s.supplierId);

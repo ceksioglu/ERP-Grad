@@ -125,6 +125,11 @@ $("receipt").addEventListener("change", () => loadReceipt());
 $("order-filter").addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
 
 screen({
+  // Signing out: forget what this account chose and saw (purchasing.js clears the shared parts).
+  reset() {
+    receipt = null; highlight = null; items = new Map(); locations = new Map(); orders = new Map();
+    $("receipt-note").textContent = ""; $("lines-table").hidden = true;
+  },
   async start() {
     const [itemRows, locationRows, orderRows] = await Promise.all([lookup.items(), lookup.locations(), all("/api/purchase-orders")]);
     items = byId(itemRows, "itemId"); locations = byId(locationRows, "locationId"); orders = byId(orderRows, "orderId");

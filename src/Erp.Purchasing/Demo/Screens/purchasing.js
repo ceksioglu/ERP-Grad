@@ -12,7 +12,10 @@
 //    its answer is read. So after a timeout, a session that ends, or a reload during the save, that same account
 //    signs in and retries the same save with the same key; another account never sees or sends it.
 //  - an answer for an earlier choice (a slow load, a late error, an earlier list filter) is ignored once the user
-//    has chosen something else.
+//    has chosen something else;
+//  - every sign-in and sign-out starts a new session. Signing out clears everything the account saw or typed, and an
+//    answer (or error) for a request sent in an earlier session never reaches the screen: its promise is left
+//    unsettled, so no page code runs for it. An unconfirmed write stays kept for its own account only.
 
 const $ = id => document.getElementById(id);
 const TOKEN_KEY = "erp.purchasing.token"; // the same key as the goods receipt screen: one sign-in for all screens
@@ -20,6 +23,7 @@ let token = sessionStorage.getItem(TOKEN_KEY);
 let me = null;        // GET /api/auth/me
 let canWrite = false; // Purchasing and Admin record; anyone signed in reads
 let requestTimeoutMs = 20000; // give up on a request with no answer after this long
+let session = 0;      // bumped on every sign-in and sign-out
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmt = n => n === null || n === undefined || n === "" ? "" : Number(n).toLocaleString("en-US", {maximumFractionDigits: 3});
@@ -41,12 +45,27 @@ function el(tag, props = {}, ...children) {
 const cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text ?? ""; if (cls) td.className = cls; return td; };
 function say(node, text, error = false) { node.textContent = text; node.dataset.error = String(error); }
 function fill(select, placeholder, rows, text, value) {
+  filled.add(select);
   select.replaceChildren(new Option(placeholder, ""));
   for (const row of rows) select.add(new Option(text(row), value(row)));
 }
 const param = name => new URLSearchParams(globalThis.location?.search ?? "").get(name);
 
+// What a request from an earlier session gets: an answer that never comes, so nothing waiting on it runs.
+const dropped = () => new Promise(() => {});
+
 async function api(path, options = {}) {
+  const mine = session;
+  let result, error = null;
+  try { result = await request(path, options, mine); } catch (err) { error = err; }
+  // The account that asked has signed out: its answer goes nowhere. (A 401 that ends this very session still rejects,
+  // as signedOut, so the code that sent it can stop.)
+  if (mine !== session && !error?.signedOut) return dropped();
+  if (error) throw error;
+  return result;
+}
+
+async function request(path, options, mine) {
   const headers = new Headers(options.headers || {});
   headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
@@ -69,7 +88,7 @@ async function api(path, options = {}) {
   } catch (err) {
     throw unclearError(abort.signal.aborted ? {message: `No complete answer within ${requestTimeoutMs / 1000} seconds`} : err);
   } finally { clearTimeout(timer); }
-  if (res.status === 401 && token) {
+  if (res.status === 401 && token && mine === session) {
     signOut(posting.busy || posting.pending ? "Your session ended before the save was confirmed. Sign in again, then Retry sends the same request with the same key."
       : "Your session ended. Sign in again.");
     throw Object.assign(new Error("Signed out"), {status: 401, signedOut: true});
@@ -122,6 +141,7 @@ let page = {start: async () => {}, refresh: async () => {}, update: () => {}};
  * confirmation and must not fail; refresh reloads lists and may fail without hiding the confirmation.
  */
 async function send(attempt) {
+  const mine = session;
   keepPending(attempt); // kept before it is sent: a reload or a lost answer can't lose its key
   posting.busy = true; page.update(); updateBar();
   say($("notice"), `${attempt.what}…`); say($("refresh-notice"), "");
@@ -132,6 +152,8 @@ async function send(attempt) {
       body: attempt.body === undefined ? undefined : JSON.stringify(attempt.body),
     });
   } catch (err) {
+    // The session ended on this request (401): signOut has kept it for its account and cleared the screen.
+    if (mine !== session) return null;
     posting.busy = false;
     if (err.signedOut) {
       // Refused before it ran; but if an earlier try got no answer, that one may have been saved. Keep the key.
@@ -140,8 +162,6 @@ async function send(attempt) {
       say($("notice"), `No clear answer from the server (${err.status ? "HTTP " + err.status : err.message}), so it may or may not be saved. ` +
         "Retry sends the same values with the same key, so it's saved only once. Refresh only reads, so you can check first.", true);
     } else { dropPending(); say($("notice"), err.message, true); }
-    // Someone else signed in meanwhile: the write stays kept for its own account, out of this one's hands.
-    if (posting.pending && me && posting.pending.userName !== me.userName) { posting.pending = null; say($("notice"), ""); }
     page.update(); updateBar();
     return null;
   }
@@ -186,12 +206,35 @@ function show(signedIn) {
   $("app").hidden = !signedIn;
 }
 
+// Unconfirmed writes of accounts that signed out, by user name, so the same account gets its own back (with its own
+// confirmation) even when sessionStorage is off. Nobody else's sign-in reads them.
+const keptForAccount = new Map();
+
 function signOut(message) {
-  // A request waiting for Retry stays (with its key): after signing in again, Retry sends it once more.
-  token = null; me = null; canWrite = false; sessionStorage.removeItem(TOKEN_KEY);
-  show(false); $("saved").hidden = true;
-  if (!posting.pending) say($("notice"), "");
+  // A new session: whatever the last account still has on its way is dropped (see api).
+  session++;
+  if (posting.pending) keptForAccount.set(posting.pending.userName, posting.pending); // and in sessionStorage, under its account
+  posting.busy = false; posting.pending = null;
+  token = null; me = null; canWrite = false; ready = false; sessionStorage.removeItem(TOKEN_KEY);
+  clearAccount();
+  show(false);
   if (message) { const p = $("login-note"); p.textContent = message; p.dataset.error = "true"; }
+}
+
+// Everything the last account saw or typed: shared parts here, the page's own in page.reset().
+const filled = new Set(); // the selects filled from the API
+function clearAccount() {
+  for (const name of Object.keys(cache)) delete cache[name]; // master data is read again by the next account
+  for (const form of document.forms ?? []) if (form.id !== "login") form.reset();
+  for (const select of filled) { select.replaceChildren(); select.value = ""; }
+  for (const id of ["who", "list-note", "detail-title"]) { const node = $(id); if (node) node.textContent = ""; }
+  for (const id of ["list", "facts", "lines", "next"]) $(id)?.replaceChildren();
+  if ($("detail-empty")) $("detail-empty").hidden = false;
+  if ($("detail-body")) $("detail-body").hidden = true;
+  say($("notice"), ""); say($("refresh-notice"), ""); $("refresh").dataset.failed = "false";
+  $("saved").hidden = true; $("saved").replaceChildren();
+  page.reset?.();
+  page.update(); updateBar();
 }
 
 let ready = false; // the page has started: its lists and choices are loaded
@@ -215,9 +258,9 @@ async function startPage() {
   $("who").textContent = `Signed in as ${me.userName}${me.employeeName ? " (" + me.employeeName + ")" : ""}` +
     (canWrite ? "" : ". This account can read but not record purchasing documents.");
   // Only the account that started an unconfirmed write gets it back; another account's stays kept for that account.
-  if (!posting.busy && posting.pending?.userName !== me.userName) {
-    if (posting.pending) say($("notice"), ""); // another account's write: not shown, still kept for that account
-    posting.pending = restoredPending(me.userName);
+  if (!posting.busy && !posting.pending) {
+    posting.pending = keptForAccount.get(me.userName) ?? restoredPending(me.userName);
+    keptForAccount.delete(me.userName);
   }
   updateBar();
   await page.start();
@@ -233,6 +276,8 @@ function screen(definition) {
   $("login").addEventListener("submit", async e => {
     e.preventDefault();
     $("sign-in").disabled = true;
+    session++; // a new sign-in: answers still on their way for an earlier one are dropped
+    clearAccount(); // and nothing a request ended by the last 401 wrote stays on the screen
     try {
       const result = await api("/api/auth/login", {method: "POST", body: JSON.stringify({userName: $("username").value, password: $("password").value})});
       token = result.accessToken; sessionStorage.setItem(TOKEN_KEY, token);
@@ -241,7 +286,8 @@ function screen(definition) {
     finally { $("sign-in").disabled = false; }
   });
   $("sign-out").addEventListener("click", () => signOut());
-  $("retry").addEventListener("click", () => posting.pending && !posting.busy ? send(posting.pending) : null);
+  // Retry only ever sends the signed-in account's own write.
+  $("retry").addEventListener("click", () => posting.pending && !posting.busy && posting.pending.userName === me?.userName ? send(posting.pending) : null);
   $("refresh").addEventListener("click", () => ready ? refreshAfter(() => page.refresh()) : begin());
   started = token ? begin() : Promise.resolve();
   return started;
