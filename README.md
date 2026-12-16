@@ -117,6 +117,7 @@ The API answers in English by default. Send `Accept-Language: tr-TR` for Turkish
 | `database/seed` | Sample data |
 | `database/tests` | Tests |
 | `database/docs/data-dictionary.md` | Every table, column and rule, with diagrams |
+| [O2C physical ERD](database/docs/o2c-current-erd.md) and [weekly report](database/reports/o2c/README.md) | Current sales relationships and a read-only reporting demo |
 | `database/docs/backend-rules.md` | Rules the backend must enforce. Read this before writing backend code. |
 | `database/archive` | Older scripts kept for reference. They don't run on this database. |
 
