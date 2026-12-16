@@ -7,9 +7,15 @@ export function validKey(value) {
 export function salesRoute(method, path) {
   if (method === 'POST' && path === '/api/sales-orders') return 'create';
   if (method === 'POST') {
-    for (const [suffix, type] of [['lines','add'],['confirmation','confirm'],['shipments','ship']]) {
+    for (const [suffix, type] of [['lines','add'],['confirmation','confirm']]) {
       if (new RegExp('^/api/sales-orders/' + idPattern + '/' + suffix + '$').test(path)) return type;
     }
+  }
+  if (method === 'POST') {
+    const shipment = new RegExp('^/api/sales-orders/(' + idPattern + ')/shipment-documents(?:/(' + idPattern + ')/(completion|responsibility))?$').exec(path);
+    if (shipment && Number(shipment[1]) <= maxId && (!shipment[2] || Number(shipment[2]) <= maxId))
+      return shipment[3] === 'completion' ? 'complete-shipment'
+        : shipment[3] === 'responsibility' ? 'reassign-shipment' : 'prepare-shipment';
   }
   if (method === 'POST') {
     const invoice = new RegExp('^/api/sales-orders/(' + idPattern + ')/invoices$').exec(path);
@@ -40,4 +46,19 @@ export function paymentDetailRoute(method, path) {
   if (method !== 'GET') return false;
   const match = new RegExp('^/api/sales-orders/(' + idPattern + ')/invoices/(' + idPattern + ')/payments/(' + idPattern + ')$').exec(path);
   return Boolean(match && match.slice(1).every(id => Number(id) <= maxId));
+}
+
+
+export function shipmentDocumentReadRoute(method, path) {
+  if (method !== 'GET') return false;
+  const match = new RegExp('^/api/sales-orders/(' + idPattern + ')/shipment-documents/(' + idPattern + ')$').exec(path);
+  return Boolean(match && match.slice(1).every(id => Number(id) <= maxId));
+}
+
+export function employeeLookupRoute(method, url) {
+  if (method !== 'GET' || url.pathname !== '/api/employees') return false;
+  const q = url.searchParams;
+  return q.getAll('pageSize').length === 1 && q.get('pageSize') === '12'
+    && q.getAll('search').length <= 1 && (q.get('search')?.length ?? 0) <= 60
+    && [...q.keys()].every(key => key === 'pageSize' || key === 'search');
 }

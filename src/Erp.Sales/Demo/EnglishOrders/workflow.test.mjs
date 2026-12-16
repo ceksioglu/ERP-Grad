@@ -17,7 +17,10 @@ test('sales writes are allowlisted and login is not a keyed sales write', () => 
   assert.equal(salesRoute('PUT', '/api/sales-orders/9/lines/5'), 'edit');
   assert.equal(salesRoute('DELETE', '/api/sales-orders/9/lines/5'), 'remove');
   assert.equal(salesRoute('POST', '/api/sales-orders/9/confirmation'), 'confirm');
-  assert.equal(salesRoute('POST', '/api/sales-orders/9/shipments'), 'ship');
+  assert.equal(salesRoute('POST', '/api/sales-orders/9/shipments'), null);
+  assert.equal(salesRoute('POST', '/api/sales-orders/9/shipment-documents'), 'prepare-shipment');
+  assert.equal(salesRoute('POST', '/api/sales-orders/9/shipment-documents/8/completion'), 'complete-shipment');
+  assert.equal(salesRoute('POST', '/api/sales-orders/9/shipment-documents/8/responsibility'), 'reassign-shipment');
   assert.equal(salesRoute('POST', '/api/sales-orders/9/invoices'), 'invoice');
   assert.equal(salesRoute('POST', '/api/sales-orders/9/invoices/8/payments'), 'payment');
   assert.equal(salesRoute('POST', '/api/sales-orders/9/invoices/8/refunds'), null);
@@ -42,7 +45,7 @@ test('proxy preserves the exact operation key and payload, never forwards foreig
   const apiPort = await listen(api); t.after(() => api.close());
   const proxy = makeServer({ apiPort });
   const base = 'http://127.0.0.1:' + await listen(proxy); t.after(() => proxy.close());
-  const path = '/api/sales-orders/9/shipments';
+  const path = '/api/sales-orders/9/shipment-documents';
   const key = crypto.randomUUID();
   const authorization = 'Bearer synthetic-test-token';
   const body = '{ "quantity" : 1 }';
@@ -74,7 +77,7 @@ test('an unresolved operation cannot be forwarded when its API connection or UI 
   const apiPort = await listen(api); t.after(() => api.close());
   const proxy = makeServer({ apiPort });
   const base = 'http://127.0.0.1:' + await listen(proxy); t.after(() => proxy.close());
-  const path = '/api/sales-orders/9/shipments';
+  const path = '/api/sales-orders/9/shipment-documents';
   const old = await (await fetch(base + '/api/ui-write-context')).json();
   const headers = { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), 'X-ERP-Write-Context': old.id };
   const write = async (host, usingHeaders) => fetch(host + path, { method: 'POST', headers: usingHeaders, body: '{}' });
@@ -115,7 +118,7 @@ test('idle keepalive preserves the verified socket but never rebinds a stale wri
   const proxy = makeServer({ apiPort, keepAliveMillis: 100 });
   const base = 'http://127.0.0.1:' + await listen(proxy); t.after(() => proxy.close());
   const control = await (await fetch(base + '/api/ui-write-context')).json();
-  const write = () => fetch(base + '/api/sales-orders/9/shipments', {
+  const write = () => fetch(base + '/api/sales-orders/9/shipment-documents', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), 'X-ERP-Write-Context': control.id },
     body: '{}',
