@@ -183,7 +183,7 @@ public sealed class AssignmentQueries(HRDbContext db, TimeProvider time)
             select new SupervisorOption(a.AssignmentId, e.FirstName + " " + e.LastName, e.EmployeeNo, e.EmployeeId)
         ).ToListAsync(ct);
         var historyEmployees = await db.Employees.AsNoTracking()
-            .Where(e => e.Employments.Any(j => j.Assignments.Any()))
+            .Where(e => e.Employments.Any())
             .OrderBy(e => e.LastName).ThenBy(e => e.FirstName).ThenBy(e => e.EmployeeId)
             .Select(e => new AssignmentOption(e.EmployeeId, e.FirstName + " " + e.LastName, e.EmployeeNo))
             .ToListAsync(ct);

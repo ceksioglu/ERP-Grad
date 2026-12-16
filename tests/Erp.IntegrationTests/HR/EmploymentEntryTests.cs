@@ -65,6 +65,19 @@ public sealed class EmploymentEntryTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Employee_history_choices_include_hires_without_assignments()
+    {
+        var today = (await OptionsAsync()).Today;
+        var saved = await HireAsync(NewHire(today));
+        var option = Assert.Single((await OptionsAsync()).HistoryEmployees, row => row.Id == saved.EmployeeId);
+        Assert.Equal(saved.EmployeeNo, option.Code);
+        Assert.Empty(await (await hr.GetAsync($"{AssignmentPath}/history/{saved.EmployeeId}", Ct))
+            .ReadAsync<List<AssignmentHistoryRow>>());
+        var period = Assert.Single(await HistoryAsync(saved.EmployeeId));
+        Assert.Equal(saved.EmploymentId, period.EmploymentId);
+    }
+
+    [Fact]
     public async Task Hire_creates_one_employee_and_period_and_replays_same_key()
     {
         var input = NewHire((await OptionsAsync()).Today);
