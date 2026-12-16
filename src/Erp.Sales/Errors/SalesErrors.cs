@@ -23,6 +23,8 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
     internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
 
+    internal static readonly ErpError PlannedWithinOrdered = new("planned_within_ordered", 409, typeof(Messages));
+    internal static readonly ErpError InvalidPlannedQuantityPrecision = new("sales_planned_quantity_invalid_precision", 400, typeof(Messages));
     internal static readonly ErpError InvoiceNotFound = new("sales_invoice_not_found", 404, typeof(Messages));
     internal static readonly ErpError InvoiceInvalidLines = new("sales_invoice_invalid_lines", 400, typeof(Messages));
     internal static readonly ErpError InvoiceDate = new("sales_invoice_date", 400, typeof(Messages));

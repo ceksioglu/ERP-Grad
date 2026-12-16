@@ -1,6 +1,8 @@
 using Erp.Sales.Data;
+using Erp.Sales.Features.Planning;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Sales;
 using Erp.Shared.Data;
 using Erp.Shared.Errors;
 using Erp.Shared.Modules;
@@ -21,6 +23,7 @@ public sealed class SalesModule : IModule
             OwnedSchemas: ["sales"],
             InsertOnly: ["sales.shipment", "sales.sales_return", "sales.customer_payment", "sales.customer_invoice_line"]));
         services.AddConstraintErrors(SalesErrors.InvoiceConstraints);
+        services.AddScoped<ISalesPlanning, SalesPlanning>();
         services.AddCommandHandlers(typeof(SalesModule).Assembly);
         services.AddQueries(typeof(SalesModule).Assembly);
     }

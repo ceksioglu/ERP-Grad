@@ -15,7 +15,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 | | Contract | What for |
 |---|---|---|
-| You build | `ISalesPlanning` | MFG-8: P2M adds and takes back planned quantities on order lines. Register `services.AddScoped<ISalesPlanning, SalesPlanning>()`; until then P2M uses the stand-in. |
+| You build | `ISalesPlanning` | MFG-8: P2M adds or takes back a planned quantity on an order line within its command. Sales updates the running total atomically and rejects totals outside zero to ordered quantity. |
 | You call | `IStockPosting` | Shipments (`SaleIssue`) and returns (`SaleReturn`). The shipment or return row goes in the same command (INV-2), with the movement's date (INV-3). |
 | You call | `IItemUnits` | SAL-16: the serial numbers a shipment of a serialized item sends. A stand-in until P2M builds it. |
 | You call | `IPostingRules` | CORE-7 (no posting dates in the future) and CORE-6 (whole quantities) on lines and payments that post no stock |
