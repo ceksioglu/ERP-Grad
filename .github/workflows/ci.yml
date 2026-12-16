@@ -78,6 +78,11 @@ jobs:
         run: dotnet run --project src/Erp.Migrator -- --seed | tee second-run.log && grep -q "Nothing to run" second-run.log
       - name: Database tests
         run: psql -X -q -v ON_ERROR_STOP=1 -f database/tests/run-all.sql
+      - name: The P2M report files run in psql (the API runs the same files)
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 -v from= -v to= -v order_id= -v item_id= -v location_id= -f database/reports/p2m/production-receipts.sql
+          psql -X -q -v ON_ERROR_STOP=1 -v today= -v kind= -v item_id= -v responsible_id= -v from= -v to= -f database/reports/p2m/late-orders.sql
+          psql -X -q -v ON_ERROR_STOP=1 -v week_start=2026-11-02 -f database/reports/p2m/weekly-production.sql
       - name: Concurrency test (installs its own database with install.sql)
         run: bash database/tests/concurrency-test.sh
       - name: Generated entities match the database
