@@ -33,9 +33,17 @@ internal static class SalesErrors
     internal static readonly ErpError InvoiceOverShipped = new("sales_invoice_over_shipped", 409, typeof(Messages));
     internal static readonly ErpError InvoiceNoTaken = new("sales_invoice_no_taken", 409, typeof(Messages));
 
+    internal static readonly ErpError PaymentNotFound = new("sales_payment_not_found", 404, typeof(Messages));
+    internal static readonly ErpError PaymentInvalid = new("sales_payment_invalid", 400, typeof(Messages));
+    internal static readonly ErpError PaymentDate = new("sales_payment_date", 400, typeof(Messages));
+    internal static readonly ErpError PaymentInvoiceNotIssued = new("sales_payment_invoice_not_issued", 409, typeof(Messages));
+    internal static readonly ErpError PaymentOverBalance = new("sales_payment_over_balance", 409, typeof(Messages));
+    internal static readonly ErpError PaymentNoTaken = new("sales_payment_no_taken", 409, typeof(Messages));
+
     internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>
     {
         ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
+        ["sales.customer_payment_payment_no_key"] = PaymentNoTaken,
     });
 
     internal static void Ensure(SalesOrderRules.Rejection? rejection)

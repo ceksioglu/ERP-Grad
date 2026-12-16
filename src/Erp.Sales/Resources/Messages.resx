@@ -58,4 +58,10 @@
   <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>This invoice flow does not support serialized or returned shipments.</value></data>
   <data name="sales_invoice_over_shipped" xml:space="preserve"><value>The invoice exceeds the shipped quantity not yet billed.</value></data>
   <data name="sales_invoice_no_taken" xml:space="preserve"><value>This invoice number is already in use.</value></data>
+  <data name="sales_payment_not_found" xml:space="preserve"><value>The payment does not belong to this invoice.</value></data>
+  <data name="sales_payment_invalid" xml:space="preserve"><value>Enter a payment number and a positive amount with at most two decimal places.</value></data>
+  <data name="sales_payment_date" xml:space="preserve"><value>A payment cannot be dated before its invoice.</value></data>
+  <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>This invoice is not open for payment.</value></data>
+  <data name="sales_payment_over_balance" xml:space="preserve"><value>The payment exceeds the outstanding invoice balance.</value></data>
+  <data name="sales_payment_no_taken" xml:space="preserve"><value>This payment number is already in use.</value></data>
 </root>
