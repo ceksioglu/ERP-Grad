@@ -18,7 +18,7 @@ It works like the backend: ceksioglu builds the shared part first, then each of 
 
 If you're running late, say so early and drop a "Then" screen, not a "First" one.
 
-**The rehearsal** runs the full story through the screens. In each cycle we also save one new record from the screens, then find that exact record, by its id, in the cycle's SQL report in `database/reports/`, run with psql on the same database. This shows that the screens write to the database, not just read the sample data.
+**The rehearsal** runs the full story through the screens. In each cycle we also save one new record from the screens, then find that exact record, by its id, in the cycle's SQL report in `database/reports/`, run with psql on the same database. This shows that the screens write to the database, not just read the sample data. For HR: save an assignment, then find it in `database/reports/h2r/assignment-history.sql` (arriving with #67), filtered by the employee's id and the assignment's id.
 
 ## 2. Who builds what
 
@@ -44,7 +44,7 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Goods receipts | First | `/api/purchase-orders/{id}/receipts`, `/api/goods-receipts` |
 | Supplier invoices with the three-way match | First | `/api/supplier-invoices` |
 | Supplier payments | First | `/api/supplier-payments` |
-| Returns to suppliers and credit notes | Then | `/api/purchase-returns`, `/api/supplier-invoices/{id}/credit-notes` |
+| Returns to suppliers and credit notes | Then | `/api/goods-receipts/{receiptId}/lines/{lineId}/returns` (new return), `/api/purchase-returns` (list and read), `/api/supplier-invoices/{id}/credit-notes` |
 
 ### ceksioglu: shell, Manufacturing, stock and master data
 
@@ -161,6 +161,7 @@ Always call the API through the shared client, never with `fetch`. It handles th
 | The API refuses (other 4xx errors) | Nothing was saved. The form unlocks and shows the API's message. |
 | The save worked but the list didn't reload | The confirmation stays. **Refresh** only reads; it never saves again. |
 | A slow answer arrives for an earlier choice or filter | It's ignored |
+| Someone signs out, or another account signs in | Everything account-specific on the screen is cleared, and answers to requests from the earlier session are dropped. A late 401 from that session doesn't sign out the new account, and Retry stays with the account that started it |
 
 ### What you do
 
