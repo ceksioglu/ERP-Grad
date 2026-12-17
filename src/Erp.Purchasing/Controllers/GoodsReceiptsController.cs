@@ -28,15 +28,17 @@ public sealed class GoodsReceiptsController(ICommandRunner commands, ReceiptQuer
     [AllowAnonymous]
     [HttpGet("~/purchasing/goods-receipts")]
     [ApiExplorerSettings(IgnoreApi = true)]
-    public IActionResult Screen([FromServices] IWebHostEnvironment environment)
-    {
-        if (!environment.IsDevelopment())
-        {
-            return NotFound();
-        }
-        var content = typeof(GoodsReceiptsController).Assembly.GetManifestResourceStream("Erp.Purchasing.Demo.GoodsReceipts.html");
-        return content is null ? NotFound() : File(content, "text/html; charset=utf-8");
-    }
+    public IActionResult Screen([FromServices] IWebHostEnvironment environment) => DemoPage(environment, "Erp.Purchasing.Demo.GoodsReceipts.html");
+
+    /// <summary>
+    /// The goods receipt report screen, in Development only: the report above on a page of its own.
+    /// /purchasing/goods-receipts/report?receiptId=6 opens one receipt.
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("~/purchasing/goods-receipts/report")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public IActionResult ReportScreen([FromServices] IWebHostEnvironment environment) =>
+        DemoPage(environment, "Erp.Purchasing.Demo.GoodsReceiptReport.html");
 
     /// <summary>Receipts, newest first, optionally for one purchase order.</summary>
     [HttpGet]
@@ -62,5 +64,15 @@ public sealed class GoodsReceiptsController(ICommandRunner commands, ReceiptQuer
     {
         var receipt = await commands.ExecuteAsync(new PostGoodsReceipt(orderId, body), cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = receipt.ReceiptId }, receipt);
+    }
+
+    private IActionResult DemoPage(IWebHostEnvironment environment, string resource)
+    {
+        if (!environment.IsDevelopment())
+        {
+            return NotFound();
+        }
+        var content = typeof(GoodsReceiptsController).Assembly.GetManifestResourceStream(resource);
+        return content is null ? NotFound() : File(content, "text/html; charset=utf-8");
     }
 }
