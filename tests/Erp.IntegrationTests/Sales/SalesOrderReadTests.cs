@@ -81,18 +81,14 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
         await AssertProgressAsync(0, 3, 0, false);
         (await sales.PostWithKeyAsync($"{Orders}/{order.OrderId}/confirmation", new { })).EnsureSuccessStatusCode();
         await AssertProgressAsync(0, 3, 0, true);
-        using var shipment = await sales.PostWithKeyAsync($"{Orders}/{order.OrderId}/shipments",
-            new ShipmentInput(line.OrderLineId, location, 1m, today));
-        Assert.Equal(HttpStatusCode.Created, shipment.StatusCode);
+        await ShipmentApi.ShipAsync(sales, order.OrderId, line.OrderLineId, location, 1m, today);
         await AssertProgressAsync(1, 2, 1, true);
         using var invoice = await sales.PostWithKeyAsync($"{Orders}/{order.OrderId}/invoices",
             new InvoiceInput("PRG-" + Guid.NewGuid().ToString("N")[..16], today, today, [new(line.OrderLineId, 1m)]));
         Assert.Equal(HttpStatusCode.Created, invoice.StatusCode);
         Assert.Equal(120m, (await invoice.ReadAsync<InvoiceView>()).TotalAmount);
         await AssertProgressAsync(1, 2, 0, true);
-        using var complete = await sales.PostWithKeyAsync($"{Orders}/{order.OrderId}/shipments",
-            new ShipmentInput(line.OrderLineId, location, 2m, today));
-        Assert.Equal(HttpStatusCode.Created, complete.StatusCode);
+        await ShipmentApi.ShipAsync(sales, order.OrderId, line.OrderLineId, location, 2m, today);
         await AssertProgressAsync(3, 0, 2, false);
         Assert.Equal(2L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment WHERE order_line_id=$1", line.OrderLineId));
         Assert.Equal(3m, await api.QueryAsync<decimal>("SELECT shipped_quantity FROM sales.sales_order_line WHERE order_line_id=$1", line.OrderLineId));
@@ -130,11 +126,10 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
         var route = $"{Orders}/{order.OrderId}";
         using var confirm = await sales.PostWithKeyAsync(route + "/confirmation", new { });
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
-        using var first = await sales.PostWithKeyAsync(route + "/shipments", new ShipmentInput(line.OrderLineId, location, 1m, today));
-        using var second = await sales.PostWithKeyAsync(route + "/shipments", new ShipmentInput(line.OrderLineId, location, 1m, today));
-        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
-        var reversed = await second.ReadAsync<ShipmentView>();
+        await ShipmentApi.ShipAsync(sales, order.OrderId, line.OrderLineId, location, 1m, today);
+        var reversed = await ShipmentApi.ShipAsync(sales, order.OrderId, line.OrderLineId, location, 1m, today);
+        var movementId = await api.QueryAsync<int>("SELECT movement_id FROM sales.shipment WHERE shipment_id=$1",
+            Assert.IsType<int>(reversed.ShipmentId));
 
         using var billed = await sales.PostWithKeyAsync(route + "/invoices", NewInvoice());
         Assert.Equal(HttpStatusCode.Created, billed.StatusCode);
@@ -146,7 +141,7 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
             INSERT INTO inventory.stock_movement
             (movement_type,location_id,item_id,quantity,moved_on,recorded_by,reason,reverses_movement_id)
             VALUES ('REVERSAL_IN',$1,$2,1,$3,2,'Progress reversal fixture',$4)
-            """, location, item, today, reversed.MovementId);
+            """, location, item, today, movementId);
 
         try
         {
@@ -195,7 +190,8 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
         var progress = Assert.Single((await detail.ReadAsync<OrderDetail>()).Lines).Progress;
         Assert.Equal(new OrderLineProgress(1m, 0m, 1m, 0m, false, false, true, today, today), progress);
 
-        using var attempt = await sales.PostWithKeyAsync(route + "/shipments", new ShipmentInput(line.OrderLineId, 1, 1m, today));
+        using var attempt = await sales.PostWithKeyAsync(ShipmentApi.Documents(order.OrderId),
+            new PrepareShipmentInput(line.OrderLineId, 1, ShipmentApi.SeededSalesEmployee, 1m));
         await attempt.AssertProblemAsync(HttpStatusCode.Conflict, "serialized_shipment_unavailable");
         Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment WHERE order_line_id=$1", line.OrderLineId));
         await api.AssertConsistentAsync();
