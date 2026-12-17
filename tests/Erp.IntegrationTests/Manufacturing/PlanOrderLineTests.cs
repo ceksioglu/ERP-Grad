@@ -81,6 +81,62 @@ public sealed class PlanOrderLineTests(ErpApi api) : IClassFixture<ErpApi>
 
     [Fact]
     [Trait("Rule", "MFG-8")]
+    public async Task Plan_lines_at_once_take_no_more_than_ordered()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var sale = await api.NewSalesOrderLineAsync(table.ItemId, 5);
+        // One draft plan per request: requests on the same plan would wait for its lock, so these meet only at Sales'
+        // lock on the order line.
+        var plans = new List<int>();
+        for (var i = 0; i < 20; i++)
+        {
+            plans.Add((await production.NewPlanAsync()).PlanId);
+        }
+
+        var responses = await Http.ParallelAsync(20, number => production.AddPlanLineAsync(plans[number - 1], table.ItemId, 1, sale));
+
+        Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+        foreach (var refused in responses.Where(response => response.StatusCode != HttpStatusCode.Created))
+        {
+            await refused.AssertProblemAsync(HttpStatusCode.Conflict, "planned_within_ordered");
+        }
+        // A refused request leaves its plan empty, and the five lines add up to what Sales saved.
+        for (var i = 0; i < 20; i++)
+        {
+            var lines = (await production.GetPlanAsync(plans[i])).Lines;
+            Assert.Equal(responses[i].StatusCode == HttpStatusCode.Created ? 1 : 0, lines.Count);
+        }
+        Assert.Equal(5m, await api.PlannedForSaleAsync(sale));
+        Assert.Equal(5m, await api.QueryAsync<decimal>(
+            "SELECT sum(planned_quantity) FROM planning.production_plan_line WHERE sales_order_line_id = $1", sale));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task Moving_a_line_to_a_fully_planned_order_line()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var first = await api.NewSalesOrderLineAsync(table.ItemId, 10);
+        var full = await api.NewSalesOrderLineAsync(table.ItemId, 4);
+        var plan = await production.NewPlanAsync();
+        var line = (await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 3, first)).ReadAsync<PlanDetails>()).Lines.Single();
+        var other = await production.NewPlanAsync();
+        await (await production.AddPlanLineAsync(other.PlanId, table.ItemId, 4, full)).ReadAsync<PlanDetails>(); // all 4 planned
+
+        var moved = await production.PutAsJsonAsync($"/api/production-plans/{plan.PlanId}/lines/{line.PlanLineId}",
+            new PlanLineRequest(table.ItemId, full, 3, new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 10)), Cancel);
+
+        // Sales refuses the 3 on the full line, so the 3 taken off the first line come back too: nothing changed.
+        await moved.AssertProblemAsync(HttpStatusCode.Conflict, "planned_within_ordered");
+        var kept = (await production.GetPlanAsync(plan.PlanId)).Lines.Single();
+        Assert.Equal((line.PlanLineId, first, 3m), (kept.PlanLineId, kept.SalesOrderLineId, kept.PlannedQuantity));
+        Assert.Equal((3m, 4m), (await api.PlannedForSaleAsync(first), await api.PlannedForSaleAsync(full)));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
     public async Task Every_draft_change_moves_the_order_lines_planned_quantity()
     {
         var table = await admin.NewItemAsync(consumable: false);
