@@ -14,6 +14,10 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+# The React app (web/): two spaces, like the JavaScript world. Prettier formats it (npm run format).
+[web/**.{ts,tsx,js,mjs,css,html}]
+indent_size = 2
+
 [*.cs]
 csharp_style_namespace_declarations = file_scoped:warning
 csharp_style_var_for_built_in_types = true:suggestion

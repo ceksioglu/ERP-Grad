@@ -1,0 +1,47 @@
+{
+  "name": "ERP-Grad",
+  "signIn": {
+    "title": "Sign in",
+    "userName": "User name",
+    "password": "Password",
+    "submit": "Sign in",
+    "expired": "Your session ended. Sign in again; a save that was waiting for an answer is still there, with Retry.",
+    "passwordChanged": "Your password was changed. Sign in with the new one.",
+    "signedOut": "You're signed out."
+  },
+  "session": {
+    "checking": "Checking your sign-in…",
+    "unreachable": "The server didn't answer. Check the connection, then try again."
+  },
+  "header": {
+    "menu": "Menu",
+    "language": "Language",
+    "dark": "Dark theme",
+    "changePassword": "Change password",
+    "signOut": "Sign out"
+  },
+  "home": {
+    "title": "Welcome, {{name}}",
+    "roles": "Your roles: {{roles}}",
+    "noMenu": "No screens for your roles yet."
+  },
+  "password": {
+    "title": "Change password",
+    "description": "After the change, every sign-in of your account ends, this one too.",
+    "current": "Current password",
+    "new": "New password",
+    "repeat": "New password again",
+    "mismatch": "The two new passwords aren't the same.",
+    "submit": "Change password",
+    "noAnswer": "No clear answer from the server, so your password may have changed. Sign in again with either password to find out."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "message": "This page doesn't exist, or it has moved.",
+    "home": "Go to the start page"
+  },
+  "languages": {
+    "en": "English",
+    "tr": "Türkçe"
+  }
+}
