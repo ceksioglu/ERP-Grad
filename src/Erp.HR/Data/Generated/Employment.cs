@@ -21,5 +21,7 @@ public partial class Employment
 
     public virtual Employee Employee { get; set; } = null!;
 
+    public virtual ICollection<EmploymentStatusEvent> EmploymentStatusEvents { get; set; } = new List<EmploymentStatusEvent>();
+
     public virtual ICollection<Salary> Salaries { get; set; } = new List<Salary>();
 }

@@ -19,6 +19,8 @@ public partial class HRDbContext : DbContext
 
     public virtual DbSet<Employment> Employments { get; set; }
 
+    public virtual DbSet<EmploymentStatusEvent> EmploymentStatusEvents { get; set; }
+
     public virtual DbSet<Position> Positions { get; set; }
 
     public virtual DbSet<Salary> Salaries { get; set; }
@@ -161,6 +163,40 @@ public partial class HRDbContext : DbContext
                 .HasForeignKey(d => d.EmployeeId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("employment_employee_id_fkey");
+        });
+
+        modelBuilder.Entity<EmploymentStatusEvent>(entity =>
+        {
+            entity.HasKey(e => e.StatusEventId).HasName("employment_status_event_pkey");
+
+            entity.ToTable("employment_status_event", "hr");
+
+            entity.HasIndex(e => e.ActorEmployeeId, "ix_employment_status_event_actor");
+
+            entity.HasIndex(e => new { e.EmploymentId, e.OccurredAt, e.StatusEventId }, "ix_employment_status_event_period_order").IsDescending(false, true, true);
+
+            entity.Property(e => e.StatusEventId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("status_event_id");
+            entity.Property(e => e.ActorEmployeeId).HasColumnName("actor_employee_id");
+            entity.Property(e => e.EmploymentId).HasColumnName("employment_id");
+            entity.Property(e => e.NewStatus)
+                .HasMaxLength(12)
+                .HasColumnName("new_status");
+            entity.Property(e => e.OccurredAt).HasColumnName("occurred_at");
+            entity.Property(e => e.PreviousStatus)
+                .HasMaxLength(12)
+                .HasColumnName("previous_status");
+
+            entity.HasOne(d => d.ActorEmployee).WithMany(p => p.EmploymentStatusEvents)
+                .HasForeignKey(d => d.ActorEmployeeId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("employment_status_event_actor_employee_id_fkey");
+
+            entity.HasOne(d => d.Employment).WithMany(p => p.EmploymentStatusEvents)
+                .HasForeignKey(d => d.EmploymentId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("employment_status_event_employment_id_fkey");
         });
 
         modelBuilder.Entity<Position>(entity =>

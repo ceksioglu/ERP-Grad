@@ -31,6 +31,15 @@
 <h3 id="employment-history-title">Employment history</h3>
 <p id="employment-history-notice" class="status" role="status"></p>
 <div class="scroll"><table id="employment-table" hidden><thead><tr><th scope="col">Record</th><th scope="col">Status</th><th scope="col">Hired on</th><th scope="col">Left on</th></tr></thead><tbody id="employment-rows"></tbody></table></div>
+<h3 id="status-history-title">Employment status timeline</h3>
+<p class="muted">Successful leave, suspension and return actions are listed here. Earlier actions were not backfilled.</p>
+<p id="status-history-notice" class="status" role="status"></p>
+<button id="status-history-retry" type="button" hidden>Reload status timeline</button>
+<div class="scroll"><table id="status-history-table" hidden><thead><tr><th scope="col">Recorded at (UTC)</th><th scope="col">Employment period</th><th scope="col">Previous status</th><th scope="col">New status</th><th scope="col">Recorded by</th></tr></thead><tbody id="status-history-rows"></tbody></table></div>
+<div class="report-controls" id="status-history-controls" hidden>
+<button id="status-history-prev" type="button">Newer status events</button>
+<button id="status-history-next" type="button">Older status events</button>
+</div>
 <h3>Temporary employment status</h3>
 <p id="current-employment-status">Choose an employee to see available actions.</p>
 <p class="muted">This updates the existing employment period. It does not create a separation or a new assignment.</p>
@@ -90,6 +99,7 @@ function clearHire(attempt){
 }
 let employmentAttempt=null, formerPeople=[], formerReady=false, employmentReadVersion=0, formerReadVersion=0;
 let statusAttempt=null, openEmployment=null;
+let timelineVersion=0, timelineEmployee=null, timelinePage=1, timelineRetryPage=1;
 function notice(message,error=false,id="notice"){
  const item=$(id);
  item.textContent=message;
@@ -118,6 +128,7 @@ function syncControls(){
 }
 function signedOut(){
  loginVersion++;reportVersion++;optionsVersion++;
+ clearTimeline();
  employmentReadVersion++; formerReadVersion++; employmentAttempt=null; statusAttempt=null; formerPeople=[]; formerReady=false;
  $("employment").hidden=true; $("employment-table").hidden=true; $("employment-rows").replaceChildren();
  $("former-employee").replaceChildren(); $("hire-form").reset(); $("rehire-form").reset();
@@ -136,7 +147,7 @@ class HttpError extends Error{
  constructor(status,message,code){super(message);this.status=status;this.code=code;}
 }
 const REQUEST_TIMEOUT_MS=10_000;
-async function request(path,options={},requiresLogin=true){
+async function request(path,{signOutOnUnauthorized=true,...options}={},requiresLogin=true){
  const version=loginVersion;
  const headers=new Headers(options.headers);
  headers.set("Accept-Language","en");
@@ -150,7 +161,7 @@ async function request(path,options={},requiresLogin=true){
      return null;
    });
    if(!res.ok){
-     if(requiresLogin&&res.status===401&&version===loginVersion){
+     if(requiresLogin&&signOutOnUnauthorized&&res.status===401&&version===loginVersion){
        const interrupted=pending||employmentAttempt||statusAttempt||busy;
        signedOut();
        notice(interrupted?"Your session ended. Sign in and check history before saving again.":"Your session ended. Sign in again.",true);
@@ -219,7 +230,7 @@ async function history(){
  if(!employee)return false;
  notice("Loading history…",false,"report-notice");
  try{
-   const list=await request("/api/hr/assignments/history/"+id);
+   const list=await request("/api/hr/assignments/history/"+id,{signOutOnUnauthorized:false});
    if(version!==loginVersion||seq!==reportVersion)return false;
    $("rows").replaceChildren(...list.map(item=>{
      const row=document.createElement("tr");
@@ -311,14 +322,14 @@ async function submit(attempt){
    try{await optionsRefresh();}catch{refreshedOptions=false;}
    if(attempt.version!==loginVersion){notice(receipt+" Sign in again to view its history.");return;}
    $("history-employee").value=String(saved.employeeId);
-   const loaded=await refreshEmployeeRecords();
+   const reports=await refreshEmployeeRecords();
    if(attempt.version!==loginVersion){notice(receipt+" Sign in again to view its history.");return;}
    if(!refreshedOptions){
      notice(receipt+" Entry options could not refresh. Re-select the date or sign in again before entering another assignment.",true);
-   }else if(!loaded&&$("history-employee").value===String(saved.employeeId)){
-     notice(receipt+" History did not refresh; use Refresh history instead of saving again.");
+   }else if($("history-employee").value===String(saved.employeeId)){
+     notice(receipt+(reports.assignment?" The previous assignment remains in history.":"")+reportsReloadHint(reports));
    }else{
-     notice(receipt+" The previous assignment remains in history.");
+     notice(receipt);
    }
  }finally{busy=false;syncControls();}
 }
@@ -348,11 +359,29 @@ async function refreshFormer(){
    if(version===loginVersion&&seq===formerReadVersion)employmentNotice("Former employees could not load. Select Refresh former employees.",true);
  }finally{if(version===loginVersion&&seq===formerReadVersion)syncControls();}
 }
-async function refreshEmployeeRecords(expectedPeriodId=null){
+async function refreshEmployeeRecords(expectedPeriodId=null,onEmploymentReadback=null){
  const id=Number($("history-employee").value);
  const selected=model?.historyEmployees.find(row=>row.id===id);
- const [assignments,employment]=await Promise.all([history(),readEmployment(selected?{employeeId:id,label:selected.label+" · "+selected.code}:null,expectedPeriodId)]);
- return assignments&&employment;
+ const worker=selected?{employeeId:id,label:selected.label+" · "+selected.code}:null;
+ const [assignment,employment,timeline]=await Promise.all([
+   history(),
+   readEmployment(worker,expectedPeriodId).then(verified=>{
+     if(verified&&onEmploymentReadback)onEmploymentReadback();
+     return verified;
+   }),
+   loadTimeline(worker,1)
+ ]);
+ return {assignment,employment,timeline};
+}
+const TIMELINE_RELOAD_HINT=" The status timeline could not refresh. Select Reload status timeline instead of saving again.";
+function reportsReloadHint({assignment,employment,timeline}){
+ const missing=[];
+ if(!assignment)missing.push("assignment history");
+ if(!employment)missing.push("employment history");
+ if(!timeline)missing.push("the status timeline");
+ if(!missing.length)return "";
+ if(assignment&&employment)return TIMELINE_RELOAD_HINT;
+ return " Could not refresh "+missing.join(", ")+". Select Refresh employee records instead of saving again.";
 }
 function resetStatus(message="Choose an employee to see available actions."){
  openEmployment=null;
@@ -437,16 +466,26 @@ async function saveEmployment(attempt){
    try{await optionsRefresh();}catch{notice("Refresh entry options before saving another assignment.",true);}
    if(attempt.version!==loginVersion)return;
    $("history-employee").value=String(saved.employeeId);
-   const loaded=await refreshEmployeeRecords(saved.employmentId);
+   let hireReadbackVerified=false;
+   const reports=await refreshEmployeeRecords(saved.employmentId,()=>{
+     if(attempt.account&&attempt.version===loginVersion){
+       clearHire(attempt);
+       employmentAttempt=null;
+       hireReadbackVerified=true;
+     }
+   });
    if(attempt.version!==loginVersion){
-     if(attempt.account)notice("Your hire was recorded, but history was not verified. Sign in with the same account in this tab and re-enter the same details.",true);
+     if(attempt.account&&!hireReadbackVerified)
+       notice("Your hire was recorded, but history was not verified. Sign in with the same account in this tab and re-enter the same details.",true);
      return;
    }
-   if(attempt.account){
-     if(loaded){clearHire(attempt);employmentAttempt=null;}
-     else attempt.recovery=true;
+   if(attempt.account&&!hireReadbackVerified){
+     attempt.recovery=true;
+     employmentNotice(receipt+" Verification pending. Retry the same employment save; do not enter a new hire.",true);
+   }else{
+     const hint=reportsReloadHint(reports);
+     employmentNotice(receipt+(hint||" Employee records updated."));
    }
-   employmentNotice(receipt+(loaded?" Employee records updated.":attempt.account?" Verification pending. Retry the same employment save; do not enter a new hire.":" Refresh employee records to verify."),!loaded);
  }catch(error){
    if(attempt.version!==loginVersion){
      notice(attempt.account?
@@ -510,27 +549,38 @@ async function saveStatus(attempt){
  busy=true;syncControls();
  notice("Verifying the employment status…",false,"status-notice");
  try{
-   const saved=await request("/api/hr/employments/"+attempt.employeeId+"/status",{
-     method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":attempt.key},body:attempt.body
-   });
-   if(attempt.version!==loginVersion)return;
-   if(saved.employmentId!==attempt.employmentId||saved.status!==attempt.status||saved.leftOn!==null)
-     throw new Error("The status response did not match the selected employment period.");
+   let saved;
+   try{
+     saved=await request("/api/hr/employments/"+attempt.employeeId+"/status",{
+       method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":attempt.key},body:attempt.body
+     });
+     if(attempt.version!==loginVersion)return;
+     if(saved.employmentId!==attempt.employmentId||saved.status!==attempt.status||saved.leftOn!==null)
+       throw new Error("The status response did not match the selected employment period.");
+   }catch(error){
+     if(attempt.version!==loginVersion)return;
+     const uncertain=!(error instanceof HttpError)||error.status>=500||[408,425,429].includes(error.status);
+     statusAttempt=uncertain?attempt:null;
+     const stale=error instanceof HttpError&&error.status===409&&error.code==="employment_status_stale";
+     notice(stale?"The employment record changed. Review the refreshed status and choose again; nothing was saved.":uncertain?"Status save not confirmed. Retry the same status change or refresh the records to inspect it.":error.message,true,"status-notice");
+     if(!uncertain)await refreshEmployeeRecords();
+     return;
+   }
+
    statusAttempt=null;
    const receipt="Employment status saved: "+(saved.statusLabel??saved.status)+". The same employment period was kept.";
    notice(receipt,false,"status-notice");
    try{await optionsRefresh();}catch{notice("Refresh entry options before saving another assignment.",true);}
+   let hint="";
    if(attempt.version===loginVersion){
-     const loaded=await refreshEmployeeRecords(saved.employmentId);
-     if(attempt.version===loginVersion&&!loaded)notice(receipt+" Employee reports did not both refresh; use Refresh employee records.",true,"status-notice");
+     try{
+       hint=reportsReloadHint(await refreshEmployeeRecords(saved.employmentId));
+     }catch{
+       hint=" Employee records could not refresh. Select Refresh employee records instead of saving again.";
+     }
    }
- }catch(error){
-   if(attempt.version!==loginVersion)return;
-   const uncertain=!(error instanceof HttpError)||error.status>=500||[408,425,429].includes(error.status);
-   statusAttempt=uncertain?attempt:null;
-   const stale=error instanceof HttpError&&error.status===409&&error.code==="employment_status_stale";
-   notice(stale?"The employment record changed. Review the refreshed status and choose again; nothing was saved.":uncertain?"Status save not confirmed. Retry the same status change or refresh the records to inspect it.":error.message,true,"status-notice");
-   if(!uncertain)await refreshEmployeeRecords();
+   if(attempt.version===loginVersion)notice(receipt+hint,false,"status-notice");
+   else notice(receipt+" Sign in again to refresh the reports. Do not save the status again.");
  }finally{busy=false;syncControls();}
 }
 $("new-employment-status").onchange=syncControls;
@@ -542,5 +592,68 @@ $("status-form").onsubmit=event=>{
  void saveStatus({...openEmployment,status,version:loginVersion,key:crypto.randomUUID(),body:JSON.stringify({status,expectedEmploymentId:openEmployment.employmentId,expectedStatus:openEmployment.expectedStatus})});
 };
 $("status-retry").onclick=()=>{if(statusAttempt)void saveStatus(statusAttempt);};
+function clearTimeline(){
+ timelineVersion++;
+ timelineEmployee=null;timelinePage=1;timelineRetryPage=1;
+ $("status-history-title").textContent="Employment status timeline";
+ $("status-history-rows").replaceChildren();
+ $("status-history-table").hidden=true;
+ $("status-history-controls").hidden=true;
+ $("status-history-retry").hidden=true;
+ notice("",false,"status-history-notice");
+}
+async function loadTimeline(worker,page){
+ clearTimeline();
+ if(!worker)return false;
+ const version=loginVersion,seq=timelineVersion;
+ timelineEmployee=worker;timelineRetryPage=page;
+ $("status-history-title").textContent="Employment status timeline · "+worker.label;
+ notice("Loading status events…",false,"status-history-notice");
+ try{
+   const data=await request("/api/hr/employments/"+worker.employeeId+"/status-history?page="+page+"&pageSize=20",{signOutOnUnauthorized:false});
+   if(version!==loginVersion||seq!==timelineVersion)return false;
+   if(!Array.isArray(data?.items)||data.page!==page||data.pageSize!==20||
+      !Number.isInteger(data.total)||data.total<0)throw new Error("Invalid status history response.");
+   const rows=data.items.map(item=>{
+     const row=document.createElement("tr"), recorded=new Date(item.occurredAt);
+     if(!Number.isInteger(item.statusEventId)||!Number.isInteger(item.employmentId)||
+        !Number.isInteger(item.actorEmployeeId)||typeof item.actorEmployeeNo!=="string"||
+        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.previousStatus)||
+        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.newStatus)||
+        typeof item.previousStatusLabel!=="string"||!item.previousStatusLabel.trim()||
+        typeof item.newStatusLabel!=="string"||!item.newStatusLabel.trim()||!Number.isFinite(+recorded))
+       throw new Error("An event could not be verified.");
+     for(const value of [recorded.toISOString().slice(0,23).replace("T"," "), "#"+item.employmentId,
+       item.previousStatusLabel,item.newStatusLabel,item.actorEmployeeNo]){
+       const cell=document.createElement("td");cell.textContent=value;row.append(cell);
+     }
+     return row;
+   });
+   timelinePage=data.page;
+   $("status-history-rows").replaceChildren(...rows);
+   $("status-history-table").hidden=!rows.length;
+   $("status-history-controls").hidden=data.total<=data.pageSize;
+   $("status-history-prev").disabled=data.page<=1;
+   $("status-history-next").disabled=data.page*data.pageSize>=data.total;
+   notice(data.total===0?"No temporary employment status changes recorded."
+      :rows.length+" events on this page · "+data.total+" total.",false,"status-history-notice");
+   return true;
+ }catch{
+   if(version===loginVersion&&seq===timelineVersion){
+     $("status-history-retry").hidden=false;
+     notice("Status history could not load. Select Reload status timeline.",true,"status-history-notice");
+   }
+   return false;
+ }
+}
+$("status-history-retry").onclick=async()=>{
+ if(!timelineEmployee)return;
+ const before=$("status-notice").textContent;
+ const loaded=await loadTimeline(timelineEmployee,timelineRetryPage);
+ if(loaded&&before?.endsWith(TIMELINE_RELOAD_HINT)&&$("status-notice").textContent===before)
+   notice(before.slice(0,-TIMELINE_RELOAD_HINT.length),false,"status-notice");
+};
+$("status-history-prev").onclick=()=>{if(timelineEmployee&&timelinePage>1)void loadTimeline(timelineEmployee,timelinePage-1);};
+$("status-history-next").onclick=()=>{if(timelineEmployee&&!$("status-history-next").disabled)void loadTimeline(timelineEmployee,timelinePage+1);};
 </script>
 </html>

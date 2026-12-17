@@ -83,3 +83,20 @@ These HR/Admin API actions record employment periods. They do not provision an E
 | `GET /api/hr/employments/{employeeId}/history` | Read recorded employment periods newest first, with stable status codes and localized labels. |
 
 Both POSTs require an `Idempotency-Key`. If a response is lost, retry the same body with the same key. To verify locally, use the isolated database setup above and an HR or Admin account. On a clean sample dataset, hire an employee, confirm that a second rehire is refused for the active employee, then use a separately prepared, already-separated sample employee to demonstrate rehire and confirm both periods with GET. Do not simulate separation on the live database. The employment entry routes are separate from the assignment preview.
+
+## Temporary employment status timeline
+
+The Employee records selector shows both employment and assignment history, including employees who do not yet have assignments, plus the temporary status timeline. Putting an active employee on leave or suspension and returning them to active updates the existing period; no new period or assignment is created. Hire, rehire and separation are distinct actions.
+
+`POST /api/hr/employments/{employeeId}/status` requires the usual `Idempotency-Key` and `status`, `expectedEmploymentId` and `expectedStatus` from the selected record. A stale period or status returns 409 before updates. A successful request appends a single `hr.employment_status_event` row in the same transaction, with the authenticated employee as actor and a UTC timestamp. PostgreSQL rejects direct updates, deletions and truncation of this log. Replays do not append; existing history is not backfilled.
+
+`GET /api/hr/employments/{employeeId}/status-history?page=1&pageSize=20` is an HR/Admin-only SQL-backed list of those events, newest first. The same list drives the preview timeline and renders the employee number of the actor, not their contact details. If the outcome of a write cannot be verified, only retry the same request, or check the refreshed records before entering a new one.
+
+```mermaid
+erDiagram
+    employment ||--o{ employment_status_event : "period"
+    core_employee ||--o{ employment_status_event : "verified actor"
+```
+
+For the standalone PostgreSQL report, run `psql -v employee_id=7 -f database/reports/h2r/employment-status-timeline.sql`
+in an authorized HR database session (use only a verified synthetic ID for demos). The application UI uses its own HR/Admin-protected API.
