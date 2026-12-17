@@ -25,7 +25,8 @@ public sealed record EmploymentSaved(int EmployeeId, int EmploymentId, string Em
 public sealed record RehireChoice(int EmployeeId, string EmployeeNo, string FirstName, string LastName, DateOnly LeftOn);
 
 public sealed record EmploymentStatusEventView(int StatusEventId, int EmploymentId, string PreviousStatus,
-    string NewStatus, DateTime OccurredAt, int ActorEmployeeId, string ActorEmployeeNo);
+    string NewStatus, DateTime OccurredAt, int ActorEmployeeId, string ActorEmployeeNo,
+    string PreviousStatusLabel, string NewStatusLabel);
 
 public sealed record EmploymentPeriod(int EmploymentId, DateOnly HiredOn, DateOnly? LeftOn, string Status, string StatusLabel);
 
@@ -116,12 +117,18 @@ public sealed class EmploymentQueries(HRDbContext db, IStringLocalizerFactory lo
         if (!await db.Employees.AnyAsync(e => e.EmployeeId == employeeId, cancellationToken))
             throw new ErpException(HrErrors.EmployeeNotFound);
 
-        return await db.EmploymentStatusEvents.AsNoTracking()
+        var page = await db.EmploymentStatusEvents.AsNoTracking()
             .Where(row => row.Employment.EmployeeId == employeeId)
             .OrderByDescending(row => row.OccurredAt).ThenByDescending(row => row.StatusEventId)
-            .Select(row => new EmploymentStatusEventView(row.StatusEventId, row.EmploymentId, row.PreviousStatus,
-                row.NewStatus, row.OccurredAt, row.ActorEmployeeId, row.ActorEmployee.EmployeeNo))
+            .Select(row => new { row.StatusEventId, row.EmploymentId, row.PreviousStatus,
+                row.NewStatus, row.OccurredAt, row.ActorEmployeeId, row.ActorEmployee.EmployeeNo })
             .ToPageAsync(paging, cancellationToken);
+        var labels = localizers.Create(typeof(Messages));
+        var items = page.Items.Select(row => new EmploymentStatusEventView(row.StatusEventId, row.EmploymentId,
+            row.PreviousStatus, row.NewStatus, row.OccurredAt, row.ActorEmployeeId, row.EmployeeNo,
+            labels["hr_employment_status_" + row.PreviousStatus].Value,
+            labels["hr_employment_status_" + row.NewStatus].Value)).ToArray();
+        return new Paged<EmploymentStatusEventView>(items, page.Page, page.PageSize, page.Total);
     }
 
     public async Task<IReadOnlyList<EmploymentPeriod>> HistoryAsync(int employeeId, CancellationToken cancellationToken)

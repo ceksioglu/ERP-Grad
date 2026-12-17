@@ -681,9 +681,6 @@ function clearTimeline(){
  $("status-history-retry").hidden=true;
  notice("",false,"status-history-notice");
 }
-function statusText(code){
- return {ACTIVE:"Active",ON_LEAVE:"On leave",SUSPENDED:"Suspended"}[code]??code;
-}
 async function loadTimeline(worker,page){
  clearTimeline();
  if(!worker)return false;
@@ -701,10 +698,12 @@ async function loadTimeline(worker,page){
      if(!Number.isInteger(item.statusEventId)||!Number.isInteger(item.employmentId)||
         !Number.isInteger(item.actorEmployeeId)||typeof item.actorEmployeeNo!=="string"||
         !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.previousStatus)||
-        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.newStatus)||!Number.isFinite(+recorded))
+        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.newStatus)||
+        typeof item.previousStatusLabel!=="string"||!item.previousStatusLabel.trim()||
+        typeof item.newStatusLabel!=="string"||!item.newStatusLabel.trim()||!Number.isFinite(+recorded))
        throw new Error("An event could not be verified.");
      for(const value of [recorded.toISOString().slice(0,23).replace("T"," "), "#"+item.employmentId,
-       statusText(item.previousStatus),statusText(item.newStatus),item.actorEmployeeNo]){
+       item.previousStatusLabel,item.newStatusLabel,item.actorEmployeeNo]){
        const cell=document.createElement("td");cell.textContent=value;row.append(cell);
      }
      return row;
