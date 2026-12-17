@@ -31,6 +31,10 @@ public partial class SalesDbContext : DbContext
 
     public virtual DbSet<Shipment> Shipments { get; set; }
 
+    public virtual DbSet<ShipmentDocument> ShipmentDocuments { get; set; }
+
+    public virtual DbSet<ShipmentDocumentReassignment> ShipmentDocumentReassignments { get; set; }
+
     public virtual DbSet<StockMovement> StockMovements { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -499,6 +503,69 @@ public partial class SalesDbContext : DbContext
                 .HasForeignKey(d => new { d.MovementId, d.MovementType, d.LocationId, d.ItemId, d.Quantity })
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("shipment_matches_movement");
+        });
+
+        modelBuilder.Entity<ShipmentDocument>(entity =>
+        {
+            entity.HasKey(e => e.DocumentId).HasName("shipment_document_pkey");
+
+            entity.ToTable("shipment_document", "sales");
+
+            entity.HasIndex(e => e.ShipmentId, "shipment_document_shipment_id_key").IsUnique();
+
+            entity.Property(e => e.DocumentId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("document_id");
+            entity.Property(e => e.ActualQuantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("actual_quantity");
+            entity.Property(e => e.CompletedBy).HasColumnName("completed_by");
+            entity.Property(e => e.CompletedOn).HasColumnName("completed_on");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LocationId).HasColumnName("location_id");
+            entity.Property(e => e.OrderId).HasColumnName("order_id");
+            entity.Property(e => e.OrderLineId).HasColumnName("order_line_id");
+            entity.Property(e => e.PreparedQuantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("prepared_quantity");
+            entity.Property(e => e.ResponsibleEmployeeId).HasColumnName("responsible_employee_id");
+            entity.Property(e => e.ShipmentId).HasColumnName("shipment_id");
+
+            entity.HasOne(d => d.Shipment).WithOne(p => p.ShipmentDocument)
+                .HasForeignKey<ShipmentDocument>(d => d.ShipmentId)
+                .HasConstraintName("shipment_document_shipment_id_fkey");
+
+            entity.HasOne(d => d.SalesOrderLine).WithMany(p => p.ShipmentDocuments)
+                .HasPrincipalKey(p => new { p.OrderLineId, p.OrderId, p.ItemId })
+                .HasForeignKey(d => new { d.OrderLineId, d.OrderId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("shipment_document_order_line_id_order_id_item_id_fkey");
+        });
+
+        modelBuilder.Entity<ShipmentDocumentReassignment>(entity =>
+        {
+            entity.HasKey(e => e.ReassignmentId).HasName("shipment_document_reassignment_pkey");
+
+            entity.ToTable("shipment_document_reassignment", "sales");
+
+            entity.HasIndex(e => new { e.DocumentId, e.ReassignmentId }, "ix_shipment_document_reassignment_document");
+
+            entity.Property(e => e.ReassignmentId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("reassignment_id");
+            entity.Property(e => e.ChangedAt)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnName("changed_at");
+            entity.Property(e => e.ChangedBy).HasColumnName("changed_by");
+            entity.Property(e => e.DocumentId).HasColumnName("document_id");
+            entity.Property(e => e.NewEmployeeId).HasColumnName("new_employee_id");
+            entity.Property(e => e.PreviousEmployeeId).HasColumnName("previous_employee_id");
+
+            entity.HasOne(d => d.Document).WithMany(p => p.ShipmentDocumentReassignments)
+                .HasForeignKey(d => d.DocumentId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("shipment_document_reassignment_document_id_fkey");
         });
 
         modelBuilder.Entity<StockMovement>(entity =>
