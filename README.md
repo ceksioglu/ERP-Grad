@@ -47,7 +47,7 @@ As of 14 December 2026. The final deadline is 27 December 2026.
 | Purchase to Pay | API built, in review | [#28](https://github.com/ceksioglu/ERP-Grad/pull/28), [#40](https://github.com/ceksioglu/ERP-Grad/pull/40) |
 | Order to Cash | Orders, shipments and invoices done. Payments in review. Still to build: returns, credit notes and shipping by serial number | `cycle/o2c`, [#56](https://github.com/ceksioglu/ERP-Grad/pull/56) |
 | Hire to Retire | Assignments done. Hiring, rehiring, leave and suspension in review. Still to build: leaving the company, salaries | `cycle/h2r`, [#44](https://github.com/ceksioglu/ERP-Grad/pull/44) to [#46](https://github.com/ceksioglu/ERP-Grad/pull/46) |
-| Frontend | The shell is in review: sign-in, menu, English and Turkish, light and dark themes, the shared client and components, and work centres as the example screen. Each cycle's screens follow | `web/shell` |
+| Frontend | The shell is in review: sign-in, menu, English and Turkish, light and dark themes, the shared client and components, and work centres as the example screen. Each cycle's screens follow | [#75](https://github.com/ceksioglu/ERP-Grad/pull/75) |
 
 Each cycle is built on its own branch and moves to `main` when it's ready. Plan to Manufacture is there; the other cycles' endpoints are still on their branches. Until Sales and Purchasing arrive, a production plan's calls to them are only logged.
 
