@@ -15,15 +15,15 @@ internal static class ProductionData
 
     /// <summary>
     /// A table made of half a pack of screws and 0.1 m3 of wood (10% scrap), cut and assembled; its BOM and routing are
-    /// approved from January 2027. An approved plan makes 10 tables from 1 to 10 February 2027. Each table can have its own
-    /// serial number, or be measured in a unit that allows fractions.
+    /// approved from January 2027, or from <paramref name="bomFrom"/>. An approved plan makes 10 tables from 1 to 10 February
+    /// 2027. Each table can have its own serial number, or be measured in a unit that allows fractions.
     /// </summary>
-    public static async Task<Factory> ApprovedPlanAsync(this ErpApi api, HttpClient admin, HttpClient production, bool serializedTables = false, string tableUnit = "PIECE")
+    public static async Task<Factory> ApprovedPlanAsync(this ErpApi api, HttpClient admin, HttpClient production, bool serializedTables = false, string tableUnit = "PIECE", DateOnly? bomFrom = null)
     {
         var table = await admin.NewItemAsync(consumable: false, unit: tableUnit, serialized: serializedTables);
         var screws = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "PACK");
         var wood = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
-        var bom = await production.NewBomAsync(table.ItemId, new DateOnly(2027, 1, 1));
+        var bom = await production.NewBomAsync(table.ItemId, bomFrom ?? new DateOnly(2027, 1, 1));
         await (await production.AddLineAsync(bom.BomId, screws.ItemId, 0.5m)).ReadAsync<BomDetails>();
         await (await production.AddLineAsync(bom.BomId, wood.ItemId, 0.1m, 10)).ReadAsync<BomDetails>();
         await (await production.ApproveAsync(bom.BomId)).ReadAsync<BomDetails>();
@@ -40,6 +40,16 @@ internal static class ProductionData
     /// <summary>release, start, complete or cancel, on the given day or today.</summary>
     public static Task<HttpResponseMessage> OrderActionAsync(this HttpClient production, int orderId, string action, DateOnly? on = null) =>
         production.PostWithKeyAsync($"/api/production-orders/{orderId}/{action}", new OrderDateRequest(on));
+
+    /// <summary>Issues material to the order on the given day, by default from DEPO-ANA (location 1).</summary>
+    public static async Task<MaterialPosted> IssueAsync(this HttpClient production, int orderId, int itemId, decimal quantity, DateOnly on, int locationId = 1) =>
+        await (await production.PostWithKeyAsync($"/api/production-orders/{orderId}/material-issues", new MaterialRequest(itemId, locationId, quantity, on)))
+            .ReadAsync<MaterialPosted>();
+
+    /// <summary>Receives finished goods from the order on the given day, by default into DEPO-ANA (location 1).</summary>
+    public static async Task<ReceiptPosted> ReceiveAsync(this HttpClient production, int orderId, decimal quantity, DateOnly on, int locationId = 1) =>
+        await (await production.PostWithKeyAsync($"/api/production-orders/{orderId}/receipts", new ReceiptRequest(locationId, quantity, on, null, null)))
+            .ReadAsync<ReceiptPosted>();
 
     /// <summary>Sets the stock of an item at a location by counting it, today unless a day is given.</summary>
     public static async Task CountAsync(this HttpClient production, int locationId, int itemId, decimal quantity, DateOnly? countedOn = null) =>
