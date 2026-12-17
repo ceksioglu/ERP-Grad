@@ -1,6 +1,7 @@
 using Erp.HR.Features;
 using Erp.HR.Resources;
 using Erp.Shared.Commands;
+using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -44,6 +45,11 @@ public sealed class EmploymentsController(ICommandRunner commands, EmploymentQue
     [RequiresIdempotencyKey]
     public Task<EmploymentPeriod> ChangeStatus(int employeeId, EmploymentStatusRequest input, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new ChangeEmploymentStatus(employeeId, input), cancellationToken);
+
+    /// <summary>Lists recorded temporary employment status changes for an employee, newest first.</summary>
+    [HttpGet("{employeeId:int}/status-history")]
+    public Task<Paged<EmploymentStatusEventView>> StatusHistory(int employeeId, [FromQuery] PageRequest paging,
+        CancellationToken cancellationToken) => queries.StatusHistoryAsync(employeeId, paging, cancellationToken);
 
     /// <summary>Lists employment periods for one employee, including closed periods.</summary>
     [HttpGet("{employeeId:int}/history")]

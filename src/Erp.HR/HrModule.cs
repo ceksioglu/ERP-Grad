@@ -17,7 +17,7 @@ public sealed class HrModule : IModule
 
     public void AddServices(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddModuleDbContext<HRDbContext>(new ModuleTables(OwnedSchemas: ["hr"]));
+        services.AddModuleDbContext<HRDbContext>(new ModuleTables(OwnedSchemas: ["hr"], InsertOnly: ["hr.employment_status_event"]));
         services.AddConstraintErrors(HrErrors.Constraints);
         services.AddCommandHandlers(typeof(HrModule).Assembly);
         services.AddQueries(typeof(HrModule).Assembly);
