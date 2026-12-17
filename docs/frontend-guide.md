@@ -10,13 +10,15 @@ It works like the backend: ceksioglu builds the shared part first, then each of 
 
 | When | What |
 |---|---|
-| Mon 14 – Wed 16 Dec | ceksioglu builds the shell. Everyone else finishes their open API pull requests: a screen can only use endpoints that are on its branch. |
-| Wed 16 – Wed 23 Dec | Everyone builds their screens, the "First" ones before the "Then" ones (section 2) |
+| Wed 17 – Sat 19 Dec | ceksioglu builds the shell. Everyone else finishes their open API pull requests: a screen can only use endpoints that are on its branch. |
+| Sat 19 – Wed 23 Dec | Everyone builds their screens, the "First" ones before the "Then" ones (section 2) |
 | Sat 19 Dec | Every cycle's API is on `main` |
 | Thu 24 – Sat 26 Dec | We run the whole business through the screens together, fix what we find and delete the demo pages |
 | **Sun 27 Dec** | **Final deadline** |
 
 If you're running late, say so early and drop a "Then" screen, not a "First" one.
+
+**The rehearsal** runs the full story through the screens. In each cycle we also save one new record from the screens, then find that exact record, by its id, in the cycle's SQL report in `database/reports/`, run with psql on the same database. This shows that the screens write to the database, not just read the sample data.
 
 ## 2. Who builds what
 
@@ -27,9 +29,9 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Screen | | API |
 |---|---|---|
 | Sales orders: list, new order, lines, confirm | First | `/api/sales-orders` |
-| Ship an order | First | `/api/sales-orders/{id}/shipments` |
+| Ship an order: prepare a shipment document and complete it | First | `/api/sales-orders/{id}/shipment-documents` |
 | Customer invoices and payments | First | `/api/sales-orders/{id}/invoices`, `.../payments` |
-| Hire an employee, assign a department, position and supervisor | First | `/api/hr/employments`, `/api/hr/assignments` |
+| Hire an employee, assign a department, position and supervisor, and their assignment history: a saved assignment shows in it | First | `/api/hr/employments`, `/api/hr/assignments`, `/api/hr/assignments/history/{employeeId}` |
 | Rehire, leave, suspension and status history | Then | `/api/hr/employments/{employeeId}/…` |
 | Returns and credit notes, leaving the company, salaries | Then | Not built yet |
 
@@ -56,6 +58,7 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Items, customers, suppliers, departments, stock locations | Then | `/api/items`, `/api/customers`, … |
 | Stock counts and transfers, items to reorder | Then | `/api/stock/adjustments`, `/api/stock/transfers`, `/api/stock/below-reorder` |
 | User accounts | Then | `/api/users` |
+| Reports: late production orders, weekly production, production receipts | Then | `/api/production-orders/late`, `/api/weekly-production`, `/api/production-receipts` |
 
 Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors.
 
@@ -63,13 +66,13 @@ Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and
 
 The shell is the part every screen uses. ceksioglu builds it in one pull request to `main`:
 
-- **The app itself:** React, TypeScript and Vite, with sign-in, a menu that shows each role its own cycles, and an English/Turkish switch.
+- **The app itself:** React, TypeScript and Vite, with sign-in, a menu that shows each role its own cycles, an English/Turkish switch and a light/dark switch.
 - **The API client,** which does everything in section 6 for you. Types for every request and response are generated from the API, so a wrong field name is a build error.
 - **Shared components:** tables with paging, forms, status badges, confirmation and error messages, and formatting for money, quantities and dates.
 - **One small example screen** to copy from.
 - **Project setup:** a CI job for `web/`, owners for each folder in `.github/CODEOWNERS`, and the API serving the finished app.
 
-Libraries: React Router (pages), TanStack Query (loading and refreshing data), react-i18next (languages), Vitest and Testing Library (tests). Please don't add others on your own; ask first (section 9).
+Libraries: React Router (pages), TanStack Query (loading and refreshing data), react-i18next (languages), Vitest and Testing Library (tests). No UI component library: the shared components and CSS cover it. Please don't add others on your own; ask first (section 9).
 
 ## 4. Where your code goes
 
@@ -169,6 +172,7 @@ Always call the API through the shared client, never with `fetch`. It handles th
 - **Lists:** let the API do the paging and filtering (at most 200 rows per page). Keep the filters in the address, so a reload or a shared link shows the same list.
 - **Empty, loading and error states:** every list has all three.
 - **Texts:** no text in the code. Every text goes into both `en.json` and `tr.json`.
+- **Look:** use the shared components and the shared CSS variables, not your own colours, fonts or spacing, so every screen works in the light and the dark theme.
 
 **If the API is missing something:** a field or endpoint in your own cycle is yours to add, in a separate API pull request first. For another cycle or the foundation, ask its owner.
 
