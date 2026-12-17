@@ -100,6 +100,85 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact, Trait("Rule", "SAL-17"), Trait("Rule", "SAL-18")]
+    public async Task Twenty_parallel_returns_never_exceed_the_invoiced_line_quantity()
+    {
+        var sale = await CreateSaleAsync(5m);
+        var invoice = await BillAsync(sale, 5m);
+        var path = InvoicePath(sale, invoice);
+        var stockBefore = await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2",
+            sale.LocationId, sale.ItemId);
+
+        var responses = await Http.ParallelAsync(20, _ => client.PostWithKeyAsync(path + "/returns",
+            new CustomerReturnInput(No("CN-"), Today, "One unit returned", [new(sale.LineId, sale.LocationId, 1m)])));
+        try
+        {
+            foreach (var response in responses.Where(response => response.StatusCode != HttpStatusCode.Created))
+                await response.AssertProblemAsync(HttpStatusCode.Conflict, "sales_return_over_quantity");
+            Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+            Assert.Equal(15, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        }
+        finally
+        {
+            foreach (var response in responses)
+                response.Dispose();
+        }
+
+        Assert.Equal((0m, 600m, 0m, 5m, 5m, 5m, 5L, 5L, 0L), await StateAsync(sale, invoice));
+        Assert.Equal(5m, await api.QueryAsync<decimal>(
+            "SELECT coalesce(sum(quantity), 0) FROM sales.sales_return WHERE order_line_id=$1", sale.LineId));
+        Assert.Equal(600m, await api.QueryAsync<decimal>(
+            "SELECT coalesce(sum(subtotal_amount + tax_amount), 0) FROM sales.credit_note WHERE invoice_id=$1", invoice.InvoiceId));
+        Assert.Equal(5L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM inventory.stock_movement WHERE location_id=$1 AND item_id=$2 AND movement_type='SALE_RETURN'",
+            sale.LocationId, sale.ItemId));
+        Assert.Equal(stockBefore + 5m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2",
+            sale.LocationId, sale.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-18")]
+    public async Task Twenty_parallel_standalone_credits_never_exceed_the_invoice_total()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        var stockBefore = await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2",
+            sale.LocationId, sale.ItemId);
+        var movementsBefore = await api.QueryAsync<long>(
+            "SELECT count(*) FROM inventory.stock_movement WHERE location_id=$1 AND item_id=$2",
+            sale.LocationId, sale.ItemId);
+
+        var responses = await Http.ParallelAsync(20, _ => client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Price adjustment", 25m, 5m)));
+        try
+        {
+            foreach (var response in responses.Where(response => response.StatusCode != HttpStatusCode.Created))
+                await response.AssertProblemAsync(HttpStatusCode.Conflict, "sales_credit_over_invoice");
+            Assert.Equal(4, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+            Assert.Equal(16, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        }
+        finally
+        {
+            foreach (var response in responses)
+                response.Dispose();
+        }
+
+        Assert.Equal((0m, 120m, 0m, 3m, 1m, 0m, 4L, 0L, 0L), await StateAsync(sale, invoice));
+        Assert.Equal(120m, await api.QueryAsync<decimal>(
+            "SELECT coalesce(sum(subtotal_amount + tax_amount), 0) FROM sales.credit_note WHERE invoice_id=$1", invoice.InvoiceId));
+        Assert.Equal(movementsBefore, await api.QueryAsync<long>(
+            "SELECT count(*) FROM inventory.stock_movement WHERE location_id=$1 AND item_id=$2",
+            sale.LocationId, sale.ItemId));
+        Assert.Equal(stockBefore, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2",
+            sale.LocationId, sale.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
     [Fact, Trait("Rule", "SAL-18"), Trait("Rule", "SAL-19")]
     public async Task Standalone_credit_has_no_stock_and_parallel_refunds_never_exceed_available_amount()
     {
