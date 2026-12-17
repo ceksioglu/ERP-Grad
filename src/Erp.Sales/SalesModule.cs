@@ -1,4 +1,5 @@
 using Erp.Sales.Data;
+using Erp.Sales.Features.Orders;
 using Erp.Sales.Features.Planning;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
@@ -21,10 +22,11 @@ public sealed class SalesModule : IModule
     {
         services.AddModuleDbContext<SalesDbContext>(new ModuleTables(
             OwnedSchemas: ["sales"],
-            InsertOnly: ["sales.shipment", "sales.sales_return", "sales.customer_payment", "sales.customer_invoice_line"]));
+            InsertOnly: ["sales.shipment", "sales.sales_return", "sales.customer_payment", "sales.customer_invoice_line", "sales.shipment_document_reassignment"]));
         services.AddConstraintErrors(SalesErrors.InvoiceConstraints);
         services.AddScoped<ISalesPlanning, SalesPlanning>();
         services.AddCommandHandlers(typeof(SalesModule).Assembly);
+        services.AddScoped<ShipmentDocumentQueries>();
         services.AddQueries(typeof(SalesModule).Assembly);
     }
 }

@@ -220,10 +220,7 @@ public sealed class SalesInvoiceTests(ErpApi api) : IClassFixture<ErpApi>
 
     private async Task ShipAsync(Scenario scenario, int line, decimal quantity)
     {
-        using var response = await client.PostWithKeyAsync($"{Orders}/{scenario.OrderId}/shipments",
-            new ShipmentInput(scenario.LineIds[line], scenario.LocationId, quantity, Today));
-        _ = await response.ReadAsync<ShipmentView>();
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        await ShipmentApi.ShipAsync(client, scenario.OrderId, scenario.LineIds[line], scenario.LocationId, quantity, Today);
     }
 
     private static InvoiceInput Input(InvoiceLineInput[] lines) => new(No("INV-", 24), Today, Today.AddDays(10), lines);

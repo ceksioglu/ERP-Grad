@@ -21,5 +21,7 @@ public partial class Shipment
 
     public virtual SalesOrderLine SalesOrderLine { get; set; } = null!;
 
+    public virtual ShipmentDocument? ShipmentDocument { get; set; }
+
     public virtual StockMovement StockMovement { get; set; } = null!;
 }
