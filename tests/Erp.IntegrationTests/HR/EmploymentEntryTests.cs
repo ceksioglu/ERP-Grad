@@ -91,6 +91,7 @@ public sealed class EmploymentEntryTests(ErpApi api) : IClassFixture<ErpApi>
 
         Assert.StartsWith("E-", saved.EmployeeNo);
         Assert.Equal("ACTIVE", saved.Status);
+        Assert.Equal("Active", saved.StatusLabel);
         Assert.Equal($"/api/hr/employments/{saved.EmployeeId}/history", responses[0].Headers.Location?.AbsolutePath);
         Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM core.employee WHERE email = $1", input.Email!));
         Assert.True(await api.QueryAsync<bool>("SELECT is_active FROM core.employee WHERE employee_id = $1", saved.EmployeeId));
@@ -102,6 +103,29 @@ public sealed class EmploymentEntryTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal("Active", period.StatusLabel);
         Assert.Null(period.LeftOn);
         await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Rejects_pre_1950_hire_without_creating_employee()
+    {
+        var invalid = NewHire(new DateOnly(26, 12, 14));
+        await (await hr.PostWithKeyAsync(Path, invalid)).AssertProblemAsync(HttpStatusCode.Conflict, "hr_employment_hire_date");
+        Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM core.employee WHERE email = $1", invalid.Email!));
+        var valid = NewHire(new DateOnly(1950, 1, 1));
+        var key = Guid.NewGuid();
+        var original = await hr.PostWithKeyAsync(Path, valid, key);
+        Assert.Equal(HttpStatusCode.Created, original.StatusCode);
+        var saved = await original.ReadAsync<EmploymentSaved>();
+        Assert.Equal("ACTIVE", saved.Status);
+        Assert.Equal("Active", saved.StatusLabel);
+
+        using var turkish = api.LoginAs(ErpRoles.HR);
+        turkish.DefaultRequestHeaders.AcceptLanguage.ParseAdd("tr-TR");
+        var replay = await turkish.PostWithKeyAsync(Path, valid, key);
+        Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
+        var localized = await replay.ReadAsync<EmploymentSaved>();
+        Assert.Equal(saved with { StatusLabel = "Aktif" }, localized);
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM core.employee WHERE email = $1", valid.Email!));
     }
 
     [Fact]
