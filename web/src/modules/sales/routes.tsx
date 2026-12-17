@@ -2,6 +2,7 @@ import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
+import { ShipmentDocumentPage } from './pages/shipment-documents/ShipmentDocumentPage';
 
 /**
  * Sales (Order to Cash): gmgunel.
@@ -14,8 +15,8 @@ const sales: ModuleManifest = {
   basePath: '/sales',
   title: 'title',
   menuRoles: [Roles.Sales, Roles.Admin],
-  menu: [],
-  routes: [],
+  menu: [{ path: 'shipment-documents', label: 'shipmentDocument.title' }],
+  routes: [{ path: 'shipment-documents', element: <ShipmentDocumentPage /> }],
   texts: { en, tr },
 };
 
