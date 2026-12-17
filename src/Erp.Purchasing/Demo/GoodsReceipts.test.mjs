@@ -486,3 +486,137 @@ test('a list that fails while the page opens keeps the session and says so', asy
   assert.equal(s.node('entry').hidden, false);
   assert.match(s.node('notice').textContent, /Couldn't load the page \(Service Unavailable\).*still signed in/);
 });
+
+// Session boundaries: nothing of one account stays on the screen, in memory or in a late answer for the next one.
+
+const reportRow = {receiptId: 9, receiptNo: 'GR-9', receivedOn: '2026-12-13', orderNo: 'PO-4', orderStatusLabel: 'Approved',
+  supplierName: 'Supplier', locationCode: 'WH-1', deliveryNoteNo: 'IRS-1', lineNo: 1, itemCode: 'ITEM', acceptedQuantity: 10,
+  rejectedQuantity: 0, rejectionReason: null, stockQuantityPosted: 10, movementId: 1, billedQuantity: 0, returnedQuantity: 0, receivedBy: 'ayse'};
+
+async function signIn(s, name) {
+  s.node('username').value = name;
+  await s.node('login').fire('submit');
+}
+
+test('signing out clears the receipt details, the form and the report of the account that leaves', async () => {
+  const posts = [];
+  const server = receiptsServer(posts, () => Promise.resolve(json({receiptId: 9, receiptNo: 'GR-9', orderNo: 'PO-4', orderStatusLabel: 'Approved',
+    lines: [{itemCode: 'ITEM', acceptedQuantity: 10, rejectedQuantity: 0, movementId: 1}]})));
+  const s = screen((path, options) => path.includes('report') ? Promise.resolve(json([reportRow]))
+    : path.startsWith('/api/purchase-orders?') ? Promise.resolve(json({items: [{orderId: 4, orderNo: 'PO-4', supplierName: 'Supplier', statusLabel: 'Sent'}]}))
+    : server(path, options));
+  await signIn(s, 'ayse');
+  fillHeader(s);
+  s.node('notes').value = 'ayse notes';
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+  await s.node('receipt-form').fire('submit');
+  assert.equal(s.node('saved').hidden, false);
+  assert.equal(s.node('report-rows').children.length, 1);
+
+  await s.node('sign-out').fire('click');
+  assert.equal(s.node('saved').hidden, true);
+  assert.equal(s.node('saved').children.length, 0);
+  assert.equal(s.node('lines').children.length, 0);
+  assert.equal(s.node('order').children.length, 0);
+  assert.equal(s.node('location').children.length, 0);
+  for (const id of ['delivery-note', 'notes', 'received-on', 'report-receipt']) assert.equal(s.node(id).value, '', id);
+  assert.equal(s.node('order-info').textContent, '');
+  assert.equal(s.node('report-rows').children.length, 0);
+  assert.equal(s.node('report-table').hidden, true);
+  assert.equal(s.node('notice').textContent, '');
+  assert.equal(s.run('user'), '');
+  assert.equal(s.run('order'), null);
+  assert.equal(s.run('posted'), '');
+});
+
+test('a save answered after its account signed out never reaches the next account, and stays scoped to its owner', async () => {
+  const posts = [];
+  let answerAyse;
+  const storage = new Map();
+  const s = screen(receiptsServer(posts, () => new Promise(resolve => { answerAyse = resolve; })), storage);
+  await signIn(s, 'ayse');
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+  const saving = s.node('receipt-form').fire('submit');
+  await new Promise(r => setImmediate(r));
+  assert.ok(storage.has('erp.purchasing.goods-receipt.pending:ayse'));
+
+  await s.node('sign-out').fire('click');
+  assert.equal(s.run('saving'), false);
+  assert.equal(s.run('pending'), null);
+  await signIn(s, 'mehmet');
+  assert.equal(s.node('retry').hidden, true);
+  assert.equal(s.node('delivery-note').disabled, false);
+
+  answerAyse(failed(503, 'Service Unavailable')); // ayse's save answers now, in mehmet's session
+  await saving;
+  assert.equal(s.node('retry').hidden, true);
+  assert.equal(s.node('delivery-note').disabled, false);
+  assert.doesNotMatch(s.node('notice').textContent, /may or may not be posted|unconfirmed/);
+  assert.equal(s.run('pending'), null);
+  assert.equal(storage.has('erp.purchasing.goods-receipt.pending:mehmet'), false);
+  assert.ok(storage.has('erp.purchasing.goods-receipt.pending:ayse')); // still ayse's to retry
+
+  await s.node('retry').fire('click'); // mehmet cannot send it, even with the button forced
+  assert.equal(posts.length, 1);
+
+  s.run('signOut()');
+  await signIn(s, 'ayse');
+  assert.equal(s.node('retry').hidden, false);
+  await s.node('retry').fire('click');
+  assert.equal(posts.length, 2);
+  assert.deepEqual([posts[1].key, posts[1].body, posts[1].auth], [posts[0].key, posts[0].body, 'Bearer token:ayse']);
+  assert.equal(storage.has('erp.purchasing.goods-receipt.pending:ayse'), false);
+});
+
+test('a posted receipt answered after sign-out shows nothing to the next account', async () => {
+  const posts = [];
+  let answerAyse;
+  const s = screen(receiptsServer(posts, () => new Promise(resolve => { answerAyse = resolve; })));
+  await signIn(s, 'ayse');
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+  const saving = s.node('receipt-form').fire('submit');
+  await new Promise(r => setImmediate(r));
+  await s.node('sign-out').fire('click');
+  await signIn(s, 'mehmet');
+
+  answerAyse(json({receiptId: 9, receiptNo: 'GR-9', orderNo: 'PO-4', orderStatusLabel: 'Approved', lines: []}));
+  await saving;
+  assert.equal(s.node('saved').hidden, true);
+  assert.doesNotMatch(s.node('notice').textContent, /GR-9/);
+  assert.equal(s.node('refresh').hidden, true);
+  assert.equal(s.run('highlight'), null);
+});
+
+test('late order lines and a late 401 from the previous session neither fill nor sign out the next one', async () => {
+  const late = {};
+  let holdAyse = false;
+  const s = screen((path, options) => {
+    const who = whoHas(options.headers.get('Authorization'));
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: `token:${JSON.parse(options.body).userName}`}));
+    if (path === '/api/auth/me') return Promise.resolve(json({userName: who}));
+    if (holdAyse && who === 'ayse' && path === '/api/purchase-orders/4') return new Promise(resolve => { late.lines = resolve; });
+    if (holdAyse && who === 'ayse' && path.includes('report')) return new Promise(resolve => { late.report = resolve; });
+    return Promise.resolve(json(path.includes('report') ? [] : {items: []}));
+  });
+  await signIn(s, 'ayse');
+  holdAyse = true;
+  s.node('order').value = '4';
+  const loading = s.node('order').fire('change');
+  const reporting = s.node('run-report').fire('click');
+  await s.node('sign-out').fire('click');
+  await signIn(s, 'mehmet');
+
+  late.lines(json(orderWith(4, 'AYSE-ITEM')));
+  late.report(failed(401, 'Unauthorized'));
+  await loading; await reporting;
+  assert.equal(s.node('lines').children.length, 0);
+  assert.equal(s.run('order'), null);
+  assert.equal(s.node('entry').hidden, false); // mehmet is still signed in
+  assert.equal(s.run('token'), 'token:mehmet');
+  assert.doesNotMatch(s.node('report-notice').textContent, /Unauthorized/);
+});

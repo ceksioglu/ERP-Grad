@@ -108,6 +108,8 @@ let loadingOrder = false;  // the chosen order's lines are still loading
 let saving = false;        // a receipt is being posted
 let reportVersion = 0;     // bumped on every report run: answers and errors for an older run are ignored
 let posted = "";           // the confirmation of the last receipt posted
+let session = 0;           // bumped on every sign-in and sign-out: an answer that comes back for an earlier session is
+                           // dropped, so it can never fill the screen of whoever is signed in now
 
 // The local date, not UTC: from midnight to 03:00 in Turkey the UTC date is still yesterday.
 const today = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -115,7 +117,11 @@ const fmt = n => Number(n).toLocaleString("en-US", {maximumFractionDigits: 3});
 const cell = (text, cls) => { const td = document.createElement("td"); td.textContent = text ?? ""; if (cls) td.className = cls; return td; };
 function say(el, text, error = false) { el.textContent = text; el.dataset.error = String(error); }
 
+// An answer, or an error, for a request sent in an earlier session. Callers drop it without touching the screen.
+const stale = () => Object.assign(new Error("Signed out"), {status: 0, signedOut: true, stale: true});
+
 async function api(path, options = {}) {
+  const mine = session;
   const headers = new Headers(options.headers || {});
   headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
@@ -130,7 +136,8 @@ async function api(path, options = {}) {
   let res, data;
   try {
     try { res = await Promise.race([fetch(path, {...options, headers, cache: "no-store", signal: abort.signal}), timedOut]); }
-    catch (err) { throw err.status === 0 ? err : lost(err); }
+    catch (err) { if (mine !== session) throw stale(); throw err.status === 0 ? err : lost(err); }
+    if (mine !== session) throw stale();
     if (res.status === 401 && token) {
       signOut(saving || pending ? "Your session ended before the receipt was confirmed. Sign in again, then Retry sends the same receipt with the same key."
         : "Your session ended. Sign in again.");
@@ -141,7 +148,9 @@ async function api(path, options = {}) {
       if (abort.signal.aborted) throw lost(new Error("aborted"));
       return null;
     }), timedOut]);
-  } finally { clearTimeout(timer); }
+  } catch (err) { throw mine !== session ? stale() : err; }
+  finally { clearTimeout(timer); }
+  if (mine !== session) throw stale();
   if (!res.ok) {
     const error = new Error(data?.title || data?.detail || `Request failed (${res.status})`);
     error.status = res.status; error.code = data?.code; throw error;
@@ -154,20 +163,37 @@ function show(signedIn) {
 }
 
 function signOut(message) {
-  // An unconfirmed receipt stays stored, for the same user's next sign-in; it is not shown to anyone else.
-  token = null; sessionStorage.removeItem("erp.purchasing.token"); order = null;
+  // An unconfirmed receipt stays stored under its own user, for that user's next sign-in; nothing of this account
+  // stays on the screen or in memory for whoever signs in next.
+  session++;
+  token = null; sessionStorage.removeItem("erp.purchasing.token");
+  user = ""; pending = null; saving = false;
+  clearScreen();
   show(false); say($("notice"), ""); if (message) alertLogin(message);
+  update();
+}
+
+// Everything the last account saw or typed: the chosen order and its lines, the form, the posted receipt and the report.
+function clearScreen() {
+  orderVersion++; reportVersion++; loadingOrder = false; order = null; posted = ""; highlight = null;
+  for (const id of ["order", "location"]) { $(id).replaceChildren(); $(id).value = ""; }
+  for (const id of ["delivery-note", "received-on", "notes", "report-receipt", "report-from", "report-to"]) $(id).value = "";
+  $("received-on").min = ""; $("received-on").max = "";
+  $("order-info").textContent = ""; $("lines").replaceChildren(); $("lines-table").hidden = true;
+  $("saved").hidden = true; $("saved").replaceChildren(); $("refresh").hidden = true;
+  $("report-rows").replaceChildren(); $("report-table").hidden = true; $("psql").textContent = ""; say($("report-notice"), "");
 }
 function alertLogin(message) { const p = $("login-panel").querySelector("p"); p.textContent = message; p.dataset.error = "true"; }
 
 $("login").addEventListener("submit", async e => {
   e.preventDefault();
   $("sign-in").disabled = true;
+  session++; // a new sign-in: answers still on their way for the previous one are dropped
   try {
     const result = await api("/api/auth/login", {method: "POST", body: JSON.stringify({userName: $("username").value, password: $("password").value})});
     token = result.accessToken; sessionStorage.setItem("erp.purchasing.token", token);
     await start();
-  } catch (err) { alertLogin(err.message); }
+  } catch (err) { if (!err.stale) alertLogin(err.message); }
   finally { $("sign-in").disabled = false; }
 });
 $("sign-out").addEventListener("click", () => signOut());
@@ -175,6 +201,7 @@ $("sign-out").addEventListener("click", () => signOut());
 async function start() {
   // The account comes from the token itself, so a sign-in on another Purchasing screen (which shares the token)
   // can never hand this account someone else's unconfirmed receipt.
+  const mine = session;
   const me = await api("/api/auth/me");
   user = String(me?.userName ?? "").trim().toLowerCase();
   const kept = restoredPending() ?? (pending && (pending.user ?? "") === user ? pending : null);
@@ -182,6 +209,7 @@ async function start() {
   show(true);
   $("received-on").value = today(); $("received-on").max = today();
   await Promise.all([loadOrders(pending?.orderId), loadLocations(), runReport()]);
+  if (mine !== session) return; // signed out while the page loaded
   if (pending && !saving) {
     fillForm(pending.body);
     say($("notice"), `The receipt below is still unconfirmed: ${describe(pending.body)}. Retry sends exactly this, with the same key, so it's posted only once.`, true);
@@ -279,7 +307,7 @@ function update() {
   $("retry").hidden = saving || pending === null;
 }
 for (const id of ["location", "delivery-note", "received-on", "notes"]) $(id).addEventListener("input", update);
-$("order").addEventListener("change", () => loadOrder().catch(err => say($("notice"), err.message, true)));
+$("order").addEventListener("change", () => loadOrder().catch(err => { if (!err.stale) say($("notice"), err.message, true); }));
 
 $("receipt-form").addEventListener("submit", async e => {
   e.preventDefault();
@@ -291,7 +319,8 @@ $("receipt-form").addEventListener("submit", async e => {
   // One key per receipt: a retry after a lost answer sends the same key, so the API posts the receipt only once.
   await post({orderId: order.orderId, body, key: crypto.randomUUID(), user});
 });
-$("retry").addEventListener("click", () => pending && !saving && post(pending));
+// Retry only ever sends the signed-in user's own receipt.
+$("retry").addEventListener("click", () => pending && !saving && (pending.user ?? "") === user && post(pending));
 $("refresh").addEventListener("click", () => refreshAfterSave(Number($("order").value) || undefined));
 
 // Answers that don't say whether the receipt was posted: no answer at all, a timeout, or any server error (5xx).
@@ -299,6 +328,7 @@ $("refresh").addEventListener("click", () => refreshAfterSave(Number($("order").
 const uncertain = err => !err.status || err.status === 408 || err.status >= 500;
 
 async function post(attempt) {
+  const mine = session;
   saving = true; $("saved").hidden = true;
   keepPending(attempt); // stored before it is sent: a reload during the save still has it
   update();
@@ -319,6 +349,9 @@ async function post(attempt) {
     highlight = receipt.receiptId;
     $("report-receipt").value = receipt.receiptId; $("report-from").value = ""; $("report-to").value = "";
   } catch (err) {
+    // Signed out meanwhile: the screen belongs to the next session now. The receipt stays stored under its own
+    // user, and that user's Retry sends it with the same key, so the API posts it (or replays it) once.
+    if (err.stale || mine !== session) return;
     saving = false;
     if (err.signedOut) {
       // refused before it ran: it stays stored, so after signing in again Retry sends the same receipt
@@ -335,13 +368,16 @@ async function post(attempt) {
 // After a posted receipt: reload the orders and the report. If that fails, the receipt stays confirmed on screen
 // and Refresh tries again; it never posts anything.
 async function refreshAfterSave(orderId) {
+  const mine = session;
   $("refresh").hidden = true;
   try {
     await loadOrders(orderId);
     const reported = await runReport();
+    if (mine !== session) return; // signed out meanwhile: nothing of this receipt goes on the next account's screen
     if (!reported) throw new Error("the report didn't run");
     say($("notice"), posted);
   } catch (err) {
+    if (err.stale || mine !== session) return;
     $("refresh").hidden = false;
     say($("notice"), `${posted} Couldn't refresh the orders or the report (${err.message}). Refresh tries again without posting anything.`, true);
   }
