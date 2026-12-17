@@ -11,7 +11,7 @@
   <data name="hr_assignment_supervisor_date" xml:space="preserve"><value>Başlangıç tarihinde geçerli ataması olan bir yönetici seçin.</value></data>
   <data name="hr_assignment_supervisor_cycle" xml:space="preserve"><value>Çalışan kendisinin doğrudan veya dolaylı yöneticisi olamaz.</value></data>
   <data name="hr_assignment_supervisor_period_in_use" xml:space="preserve"><value>Bu transfer, bağlı bir atamanın başlangıcından önce yönetici atamasını sonlandırır. Daha ileri bir başlangıç tarihi seçin.</value></data>
-  <data name="hr_employment_hire_date" xml:space="preserve"><value>İşe giriş tarihi zorunludur ve ileri bir tarih olamaz.</value></data>
+  <data name="hr_employment_hire_date" xml:space="preserve"><value>İşe giriş tarihi zorunludur ve 1 Ocak 1950 ile bugün arasında olmalıdır.</value></data>
   <data name="hr_employment_not_separated" xml:space="preserve"><value>Yeniden işe alım yalnızca işten ayrılmış veya emekli olmuş çalışanlar için yapılabilir.</value></data>
   <data name="hr_employment_rehire_date" xml:space="preserve"><value>Yeniden işe giriş tarihi önceki çalışma döneminin son gününden sonra olmalıdır.</value></data>
   <data name="hr_employment_status_ACTIVE" xml:space="preserve"><value>Aktif</value></data>
