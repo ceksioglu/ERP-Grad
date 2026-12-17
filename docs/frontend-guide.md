@@ -123,11 +123,11 @@ dotnet run --project src/Erp.Api     # the API, with the database from the READM
 ```
 cd web
 npm install                          # the first time, and after pulling changes
-npm run api:types                    # when the API's endpoints have changed; the API must be running
+npm run api:types                    # when the API's endpoints have changed; it builds and starts the API itself
 npm run dev                          # then open http://localhost:5173
 ```
 
-**3. Build the screen** by copying the example screen: first the list, then the details, then the actions. Follow the rules in section 6.
+**3. Build the screen** by copying the example screen (`web/src/modules/manufacturing/pages/work-centers/`): first the list, then the details, then the actions. Follow the rules in section 6. [web/README.md](../web/README.md) lists the shared parts.
 
 **4. Check it yourself:**
 
