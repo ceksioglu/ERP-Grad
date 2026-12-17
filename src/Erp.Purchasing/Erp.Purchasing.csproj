@@ -11,5 +11,7 @@
     <EmbeddedResource Include="..\..\database\reports\p2p\goods-receipts.sql" LogicalName="Erp.Purchasing.Reports.goods-receipts.sql" />
     <!-- The goods receipt screen, served in Development at /purchasing/goods-receipts. -->
     <EmbeddedResource Include="Demo/GoodsReceipts.html" LogicalName="Erp.Purchasing.Demo.GoodsReceipts.html" />
+    <!-- The goods receipt report screen, served in Development at /purchasing/goods-receipts/report. -->
+    <EmbeddedResource Include="Demo/GoodsReceiptReport.html" LogicalName="Erp.Purchasing.Demo.GoodsReceiptReport.html" />
   </ItemGroup>
 </Project>
