@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type { ClientPathsWithMethod, FetchResponse, MaybeOptionalInit } from 'openapi-fetch';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, withTimeout } from './client';
 import type { paths } from './generated/schema';
 import { writesWithoutKey } from './generated/no-key';
@@ -121,6 +121,13 @@ export function useSave<Data = unknown>({ id, refresh = [], onSaved }: SaveOptio
   const userId = user?.userId ?? 0;
   const queryClient = useQueryClient();
   const sending = useRef(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const [state, setState] = useState<State>(() => {
     const pending = pendingSaves.read(userId, id);
     return { status: pending ? 'pending' : 'idle', problem: null, pending };
@@ -145,6 +152,13 @@ export function useSave<Data = unknown>({ id, refresh = [], onSaved }: SaveOptio
       setState({ status: 'saving', problem: null, pending });
       const outcome = await send(pending);
       sending.current = false;
+
+      if (!shown.current) {
+        // The form is gone: the user left the page, signed out, or someone else signed in. A late answer only settles
+        // what is kept for its own user, and never runs onSaved, which could take the next user somewhere.
+        if (outcome.kind === 'saved' || outcome.kind === 'refused') pendingSaves.remove(userId, id);
+        return;
+      }
 
       if (outcome.kind === 'unknown' || outcome.kind === 'sessionEnded') {
         // Kept for Retry. When the session ended, the app goes to sign-in, and Retry is back after it.

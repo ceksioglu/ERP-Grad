@@ -134,6 +134,28 @@ describe('no clear answer: it may or may not be saved', () => {
   });
 });
 
+describe('an answer after the form is gone', () => {
+  it('runs nothing for the next user, and keeps nothing for retry', async () => {
+    let answer!: (reply: Response) => void;
+    fakeApi({ [`POST ${path}`]: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const onSaved = vi.fn();
+    const wrapper = providers(signedIn(testUser([Roles.Production])));
+    const hook = renderHook(() => useSave({ id: 'test.retire', onSaved }), { wrapper });
+
+    let saving!: Promise<void>;
+    act(() => {
+      saving = hook.result.current.save(retire);
+    });
+    hook.unmount(); // signed out, someone else signed in, or the page was left
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function')); // the request has arrived
+    answer(json(200, retired));
+    await saving;
+
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('erp.pending.'))).toEqual([]);
+  });
+});
+
 describe('a refusal: nothing was saved', () => {
   it("unlocks the form and shows the API's message", async () => {
     const { hook } = await saveWith(problem(409, 'work_center_in_use', 'A routing still uses this work centre.'));

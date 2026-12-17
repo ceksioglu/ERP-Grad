@@ -24,6 +24,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(
     (reason: SignOutReason = 'signedOut') => {
       sessionStore.clear();
+      // Drop every answer, and stop the reads still on their way, so nothing of this user reaches the next one.
+      void queryClient.cancelQueries();
       queryClient.clear();
       setState({ status: 'signedOut', user: null, reason });
     },

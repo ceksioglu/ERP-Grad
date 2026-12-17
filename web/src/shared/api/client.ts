@@ -17,7 +17,11 @@ const signInAndLanguage: Middleware = {
     return request;
   },
   onResponse({ request, response }) {
-    if (response.status === 401 && request.headers.has('Authorization')) {
+    // Only a refusal of the current sign-in ends the session: a late 401 for a request the previous user sent must
+    // not sign out whoever has signed in since.
+    const sent = request.headers.get('Authorization');
+    const token = sessionStore.token();
+    if (response.status === 401 && sent && (token === null || sent === `Bearer ${token}`)) {
       sessionStore.end();
     }
     return response;
