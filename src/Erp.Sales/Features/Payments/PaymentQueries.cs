@@ -39,10 +39,10 @@ public sealed class PaymentQueries(SalesDbContext db, ICurrentUser user)
             .Where(row => row.PaymentId == paymentId && row.InvoiceId == invoiceId
                 && row.Invoice.OrderId == orderId && row.PaymentType == "PAYMENT")
             .Select(row => new PaymentView(row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn,
-                row.Amount, row.Invoice.Order.CurrencyCode))
+                row.Amount, row.Invoice.Order.CurrencyCode, row.ReversesPaymentId))
             .SingleOrDefaultAsync(ct) ?? throw new ErpException(SalesErrors.PaymentNotFound);
     }
 
     internal static PaymentView ToView(CustomerPayment row, string currency) =>
-        new(row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn, row.Amount, currency);
+        new(row.PaymentId, row.PaymentNo, row.InvoiceId, row.PaidOn, row.Amount, currency, row.ReversesPaymentId);
 }
