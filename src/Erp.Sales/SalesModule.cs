@@ -21,7 +21,7 @@ public sealed class SalesModule : IModule
     {
         services.AddModuleDbContext<SalesDbContext>(new ModuleTables(
             OwnedSchemas: ["sales"],
-            InsertOnly: ["sales.shipment", "sales.sales_return", "sales.customer_payment", "sales.customer_invoice_line"]));
+            InsertOnly: ["sales.shipment", "sales.sales_return", "sales.credit_note", "sales.customer_payment", "sales.customer_invoice_line"]));
         services.AddConstraintErrors(SalesErrors.InvoiceConstraints);
         services.AddScoped<ISalesPlanning, SalesPlanning>();
         services.AddCommandHandlers(typeof(SalesModule).Assembly);

@@ -49,7 +49,7 @@ shipment quantities posted on or before the issue date and not already
 billed can be used. Partial shipments can be invoiced in stages, consuming
 the earliest eligible quantities first. A repeated request uses the saved
 receipt; other requests re-check remaining quantity under the order lock.
-Serialized and returned shipments are excluded from invoicing. Credit notes are not in this scope.
+Serialized shipments are excluded from invoicing. Returned billed units remain consumed by the original invoice; credit does not make them billable again.
 
 Signed-in users can list an order's invoices with
 `GET /api/sales-orders/{orderId}/invoices` (newest ID first, with the same pagination as orders)
@@ -66,4 +66,37 @@ remaining balance are refused, and retrying the same request returns its origina
 Signed-in users can use `GET` on the same collection to read paginated payment history,
 newest ID first, with `paymentType` and its localized `paymentTypeLabel`. The Location returned
 by a successful POST opens the individual receipt at `GET .../payments/{paymentId}`.
-Payment reversals, refunds, returns and credit notes are separate follow-up work.
+Payment reversals for mistaken receipts are separate from refunds on credits.
+
+### Returns, credit notes and recorded refunds (SAL-17–19)
+
+All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base path
+`/api/sales-orders/{orderId}/invoices/{invoiceId}`:
+
+- `POST /returns` takes `creditNoteNo`, `returnedOn`, `reason`, and distinct return
+  `lines` (`orderLineId`, `locationId`, `quantity`). It creates the stock returns
+  and their same-invoice credit together. The invoice's original unit price and VAT
+  determine the credit; cumulative rounding prevents a series of partial returns
+  crediting more than was billed. Quantities must fit both the invoice line and the
+  order line's available shipped quantity. Non-serialized items only. A prior
+  standalone credit is not allocated to particular items: if it leaves insufficient
+  subtotal or tax for the new return credit, the entire return is refused.
+- `POST /credit-notes` takes `creditNoteNo`, `issuedOn`, `reason`, `subtotalAmount`
+  and `taxAmount`. This is an independent price/amount correction with no inventory posting.
+  Remaining subtotal, tax and invoice total limit the credit. Read either kind of
+  credit and its linked stock rows at the returned Location.
+- `POST /refunds` takes `paymentNo`, `paidOn`, and `amount`. Record only money
+  already given back; the ERP never transfers funds. The maximum is the positive
+  remainder of paid plus credited minus total minus already refunded. The date
+  cannot precede ledger entries supporting the refund. Signed-in users can read
+  its Location or see the REFUND line in the payment history.
+
+Before billing, `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`
+takes `reason` and reverses the entire original movement (not merely part of it).
+The original shipment remains in the audit trail and its quantity stops counting
+as shipped. This endpoint does not guess shipment-to-invoice allocation: if the
+sales line has any billing or return history, use the applicable post-invoice flow
+or leave the ambiguous partial reversal for a separate workflow.
+
+Invoice cancellation/replacement, credit reversals, and serialized returns are not
+added by these endpoints.

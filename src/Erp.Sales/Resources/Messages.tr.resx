@@ -55,7 +55,7 @@
   <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Geçerli bir fatura numarası ve miktarı en fazla üç ondalık basamaklı, birbirinden farklı sipariş satırları girin.</value></data>
   <data name="sales_invoice_date" xml:space="preserve"><value>Fatura siparişten veya faturalandırılan sevkiyattan önce kesilemez; vade fatura tarihinden önce olamaz.</value></data>
   <data name="sales_invoice_order_not_confirmed" xml:space="preserve"><value>Yalnızca onaylı siparişler faturalandırılabilir.</value></data>
-  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>Bu fatura akışı seri numaralı veya iade edilmiş sevkiyatları desteklemiyor.</value></data>
+  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>Bu fatura akışı seri numaralı sevkiyatları veya geçerli bir faturaya bağlı olmayan iadeleri desteklemiyor.</value></data>
   <data name="sales_invoice_over_shipped" xml:space="preserve"><value>Fatura henüz faturalandırılmamış sevk miktarını aşıyor.</value></data>
   <data name="sales_invoice_no_taken" xml:space="preserve"><value>Bu fatura numarası zaten kullanılıyor.</value></data>
   <data name="sales_payment_not_found" xml:space="preserve"><value>Ödeme bu faturaya ait değil.</value></data>
@@ -65,4 +65,14 @@
   <data name="sales_payment_over_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcunu aşıyor.</value></data>
   <data name="sales_payment_no_taken" xml:space="preserve"><value>Bu ödeme numarası zaten kullanılıyor.</value></data>
   <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>Bu tahsilat ters kayıtla düzeltilemez.</value></data>
+  <data name="sales_adjustment_invalid" xml:space="preserve"><value>Düzeltme numarası, tarih, gerekçe, tutar veya iade satırları geçersiz.</value></data>
+  <data name="sales_adjustment_date" xml:space="preserve"><value>Düzeltme, faturadan veya dayandığı kayıtların tarihinden önce olamaz.</value></data>
+  <data name="sales_return_line_not_billed" xml:space="preserve"><value>Seçilen satış satırı bu faturada yer almıyor.</value></data>
+  <data name="sales_return_over_quantity" xml:space="preserve"><value>İade, kalan sevk veya faturalanmış miktarı aşıyor.</value></data>
+  <data name="sales_credit_over_invoice" xml:space="preserve"><value>Alacak notu, faturada kalan tutarı veya vergiyi aşıyor.</value></data>
+  <data name="sales_credit_not_found" xml:space="preserve"><value>Bu faturaya ait alacak notu bulunamadı.</value></data>
+  <data name="sales_credit_no_taken" xml:space="preserve"><value>Bu alacak notu numarası zaten kullanılıyor.</value></data>
+  <data name="sales_refund_overpaid" xml:space="preserve"><value>Geri ödeme, müşterinin kalan fazla ödemesini aşıyor.</value></data>
+  <data name="sales_shipment_not_found" xml:space="preserve"><value>Bu siparişe ait sevkiyat bulunamadı.</value></data>
+  <data name="sales_shipment_already_billed" xml:space="preserve"><value>Faturalanmış veya daha önce iade edilmiş satış satırının sevki bu yöntemle ters kaydedilemez.</value></data>
 </root>
