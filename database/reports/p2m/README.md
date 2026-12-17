@@ -12,7 +12,7 @@ Run them against the same database as the API, with psql 16 or later (for `\bind
 
 Each file's header says what every column and variable means. A few things to know:
 
-- **Late orders:** finished means made and received into stock, not delivered to the customer. Days late count to today for an overdue order, and to the day it was completed for one finished late. `today` empty means the database's `current_date`; the API passes its own date. `kind` is `OVERDUE` or `FINISHED_LATE`; any other value stops the report. Cancelled orders are left out.
+- **Late orders:** finished means made and received into stock, not delivered to the customer. Days late count to today for an overdue order, and to the day it was completed for one finished late. `today` empty means the database's `current_date`, but the API passes its own date, which can be another day: to compare psql with the API, pass the API's date as `today` and the same filters, against the same database. `kind` is `OVERDUE` or `FINISHED_LATE`; any other value stops the report. Cancelled orders are left out.
 - **Weekly production:** an order counts as planned in the week its planned finish falls in, and a receipt as received in the week it's dated, whichever week its order was planned for. An item with only one of the two still gets a row. `week_start` must be a Monday; any other day stops the report.
 - **Receipts:** each receipt counts its order's receipts up to itself before the filters, so a range of days leaves earlier receipts out of the list, not out of the count.
 

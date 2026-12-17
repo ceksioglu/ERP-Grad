@@ -10,9 +10,10 @@
 -- current_date). kind is OVERDUE or FINISHED_LATE. item_id is an item, responsible_id the responsible employee.
 -- from and to are days (YYYY-MM-DD) that the planned finish falls between.
 --
--- GET /api/production-orders/late runs this same file, with today from the API's clock, so the API and psql can't
--- disagree. Everything before the \bind line is the query. The API pages it in the order of row_no and adds the labels
--- in the caller's language.
+-- GET /api/production-orders/late runs this same file, with today from the API's clock. Left empty here, today is the
+-- database's date instead, which can be another day: to compare psql with the API, pass the API's date as today and the
+-- same filters, against the same database. Everything before the \bind line is the query. The API pages it in the order
+-- of row_no and adds the labels in the caller's language.
 WITH settings AS (
     SELECT coalesce(nullif($1, '')::date, current_date) AS today,
            -- Any other kind stops the report, instead of quietly listing nothing.
