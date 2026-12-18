@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, read } from './client';
-import { pendingSaves } from './pending';
 import { ApiError, noAnswer, toProblem, type Problem } from './problems';
 import { SessionContext, type SessionValue, type SignOutReason } from './session';
 import { sessionStore } from './session-store';
@@ -11,7 +10,7 @@ type State = Pick<SessionValue, 'status' | 'user' | 'reason'>;
 /**
  * Who is signed in. Signing out, or the API refusing the token, clears every cached answer, so the next user never
  * sees the last one's data; the app remounts its screens for each user. A save that got no clear answer stays for
- * its own user only (pending.ts).
+ * its own user only, also while someone else is signed in (pending.ts).
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -36,7 +35,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const loadUser = useCallback(async () => {
     try {
       const user = await read((signal) => api.GET('/api/auth/me', { signal }));
-      pendingSaves.dropOtherUsers(user.userId);
       setState({ status: 'signedIn', user, reason: null });
     } catch (error) {
       const status = error instanceof ApiError ? error.problem.status : 0;

@@ -122,6 +122,30 @@ describe('no clear answer: it may or may not be saved', () => {
     expect(otherUser.result.current.pending).toBeNull();
   });
 
+  it('waits for its own user while another account signs in and saves, then Retry sends the same key', async () => {
+    const server = fakeApi({ [`POST ${path}`]: ['no answer', json(200, retired), json(200, retired)] });
+    const first = renderSave(7);
+    await act(() => first.result.current.save(retire));
+    first.unmount(); // user 7 signs out, and user 8 signs in on the same tab
+
+    const other = renderSave(8);
+    expect(other.result.current.status).toBe('idle');
+    await act(() => other.result.current.save(retire));
+    expect(other.result.current.status).toBe('saved');
+    other.unmount(); // user 8 signs out, and user 7 is back
+
+    const back = renderSave(7);
+    expect(back.result.current.status).toBe('pending');
+    expect(back.result.current.pending).toEqual(retire);
+    await act(() => back.result.current.retry());
+
+    const [lost, others, again] = server.writes();
+    expect(others!.headers.get('Idempotency-Key')).not.toBe(lost!.headers.get('Idempotency-Key'));
+    expect(again!.headers.get('Idempotency-Key')).toBe(lost!.headers.get('Idempotency-Key'));
+    expect(again!.body).toEqual(lost!.body);
+    expect(back.result.current.status).toBe('saved');
+  });
+
   it('stays for Retry when the session ends during the save', async () => {
     const ended = vi.fn();
     const stop = sessionStore.onEnd(ended);

@@ -25,8 +25,10 @@ function storageKey(userId: number, saveId: string): string {
 }
 
 /**
- * Pending saves, in sessionStorage: they survive a reload and an expired session, but only their own user ever sees
- * them; signing in as someone else drops them.
+ * Pending saves, in sessionStorage under their user's id: they survive a reload, an expired session and another
+ * account signing in on the same tab, and only their own user ever sees them, with Retry once they're back. Sending
+ * one again later is safe: the API keeps every key, and answers a repeated key with what it saved the first time.
+ * They go when the tab is closed.
  */
 export const pendingSaves = {
   read(userId: number, saveId: string): PendingSave | null {
@@ -44,13 +46,6 @@ export const pendingSaves = {
 
   remove(userId: number, saveId: string): void {
     sessionStorage.removeItem(storageKey(userId, saveId));
-  },
-
-  dropOtherUsers(userId: number): void {
-    const own = `${prefix}${userId}.`;
-    for (const key of Object.keys(sessionStorage)) {
-      if (key.startsWith(prefix) && !key.startsWith(own)) sessionStorage.removeItem(key);
-    }
   },
 };
 

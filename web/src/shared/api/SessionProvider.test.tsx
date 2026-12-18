@@ -87,7 +87,7 @@ describe('the session', () => {
     expect(sessionStore.read()).toBeNull();
   });
 
-  it('drops the pending saves of other users when someone signs in', async () => {
+  it("keeps another user's pending saves, for them, when someone else signs in and out", async () => {
     const pending = { key: 'k', request: { method: 'post' as const, path: '/api/x' }, startedAt: '' };
     pendingSaves.write(7, 'a', pending);
     pendingSaves.write(8, 'b', pending);
@@ -100,9 +100,10 @@ describe('the session', () => {
     await act(async () => {
       await result.current.signIn('production', 'secret');
     });
+    act(() => result.current.signOut());
 
-    expect(pendingSaves.read(7, 'a')).not.toBeNull();
-    expect(pendingSaves.read(8, 'b')).toBeNull();
+    expect(pendingSaves.read(7, 'a')).toEqual(pending);
+    expect(pendingSaves.read(8, 'b')).toEqual(pending);
   });
 
   it('says when the API could not be reached, and checks again on request', async () => {
