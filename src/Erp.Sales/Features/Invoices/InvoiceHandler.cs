@@ -66,9 +66,21 @@ internal sealed class InvoiceHandler(SalesDbContext db, ICurrentUser user, IPost
         foreach (var request in input.Lines)
         {
             var line = lines[request.OrderLineId];
-            if (line.Item.IsSerialized || line.ReturnedQuantity > 0)
+            if (line.Item.IsSerialized)
                 throw new ErpException(SalesErrors.InvoiceUnsupportedShipment);
+            if (line.ReturnedQuantity > 0)
+            {
+                // Only relax the historical return guard when those units remain
+                // consumed by issued invoices. Never reuse a returned unit just
+                // because an older invoice was cancelled.
+                var stillBilledReturns = await db.SalesReturns.AsNoTracking()
+                    .Where(row => row.OrderLineId == line.OrderLineId && row.CreditNote.CustomerInvoice.Status == "ISSUED")
+                    .SumAsync(row => row.Quantity, ct);
+                if (stillBilledReturns != line.ReturnedQuantity)
+                    throw new ErpException(SalesErrors.InvoiceUnsupportedShipment);
+            }
             var quantities = posted.GetValueOrDefault(line.OrderLineId);
+            // Returned billed units remain consumed by their original invoice, even if credited.
             var billable = Math.Min(quantities?.QuantityAll ?? 0, line.ShippedQuantity) - line.InvoicedQuantity;
             if (request.Quantity > billable)
                 throw new ErpException(SalesErrors.InvoiceOverShipped);
