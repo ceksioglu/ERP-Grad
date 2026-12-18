@@ -1,4 +1,6 @@
--- Run with psql -v employee_id=7 -f assignment-history.sql using the approved read-only HR database role.
+-- Run with the approved read-only HR database role:
+-- psql -v ON_ERROR_STOP=1 -v employee_id=7 -v assignment_id=10 -f database/reports/h2r/assignment-history.sql
+-- Both IDs must describe the same assignment; a mismatched pair returns no rows.
 SELECT a.assignment_id, d.department_name AS department, p.position_title AS position,
        supervisor.first_name || ' ' || supervisor.last_name AS supervisor, a.starts_on, a.ends_on
 FROM hr.assignment a
@@ -9,4 +11,4 @@ LEFT JOIN hr.assignment supervisor_assignment ON supervisor_assignment.assignmen
 LEFT JOIN hr.employment supervisor_employment ON supervisor_employment.employment_id = supervisor_assignment.employment_id
 LEFT JOIN core.employee supervisor ON supervisor.employee_id = supervisor_employment.employee_id
 WHERE j.employee_id = :'employee_id'::integer
-ORDER BY a.starts_on DESC, a.assignment_id DESC;
+  AND a.assignment_id = :'assignment_id'::integer;

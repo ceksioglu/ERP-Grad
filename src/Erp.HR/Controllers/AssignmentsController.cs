@@ -40,13 +40,4 @@ public sealed class AssignmentsController(ICommandRunner commands, AssignmentQue
         var content = typeof(AssignmentsController).Assembly.GetManifestResourceStream("Erp.HR.Demo.Assignments.html");
         return content is null ? NotFound() : File(content, "text/html; charset=utf-8");
     }
-    [AllowAnonymous]
-    [HttpGet("/hr/assignment-history-report")]
-    public IActionResult Report([FromServices] IWebHostEnvironment environment)
-    {
-        if (!environment.IsDevelopment())
-            return NotFound();
-        var content = typeof(AssignmentsController).Assembly.GetManifestResourceStream("Erp.HR.Demo.AssignmentHistoryReport.html");
-        return content is null ? NotFound() : File(content, "text/html; charset=utf-8");
-    }
 }
