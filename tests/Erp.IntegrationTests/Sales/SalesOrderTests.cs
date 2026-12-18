@@ -511,10 +511,13 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
-    [Fact]
-    public async Task Distinct_documents_competing_for_the_same_order_line_post_only_the_ordered_quantity()
+    [Theory]
+    [InlineData(5, 10, "shipment_over_order")]
+    [InlineData(20, 5, "insufficient_stock")]
+    public async Task Distinct_documents_competing_for_one_order_line_respect_both_quantity_and_stock_limits(
+        int ordered, int openingStock, string rejection)
     {
-        var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        var (order, input, item) = await ShipmentScenarioAsync(quantity: ordered, openingStock: openingStock);
         using var confirmed = await ConfirmAsync(order.OrderId);
         Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
         var route = $"{Orders}/{order.OrderId}/shipment-documents";
@@ -545,7 +548,7 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
                     accepted.Add(complete.ShipmentId.Value);
                 }
                 else
-                    await requests[i].AssertProblemAsync(HttpStatusCode.Conflict, "shipment_over_order");
+                    await requests[i].AssertProblemAsync(HttpStatusCode.Conflict, rejection);
             }
         }
         finally
@@ -553,6 +556,7 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
             foreach (var response in requests)
                 response.Dispose();
         }
+        Assert.Equal(5, accepted.Count);
         Assert.Equal(5, accepted.Distinct().Count());
         foreach (var shipmentId in accepted)
             Assert.Equal(1m, await api.QueryAsync<decimal>("""
@@ -568,7 +572,7 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
             """, order.OrderId));
         Assert.Equal(5m, await api.QueryAsync<decimal>(
             "SELECT shipped_quantity FROM sales.sales_order_line WHERE order_line_id=$1", input.OrderLineId));
-        Assert.Equal(5m, await api.QueryAsync<decimal>(
+        Assert.Equal(openingStock - 5m, await api.QueryAsync<decimal>(
             "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", input.LocationId, item));
         Assert.Equal(5L, await api.QueryAsync<long>(
             "SELECT count(*) FROM inventory.stock_movement WHERE location_id=$1 AND item_id=$2 AND movement_type='SALE_ISSUE'",
