@@ -30,6 +30,36 @@ public sealed class PlanQueries(ManufacturingDbContext db)
     }
 
     /// <summary>
+    /// Lines of confirmed customer orders with quantity left to plan, for active items the company makes: the ones a
+    /// plan line can be added for. The oldest order first. <paramref name="search"/> matches part of the order number or
+    /// of the item's code or name, ignoring case.
+    /// </summary>
+    public async Task<Paged<OrderLineToPlan>> OrderLinesToPlanAsync(string? search, int? itemId, PageRequest paging, CancellationToken cancellationToken)
+    {
+        var pattern = Search.Contains(search);
+        var page = await db.SalesOrderLines.AsNoTracking()
+            .Where(line => line.Order.Status == "CONFIRMED" && line.PlannedQuantity < line.Quantity
+                           && line.Item.IsManufacturable && line.Item.IsActive
+                           && (itemId == null || line.ItemId == itemId)
+                           && (pattern == null
+                               || EF.Functions.ILike(line.Order.OrderNo, pattern, Search.Escape)
+                               || EF.Functions.ILike(line.Item.ItemCode, pattern, Search.Escape)
+                               || EF.Functions.ILike(line.Item.ItemName, pattern, Search.Escape)))
+            .OrderBy(line => line.Order.OrderedOn).ThenBy(line => line.Order.OrderNo).ThenBy(line => line.LineNo)
+            .Select(line => new
+            {
+                line.OrderLineId, line.OrderId, line.Order.OrderNo, line.Order.OrderedOn, line.LineNo,
+                line.ItemId, line.Item.ItemCode, line.Item.ItemName, line.Item.UnitCode, line.Quantity, line.PlannedQuantity,
+            })
+            .ToPageAsync(paging, cancellationToken);
+        return new Paged<OrderLineToPlan>(
+            [.. page.Items.Select(line => new OrderLineToPlan(
+                line.OrderLineId, line.OrderId, line.OrderNo, line.OrderedOn, line.LineNo, line.ItemId, line.ItemCode, line.ItemName,
+                line.UnitCode, Labels.Unit(line.UnitCode), line.Quantity, line.PlannedQuantity, line.Quantity - line.PlannedQuantity))],
+            page.Page, page.PageSize, page.Total);
+    }
+
+    /// <summary>
     /// The plan's material requirements. For a draft, a preview of what approving it now would do, with the errors
     /// approval would give (409); otherwise what approval saved, with the stock it saw. 404 plan_not_found.
     /// </summary>
