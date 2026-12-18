@@ -17,11 +17,15 @@ namespace Erp.Core.Controllers;
 [Route("api/items")]
 public sealed class ItemsController(ICommandRunner commands, ItemQueries queries) : ControllerBase
 {
-    /// <summary>Items by code. search matches part of the code or name; retired ones only with includeInactive=true.</summary>
+    /// <summary>
+    /// Items by code. search matches part of the code or name; retired ones only with includeInactive=true; only those
+    /// the company makes with manufacturable=true, for BOMs and production plans.
+    /// </summary>
     [HttpGet]
     public Task<Paged<ItemDetails>> List(
-        [FromQuery] PageRequest paging, CancellationToken cancellationToken, string? search = null, string? categoryCode = null, bool includeInactive = false) =>
-        queries.ListAsync(search, categoryCode, includeInactive, paging, cancellationToken);
+        [FromQuery] PageRequest paging, CancellationToken cancellationToken, string? search = null, string? categoryCode = null, bool includeInactive = false,
+        bool manufacturable = false) =>
+        queries.ListAsync(search, categoryCode, includeInactive, manufacturable, paging, cancellationToken);
 
     /// <summary>One item. 404 item_not_found.</summary>
     [HttpGet("{id:int}")]

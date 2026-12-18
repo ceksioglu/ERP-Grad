@@ -9,7 +9,7 @@ Every "Backend" rule starting with MFG has a tagged test in `tests/Erp.Integrati
 | Step | Endpoints | Rules |
 |---|---|---|
 | Engineering | `/api/boms` (drafts, lines, revisions, approve, obsolete), `/api/work-centers`, `/api/routings` (drafts, operations, revisions, approve, obsolete) | MFG-1 to MFG-4 |
-| Planning | `/api/production-plans` (drafts, lines for stock or customer orders, `GET .../requirements`, approve, close) | MFG-5 to MFG-8, MFG-23 |
+| Planning | `/api/production-plans` (drafts, lines for stock or customer orders, `GET .../requirements`, approve, close); `GET /api/production-plans/order-lines`: confirmed customer order lines with quantity left to plan, for the plan line form | MFG-5 to MFG-8, MFG-23 |
 | Production | `/api/production-orders` (create from an approved plan line, release, start, complete, cancel, operations, `PUT .../responsible`), `.../material-issues`, `.../material-returns`, `.../receipts`; `/api/item-units` | MFG-9 to MFG-21 |
 | Reports | `GET /api/production-receipts`, `GET /api/production-orders/late`, `GET /api/weekly-production` | |
 
