@@ -49,6 +49,24 @@ public sealed record PlanLineDetails(
 public sealed record PlanSummary(
     int PlanId, string PlanNo, string PlanName, DateOnly PeriodStart, DateOnly PeriodEnd, string Status, string StatusLabel, int LineCount);
 
+/// <summary>A customer order line a plan line can make goods for.</summary>
+/// <param name="SalesOrderLineId">The order line's id: a plan line's salesOrderLineId.</param>
+/// <param name="SalesOrderId">Its order's id.</param>
+/// <param name="SalesOrderNo">Its order's number.</param>
+/// <param name="OrderedOn">When it was ordered: a plan line for it starts on that day or later (MFG-7).</param>
+/// <param name="LineNo">Its number in the order.</param>
+/// <param name="ItemId">The item ordered: the plan line makes the same one (MFG-6).</param>
+/// <param name="ItemCode">Its code.</param>
+/// <param name="ItemName">Its name.</param>
+/// <param name="UnitCode">The unit the quantities are in.</param>
+/// <param name="UnitLabel">That unit, in the caller's language.</param>
+/// <param name="Quantity">How much was ordered.</param>
+/// <param name="PlannedQuantity">How much plan lines already make for it (MFG-8).</param>
+/// <param name="LeftToPlan">What plan lines can still take on: ordered minus planned.</param>
+public sealed record OrderLineToPlan(
+    int SalesOrderLineId, int SalesOrderId, string SalesOrderNo, DateOnly OrderedOn, int LineNo, int ItemId, string ItemCode, string ItemName,
+    string UnitCode, string UnitLabel, decimal Quantity, decimal PlannedQuantity, decimal LeftToPlan);
+
 /// <param name="PlanName">Its name.</param>
 /// <param name="PeriodStart">The first day of the period it covers.</param>
 /// <param name="PeriodEnd">The last day. Every line must start and finish inside the period (MFG-5).</param>

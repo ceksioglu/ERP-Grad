@@ -159,6 +159,21 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Empty(underscore!.Items);
     }
 
+    [Fact]
+    public async Task Manufacturable_lists_only_the_items_the_company_makes()
+    {
+        var tag = $"Q{Random.Shared.Next(100_000):D5}";
+        await admin.PostAsJsonAsync("/api/items", Item($"T-{tag}B") with { ItemName = $"{tag} bought" }, Cancel);
+        await admin.PostAsJsonAsync("/api/items", Item($"T-{tag}M") with { ItemName = $"{tag} made", IsPurchasable = false, IsManufacturable = true }, Cancel);
+
+        var all = await admin.GetFromJsonAsync<Paged<ItemDetails>>($"/api/items?search={tag}", Cancel);
+        var made = await admin.GetFromJsonAsync<Paged<ItemDetails>>($"/api/items?search={tag}&manufacturable=true", Cancel);
+
+        Assert.Equal([$"T-{tag}B", $"T-{tag}M"], all!.Items.Select(item => item.ItemCode));
+        Assert.Equal([$"T-{tag}M"], made!.Items.Select(item => item.ItemCode));
+        Assert.Equal(1, made.Total);
+    }
+
     [Theory]
     [InlineData(ErpRoles.Purchasing, "/api/customers")]
     [InlineData(ErpRoles.Production, "/api/customers")]

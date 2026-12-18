@@ -4,6 +4,7 @@ using Erp.IntegrationTests.Infrastructure;
 using Erp.Manufacturing.Features.Plans;
 using Erp.Shared.Contracts.Fakes;
 using Erp.Shared.Contracts.Sales;
+using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,6 +41,35 @@ public sealed class PlanOrderLineTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((sale, 5m), (line.SalesOrderLineId, line.PlannedQuantity));
         Assert.StartsWith("SO-", line.SalesOrderNo);
         Assert.Equal([5m], PlannedQuantityCalls(sale));
+    }
+
+    [Fact]
+    public async Task Order_lines_to_plan_are_confirmed_ones_with_quantity_left()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var bought = await admin.NewItemAsync(manufacturable: false, consumable: false);
+        var open = await api.NewSalesOrderLineAsync(table.ItemId, 5);
+        var half = await api.NewSalesOrderLineAsync(table.ItemId, 4);
+        var full = await api.NewSalesOrderLineAsync(table.ItemId, 3);
+        await api.NewSalesOrderLineAsync(table.ItemId, 2, status: "DRAFT");
+        await api.NewSalesOrderLineAsync(bought.ItemId, 2);
+        // Sales keeps the planned quantity; its stand-in on this branch doesn't, so set it here.
+        await api.ExecuteAsync(
+            "UPDATE sales.sales_order_line SET planned_quantity = CASE WHEN order_line_id = $1 THEN 1 ELSE 3 END WHERE order_line_id IN ($1, $2)",
+            half, full);
+        var orderNo = await api.QueryAsync<string>(
+            "SELECT o.order_no FROM sales.sales_order o JOIN sales.sales_order_line l USING (order_id) WHERE l.order_line_id = $1", half);
+
+        var lines = await production.GetFromJsonAsync<Paged<OrderLineToPlan>>($"/api/production-plans/order-lines?itemId={table.ItemId}", Cancel);
+        var notMade = await production.GetFromJsonAsync<Paged<OrderLineToPlan>>($"/api/production-plans/order-lines?itemId={bought.ItemId}", Cancel);
+        var found = await production.GetFromJsonAsync<Paged<OrderLineToPlan>>($"/api/production-plans/order-lines?search={orderNo[3..]}", Cancel);
+
+        Assert.Equal(
+            [(open, 5m, 0m, 5m), (half, 4m, 1m, 3m)],
+            lines!.Items.OrderBy(line => line.SalesOrderLineId).Select(line => (line.SalesOrderLineId, line.Quantity, line.PlannedQuantity, line.LeftToPlan)));
+        Assert.All(lines.Items, line => Assert.Equal((table.ItemCode, "PIECE", 1), (line.ItemCode, line.UnitCode, line.LineNo)));
+        Assert.Empty(notMade!.Items);
+        Assert.Equal([(half, orderNo)], found!.Items.Select(line => (line.SalesOrderLineId, line.SalesOrderNo)));
     }
 
     [Fact]

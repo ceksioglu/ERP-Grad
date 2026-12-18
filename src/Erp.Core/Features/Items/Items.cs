@@ -167,13 +167,18 @@ internal sealed class ItemHandlers(CoreDbContext core, ItemQueries queries)
 /// <summary>Reads items.</summary>
 public sealed class ItemQueries(CoreDbContext core)
 {
-    /// <summary>Items by code; <paramref name="search"/> matches part of the code or name, ignoring case.</summary>
-    public async Task<Paged<ItemDetails>> ListAsync(string? search, string? categoryCode, bool includeInactive, PageRequest paging, CancellationToken cancellationToken)
+    /// <summary>
+    /// Items by code; <paramref name="search"/> matches part of the code or name, ignoring case. With
+    /// <paramref name="manufacturableOnly"/>, only the ones the company makes.
+    /// </summary>
+    public async Task<Paged<ItemDetails>> ListAsync(
+        string? search, string? categoryCode, bool includeInactive, bool manufacturableOnly, PageRequest paging, CancellationToken cancellationToken)
     {
         var pattern = Search.Contains(search);
         var page = await core.Items.AsNoTracking()
             .Where(item => (includeInactive || item.IsActive)
                            && (categoryCode == null || item.CategoryCode == categoryCode)
+                           && (!manufacturableOnly || item.IsManufacturable)
                            && (pattern == null || EF.Functions.ILike(item.ItemName, pattern, Search.Escape) || EF.Functions.ILike(item.ItemCode, pattern, Search.Escape)))
             .OrderBy(item => item.ItemCode)
             .ToPageAsync(paging, cancellationToken);
