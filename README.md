@@ -47,7 +47,7 @@ As of 14 December 2026. The final deadline is 27 December 2026.
 | Purchase to Pay | API built, in review | [#28](https://github.com/ceksioglu/ERP-Grad/pull/28), [#40](https://github.com/ceksioglu/ERP-Grad/pull/40) |
 | Order to Cash | Orders, shipments and invoices done. Payments in review. Still to build: returns, credit notes and shipping by serial number | `cycle/o2c`, [#56](https://github.com/ceksioglu/ERP-Grad/pull/56) |
 | Hire to Retire | Assignments done. Hiring, rehiring, leave and suspension in review. Still to build: leaving the company, salaries | `cycle/h2r`, [#44](https://github.com/ceksioglu/ERP-Grad/pull/44) to [#46](https://github.com/ceksioglu/ERP-Grad/pull/46) |
-| Frontend | Starting now: one React app for all cycles | |
+| Frontend | Starting now: one React app for all cycles | [docs/frontend-guide.md](docs/frontend-guide.md) |
 
 Each cycle is built on its own branch and moves to `main` when it's ready. Plan to Manufacture is there; the other cycles' endpoints are still on their branches. Until Sales and Purchasing arrive, a production plan's calls to them are only logged.
 
@@ -117,6 +117,7 @@ Docker must be running: the tests start their own PostgreSQL, so your database i
 | You're working on | Read |
 | --- | --- |
 | An API module | [docs/backend-guide.md](docs/backend-guide.md), starting with [section 0](docs/backend-guide.md#0-your-module-and-the-foundation), then the README in your `src/Erp.<Module>` folder |
+| Screens | [docs/frontend-guide.md](docs/frontend-guide.md) |
 | The database | [database/README.md](database/README.md#changing-the-database) |
 
 ## Documentation
@@ -125,6 +126,7 @@ Docker must be running: the tests start their own PostgreSQL, so your database i
 | --- | --- |
 | [docs/backend-plan.md](docs/backend-plan.md) | Backend design, API conventions, owners and schedule |
 | [docs/backend-guide.md](docs/backend-guide.md) | How to build an API module, step by step |
+| [docs/frontend-guide.md](docs/frontend-guide.md) | Who builds which screens, and how |
 | [database/README.md](database/README.md) | Installing, testing and changing the database |
 | [database/docs/backend-rules.md](database/docs/backend-rules.md) | Every business rule the backend enforces |
 | [database/docs/data-dictionary.md](database/docs/data-dictionary.md) | Every table, column and constraint, with diagrams |
