@@ -9,14 +9,22 @@ import { fieldErrors, toProblem, type Problem } from './problems';
 import { useSession } from './session';
 
 type SavePath<M extends WriteMethod> = ClientPathsWithMethod<typeof api, M>;
-type SaveInit<M extends WriteMethod, P extends SavePath<M>> = Pick<
+type ApiInit<M extends WriteMethod, P extends SavePath<M>> = Pick<
   NonNullable<MaybeOptionalInit<paths[P], M>>,
   'params' | 'body'
 >;
+/**
+ * The path, query and body. No headers: useSave adds the Idempotency-Key (the API documents it as a required header
+ * on the writes that must have one) and the client adds the language.
+ */
+type WithoutHeader<Params> = Params extends object ? Omit<Params, 'header'> : Params;
+type SaveInit<M extends WriteMethod, P extends SavePath<M>> = {
+  [K in keyof ApiInit<M, P>]: K extends 'params' ? WithoutHeader<ApiInit<M, P>[K]> : ApiInit<M, P>[K];
+};
 type SaveData<M extends WriteMethod, P extends SavePath<M>> =
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- openapi-fetch's own constraint
   paths[P][M] extends infer Operation extends Record<string | number, any>
-    ? NonNullable<FetchResponse<Operation, SaveInit<M, P>, 'application/json'>['data']>
+    ? NonNullable<FetchResponse<Operation, ApiInit<M, P>, 'application/json'>['data']>
     : never;
 
 /** A save as data, with the type of its answer. Build it with `saveRequest`. */
