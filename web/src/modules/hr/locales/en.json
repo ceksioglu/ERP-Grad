@@ -1,3 +1,25 @@
 {
-  "title": "Human resources"
+  "title": "Human resources",
+  "assignmentHistory": {
+    "title": "Assignment history",
+    "description": "Create assignments and review one employee’s assignment history.",
+    "employee": "Employee",
+    "selectEmployee": "Select an employee to see their assignment history.",
+    "noEmployees": "No employees available.",
+    "empty": "No assignments for this employee.",
+    "id": "Assignment ID",
+    "department": "Department",
+    "position": "Position",
+    "supervisor": "Supervisor",
+    "notRecorded": "Not recorded",
+    "startsOn": "Start date",
+    "endsOn": "End date",
+    "ongoing": "Ongoing",
+    "newAssignment": "New assignment",
+    "noSupervisor": "No supervisor",
+    "choose": "Choose…",
+    "reselectSupervisor": "The start date changed. Choose a supervisor again, or explicitly choose No supervisor.",
+    "saveAssignment": "Save assignment",
+    "confirmed": "Assignment #{{id}} is in this employee’s history."
+  }
 }
