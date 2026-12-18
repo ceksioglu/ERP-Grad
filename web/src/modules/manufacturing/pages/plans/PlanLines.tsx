@@ -141,7 +141,10 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
           current={open.kind === 'change' ? open.line : undefined}
           save={lineSave}
           submitLabel={open.kind === 'change' ? t('shared:actions.save') : t('manufacturing:plans.lines.add')}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            if (lineSave.status === 'refused') lineSave.reset(); // a refusal belongs to the dialog that was closed
+            setEditing(null);
+          }}
           onSubmit={(body) =>
             void lineSave.save(
               open.kind === 'change'

@@ -267,6 +267,10 @@ describe("a draft plan's page", () => {
       await within(dialog).findByText('The line must start and finish inside the plan period.'),
     ).toBeInTheDocument();
     expect(finish).toBeEnabled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('The line must start and finish inside the plan period.')).not.toBeInTheDocument();
   });
 
   it('asks before removing a line', async () => {
