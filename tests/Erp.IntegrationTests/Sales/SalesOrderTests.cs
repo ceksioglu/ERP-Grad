@@ -478,6 +478,105 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Temporary_sign_in_lock_does_not_change_assignee_eligibility_but_admin_lock_does()
+    {
+        var (order, input, _) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        using var confirmed = await ConfirmAsync(order.OrderId);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        var (assignee, session) = await api.CreateUserAsync(ErpRoles.Sales);
+        using var existingSession = session;
+        using var initialRead = await existingSession.GetAsync($"{Orders}/{order.OrderId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, initialRead.StatusCode);
+        using var admin = api.LoginAs(ErpRoles.Admin);
+        var route = $"{Orders}/{order.OrderId}/shipment-documents";
+
+        // Seed the account state directly in the disposable test database, not via sign-in requests.
+        await api.ExecuteAsync("UPDATE auth.user SET lockout_end=$1 WHERE id=$2",
+            DateTimeOffset.UtcNow.AddMinutes(30), assignee.UserId);
+        var prepare = new PrepareShipmentInput(input.OrderLineId, input.LocationId, assignee.EmployeeId, 1m);
+        using var prepared = await admin.PostWithKeyAsync(route, prepare);
+        Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
+        var doc = await prepared.ReadAsync<ShipmentDocumentView>();
+        using var completed = await existingSession.PostWithKeyAsync($"{route}/{doc.DocumentId}/completion",
+            new CompleteShipmentInput(1m, input.ShippedOn));
+        Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
+        Assert.Equal(assignee.EmployeeId, (await completed.ReadAsync<ShipmentDocumentView>()).CompletedBy);
+
+        using var locked = await admin.PostAsync($"/api/users/{assignee.UserId}/lock", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, locked.StatusCode);
+        using var rejected = await admin.PostWithKeyAsync(route, prepare);
+        await rejected.AssertProblemAsync(HttpStatusCode.Conflict, "sales_shipment_assignee_ineligible");
+        Assert.Equal(1L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM sales.shipment_document WHERE order_id=$1", order.OrderId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Distinct_documents_competing_for_the_same_order_line_post_only_the_ordered_quantity()
+    {
+        var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        using var confirmed = await ConfirmAsync(order.OrderId);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        var route = $"{Orders}/{order.OrderId}/shipment-documents";
+        var docs = new List<ShipmentDocumentView>();
+        for (var i = 0; i < 20; i++)
+        {
+            using var prepared = await client.PostWithKeyAsync(route,
+                new PrepareShipmentInput(input.OrderLineId, input.LocationId, 2, 1m));
+            Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
+            docs.Add(await prepared.ReadAsync<ShipmentDocumentView>());
+        }
+        Assert.Equal(20, docs.Select(doc => doc.DocumentId).Distinct().Count());
+        var requests = await Http.ParallelAsync(20, number =>
+            client.PostWithKeyAsync($"{route}/{docs[number - 1].DocumentId}/completion",
+                new CompleteShipmentInput(1m, input.ShippedOn), Guid.NewGuid()));
+        var accepted = new List<int>();
+        try
+        {
+            for (var i = 0; i < requests.Length; i++)
+            {
+                if (requests[i].StatusCode == HttpStatusCode.OK)
+                {
+                    var complete = await requests[i].ReadAsync<ShipmentDocumentView>();
+                    Assert.Equal(docs[i].DocumentId, complete.DocumentId);
+                    Assert.Equal(docs[i].ShipmentNumber, complete.ShipmentNumber);
+                    Assert.Equal(1m, complete.ActualQuantity);
+                    Assert.NotNull(complete.ShipmentId);
+                    accepted.Add(complete.ShipmentId.Value);
+                }
+                else
+                    await requests[i].AssertProblemAsync(HttpStatusCode.Conflict, "shipment_over_order");
+            }
+        }
+        finally
+        {
+            foreach (var response in requests)
+                response.Dispose();
+        }
+        Assert.Equal(5, accepted.Distinct().Count());
+        foreach (var shipmentId in accepted)
+            Assert.Equal(1m, await api.QueryAsync<decimal>("""
+                SELECT m.quantity FROM sales.shipment s
+                JOIN inventory.stock_movement m USING (movement_id)
+                JOIN sales.shipment_document d USING (shipment_id)
+                WHERE s.shipment_id=$1 AND d.actual_quantity=1 AND m.movement_type='SALE_ISSUE'
+                """, shipmentId));
+        Assert.Equal(15L, await api.QueryAsync<long>("""
+            SELECT count(*) FROM sales.shipment_document
+            WHERE order_id=$1 AND shipment_id IS NULL AND actual_quantity IS NULL
+            AND completed_by IS NULL AND completed_on IS NULL
+            """, order.OrderId));
+        Assert.Equal(5m, await api.QueryAsync<decimal>(
+            "SELECT shipped_quantity FROM sales.sales_order_line WHERE order_line_id=$1", input.OrderLineId));
+        Assert.Equal(5m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", input.LocationId, item));
+        Assert.Equal(5L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM inventory.stock_movement WHERE location_id=$1 AND item_id=$2 AND movement_type='SALE_ISSUE'",
+            input.LocationId, item));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     public async Task Competing_completions_with_distinct_keys_post_one_shipment_and_one_stock_issue()
     {
         var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
