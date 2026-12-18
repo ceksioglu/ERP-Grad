@@ -6,8 +6,15 @@ export interface Column<Row> {
   key: string;
   header: ReactNode;
   cell: (row: Row) => ReactNode;
-  /** end: numbers and amounts, right-aligned with even digits. */
+  /** end: numbers and amounts, right-aligned with even digits, kept on one line. */
   align?: 'start' | 'end';
+  /** Keeps the cell on one line, for dates and codes. */
+  nowrap?: boolean;
+}
+
+function cellClass(column: Column<never>): string | undefined {
+  if (column.align === 'end') return 'ui-table__end';
+  return column.nowrap ? 'ui-table__nowrap' : undefined;
 }
 
 /** A table of rows from the API. Link a row's main cell to its details page. */
@@ -30,7 +37,7 @@ export function DataTable<Row>({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} scope="col" className={column.align === 'end' ? 'ui-table__end' : undefined}>
+              <th key={column.key} scope="col" className={cellClass(column)}>
                 {column.header}
               </th>
             ))}
@@ -40,7 +47,7 @@ export function DataTable<Row>({
           {rows.map((row) => (
             <tr key={rowKey(row)}>
               {columns.map((column) => (
-                <td key={column.key} className={column.align === 'end' ? 'ui-table__end' : undefined}>
+                <td key={column.key} className={cellClass(column)}>
                   {column.cell(row)}
                 </td>
               ))}

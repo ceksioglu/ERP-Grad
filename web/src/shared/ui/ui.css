@@ -143,6 +143,11 @@
 .ui-table .ui-table__end {
   text-align: end;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ui-table .ui-table__nowrap {
+  white-space: nowrap;
 }
 
 .ui-pager {
