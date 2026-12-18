@@ -38,6 +38,7 @@ internal static class SalesErrors
     internal static readonly ErpError PaymentDate = new("sales_payment_date", 400, typeof(Messages));
     internal static readonly ErpError PaymentInvoiceNotIssued = new("sales_payment_invoice_not_issued", 409, typeof(Messages));
     internal static readonly ErpError PaymentOverBalance = new("sales_payment_over_balance", 409, typeof(Messages));
+    internal static readonly ErpError PaymentReversalUnavailable = new("sales_payment_reversal_unavailable", 409, typeof(Messages));
     internal static readonly ErpError PaymentNoTaken = new("sales_payment_no_taken", 409, typeof(Messages));
 
     internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>
