@@ -42,6 +42,30 @@ jobs:
       - name: Integration tests (PostgreSQL 18 in a Testcontainers container)
         run: dotnet test --configuration Release --project tests/Erp.IntegrationTests
 
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      # npm run api:types builds and starts this branch's API to read its OpenAPI document (no database needed).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: API types, type check, lint, formatting and tests
+        run: npm run check
+      - name: Build
+        run: npm run build
+
   database:
     name: database
     runs-on: ubuntu-latest
