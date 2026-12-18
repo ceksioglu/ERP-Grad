@@ -60,7 +60,8 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
     },
   ];
 
-  const linesToAdd: Column<SubAssembly>[] = [
+  // A line approval adds makes a component the plan is short of, so that component's row has the unit.
+  const linesToAdd = (units: ReadonlyMap<number, string>): Column<SubAssembly>[] => [
     {
       key: 'item',
       header: t('manufacturing:plans.requirements.item'),
@@ -70,7 +71,7 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
       key: 'quantity',
       header: t('manufacturing:plans.lines.quantity'),
       align: 'end',
-      cell: (row) => format.quantity(row.plannedQuantity),
+      cell: (row) => format.quantity(row.plannedQuantity, units.get(row.itemId)),
     },
     {
       key: 'start',
@@ -114,7 +115,9 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
                   <h3>{t('manufacturing:plans.requirements.linesToAdd')}</h3>
                   <DataTable
                     caption={t('manufacturing:plans.requirements.linesToAdd')}
-                    columns={linesToAdd}
+                    columns={linesToAdd(
+                      new Map(data.requirements.components.map((row) => [row.itemId, row.unitLabel])),
+                    )}
                     rows={data.requirements.linesToAdd}
                     rowKey={(row) => `${row.itemId}-${row.plannedFinishDate}`}
                   />

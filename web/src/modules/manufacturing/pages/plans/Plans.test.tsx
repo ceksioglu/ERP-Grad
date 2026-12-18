@@ -75,6 +75,18 @@ const preview = {
       toBuy: 8.5,
       neededBy: '2027-01-11',
     },
+    {
+      itemId: 60,
+      itemCode: 'TOP-OAK',
+      itemName: 'Oak top',
+      unitCode: 'PIECE',
+      unitLabel: 'pcs',
+      grossRequirement: 5,
+      onHand: 0,
+      plannedProduction: 5,
+      toBuy: 0,
+      neededBy: '2027-01-11',
+    },
   ],
   linesToAdd: [
     {
@@ -192,7 +204,9 @@ describe("a draft plan's page", () => {
     const board = (await within(requirements).findByText('OAK-BOARD – Oak board')).closest('tr')!;
     expect(within(board).getByText('12.5 m²')).toBeInTheDocument();
     expect(within(board).getByText('8.5 m²')).toBeInTheDocument();
-    expect(within(requirements).getByText('TOP-OAK – Oak top')).toBeInTheDocument();
+    const toAdd = within(requirements).getByRole('table', { name: 'Lines approval adds for short sub-assemblies' });
+    const top = within(toAdd).getByText('TOP-OAK – Oak top').closest('tr')!;
+    expect(within(top).getByText('5 pcs')).toBeInTheDocument();
   });
 
   it('shows why approval would be refused in place of the preview', async () => {

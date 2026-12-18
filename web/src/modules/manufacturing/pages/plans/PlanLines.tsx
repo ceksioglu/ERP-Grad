@@ -93,11 +93,12 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
             key: 'actions',
             header: <span className="visually-hidden">{t('manufacturing:plans.lines.actions')}</span>,
             align: 'end' as const,
+            // Inline, not in a ui-row: the cell doesn't wrap, so both buttons stay on the line's one row.
             cell: (row: PlanLine) => (
-              <div className="ui-row">
+              <>
                 <Button variant="ghost" disabled={locked} onClick={() => start({ kind: 'change', line: row })}>
                   {t('manufacturing:plans.lines.change')}
-                </Button>
+                </Button>{' '}
                 <ConfirmButton
                   variant="ghost"
                   disabled={locked}
@@ -114,7 +115,7 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
                 >
                   {t('manufacturing:plans.lines.remove')}
                 </ConfirmButton>
-              </div>
+              </>
             ),
           },
         ]
