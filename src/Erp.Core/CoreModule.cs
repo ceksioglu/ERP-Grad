@@ -27,5 +27,6 @@ public sealed class CoreModule : IModule
         services.AddQueries(typeof(CoreModule).Assembly);
         services.AddAccounts(configuration);
         services.AddScoped<IEmployees, EmployeeRegistry>();
+        services.AddScoped<IShipmentCompletionEligibility, ShipmentCompletionEligibility>();
     }
 }

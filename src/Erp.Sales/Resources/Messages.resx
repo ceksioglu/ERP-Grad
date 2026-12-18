@@ -49,6 +49,8 @@
   <data name="shipment_posting_date" xml:space="preserve"><value>The shipment must be dated today and cannot precede the order.</value></data>
   <data name="shipment_over_order" xml:space="preserve"><value>The shipment exceeds the unshipped order quantity.</value></data>
   <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Serialized items are not supported by this shipment flow yet.</value></data>
+  <data name="planned_within_ordered" xml:space="preserve"><value>The planned quantity must be between zero and the ordered quantity.</value></data>
+  <data name="sales_planned_quantity_invalid_precision" xml:space="preserve"><value>Use at most three decimal places for the planned quantity change.</value></data>
   <data name="sales_invoice_not_found" xml:space="preserve"><value>The invoice does not belong to this order.</value></data>
   <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Enter a valid invoice number and distinct order lines with up to three quantity decimals.</value></data>
   <data name="sales_invoice_date" xml:space="preserve"><value>The issue date cannot precede the order or its billed shipments, and payment cannot be due before issue.</value></data>
@@ -62,4 +64,11 @@
   <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>This invoice is not open for payment.</value></data>
   <data name="sales_payment_over_balance" xml:space="preserve"><value>The payment exceeds the outstanding invoice balance.</value></data>
   <data name="sales_payment_no_taken" xml:space="preserve"><value>This payment number is already in use.</value></data>
+  <data name="sales_shipment_preparation_invalid" xml:space="preserve"><value>Choose an active stock location.</value></data>
+  <data name="sales_shipment_responsible_only" xml:space="preserve"><value>Only the responsible employee can complete this shipment.</value></data>
+  <data name="sales_shipment_already_completed" xml:space="preserve"><value>This shipment document is already completed.</value></data>
+  <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Shipment document not found.</value></data>
+  <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Only the creator or an administrator can reassign the shipment.</value></data>
+  <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Choose an active employee with an unlocked Sales or Admin account.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>This payment cannot be reversed.</value></data>
 </root>

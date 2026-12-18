@@ -21,8 +21,9 @@ public interface IPostingRules
 
     /// <summary>
     /// CORE-6: an item counted in whole units (its unit doesn't allow fractions, such as PIECE) can't have a
-    /// fractional quantity. 400 fractional_quantity for the first line that does. Lines whose item doesn't exist are
-    /// left to the foreign key.
+    /// fractional quantity: 400 fractional_quantity. Other quantities have at most 3 decimals, as they're stored: the
+    /// database would round a finer one silently, so it's 400 quantity_too_precise. Either is for the first line that
+    /// breaks it. Lines whose item doesn't exist are left to the foreign key.
     /// </summary>
     Task EnsureWholeQuantitiesAsync(IReadOnlyCollection<ItemQuantity> lines, CancellationToken cancellationToken);
 }
@@ -32,6 +33,8 @@ public sealed record ItemQuantity(int ItemId, decimal Quantity);
 
 internal sealed class PostingRules(IUnitOfWork unit, TimeProvider time) : IPostingRules
 {
+    private const int StoredDecimals = 3; // stock and document lines keep quantities as NUMERIC(12,3)
+
     public void EnsureNotInFuture(DateOnly postedOn)
     {
         if (postedOn > DateOnly.FromDateTime(time.GetLocalNow().DateTime))
@@ -68,21 +71,25 @@ internal sealed class PostingRules(IUnitOfWork unit, TimeProvider time) : IPosti
             """,
             unit.Connection, unit.Transaction);
         command.Parameters.Add(new NpgsqlParameter { Value = itemIds });
-        var whole = new Dictionary<int, (string Code, string Unit)>();
+        var items = new Dictionary<int, (string Code, string Unit, bool AllowsFractions)>();
         await using (var rows = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await rows.ReadAsync(cancellationToken))
             {
-                if (!rows.GetBoolean(3))
-                {
-                    whole[rows.GetInt32(0)] = (rows.GetString(1), rows.GetString(2));
-                }
+                items[rows.GetInt32(0)] = (rows.GetString(1), rows.GetString(2), rows.GetBoolean(3));
             }
         }
-        if (fractional.FirstOrDefault(line => whole.ContainsKey(line.ItemId)) is { } line)
+        foreach (var line in fractional.Where(line => items.ContainsKey(line.ItemId)))
         {
-            var (code, unitCode) = whole[line.ItemId];
-            throw new ErpException(SharedErrors.FractionalQuantity, code, unitCode, line.Quantity.ToString(CultureInfo.InvariantCulture));
+            var (code, unitCode, allowsFractions) = items[line.ItemId];
+            if (!allowsFractions)
+            {
+                throw new ErpException(SharedErrors.FractionalQuantity, code, unitCode, line.Quantity.ToString(CultureInfo.InvariantCulture));
+            }
+            if (line.Quantity != decimal.Round(line.Quantity, StoredDecimals))
+            {
+                throw new ErpException(SharedErrors.QuantityTooPrecise, code, StoredDecimals, line.Quantity.ToString(CultureInfo.InvariantCulture));
+            }
         }
     }
 }

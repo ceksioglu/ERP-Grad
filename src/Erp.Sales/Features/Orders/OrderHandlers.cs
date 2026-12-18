@@ -1,6 +1,7 @@
 using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
+using Erp.Shared.Contracts.Core;
 using Erp.Shared.Contracts.Inventory;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
@@ -9,13 +10,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules)
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments)
     : ICommandHandler<CreateOrder, OrderHeader>,
       ICommandHandler<AddOrderLine, OrderLineView>,
       ICommandHandler<EditOrderLine, OrderLineView>,
       ICommandHandler<RemoveOrderLine, OrderLineView>,
       ICommandHandler<ConfirmOrder, OrderHeader>,
-      ICommandHandler<PostShipment, ShipmentView>
+      ICommandHandler<PostShipment, ShipmentView>,
+      ICommandHandler<PrepareShipment, ShipmentDocumentView>,
+      ICommandHandler<CompleteShipment, ShipmentDocumentView>,
+      ICommandHandler<ReassignShipment, ShipmentDocumentView>
 {
     public async Task<OrderHeader> HandleAsync(CreateOrder command, CancellationToken ct)
     {
@@ -145,6 +149,86 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         db.Shipments.Add(shipment);
         await db.SaveChangesAsync(ct);
         return new(shipment.ShipmentId, shipment.MovementId, shipment.OrderLineId, shipment.LocationId, shipment.Quantity);
+    }
+
+    public async Task<ShipmentDocumentView> HandleAsync(PrepareShipment command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        var input = command.Input;
+        if (order.Status != "CONFIRMED")
+            throw new ErpException(SalesErrors.ShipmentOrderNotConfirmed);
+        var line = await LineAsync(order.OrderId, input.OrderLineId, ct);
+        if (input.Quantity <= 0 || decimal.Round(input.Quantity, 3) != input.Quantity)
+            throw new ErpException(SalesErrors.InvalidPrecision);
+        if (input.Quantity > line.Quantity - line.ShippedQuantity)
+            throw new ErpException(SalesErrors.ShipmentOverOrder);
+        if (await db.Items.AnyAsync(item => item.ItemId == line.ItemId && item.IsSerialized, ct))
+            throw new ErpException(SalesErrors.SerializedShipmentUnavailable);
+        if (!await shipmentEligibility.CanCompleteAsync(input.ResponsibleEmployeeId, ct))
+            throw new ErpException(SalesErrors.ShipmentAssigneeIneligible);
+        if (!await db.Database.SqlQuery<bool>($"""
+                SELECT EXISTS (SELECT 1 FROM inventory.stock_location
+                    WHERE location_id={input.LocationId} AND is_active) AS "Value"
+                """).SingleAsync(ct))
+            throw new ErpException(SalesErrors.ShipmentPreparationInvalid);
+
+        var ids = await db.Database.SqlQuery<int>($"""
+            INSERT INTO sales.shipment_document
+                (order_id, order_line_id, item_id, location_id, prepared_quantity, created_by, responsible_employee_id)
+            VALUES ({order.OrderId}, {line.OrderLineId}, {line.ItemId}, {input.LocationId}, {input.Quantity},
+                {user.EmployeeId}, {input.ResponsibleEmployeeId})
+            RETURNING document_id AS "Value"
+            """).ToListAsync(ct);
+        return await shipmentDocuments.GetAsync(order.OrderId, ids.Single(), ct);
+    }
+
+    public async Task<ShipmentDocumentView> HandleAsync(CompleteShipment command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        var document = await shipmentDocuments.GetAsync(order.OrderId, command.DocumentId, ct);
+        if (user.EmployeeId != document.ResponsibleEmployeeId)
+            throw new ErpException(SalesErrors.ShipmentResponsibleOnly);
+        if (document.ShipmentId != null)
+            throw new ErpException(SalesErrors.ShipmentAlreadyCompleted);
+        if (command.Input.Quantity > document.PreparedQuantity)
+            throw new ErpException(SalesErrors.ShipmentOverOrder);
+
+        if (!await shipmentEligibility.CanCompleteAsync(user.EmployeeId, ct))
+            throw new ErpException(SalesErrors.ShipmentAssigneeIneligible);
+
+        var posted = await HandleAsync(new PostShipment(order.OrderId,
+            new(document.OrderLineId, document.LocationId, command.Input.Quantity, command.Input.ShippedOn)), ct);
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE sales.shipment_document SET shipment_id={posted.ShipmentId}, actual_quantity={posted.Quantity},
+                completed_by={user.EmployeeId}, completed_on={command.Input.ShippedOn}
+            WHERE document_id={document.DocumentId}
+            """, ct);
+        return await shipmentDocuments.GetAsync(order.OrderId, document.DocumentId, ct);
+    }
+
+    public async Task<ShipmentDocumentView> HandleAsync(ReassignShipment command, CancellationToken ct)
+    {
+        var order = await LockAsync(command.OrderId, ct);
+        var document = await shipmentDocuments.GetAsync(order.OrderId, command.DocumentId, ct);
+        var actor = user.EmployeeId;
+        if (actor != document.CreatedBy && !user.IsInRole(ErpRoles.Admin))
+            throw new ErpException(SalesErrors.ShipmentReassignmentForbidden);
+        if (document.ShipmentId != null)
+            throw new ErpException(SalesErrors.ShipmentAlreadyCompleted);
+        var assignee = command.Input.ResponsibleEmployeeId;
+        if (!await shipmentEligibility.CanCompleteAsync(assignee, ct))
+            throw new ErpException(SalesErrors.ShipmentAssigneeIneligible);
+        if (assignee == document.ResponsibleEmployeeId)
+            return document;
+
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO sales.shipment_document_reassignment
+                (document_id, previous_employee_id, new_employee_id, changed_by)
+            VALUES ({document.DocumentId}, {document.ResponsibleEmployeeId}, {assignee}, {actor});
+            UPDATE sales.shipment_document SET responsible_employee_id={assignee}
+            WHERE document_id={document.DocumentId};
+            """, ct);
+        return await shipmentDocuments.GetAsync(order.OrderId, document.DocumentId, ct);
     }
 
     private async Task<SalesOrder> LockAsync(int id, CancellationToken ct)

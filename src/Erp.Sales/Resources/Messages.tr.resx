@@ -49,6 +49,8 @@
   <data name="shipment_posting_date" xml:space="preserve"><value>Sevkiyat tarihi bugün olmalı ve sipariş tarihinden önce olmamalıdır.</value></data>
   <data name="shipment_over_order" xml:space="preserve"><value>Sevkiyat miktarı siparişte kalan miktarı aşıyor.</value></data>
   <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Seri numaralı ürünler bu sevkiyat akışında henüz desteklenmiyor.</value></data>
+  <data name="planned_within_ordered" xml:space="preserve"><value>Planlanan miktar sıfır ile sipariş edilen miktar arasında olmalıdır.</value></data>
+  <data name="sales_planned_quantity_invalid_precision" xml:space="preserve"><value>Planlanan miktar değişimi için en fazla üç ondalık basamak kullanın.</value></data>
   <data name="sales_invoice_not_found" xml:space="preserve"><value>Fatura bu siparişe ait değil.</value></data>
   <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Geçerli bir fatura numarası ve miktarı en fazla üç ondalık basamaklı, birbirinden farklı sipariş satırları girin.</value></data>
   <data name="sales_invoice_date" xml:space="preserve"><value>Fatura siparişten veya faturalandırılan sevkiyattan önce kesilemez; vade fatura tarihinden önce olamaz.</value></data>
@@ -62,4 +64,11 @@
   <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>Bu fatura ödemeye açık değil.</value></data>
   <data name="sales_payment_over_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcunu aşıyor.</value></data>
   <data name="sales_payment_no_taken" xml:space="preserve"><value>Bu ödeme numarası zaten kullanılıyor.</value></data>
+  <data name="sales_shipment_preparation_invalid" xml:space="preserve"><value>Etkin bir stok konumu seçin.</value></data>
+  <data name="sales_shipment_responsible_only" xml:space="preserve"><value>Bu sevkiyatı yalnızca sorumlu çalışan tamamlayabilir.</value></data>
+  <data name="sales_shipment_already_completed" xml:space="preserve"><value>Bu sevkiyat belgesi zaten tamamlandı.</value></data>
+  <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Sevkiyat belgesi bulunamadı.</value></data>
+  <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Sevkiyat sorumlusunu yalnızca belgeyi oluşturan çalışan veya yönetici değiştirebilir.</value></data>
+  <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Etkin ve kilidi açık Satış veya Yönetici hesabı bulunan bir çalışan seçin.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>Bu tahsilat ters kayıtla düzeltilemez.</value></data>
 </root>

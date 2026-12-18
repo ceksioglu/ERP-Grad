@@ -32,6 +32,8 @@
   <data name="movement_type.REVERSAL_IN" xml:space="preserve"><value>Çıkış iptali</value></data>
   <data name="customer_invoice_status.ISSUED" xml:space="preserve"><value>Düzenlendi</value></data>
   <data name="customer_invoice_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="customer_payment_type.PAYMENT" xml:space="preserve"><value>Tahsilat</value></data>
+  <data name="customer_payment_type.REFUND" xml:space="preserve"><value>Müşteriye iade</value></data>
   <data name="location_type.STORE" xml:space="preserve"><value>Mağaza</value></data>
   <data name="location_type.WAREHOUSE" xml:space="preserve"><value>Depo</value></data>
   <data name="customer_type.INDIVIDUAL" xml:space="preserve"><value>Bireysel</value></data>
@@ -39,4 +41,21 @@
   <data name="sales_order_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
   <data name="sales_order_status.CONFIRMED" xml:space="preserve"><value>Onaylandı</value></data>
   <data name="sales_order_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="engineering_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
+  <data name="engineering_status.APPROVED" xml:space="preserve"><value>Onaylı</value></data>
+  <data name="engineering_status.OBSOLETE" xml:space="preserve"><value>Kullanım dışı</value></data>
+  <data name="plan_status.DRAFT" xml:space="preserve"><value>Taslak</value></data>
+  <data name="plan_status.APPROVED" xml:space="preserve"><value>Onaylı</value></data>
+  <data name="plan_status.CLOSED" xml:space="preserve"><value>Kapalı</value></data>
+  <data name="production_order_status.PLANNED" xml:space="preserve"><value>Planlandı</value></data>
+  <data name="production_order_status.RELEASED" xml:space="preserve"><value>Serbest bırakıldı</value></data>
+  <data name="production_order_status.IN_PROGRESS" xml:space="preserve"><value>Devam ediyor</value></data>
+  <data name="production_order_status.COMPLETED" xml:space="preserve"><value>Tamamlandı</value></data>
+  <data name="production_order_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="operation_status.WAITING" xml:space="preserve"><value>Bekliyor</value></data>
+  <data name="operation_status.IN_PROGRESS" xml:space="preserve"><value>Devam ediyor</value></data>
+  <data name="operation_status.COMPLETED" xml:space="preserve"><value>Tamamlandı</value></data>
+  <data name="item_unit_status.IN_STOCK" xml:space="preserve"><value>Stokta</value></data>
+  <data name="item_unit_status.SHIPPED" xml:space="preserve"><value>Sevk edildi</value></data>
+  <data name="item_unit_status.SCRAPPED" xml:space="preserve"><value>Hurdaya ayrıldı</value></data>
 </root>

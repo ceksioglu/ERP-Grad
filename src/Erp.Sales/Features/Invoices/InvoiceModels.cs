@@ -20,6 +20,6 @@ public sealed record InvoiceView(int InvoiceId, string InvoiceNo, int OrderId, D
     string CurrencyCode, decimal SubtotalAmount, decimal TaxAmount, decimal TotalAmount, string Status, string StatusLabel, InvoiceLineView[] Lines, decimal PaidAmount, decimal BalanceDue);
 
 public sealed record InvoiceHistoryItem(int InvoiceId, string InvoiceNo, int OrderId, DateOnly IssuedOn, DateOnly DueOn,
-    string CurrencyCode, decimal TotalAmount, decimal PaidAmount, decimal BalanceDue, string Status);
+    string CurrencyCode, decimal TotalAmount, decimal PaidAmount, decimal BalanceDue, string Status, string StatusLabel);
 
 public sealed record IssueInvoice(int OrderId, InvoiceInput Input) : ICreateCommand<InvoiceView>;

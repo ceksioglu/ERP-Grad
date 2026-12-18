@@ -30,4 +30,15 @@ public sealed class SalesPaymentsController(ICommandRunner commands, PaymentQuer
         var receipt = await commands.ExecuteAsync(new RecordPayment(orderId, invoiceId, input), ct);
         return CreatedAtAction(nameof(Get), new { orderId, invoiceId, paymentId = receipt.Payment.PaymentId }, receipt);
     }
+
+    /// <summary>Corrects a recorded receipt without transferring funds.</summary>
+    [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpPost("{paymentId:int}/reverse")]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<PaymentReceipt>> Reverse(int orderId, int invoiceId, int paymentId,
+        PaymentReversalInput input, CancellationToken ct)
+    {
+        var receipt = await commands.ExecuteAsync(new ReversePayment(orderId, invoiceId, paymentId, input), ct);
+        return CreatedAtAction(nameof(Get), new { orderId, invoiceId, paymentId = receipt.Payment.PaymentId }, receipt);
+    }
 }

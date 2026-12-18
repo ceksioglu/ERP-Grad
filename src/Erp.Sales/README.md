@@ -15,7 +15,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 | | Contract | What for |
 |---|---|---|
-| You build | `ISalesPlanning` | MFG-8: P2M adds and takes back planned quantities on order lines. Register `services.AddScoped<ISalesPlanning, SalesPlanning>()`; until then P2M uses the stand-in. |
+| You build | `ISalesPlanning` | MFG-8: P2M adds or takes back a planned quantity on an order line within its command. Sales updates the running total atomically and rejects totals outside zero to ordered quantity. |
 | You call | `IStockPosting` | Shipments (`SaleIssue`) and returns (`SaleReturn`). The shipment or return row goes in the same command (INV-2), with the movement's date (INV-3). |
 | You call | `IItemUnits` | SAL-16: the serial numbers a shipment of a serialized item sends. A stand-in until P2M builds it. |
 | You call | `IPostingRules` | CORE-7 (no posting dates in the future) and CORE-6 (whole quantities) on lines and payments that post no stock |
@@ -49,4 +49,30 @@ shipment quantities posted on or before the issue date and not already
 billed can be used. Partial shipments can be invoiced in stages, consuming
 the earliest eligible quantities first. A repeated request uses the saved
 receipt; other requests re-check remaining quantity under the order lock.
-Serialized and returned shipments, credit notes and payments are excluded.
+Serialized and returned shipments are excluded from invoicing. Credit notes are not in this scope.
+
+Signed-in users can list an order's invoices with
+`GET /api/sales-orders/{orderId}/invoices` (newest ID first, with the same pagination as orders)
+and read a single invoice at the Location above. The list and detail return the status code and
+its localized `statusLabel`, along with the total, amount paid and balance due.
+
+### Customer payments
+
+Use `POST /api/sales-orders/{orderId}/invoices/{invoiceId}/payments` to record money already
+received, not to transfer funds. This requires Sales or Admin and a UUID `Idempotency-Key`.
+Supply `paymentNo`, `paidOn` and `amount`. Partial payments are allowed; payments above the
+remaining balance are refused, and retrying the same request returns its original receipt.
+
+Signed-in users can use `GET` on the same collection to read paginated payment history,
+newest ID first, with `paymentType` and its localized `paymentTypeLabel`. The Location returned
+by a successful POST opens the individual receipt at `GET .../payments/{paymentId}`.
+Payment reversals, refunds, returns and credit notes are separate follow-up work.
+
+### Prepared shipment documents
+
+- Prepare with `POST /api/sales-orders/{orderId}/shipment-documents`: choose the order line, stock location, planned quantity and an active employee with an unlocked Sales or Admin account. The response supplies the stable shipment number for the physical document/label. Preparation does not reserve or reduce stock.
+- Read the same document with `GET /api/sales-orders/{orderId}/shipment-documents/{documentId}`. The creator or an administrator may reassign a pending document through `POST .../{documentId}/responsibility`; the original shipment number, creator and reassignment audit history are preserved. Reassignment does not change stock.
+- Only the assigned employee, using a Sales or Admin account, can complete it with `POST .../{documentId}/completion`. Supply today's shipment date and the actual quantity, no greater than the prepared quantity. Completion updates the existing document and records one stock issue and shipment in the same transaction. A partial actual shipment leaves the remainder on the order, not on the completed document.
+- All writes require an idempotency key. A repeating key returns the original result; a second completion with a new key is refused. Completed documents cannot be reassigned.
+- Assignee eligibility is rechecked at preparation, reassignment and completion. Account role and lockout are a point-in-time check, not serialized with concurrent administrative account edits.
+- Compatibility: existing direct `POST /api/sales-orders/{orderId}/shipments` clients are unchanged. The document workflow is opt-in for this draft; this does not yet require documents globally or switch existing screens. Serial-numbered and backdated shipments remain disabled.

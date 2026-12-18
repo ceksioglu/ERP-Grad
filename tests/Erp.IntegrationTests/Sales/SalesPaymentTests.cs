@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Sales.Features.Invoices;
 using Erp.Sales.Features.Orders;
@@ -28,8 +29,12 @@ public sealed class SalesPaymentTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(40m, receipt.PaidAmount);
         Assert.Equal(80m, receipt.BalanceDue);
         Assert.Equal("TRY", receipt.Payment.CurrencyCode);
+        Assert.Null(receipt.Payment.ReversesPaymentId);
         using var read = await client.GetAsync(part.Headers.Location, Ct);
-        Assert.Equal(receipt.Payment, await read.ReadAsync<PaymentView>());
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        var detail = await read.ReadAsync<PaymentView>();
+        Assert.Null(detail.ReversesPaymentId);
+        Assert.Equal(receipt.Payment, detail);
 
         using var over = await RecordAsync(invoice, Input(80.01m));
         await over.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_over_balance");
@@ -115,6 +120,39 @@ public sealed class SalesPaymentTests(ErpApi api) : IClassFixture<ErpApi>
         using var invalidPageNumber = await client.GetAsync($"{payments}?page=0", Ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalidPageNumber.StatusCode);
         await api.AssertConsistentAsync();
+    }
+
+    [Theory]
+    [InlineData("en-US", "Issued", "Payment")]
+    [InlineData("tr-TR", "Düzenlendi", "Tahsilat")]
+    public async Task Invoice_and_payment_lists_include_localized_labels_beside_unchanged_codes(
+        string language, string invoiceLabel, string paymentLabel)
+    {
+        var invoice = await CreateInvoiceAsync();
+        using var recorded = await RecordAsync(invoice, Input(40m));
+        Assert.Equal(HttpStatusCode.Created, recorded.StatusCode);
+
+        async Task<JsonElement> ReadOnlyListItemAsync(string path)
+        {
+            using var reader = api.LoginAs(ErpRoles.Production);
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add("Accept-Language", language);
+            using var response = await reader.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var page = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: Ct);
+            return Assert.Single(page.GetProperty("items").EnumerateArray());
+        }
+
+        var invoiceRow = await ReadOnlyListItemAsync($"{Orders}/{invoice.OrderId}/invoices");
+        Assert.Equal(invoice.InvoiceId, invoiceRow.GetProperty("invoiceId").GetInt32());
+        Assert.Equal("ISSUED", invoiceRow.GetProperty("status").GetString());
+        Assert.Equal(invoiceLabel, invoiceRow.GetProperty("statusLabel").GetString());
+        Assert.Equal(80m, invoiceRow.GetProperty("balanceDue").GetDecimal());
+
+        var paymentRow = await ReadOnlyListItemAsync(Path(invoice));
+        Assert.Equal("PAYMENT", paymentRow.GetProperty("paymentType").GetString());
+        Assert.Equal(paymentLabel, paymentRow.GetProperty("paymentTypeLabel").GetString());
+        Assert.Equal(40m, paymentRow.GetProperty("amount").GetDecimal());
     }
 
     [Fact, Trait("Rule", "SAL-12"), Trait("Rule", "CORE-7")]
@@ -234,6 +272,71 @@ public sealed class SalesPaymentTests(ErpApi api) : IClassFixture<ErpApi>
         using var settled = await RecordAsync(invoice, Input(90m));
         Assert.Equal(0m, (await settled.ReadAsync<PaymentReceipt>()).BalanceDue);
         await AssertStateAsync(invoice, 1, 90m, 0m);
+    }
+
+    [Fact, Trait("Rule", "SAL-14")]
+    public async Task Reversal_appends_one_row_and_reopens_balance()
+    {
+        var invoice = await CreateInvoiceAsync();
+        using var payment = await RecordAsync(invoice, Input(40m));
+        var original = await payment.ReadAsync<PaymentReceipt>();
+        var path = $"{Path(invoice)}/{original.Payment.PaymentId}/reverse";
+        var key = Guid.NewGuid();
+        var input = new PaymentReversalInput(No("REV-", 32), Today);
+        using var response = await client.PostWithKeyAsync(path, input, key);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reversed = await response.ReadAsync<PaymentReceipt>();
+        Assert.Equal(0m, reversed.PaidAmount);
+        Assert.Equal(120m, reversed.BalanceDue);
+        Assert.Equal(original.Payment.PaymentId, reversed.Payment.ReversesPaymentId);
+        using var detail = await client.GetAsync(response.Headers.Location, Ct);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var read = await detail.ReadAsync<PaymentView>();
+        Assert.Equal(original.Payment.PaymentId, read.ReversesPaymentId);
+        Assert.Equal(reversed.Payment, read);
+        using var replay = await client.PostWithKeyAsync(path, input, key);
+        Assert.Equal(reversed, await replay.ReadAsync<PaymentReceipt>());
+        using var repeat = await client.PostWithKeyAsync(path, input with { PaymentNo = No("REV-", 32) });
+        await repeat.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_reversal_unavailable");
+        Assert.Equal(original.Payment.PaymentId, await api.QueryAsync<int>(
+            "SELECT reverses_payment_id FROM sales.customer_payment WHERE payment_id=$1", reversed.Payment.PaymentId));
+        await AssertStateAsync(invoice, 2, 0m, 120m); // Includes the database consistency check.
+    }
+
+    [Fact, Trait("Rule", "SAL-14")]
+    public async Task Distinct_keys_can_reverse_the_same_payment_only_once_in_parallel()
+    {
+        var invoice = await CreateInvoiceAsync();
+        using var payment = await RecordAsync(invoice, Input(40m));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        var original = await payment.ReadAsync<PaymentReceipt>();
+        using var other = await RecordAsync(invoice, Input(15m));
+        Assert.Equal(HttpStatusCode.Created, other.StatusCode);
+        await AssertStateAsync(invoice, 2, 55m, 65m);
+
+        var path = $"{Path(invoice)}/{original.Payment.PaymentId}/reverse";
+        var results = await Http.ParallelAsync(20, _ => client.PostWithKeyAsync(path,
+            new PaymentReversalInput(No("REV-", 32), Today), Guid.NewGuid()));
+        try
+        {
+            var success = Assert.Single(results, response => response.StatusCode == HttpStatusCode.Created);
+            var reversal = await success.ReadAsync<PaymentReceipt>();
+            Assert.Equal(original.Payment.PaymentId, reversal.Payment.ReversesPaymentId);
+            Assert.Equal((15m, 105m), (reversal.PaidAmount, reversal.BalanceDue));
+            var rejected = results.Where(response => response != success).ToArray();
+            Assert.Equal(19, rejected.Length);
+            foreach (var response in rejected)
+                await response.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_reversal_unavailable");
+
+            Assert.Equal(reversal.Payment.PaymentId, await api.QueryAsync<int>(
+                "SELECT payment_id FROM sales.customer_payment WHERE reverses_payment_id=$1", original.Payment.PaymentId));
+            await AssertStateAsync(invoice, 3, 15m, 105m);
+        }
+        finally
+        {
+            foreach (var response in results)
+                response.Dispose();
+        }
     }
 
     private async Task AssertStateAsync(InvoiceView invoice, long count, decimal paid, decimal balance)

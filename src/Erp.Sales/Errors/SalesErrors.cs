@@ -6,6 +6,12 @@ namespace Erp.Sales.Errors;
 
 internal static class SalesErrors
 {
+    internal static readonly ErpError ShipmentAssigneeIneligible = new("sales_shipment_assignee_ineligible", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentReassignmentForbidden = new("sales_shipment_reassignment_forbidden", 403, typeof(Messages));
+    internal static readonly ErpError ShipmentPreparationInvalid = new("sales_shipment_preparation_invalid", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentResponsibleOnly = new("sales_shipment_responsible_only", 403, typeof(Messages));
+    internal static readonly ErpError ShipmentAlreadyCompleted = new("sales_shipment_already_completed", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentDocumentNotFound = new("sales_shipment_document_not_found", 404, typeof(Messages));
     internal static readonly ErpError OrderNotFound = new("sales_order_not_found", 404, typeof(Messages));
     internal static readonly ErpError LineNotFound = new("sales_order_line_not_found", 404, typeof(Messages));
     internal static readonly ErpError CustomerNotFound = new("sales_customer_not_found", 404, typeof(Messages));
@@ -23,6 +29,8 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
     internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
 
+    internal static readonly ErpError PlannedWithinOrdered = new("planned_within_ordered", 409, typeof(Messages));
+    internal static readonly ErpError InvalidPlannedQuantityPrecision = new("sales_planned_quantity_invalid_precision", 400, typeof(Messages));
     internal static readonly ErpError InvoiceNotFound = new("sales_invoice_not_found", 404, typeof(Messages));
     internal static readonly ErpError InvoiceInvalidLines = new("sales_invoice_invalid_lines", 400, typeof(Messages));
     internal static readonly ErpError InvoiceDate = new("sales_invoice_date", 400, typeof(Messages));
@@ -36,6 +44,7 @@ internal static class SalesErrors
     internal static readonly ErpError PaymentDate = new("sales_payment_date", 400, typeof(Messages));
     internal static readonly ErpError PaymentInvoiceNotIssued = new("sales_payment_invoice_not_issued", 409, typeof(Messages));
     internal static readonly ErpError PaymentOverBalance = new("sales_payment_over_balance", 409, typeof(Messages));
+    internal static readonly ErpError PaymentReversalUnavailable = new("sales_payment_reversal_unavailable", 409, typeof(Messages));
     internal static readonly ErpError PaymentNoTaken = new("sales_payment_no_taken", 409, typeof(Messages));
 
     internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>

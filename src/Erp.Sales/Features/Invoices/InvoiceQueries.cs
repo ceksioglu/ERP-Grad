@@ -16,13 +16,23 @@ public sealed class InvoiceQueries(SalesDbContext db, ICurrentUser user)
         if (!await db.SalesOrders.AnyAsync(row => row.OrderId == orderId, ct))
             throw new ErpException(SalesErrors.OrderNotFound);
 
-        return await db.CustomerInvoices.AsNoTracking()
+        var page = await db.CustomerInvoices.AsNoTracking()
             .Where(row => row.OrderId == orderId)
             .OrderByDescending(row => row.InvoiceId)
-            .Select(row => new InvoiceHistoryItem(row.InvoiceId, row.InvoiceNo, row.OrderId, row.IssuedOn, row.DueOn,
-                row.Order.CurrencyCode, row.SubtotalAmount + row.TaxAmount, row.PaidAmount,
-                row.SubtotalAmount + row.TaxAmount - row.CreditedAmount - row.PaidAmount + row.RefundedAmount, row.Status))
+            .Select(row => new
+            {
+                row.InvoiceId, row.InvoiceNo, row.OrderId, row.IssuedOn, row.DueOn, row.Order.CurrencyCode,
+                TotalAmount = row.SubtotalAmount + row.TaxAmount,
+                row.PaidAmount,
+                BalanceDue = row.SubtotalAmount + row.TaxAmount - row.CreditedAmount - row.PaidAmount + row.RefundedAmount,
+                row.Status
+            })
             .ToPageAsync(paging, ct);
+
+        return new Paged<InvoiceHistoryItem>(
+            [.. page.Items.Select(row => new InvoiceHistoryItem(row.InvoiceId, row.InvoiceNo, row.OrderId, row.IssuedOn,
+                row.DueOn, row.CurrencyCode, row.TotalAmount, row.PaidAmount, row.BalanceDue, row.Status,
+                Labels.Get("customer_invoice_status", row.Status)))], page.Page, page.PageSize, page.Total);
     }
 
     public async Task<InvoiceView> GetAsync(int orderId, int invoiceId, CancellationToken ct)
