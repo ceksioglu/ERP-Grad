@@ -52,7 +52,7 @@
       "for": "For",
       "forStock": "Stock",
       "forHint": "Stock, or a confirmed customer order for this item that still has quantity to plan.",
-      "orderOption": "{{order}} / line {{line}} · {{date}} · {{left}} left",
+      "orderOption": "{{order}} / line {{line}} · {{left}} left",
       "orderHint": "Ordered {{ordered}}, {{left}} left to plan. The line starts on {{date}} or later.",
       "quantity": "Quantity",
       "quantityHint": "In {{unit}}.",

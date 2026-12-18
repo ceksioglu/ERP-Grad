@@ -32,10 +32,19 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
   const open: Editing | null =
     editing ?? (pending ? (pendingLine ? { kind: 'change', line: pendingLine } : { kind: 'new' }) : null);
 
+  // Only the latest line action's message stays: one that has finished goes when the next one starts.
+  function clearFinished() {
+    for (const save of [lineSave, removeSave]) if (save.status === 'saved' || save.status === 'refused') save.reset();
+  }
+
   function start(next: Editing) {
-    if (lineSave.status === 'saved' || lineSave.status === 'refused') lineSave.reset();
+    clearFinished();
     setEditing(next);
   }
+
+  // Once the plan is no longer a draft, its old line messages are gone; one still waiting for an answer stays.
+  const shows = (save: typeof lineSave) =>
+    save.status !== 'idle' && (editable || save.status === 'pending' || save.status === 'refreshFailed');
 
   const columns: Column<PlanLine>[] = [
     { key: 'no', header: t('manufacturing:plans.lines.no'), align: 'end', cell: (row) => row.lineNo },
@@ -46,6 +55,7 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
     },
     {
       key: 'for',
+      nowrap: true,
       header: t('manufacturing:plans.lines.for'),
       cell: (row) => row.salesOrderNo ?? t('manufacturing:plans.lines.forStock'),
     },
@@ -65,8 +75,18 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
             cell: (row: PlanLine) => format.quantity(row.assignedQuantity, row.unitLabel),
           },
         ]),
-    { key: 'start', header: t('manufacturing:plans.lines.start'), cell: (row) => format.date(row.plannedStartDate) },
-    { key: 'finish', header: t('manufacturing:plans.lines.finish'), cell: (row) => format.date(row.plannedFinishDate) },
+    {
+      key: 'start',
+      nowrap: true,
+      header: t('manufacturing:plans.lines.start'),
+      cell: (row) => format.date(row.plannedStartDate),
+    },
+    {
+      key: 'finish',
+      nowrap: true,
+      header: t('manufacturing:plans.lines.finish'),
+      cell: (row) => format.date(row.plannedFinishDate),
+    },
     ...(editable
       ? [
           {
@@ -83,13 +103,14 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
                   disabled={locked}
                   title={t('manufacturing:plans.lines.removeTitle', { no: row.lineNo })}
                   message={t('manufacturing:plans.lines.removeMessage')}
-                  onConfirm={() =>
+                  onConfirm={() => {
+                    clearFinished();
                     void removeSave.save(
                       saveRequest('delete', '/api/production-plans/{id}/lines/{lineId}', {
                         params: { path: { id, lineId: row.planLineId } },
                       }),
-                    )
-                  }
+                    );
+                  }}
                 >
                   {t('manufacturing:plans.lines.remove')}
                 </ConfirmButton>
@@ -123,8 +144,8 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
           rowKey={(row) => row.planLineId}
         />
       )}
-      {removeSave.status !== 'idle' && <SaveBar save={removeSave} />}
-      {!open && lineSave.status !== 'idle' && <SaveBar save={lineSave} />}
+      {shows(removeSave) && <SaveBar save={removeSave} />}
+      {!open && shows(lineSave) && <SaveBar save={lineSave} />}
       {open && (
         <PlanLineForm
           key={open.kind === 'change' ? open.line.planLineId : 'new'}

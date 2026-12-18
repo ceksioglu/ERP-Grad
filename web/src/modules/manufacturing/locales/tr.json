@@ -52,7 +52,7 @@
       "for": "Kimin için",
       "forStock": "Stok",
       "forHint": "Stok ya da bu malzeme için planlanacak miktarı kalan onaylı bir müşteri siparişi.",
-      "orderOption": "{{order}} / {{line}}. satır · {{date}} · {{left}} kaldı",
+      "orderOption": "{{order}} / {{line}}. satır · {{left}} kaldı",
       "orderHint": "Sipariş {{ordered}}, planlanacak {{left}} kaldı. Satır {{date}} veya sonrasında başlar.",
       "quantity": "Miktar",
       "quantityHint": "Birim: {{unit}}.",

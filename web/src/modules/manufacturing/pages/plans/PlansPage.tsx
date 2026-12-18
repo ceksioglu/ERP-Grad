@@ -28,12 +28,14 @@ export function PlansPage() {
   const columns: Column<PlanSummary>[] = [
     {
       key: 'number',
+      nowrap: true,
       header: t('manufacturing:plans.fields.number'),
       cell: (row) => <Link to={String(row.planId)}>{row.planNo}</Link>,
     },
     { key: 'name', header: t('manufacturing:plans.fields.name'), cell: (row) => row.planName },
     {
       key: 'period',
+      nowrap: true,
       header: t('manufacturing:plans.fields.period'),
       cell: (row) => `${format.date(row.periodStart)} – ${format.date(row.periodEnd)}`,
     },

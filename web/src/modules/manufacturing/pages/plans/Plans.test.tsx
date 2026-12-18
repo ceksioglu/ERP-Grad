@@ -223,7 +223,7 @@ describe("a draft plan's page", () => {
     await user.selectOptions(await within(dialog).findByLabelText('Item'), 'CHR-OAK – Oak chair');
     await user.selectOptions(
       within(dialog).getByLabelText('For'),
-      await within(dialog).findByRole('option', { name: 'SO-2027-0013 / line 2 · Jan 5, 2027 · 5 pcs left' }),
+      await within(dialog).findByRole('option', { name: 'SO-2027-0013 / line 2 · 5 pcs left' }),
     );
     expect(within(dialog).getByLabelText('Quantity')).toHaveValue('5');
     expect(within(dialog).getByLabelText('For')).toHaveAccessibleDescription(
@@ -308,6 +308,26 @@ describe("a draft plan's page", () => {
     const [post] = server.writes();
     expect(post!.path).toBe('/api/production-plans/4/approve');
     expect(post!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it("drops the lines' old messages once the plan is approved", async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      'DELETE /api/production-plans/{id}/lines/{lineId}': () => json(200, draft),
+      'POST /api/production-plans/{id}/approve': () => json(200, approved),
+      ...planRoutes([draft, draft, approved]),
+    });
+    renderApp(`${list}/4`, [Roles.Production]);
+
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await within(screen.getByRole('region', { name: 'Lines' })).findByText('Saved.');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' }));
+
+    await screen.findByRole('button', { name: 'Close' });
+    expect(screen.getAllByText('Saved.')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'Lines' })).queryByText('Saved.')).not.toBeInTheDocument();
   });
 
   it("shows approval's refusal in the user's language", async () => {

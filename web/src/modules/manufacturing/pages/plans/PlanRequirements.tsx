@@ -25,6 +25,7 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
     },
     {
       key: 'neededBy',
+      nowrap: true,
       header: t('manufacturing:plans.requirements.neededBy'),
       cell: (row) => format.date(row.neededBy),
     },
@@ -51,7 +52,11 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
       header: t('manufacturing:plans.requirements.toBuy'),
       align: 'end',
       cell: (row) =>
-        row.toBuy > 0 ? <strong>{format.quantity(row.toBuy, row.unitLabel)}</strong> : format.quantity(0),
+        row.toBuy > 0 ? (
+          <strong>{format.quantity(row.toBuy, row.unitLabel)}</strong>
+        ) : (
+          format.quantity(0, row.unitLabel)
+        ),
     },
   ];
 
@@ -67,8 +72,18 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
       align: 'end',
       cell: (row) => format.quantity(row.plannedQuantity),
     },
-    { key: 'start', header: t('manufacturing:plans.lines.start'), cell: (row) => format.date(row.plannedStartDate) },
-    { key: 'finish', header: t('manufacturing:plans.lines.finish'), cell: (row) => format.date(row.plannedFinishDate) },
+    {
+      key: 'start',
+      nowrap: true,
+      header: t('manufacturing:plans.lines.start'),
+      cell: (row) => format.date(row.plannedStartDate),
+    },
+    {
+      key: 'finish',
+      nowrap: true,
+      header: t('manufacturing:plans.lines.finish'),
+      cell: (row) => format.date(row.plannedFinishDate),
+    },
   ];
 
   return (

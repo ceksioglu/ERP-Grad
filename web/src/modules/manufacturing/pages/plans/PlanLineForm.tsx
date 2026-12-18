@@ -54,7 +54,6 @@ export function PlanLineForm({
     label: t('manufacturing:plans.lines.orderOption', {
       order: line.salesOrderNo,
       line: line.lineNo,
-      date: format.date(line.orderedOn),
       left: format.quantity(line.leftToPlan, line.unitLabel),
     }),
   }));
