@@ -104,3 +104,11 @@ erDiagram
 
 For the standalone PostgreSQL report, run `psql -v employee_id=7 -f database/reports/h2r/employment-status-timeline.sql`
 in an authorized HR database session (use only a verified synthetic ID for demos). The application UI uses its own HR/Admin-protected API.
+
+For the assignment-history SQL report, use the approved read-only HR database role on the same PostgreSQL database as the app:
+
+```sh
+psql -v ON_ERROR_STOP=1 -v employee_id=7 -v assignment_id=10 -f database/reports/h2r/assignment-history.sql
+```
+
+Replace both example IDs with the employee ID and newly saved assignment ID from the rehearsal. The query returns that one assignment only if both IDs match, and no rows for a mismatched pair. It does not add a web page or endpoint.
