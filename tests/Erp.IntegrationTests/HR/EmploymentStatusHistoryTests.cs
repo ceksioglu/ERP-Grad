@@ -89,6 +89,45 @@ public sealed class EmploymentStatusHistoryTests(ErpApi api) : IClassFixture<Erp
     }
 
     [Fact]
+    public async Task Timeline_localizes_both_status_labels_without_changing_codes_or_paging()
+    {
+        var employeeId = await api.CreateEmployeeAsync();
+        var period = await PeriodAsync(employeeId);
+        (await ChangeAsync(employeeId, "ON_LEAVE")).EnsureSuccessStatusCode();
+        (await ChangeAsync(employeeId, "ACTIVE")).EnsureSuccessStatusCode();
+        (await ChangeAsync(employeeId, "SUSPENDED")).EnsureSuccessStatusCode();
+
+        async Task<Paged<EmploymentStatusEventView>> ReadPageAsync(string language, int page)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"{EmploymentPath}/{employeeId}/status-history?page={page}&pageSize=1");
+            request.Headers.AcceptLanguage.ParseAdd(language);
+            using var response = await hr.SendAsync(request, Ct);
+            return await response.ReadAsync<Paged<EmploymentStatusEventView>>();
+        }
+
+        foreach (var (page, previous, next, englishPrevious, englishNext, turkishPrevious, turkishNext) in new[]
+        {
+            (1, "ACTIVE", "SUSPENDED", "Active", "Suspended", "Aktif", "Askıda"),
+            (2, "ON_LEAVE", "ACTIVE", "On leave", "Active", "İzinli", "Aktif"),
+            (3, "ACTIVE", "ON_LEAVE", "Active", "On leave", "Aktif", "İzinli"),
+        })
+        {
+            var english = await ReadPageAsync("en", page);
+            var turkish = await ReadPageAsync("tr-TR", page);
+            Assert.Equal((page, 1, 3), (english.Page, english.PageSize, english.Total));
+            Assert.Equal((english.Page, english.PageSize, english.Total), (turkish.Page, turkish.PageSize, turkish.Total));
+            var en = Assert.Single(english.Items);
+            var tr = Assert.Single(turkish.Items);
+            Assert.Equal((period.EmploymentId, previous, next), (en.EmploymentId, en.PreviousStatus, en.NewStatus));
+            Assert.Equal((englishPrevious, englishNext), (en.PreviousStatusLabel, en.NewStatusLabel));
+            Assert.Equal(en with { PreviousStatusLabel = turkishPrevious, NewStatusLabel = turkishNext }, tr);
+        }
+        Assert.Equal(3L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM hr.employment_status_event WHERE employment_id = $1", period.EmploymentId));
+    }
+
+    [Fact]
     public async Task Stale_open_period_id_cannot_change_employment_or_create_a_timeline_row()
     {
         var employeeId = await api.CreateEmployeeAsync();

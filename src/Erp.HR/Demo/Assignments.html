@@ -59,12 +59,12 @@
 <label>Last name<input id="last-name" required maxlength="50"></label>
 <label>Work email (optional)<input id="work-email" type="email" maxlength="120"></label>
 <label>Phone (optional)<input id="work-phone" type="tel" maxlength="20"></label>
-<label>Hire date<input id="hire-date" type="date" required></label>
+<label>Hire date<input id="hire-date" type="date" min="1950-01-01" required></label>
 </form><button id="hire-save" form="hire-form">Hire employee</button>
 <hr>
 <form id="rehire-form">
 <label>Former employee<select id="former-employee" required></select></label>
-<label>Rehire date<input id="rehire-date" type="date" required></label>
+<label>Rehire date<input id="rehire-date" type="date" min="1950-01-01" required></label>
 </form><button id="rehire-save" form="rehire-form">Rehire employee</button>
 <button id="former-refresh" type="button">Refresh former employees</button>
 <button id="employment-retry" type="button" hidden>Retry the same employment save</button>
@@ -521,11 +521,12 @@ $("former-employee").onchange=()=>{
  $("rehire-date").value=model.today;
  if(person){
    const next=new Date(person.leftOn+"T00:00:00Z");next.setUTCDate(next.getUTCDate()+1);
-   $("rehire-date").min=next.toISOString().slice(0,10);
-   $("history-employee").value=String(person.employeeId);
-   notice("",false,"status-notice");
-   void refreshEmployeeRecords();
- }else $("rehire-date").min="";
+    const nextDay=next.toISOString().slice(0,10);
+    $("rehire-date").min=nextDay>"1950-01-01"?nextDay:"1950-01-01";
+    $("history-employee").value=String(person.employeeId);
+    notice("",false,"status-notice");
+    void refreshEmployeeRecords();
+  }else $("rehire-date").min="1950-01-01";
  syncControls();
 };
 $("former-refresh").onclick=()=>void refreshFormer();
@@ -683,9 +684,6 @@ function clearTimeline(){
  $("status-history-retry").hidden=true;
  notice("",false,"status-history-notice");
 }
-function statusText(code){
- return {ACTIVE:"Active",ON_LEAVE:"On leave",SUSPENDED:"Suspended"}[code]??code;
-}
 async function loadTimeline(worker,page){
  clearTimeline();
  if(!worker)return false;
@@ -703,10 +701,12 @@ async function loadTimeline(worker,page){
      if(!Number.isInteger(item.statusEventId)||!Number.isInteger(item.employmentId)||
         !Number.isInteger(item.actorEmployeeId)||typeof item.actorEmployeeNo!=="string"||
         !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.previousStatus)||
-        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.newStatus)||!Number.isFinite(+recorded))
+        !["ACTIVE","ON_LEAVE","SUSPENDED"].includes(item.newStatus)||
+        typeof item.previousStatusLabel!=="string"||!item.previousStatusLabel.trim()||
+        typeof item.newStatusLabel!=="string"||!item.newStatusLabel.trim()||!Number.isFinite(+recorded))
        throw new Error("An event could not be verified.");
      for(const value of [recorded.toISOString().slice(0,23).replace("T"," "), "#"+item.employmentId,
-       statusText(item.previousStatus),statusText(item.newStatus),item.actorEmployeeNo]){
+       item.previousStatusLabel,item.newStatusLabel,item.actorEmployeeNo]){
        const cell=document.createElement("td");cell.textContent=value;row.append(cell);
      }
      return row;

@@ -14,7 +14,7 @@ function preview(fetch, storage = new Map()) {
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
       value: '7', min: '', validity: {valid: true}, dataset: {}, elements: [], options: [], children: [], reset() {},
-      append(child) { this.children.push(child); },
+      append(...children) { this.children.push(...children); },
       add(option) { this.options.push(option); },
       replaceChildren(...children) { this.children = children; this.options = []; },
       checkValidity() { return true; }
@@ -29,7 +29,7 @@ function preview(fetch, storage = new Map()) {
       removeItem: key => storage.delete(key)
     },
     Option: class { constructor(text, value) {this.text=text;this.value=value;} },
-    document: { getElementById: node, createElement() { return {children: [], append(child) { this.children.push(child); }}; } },
+    document: { getElementById: node, createElement() { return {children: [], append(...children) { this.children.push(...children); }}; } },
     setTimeout(fn, ms) { timers.set(++lastId, {fn, ms}); return lastId; },
     clearTimeout(id) { timers.delete(id); }
   });
@@ -328,7 +328,7 @@ test('employee records report assignment, exact employment period and timeline s
 
 test('status timeline paginates for the selected employee and reports partial loading errors', async () => {
   const paths=[];
-  const row={statusEventId:3,employmentId:18,actorEmployeeId:5,actorEmployeeNo:'E-0005',previousStatus:'ACTIVE',newStatus:'ON_LEAVE',occurredAt:'2026-12-13T11:00:00Z'};
+  const row={statusEventId:3,employmentId:18,actorEmployeeId:5,actorEmployeeNo:'E-0005',previousStatus:'ACTIVE',newStatus:'ON_LEAVE',previousStatusLabel:'Server previous label',newStatusLabel:'Server new label',occurredAt:'2026-12-13T11:00:00Z'};
   const p=preview(async path=>{
     paths.push(path);
     if(path.startsWith('/api/hr/employments/8/'))throw new Error('offline');
@@ -337,6 +337,8 @@ test('status timeline paginates for the selected employee and reports partial lo
   p.run('token="demo";');
   assert.equal(await p.run('loadTimeline({employeeId:7,label:"Employee One"},1)'),true);
   assert.equal(p.node('status-history-table').hidden,false);
+  assert.deepEqual(p.node('status-history-rows').children[0].children.slice(2,4).map(cell=>cell.textContent),
+    ['Server previous label','Server new label']);
   assert.equal(p.node('status-history-prev').disabled,true);
   assert.equal(p.node('status-history-next').disabled,false);
   assert.equal(await p.run('loadTimeline(timelineEmployee,2)'),true);
@@ -353,7 +355,7 @@ test('status timeline paginates for the selected employee and reports partial lo
 test('a saved status stays confirmed when only the timeline fails; timeline reload does not post again',async()=>{
   const requests=[];
   let failTimeline=true;
-  const row={statusEventId:3,employmentId:18,actorEmployeeId:5,actorEmployeeNo:'E-0005',previousStatus:'ACTIVE',newStatus:'ON_LEAVE',occurredAt:'2026-12-13T11:00:00Z'};
+  const row={statusEventId:3,employmentId:18,actorEmployeeId:5,actorEmployeeNo:'E-0005',previousStatus:'ACTIVE',newStatus:'ON_LEAVE',previousStatusLabel:'Server previous label',newStatusLabel:'Server new label',occurredAt:'2026-12-13T11:00:00Z'};
   const period={employmentId:18,hiredOn:'2026-12-01',leftOn:null,status:'ON_LEAVE',statusLabel:'On leave'};
   const p=preview(async(path,options)=>{
     requests.push({path,method:options.method??'GET'});
