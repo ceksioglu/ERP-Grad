@@ -70,4 +70,5 @@
   <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Sevkiyat belgesi bulunamadı.</value></data>
   <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Sevkiyat sorumlusunu yalnızca belgeyi oluşturan çalışan veya yönetici değiştirebilir.</value></data>
   <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Etkin ve kilidi açık Satış veya Yönetici hesabı bulunan bir çalışan seçin.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>Bu tahsilat ters kayıtla düzeltilemez.</value></data>
 </root>

@@ -70,4 +70,5 @@
   <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Shipment document not found.</value></data>
   <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Only the creator or an administrator can reassign the shipment.</value></data>
   <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Choose an active employee with an unlocked Sales or Admin account.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>This payment cannot be reversed.</value></data>
 </root>

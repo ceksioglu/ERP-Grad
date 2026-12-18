@@ -9,7 +9,7 @@ public sealed record PaymentInput(
     [Range(typeof(decimal), "0.01", "99999999999999999999.99")] decimal Amount);
 
 public sealed record PaymentView(
-    int PaymentId, string PaymentNo, int InvoiceId, DateOnly PaidOn, decimal Amount, string CurrencyCode);
+    int PaymentId, string PaymentNo, int InvoiceId, DateOnly PaidOn, decimal Amount, string CurrencyCode, int? ReversesPaymentId);
 
 public sealed record PaymentReceipt(
     PaymentView Payment, decimal InvoiceTotal, decimal PaidAmount, decimal BalanceDue);
@@ -19,3 +19,7 @@ public sealed record PaymentHistoryItem(int PaymentId, string PaymentNo, int Inv
 
 
 public sealed record RecordPayment(int OrderId, int InvoiceId, PaymentInput Input) : ICreateCommand<PaymentReceipt>;
+
+public sealed record PaymentReversalInput([Required, StringLength(32)] string PaymentNo, DateOnly PaidOn);
+public sealed record ReversePayment(int OrderId, int InvoiceId, int PaymentId, PaymentReversalInput Input)
+    : ICreateCommand<PaymentReceipt>;
