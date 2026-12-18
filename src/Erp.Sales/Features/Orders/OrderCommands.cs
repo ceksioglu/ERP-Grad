@@ -43,3 +43,33 @@ public sealed record ShipmentInput(
 
 public sealed record ShipmentView(int ShipmentId, int MovementId, int OrderLineId, int LocationId, decimal Quantity);
 public sealed record PostShipment(int OrderId, ShipmentInput Input) : ICreateCommand<ShipmentView>;
+
+public sealed record PrepareShipmentInput(
+    [Range(1, int.MaxValue)] int OrderLineId,
+    [Range(1, int.MaxValue)] int LocationId,
+    [Range(1, int.MaxValue)] int ResponsibleEmployeeId,
+    [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity);
+public sealed record CompleteShipmentInput(
+    [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity,
+    DateOnly ShippedOn);
+public sealed record PrepareShipment(int OrderId, PrepareShipmentInput Input) : ICreateCommand<ShipmentDocumentView>;
+public sealed record CompleteShipment(int OrderId, int DocumentId, CompleteShipmentInput Input) : ICommand<ShipmentDocumentView>;
+
+public sealed class ShipmentDocumentView
+{
+    public int DocumentId { get; init; }
+    public string ShipmentNumber => $"SHP-{DocumentId:D8}";
+    public int OrderId { get; init; }
+    public int OrderLineId { get; init; }
+    public int LocationId { get; init; }
+    public decimal PreparedQuantity { get; init; }
+    public int CreatedBy { get; init; }
+    public int ResponsibleEmployeeId { get; init; }
+    public int? ShipmentId { get; init; }
+    public decimal? ActualQuantity { get; init; }
+    public int? CompletedBy { get; init; }
+    public DateOnly? CompletedOn { get; init; }
+}
+
+public sealed record ReassignShipmentInput([Range(1, int.MaxValue)] int ResponsibleEmployeeId);
+public sealed record ReassignShipment(int OrderId, int DocumentId, ReassignShipmentInput Input) : ICommand<ShipmentDocumentView>;

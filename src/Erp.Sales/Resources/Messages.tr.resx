@@ -64,6 +64,12 @@
   <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>Bu fatura ödemeye açık değil.</value></data>
   <data name="sales_payment_over_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcunu aşıyor.</value></data>
   <data name="sales_payment_no_taken" xml:space="preserve"><value>Bu ödeme numarası zaten kullanılıyor.</value></data>
+  <data name="sales_shipment_preparation_invalid" xml:space="preserve"><value>Etkin bir stok konumu seçin.</value></data>
+  <data name="sales_shipment_responsible_only" xml:space="preserve"><value>Bu sevkiyatı yalnızca sorumlu çalışan tamamlayabilir.</value></data>
+  <data name="sales_shipment_already_completed" xml:space="preserve"><value>Bu sevkiyat belgesi zaten tamamlandı.</value></data>
+  <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Sevkiyat belgesi bulunamadı.</value></data>
+  <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Sevkiyat sorumlusunu yalnızca belgeyi oluşturan çalışan veya yönetici değiştirebilir.</value></data>
+  <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Etkin ve kilidi açık Satış veya Yönetici hesabı bulunan bir çalışan seçin.</value></data>
   <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>Bu tahsilat ters kayıtla düzeltilemez.</value></data>
   <data name="sales_adjustment_invalid" xml:space="preserve"><value>Düzeltme numarası, tarih, gerekçe, tutar veya iade satırları geçersiz.</value></data>
   <data name="sales_adjustment_date" xml:space="preserve"><value>Düzeltme, faturadan veya dayandığı kayıtların tarihinden önce olamaz.</value></data>
