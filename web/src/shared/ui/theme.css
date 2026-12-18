@@ -1,0 +1,115 @@
+/*
+ * The look of every screen: colours, spacing and type as variables, in a light and a dark theme
+ * (<html data-theme="light|dark">). Screens use these variables and the shared components, never their own colours,
+ * so both themes always work (docs/frontend-guide.md, section 6).
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef1f5;
+  --color-border: #d4dae2;
+  --color-text: #1b2430;
+  --color-text-muted: #5b6676;
+  --color-accent: #2f5d8a;
+  --color-accent-hover: #244a6f;
+  --color-accent-text: #ffffff;
+  --color-focus: #2f7de1;
+  --color-success: #1d7442;
+  --color-success-bg: #e2f3e8;
+  --color-warning: #855400;
+  --color-warning-bg: #fcefd2;
+  --color-danger: #b42318;
+  --color-danger-bg: #fde6e3;
+  --color-info: #1d5fa8;
+  --color-info-bg: #e1ecf9;
+  --color-neutral: #4a5565;
+  --color-neutral-bg: #e8ebf0;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 10%);
+  --shadow-dialog: 0 12px 32px rgb(16 24 40 / 25%);
+  --overlay: rgb(16 24 40 / 45%);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #11151b;
+  --color-surface: #191f27;
+  --color-surface-muted: #212933;
+  --color-border: #2f3946;
+  --color-text: #e5e9ef;
+  --color-text-muted: #9ba7b6;
+  --color-accent: #6ea2d6;
+  --color-accent-hover: #8ab6e3;
+  --color-accent-text: #0c1520;
+  --color-focus: #7cb3f2;
+  --color-success: #6fcf97;
+  --color-success-bg: #16301f;
+  --color-warning: #f0c36b;
+  --color-warning-bg: #382c11;
+  --color-danger: #f28b82;
+  --color-danger-bg: #3b1b19;
+  --color-info: #8ab4f8;
+  --color-info-bg: #162943;
+  --color-neutral: #b6c0cd;
+  --color-neutral-bg: #29313c;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-dialog: 0 12px 32px rgb(0 0 0 / 60%);
+  --overlay: rgb(0 0 0 / 60%);
+}
+
+:root {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-size: 0.9375rem;
+  --font-size-small: 0.8125rem;
+  --font-size-title: 1.375rem;
+  --radius: 6px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --control-height: 2.25rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size);
+  line-height: 1.5;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

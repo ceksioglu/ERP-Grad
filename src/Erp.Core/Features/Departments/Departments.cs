@@ -49,9 +49,10 @@ public sealed record CreateDepartment(DepartmentRequest Department) : ICreateCom
 /// <summary>Changes a department. Its parent can't be itself or one of its own sub-departments.</summary>
 public sealed record UpdateDepartment(int DepartmentId, DepartmentRequest Department) : ICommand<DepartmentDetails>;
 
+/// <summary>Retires a department or brings it back. One with staff can't be retired (HR-8).</summary>
 public sealed record SetDepartmentActive(int DepartmentId, bool Active) : ICommand<DepartmentDetails>;
 
-internal sealed class DepartmentHandlers(CoreDbContext core, DepartmentQueries queries)
+internal sealed class DepartmentHandlers(CoreDbContext core, DepartmentQueries queries, TimeProvider time)
     : ICommandHandler<CreateDepartment, DepartmentDetails>, ICommandHandler<UpdateDepartment, DepartmentDetails>, ICommandHandler<SetDepartmentActive, DepartmentDetails>
 {
     public async Task<DepartmentDetails> HandleAsync(CreateDepartment command, CancellationToken cancellationToken)
@@ -67,7 +68,7 @@ internal sealed class DepartmentHandlers(CoreDbContext core, DepartmentQueries q
     {
         // Changes to the tree take turns, so two moves at once can't close a loop between them.
         await core.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext('core.department tree'))", cancellationToken);
-        var department = await LockAsync(command.DepartmentId, cancellationToken);
+        var department = await LockAsync(command.DepartmentId, blockNewReferences: false, cancellationToken);
         if (command.Department.ParentDepartmentId is { } parent && parent != department.DepartmentId)
         {
             var aboveParent = await core.Database.SqlQuery<int>(
@@ -92,14 +93,44 @@ internal sealed class DepartmentHandlers(CoreDbContext core, DepartmentQueries q
 
     public async Task<DepartmentDetails> HandleAsync(SetDepartmentActive command, CancellationToken cancellationToken)
     {
-        var department = await LockAsync(command.DepartmentId, cancellationToken);
+        var department = await LockAsync(command.DepartmentId, blockNewReferences: !command.Active, cancellationToken);
+        if (!command.Active && department.IsActive && await StaffAsync(department.DepartmentId, cancellationToken) is > 0 and var staff)
+        {
+            throw new ErpException(CoreErrors.DepartmentHasStaff, department.DepartmentCode, staff);
+        }
         department.IsActive = command.Active;
         await core.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(department.DepartmentId, cancellationToken);
     }
 
-    private async Task<Department> LockAsync(int departmentId, CancellationToken cancellationToken) =>
-        (await core.Departments.FromSql($"SELECT * FROM core.department WHERE department_id = {departmentId} FOR NO KEY UPDATE").ToListAsync(cancellationToken)).SingleOrDefault()
+    /// <summary>
+    /// HR-8: how many people are assigned to the department today or later, whether at work, on leave or suspended. The
+    /// last day of an assignment is still a day in the department, so someone moving tomorrow counts. Someone who has
+    /// left the company doesn't, not even on their last working day (HR-4), so the department can close the day they leave.
+    /// </summary>
+    private async Task<int> StaffAsync(int departmentId, CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        return await core.Database.SqlQuery<int>(
+                $"""
+                SELECT count(DISTINCT employment_id)::int AS "Value"
+                FROM hr.assignment JOIN hr.employment USING (employment_id)
+                WHERE department_id = {departmentId}
+                  AND (ends_on IS NULL OR ends_on >= {today})
+                  AND (left_on IS NULL OR left_on > {today})
+                """)
+            .SingleAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Loads the department for changing and locks it until the command ends. With <paramref name="blockNewReferences"/>,
+    /// FOR UPDATE: an assignment saved meanwhile (its foreign key check) is either finished and counted, or waits.
+    /// </summary>
+    private async Task<Department> LockAsync(int departmentId, bool blockNewReferences, CancellationToken cancellationToken) =>
+        (blockNewReferences
+            ? await core.Departments.FromSql($"SELECT * FROM core.department WHERE department_id = {departmentId} FOR UPDATE").ToListAsync(cancellationToken)
+            : await core.Departments.FromSql($"SELECT * FROM core.department WHERE department_id = {departmentId} FOR NO KEY UPDATE").ToListAsync(cancellationToken))
+        .SingleOrDefault()
         ?? throw new ErpException(CoreErrors.DepartmentNotFound, departmentId);
 }
 
