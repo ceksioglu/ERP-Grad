@@ -7,6 +7,8 @@ using Erp.Core.Accounts;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.FileProviders;
 
 namespace Erp.IntegrationTests.Foundation;
 
@@ -162,8 +164,14 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
     [Fact]
     public async Task Swagger_UI_is_served_and_the_root_redirects_to_it()
     {
-        var page = await Get("/swagger/index.html");
-        var root = await Get("/");
+        using var apiOnly = api.WithWebHostBuilder(builder => builder.ConfigureServices((context, _) =>
+            context.HostingEnvironment.WebRootFileProvider = new NullFileProvider()));
+        using var apiClient = apiOnly.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+        });
+        var page = await Get("/swagger/index.html", caller: apiClient);
+        var root = await Get("/", caller: apiClient);
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
@@ -179,20 +187,26 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
             await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "index.html"), "<title>ERP-Grad app</title>", Cancel);
             Directory.CreateDirectory(Path.Combine(webRoot.FullName, "assets"));
             await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "assets", "app.js"), "export {};", Cancel);
-            using var withApp = api.WithWebHostBuilder(builder => builder.UseSetting(WebHostDefaults.WebRootKey, webRoot.FullName));
-            var anonymous = withApp.CreateClient();
-            var withToken = withApp.CreateClient();
+            using var files = new PhysicalFileProvider(webRoot.FullName);
+            using var withApp = api.WithWebHostBuilder(builder => builder.ConfigureServices((context, _) =>
+                context.HostingEnvironment.WebRootFileProvider = files));
+            using var anonymous = withApp.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            using var withToken = withApp.CreateClient();
             var token = await api.TokenAsync(DevelopmentUsers.For(ErpRoles.Sales).UserName, ErpApi.Password);
             withToken.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
             // The app and its pages, before signing in: the app signs in through the API.
-            foreach (var page in new[] { "/", "/manufacturing/work-centers/12", "/sign-in?returnTo=%2F" })
+            foreach (var page in new[] { "/", "/manufacturing/work-centers/12", "/sign-in?returnTo=%2F", "/apiary" })
             {
                 var response = await anonymous.GetAsync(page, Cancel);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
                 Assert.Contains("ERP-Grad app", await response.Content.ReadAsStringAsync(Cancel));
             }
+            using var headRequest = new HttpRequestMessage(HttpMethod.Head, "/manufacturing/work-centers/12");
+            using var head = await anonymous.SendAsync(headRequest, Cancel);
+            Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+            Assert.Empty(await head.Content.ReadAsStringAsync(Cancel));
             var script = await anonymous.GetAsync("/assets/app.js", Cancel);
             Assert.Equal(HttpStatusCode.OK, script.StatusCode);
             Assert.Equal("text/javascript", script.Content.Headers.ContentType?.MediaType);
@@ -203,9 +217,21 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
             var unknown = await withToken.GetAsync("/api/does-not-exist", Cancel);
             Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
             Assert.Equal("application/problem+json", unknown.Content.Headers.ContentType?.MediaType);
+            await (await withToken.GetAsync("/API", Cancel)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await withToken.DeleteAsync("/api/does-not-exist", Cancel)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await withToken.DeleteAsync("/api/system", Cancel))
+                .AssertProblemAsync(HttpStatusCode.MethodNotAllowed, "method_not_allowed");
+            await (await anonymous.DeleteAsync("/api/system", Cancel))
+                .AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthorized");
             Assert.Equal("Healthy", await (await anonymous.GetAsync("/health", Cancel)).Content.ReadAsStringAsync(Cancel));
             Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/openapi/v1.json", Cancel)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/swagger/index.html", Cancel)).StatusCode);
+            foreach (var swaggerPath in new[] { "/swagger", "/swagger/" })
+            {
+                using var swaggerStart = await anonymous.GetAsync(swaggerPath, Cancel);
+                Assert.InRange((int)swaggerStart.StatusCode, 300, 399);
+                Assert.EndsWith("index.html", swaggerStart.Headers.Location?.OriginalString);
+            }
         }
         finally
         {
