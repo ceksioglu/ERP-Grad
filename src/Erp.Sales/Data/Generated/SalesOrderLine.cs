@@ -35,5 +35,7 @@ public partial class SalesOrderLine
 
     public virtual ICollection<SalesReturn> SalesReturns { get; set; } = new List<SalesReturn>();
 
+    public virtual ICollection<ShipmentDocument> ShipmentDocuments { get; set; } = new List<ShipmentDocument>();
+
     public virtual ICollection<Shipment> Shipments { get; set; } = new List<Shipment>();
 }

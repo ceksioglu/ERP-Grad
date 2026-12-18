@@ -67,3 +67,12 @@ Signed-in users can use `GET` on the same collection to read paginated payment h
 newest ID first, with `paymentType` and its localized `paymentTypeLabel`. The Location returned
 by a successful POST opens the individual receipt at `GET .../payments/{paymentId}`.
 Payment reversals, refunds, returns and credit notes are separate follow-up work.
+
+### Prepared shipment documents
+
+- Prepare with `POST /api/sales-orders/{orderId}/shipment-documents`: choose the order line, stock location, planned quantity and an active employee with an unlocked Sales or Admin account. The response supplies the stable shipment number for the physical document/label. Preparation does not reserve or reduce stock.
+- Read the same document with `GET /api/sales-orders/{orderId}/shipment-documents/{documentId}`. The creator or an administrator may reassign a pending document through `POST .../{documentId}/responsibility`; the original shipment number, creator and reassignment audit history are preserved. Reassignment does not change stock.
+- Only the assigned employee, using a Sales or Admin account, can complete it with `POST .../{documentId}/completion`. Supply today's shipment date and the actual quantity, no greater than the prepared quantity. Completion updates the existing document and records one stock issue and shipment in the same transaction. A partial actual shipment leaves the remainder on the order, not on the completed document.
+- All writes require an idempotency key. A repeating key returns the original result; a second completion with a new key is refused. Completed documents cannot be reassigned.
+- Assignee eligibility is rechecked at preparation, reassignment and completion. Account role and lockout are a point-in-time check, not serialized with concurrent administrative account edits.
+- Compatibility: existing direct `POST /api/sales-orders/{orderId}/shipments` clients are unchanged. The document workflow is opt-in for this draft; this does not yet require documents globally or switch existing screens. Serial-numbered and backdated shipments remain disabled.

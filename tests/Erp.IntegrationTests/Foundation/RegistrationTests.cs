@@ -21,13 +21,14 @@ public sealed class RegistrationTests(ErpApi api) : IClassFixture<ErpApi>
     {
         using var scope = api.Services.CreateScope();
 
-        Assert.Equal(7, Contracts.Length);
+        Assert.Equal(8, Contracts.Length);
         Assert.All(Contracts, contract => Assert.NotNull(scope.ServiceProvider.GetService(contract)));
     }
 
     [Theory]
     [InlineData(typeof(IStockPosting))]
     [InlineData(typeof(IAdminAccounts))]
+    [InlineData(typeof(IShipmentCompletionEligibility))]
     [InlineData(typeof(IEmployees))]
     public void Foundation_contracts_are_real(Type contract)
     {

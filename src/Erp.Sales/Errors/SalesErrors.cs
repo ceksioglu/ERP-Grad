@@ -6,6 +6,12 @@ namespace Erp.Sales.Errors;
 
 internal static class SalesErrors
 {
+    internal static readonly ErpError ShipmentAssigneeIneligible = new("sales_shipment_assignee_ineligible", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentReassignmentForbidden = new("sales_shipment_reassignment_forbidden", 403, typeof(Messages));
+    internal static readonly ErpError ShipmentPreparationInvalid = new("sales_shipment_preparation_invalid", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentResponsibleOnly = new("sales_shipment_responsible_only", 403, typeof(Messages));
+    internal static readonly ErpError ShipmentAlreadyCompleted = new("sales_shipment_already_completed", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentDocumentNotFound = new("sales_shipment_document_not_found", 404, typeof(Messages));
     internal static readonly ErpError OrderNotFound = new("sales_order_not_found", 404, typeof(Messages));
     internal static readonly ErpError LineNotFound = new("sales_order_line_not_found", 404, typeof(Messages));
     internal static readonly ErpError CustomerNotFound = new("sales_customer_not_found", 404, typeof(Messages));
