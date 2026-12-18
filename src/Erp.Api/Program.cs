@@ -68,6 +68,14 @@ app.UseRequestLocalization(Languages.Options());
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// The React app (web/), once `npm run build` there has put it in wwwroot. Its files are public, so they're served
+// before the sign-in check; the app signs in through the API.
+var webApp = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
+if (webApp)
+{
+    app.UseStaticFiles();
+}
+
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.MapOpenApi().AllowAnonymous();
@@ -77,7 +85,10 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger
         options.DocumentTitle = "ERP-Grad API";
         options.EnablePersistAuthorization(); // the pasted token survives a page reload
     });
-    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
+    if (!webApp)
+    {
+        app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
+    }
 }
 
 app.UseAuthentication();
@@ -85,6 +96,14 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
+
+if (webApp)
+{
+    // Every other address is one of the app's pages: index.html loads the app, and its router shows the page.
+    // Unknown API addresses still get a 404 problem, never the app.
+    app.MapFallback("/api/{**path}", () => Results.NotFound()).ExcludeFromDescription();
+    app.MapFallbackToFile("index.html").AllowAnonymous();
+}
 
 app.Run();
 
