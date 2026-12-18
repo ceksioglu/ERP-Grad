@@ -340,6 +340,24 @@ fieldset.ui-form {
   margin-top: var(--space-5);
 }
 
+/* Sections */
+.ui-section__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.ui-section__header h2 {
+  font-size: 1.125rem;
+}
+
+.ui-section__header p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+}
+
 /* Read-only details */
 .ui-details {
   display: grid;

@@ -20,4 +20,5 @@ export { PageHeader } from './PageHeader';
 export { problemText } from './problem-text';
 export { QueryView } from './QueryView';
 export { SaveBar } from './SaveBar';
+export { Section } from './Section';
 export { StatusBadge, type BadgeTone } from './StatusBadge';
