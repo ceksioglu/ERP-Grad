@@ -58,6 +58,20 @@ describe('every save', () => {
     expect(server.writes()[0]!.headers.has('Idempotency-Key')).toBe(false);
     expect(Object.keys(sessionStorage).filter((key) => key.startsWith('erp.pending.'))).toEqual([]);
   });
+
+  it('adds the key to a write that requires one, which the screen sends without headers', async () => {
+    // The API documents the key as a required header on these writes; a screen never passes it (typecheck checks).
+    const approve = saveRequest('post', '/api/production-plans/{id}/approve', { params: { path: { id: 4 } } });
+    // @ts-expect-error a path parameter the API doesn't have is still refused
+    saveRequest('post', '/api/production-plans/{id}/approve', { params: { path: { planId: 4 } } });
+    const server = fakeApi({ 'POST /api/production-plans/{id}/approve': () => json(200, { planId: 4 }) });
+    const hook = renderSave();
+
+    await act(() => hook.result.current.save(approve));
+
+    expect(server.writes()[0]!.path).toBe('/api/production-plans/4/approve');
+    expect(server.writes()[0]!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
 });
 
 describe('no clear answer: it may or may not be saved', () => {
