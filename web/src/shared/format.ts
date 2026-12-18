@@ -1,0 +1,75 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { Language } from './i18n';
+
+function locale(language: Language): string {
+  return language === 'tr' ? 'tr-TR' : 'en-US';
+}
+
+/**
+ * How numbers, money and dates are shown in each language. Show the amounts the API returns; don't calculate totals
+ * in the browser (docs/frontend-guide.md, section 6).
+ */
+export function formatters(language: Language) {
+  const tag = locale(language);
+  const quantity = new Intl.NumberFormat(tag, { maximumFractionDigits: 3 });
+  const date = new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' });
+  const dateTime = new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short' });
+  const input = new Intl.NumberFormat(tag, { maximumFractionDigits: 3, useGrouping: false });
+
+  return {
+    /** 1.234,50 ₺ or ₺1,234.50. Empty for null. */
+    money(value: number | null | undefined, currency = 'TRY'): string {
+      return value == null
+        ? ''
+        : new Intl.NumberFormat(tag, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(value);
+    },
+    /** Up to 3 decimals, as quantities are stored; with the unit's label when given. */
+    quantity(value: number | null | undefined, unit?: string): string {
+      if (value == null) return '';
+      return unit ? `${quantity.format(value)} ${unit}` : quantity.format(value);
+    },
+    /** A day from the API (YYYY-MM-DD), the same day in every time zone. */
+    date(value: string | null | undefined): string {
+      if (!value) return '';
+      const [year, month, day] = value.split('-').map(Number);
+      return date.format(new Date(Date.UTC(year!, month! - 1, day!)));
+    },
+    /** A moment from the API, in the browser's time zone. */
+    dateTime(value: string | null | undefined): string {
+      return value ? dateTime.format(new Date(value)) : '';
+    },
+    /** A number as it goes into an input: no grouping, the language's decimal separator. */
+    numberInput(value: number | null | undefined): string {
+      return value == null ? '' : input.format(value);
+    },
+  };
+}
+
+export type Formatters = ReturnType<typeof formatters>;
+
+/** The formatters for the current language. */
+export function useFormat(): Formatters {
+  const { i18n } = useTranslation();
+  const language: Language = i18n.language === 'tr' ? 'tr' : 'en';
+  return useMemo(() => formatters(language), [language]);
+}
+
+/**
+ * Reads a number typed in either language: "12,5" and "12.5" are both twelve and a half. With both separators, the
+ * last one is the decimal separator and the other groups thousands ("1.234,5", "1,234.5"). Returns null for an empty
+ * field and NaN for anything else that isn't a number.
+ */
+export function parseDecimal(text: string): number | null {
+  const compact = text.replace(/\s/g, '');
+  if (compact === '') return null;
+  const decimal = Math.max(compact.lastIndexOf(','), compact.lastIndexOf('.'));
+  const whole = decimal < 0 ? compact : compact.slice(0, decimal);
+  const fraction = decimal < 0 ? '' : compact.slice(decimal + 1);
+  const hasBoth = compact.includes(',') && compact.includes('.');
+  const digits = hasBoth ? whole.replace(/[.,]/g, '') : whole;
+  if (!/^-?\d*$/.test(digits) || !/^\d*$/.test(fraction) || (digits === '' && fraction === '') || digits === '-') {
+    return Number.NaN;
+  }
+  return Number(`${digits || '0'}.${fraction || '0'}`);
+}

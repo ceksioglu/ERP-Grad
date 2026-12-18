@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Manufacturing.Features.Orders;
+using Erp.Manufacturing.Features.Reports;
 using Erp.Shared.Commands;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
@@ -30,6 +31,26 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
         [AllowedValues(null, "PLANNED", "RELEASED", "IN_PROGRESS", "COMPLETED", "CANCELLED")] string? status = null,
         int? planId = null, int? itemId = null, int? responsibleEmployeeId = null) =>
         queries.ListAsync(status, planId, itemId, responsibleEmployeeId, paging, cancellationToken);
+
+    /// <summary>
+    /// Late orders, most days late first. OVERDUE: planned, released or in progress, and the planned finish has passed;
+    /// days late count to today. FINISHED_LATE: completed after the planned finish; days late count to the day it was
+    /// completed. Cancelled orders are left out. It runs database/reports/p2m/late-orders.sql, as psql does.
+    /// </summary>
+    /// <param name="report">The report.</param>
+    /// <param name="paging">Which page.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <param name="kind">Only OVERDUE or only FINISHED_LATE orders.</param>
+    /// <param name="itemId">Only the orders that make this item.</param>
+    /// <param name="responsibleEmployeeId">Only the orders this employee is responsible for.</param>
+    /// <param name="from">Only orders planned to finish on this day or later.</param>
+    /// <param name="to">Only orders planned to finish on this day or earlier.</param>
+    [HttpGet("late")]
+    public Task<Paged<LateOrderRow>> Late(
+        [FromServices] LateOrderQueries report, [FromQuery] PageRequest paging, CancellationToken cancellationToken,
+        [AllowedValues(null, LateKind.Overdue, LateKind.FinishedLate)] string? kind = null,
+        int? itemId = null, int? responsibleEmployeeId = null, DateOnly? from = null, DateOnly? to = null) =>
+        report.ListAsync(kind, itemId, responsibleEmployeeId, from, to, paging, cancellationToken);
 
     /// <summary>One order with its components and operations. 404 production_order_not_found.</summary>
     [HttpGet("{id:int}")]
