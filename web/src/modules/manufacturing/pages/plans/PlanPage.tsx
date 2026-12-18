@@ -1,0 +1,141 @@
+import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams } from 'react-router';
+import { saveRequest, useSave } from '@/shared/api/saves';
+import { useCan } from '@/shared/api/session';
+import { useFormat } from '@/shared/format';
+import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { PlanForm } from './PlanForm';
+import { PlanLines } from './PlanLines';
+import { PlanRequirementsSection } from './PlanRequirements';
+import { planKeys, useEmployee, usePlan } from './queries';
+import { planValues, statusTone, type Plan, type PlanRequest } from './values';
+
+/**
+ * One plan, top to bottom: its name and period, its lines, and its requirements. Production changes drafts and
+ * approves them; an approved plan can be closed once its production orders are finished.
+ */
+export function PlanPage() {
+  const id = Number(useParams().id);
+  const plan = usePlan(id);
+  return <QueryView query={plan}>{(details) => <PlanDetails plan={details} />}</QueryView>;
+}
+
+function PlanDetails({ plan }: { plan: Plan }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const navigate = useNavigate();
+  const canWrite = useCan('Write.Manufacturing');
+  const id = plan.planId;
+  const isDraft = plan.status === 'DRAFT';
+  const refresh = [planKeys.all];
+  const edit = useSave({ id: `manufacturing.plan.${id}.edit`, refresh });
+  const status = useSave({ id: `manufacturing.plan.${id}.status`, refresh });
+  const remove = useSave({
+    id: `manufacturing.plan.${id}.delete`,
+    refresh: [planKeys.lists()],
+    onSaved: () => void navigate('..', { replace: true }),
+  });
+  const busy = edit.locked || status.locked || remove.locked;
+  const pendingEdit = edit.pending?.body as PlanRequest | undefined;
+
+  const actions = canWrite && (
+    <>
+      {isDraft && (
+        <ConfirmButton
+          variant="danger"
+          disabled={busy}
+          busy={remove.status === 'saving'}
+          title={t('manufacturing:plans.deleteTitle', { number: plan.planNo })}
+          message={t('manufacturing:plans.deleteMessage')}
+          onConfirm={() =>
+            void remove.save(saveRequest('delete', '/api/production-plans/{id}', { params: { path: { id } } }))
+          }
+        >
+          {t('manufacturing:plans.delete')}
+        </ConfirmButton>
+      )}
+      {isDraft && (
+        <ConfirmButton
+          variant="primary"
+          confirmVariant="primary"
+          disabled={busy}
+          busy={status.status === 'saving'}
+          title={t('manufacturing:plans.approveTitle', { number: plan.planNo })}
+          message={t('manufacturing:plans.approveMessage')}
+          onConfirm={() =>
+            void status.save(saveRequest('post', '/api/production-plans/{id}/approve', { params: { path: { id } } }))
+          }
+        >
+          {t('manufacturing:plans.approve')}
+        </ConfirmButton>
+      )}
+      {plan.status === 'APPROVED' && (
+        <ConfirmButton
+          confirmVariant="primary"
+          disabled={busy}
+          busy={status.status === 'saving'}
+          title={t('manufacturing:plans.closeTitle', { number: plan.planNo })}
+          message={t('manufacturing:plans.closeMessage')}
+          onConfirm={() =>
+            void status.save(saveRequest('post', '/api/production-plans/{id}/close', { params: { path: { id } } }))
+          }
+        >
+          {t('manufacturing:plans.close')}
+        </ConfirmButton>
+      )}
+    </>
+  );
+
+  const editable = canWrite && isDraft;
+  return (
+    <div className="ui-stack">
+      <PageHeader
+        title={`${plan.planNo} · ${plan.planName}`}
+        description={<StatusBadge label={plan.statusLabel} tone={statusTone(plan.status)} />}
+        back=".."
+        actions={actions}
+      />
+      {status.status !== 'idle' && <SaveBar save={status} />}
+      {remove.status !== 'idle' && <SaveBar save={remove} />}
+      <dl className="ui-card ui-details">
+        {!editable && (
+          <>
+            <dt>{t('manufacturing:plans.fields.period')}</dt>
+            <dd>{`${format.date(plan.periodStart)} – ${format.date(plan.periodEnd)}`}</dd>
+          </>
+        )}
+        <dt>{t('manufacturing:plans.fields.createdBy')}</dt>
+        <dd>
+          <EmployeeName id={plan.createdBy} />
+        </dd>
+        {plan.approvedBy != null && (
+          <>
+            <dt>{t('manufacturing:plans.fields.approvedBy')}</dt>
+            <dd>
+              <EmployeeName id={plan.approvedBy} />
+            </dd>
+          </>
+        )}
+      </dl>
+      {editable && (
+        <PlanForm
+          initial={planValues(pendingEdit ?? plan)}
+          save={edit}
+          submitLabel={t('shared:actions.save')}
+          onSubmit={(body) =>
+            void edit.save(saveRequest('put', '/api/production-plans/{id}', { params: { path: { id } }, body }))
+          }
+        />
+      )}
+      <PlanLines plan={plan} editable={editable} busy={busy} />
+      <PlanRequirementsSection plan={plan} />
+    </div>
+  );
+}
+
+/** "Ayşe Yılmaz (E-0002)", or the number alone until the name comes. */
+function EmployeeName({ id }: { id: number }) {
+  const employee = useEmployee(id);
+  if (!employee.data) return <>#{id}</>;
+  return <>{`${employee.data.firstName} ${employee.data.lastName} (${employee.data.employeeNo})`}</>;
+}
