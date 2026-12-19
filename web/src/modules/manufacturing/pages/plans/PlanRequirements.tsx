@@ -9,7 +9,8 @@ type SubAssembly = PlanRequirements['linesToAdd'][number];
 
 /**
  * The materials the plan needs through every BOM level. For a draft, what approving it now would do, or why approval
- * would be refused; once approved, what approval saved, with the stock it saw then.
+ * would be refused; once approved, what approval saved, with the stock it saw then. The plan nets its needs against the
+ * stock on hand less what other approved plans claim of it.
  */
 export function PlanRequirementsSection({ plan }: { plan: Plan }) {
   const { t } = useTranslation();
@@ -40,6 +41,12 @@ export function PlanRequirementsSection({ plan }: { plan: Plan }) {
       header: t('manufacturing:plans.requirements.onHand'),
       align: 'end',
       cell: (row) => format.quantity(row.onHand, row.unitLabel),
+    },
+    {
+      key: 'claimed',
+      header: t('manufacturing:plans.requirements.claimed'),
+      align: 'end',
+      cell: (row) => format.quantity(row.claimedByOtherPlans, row.unitLabel),
     },
     {
       key: 'planned',
