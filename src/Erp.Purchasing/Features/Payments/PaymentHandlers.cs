@@ -35,6 +35,13 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
             throw new ErpException(PurchasingErrors.RefundNotAllocated,
                 request.Amount.ToString(CultureInfo.InvariantCulture), allocated.ToString(CultureInfo.InvariantCulture));
         }
+        if (allocated != request.Amount)
+        {
+            // PUR-15: allocations are only made here and a payment never changes afterwards, so money left unassigned
+            // could never lower any invoice. A payment goes to invoices in full.
+            throw new ErpException(PurchasingErrors.PaymentNotAllocated,
+                request.Amount.ToString(CultureInfo.InvariantCulture), allocated.ToString(CultureInfo.InvariantCulture));
+        }
         if (allocations.GroupBy(a => a.InvoiceId).FirstOrDefault(g => g.Count() > 1) is { } repeated)
         {
             throw new ErpException(PurchasingErrors.PaymentInvoiceRepeated, repeated.Key!.Value);

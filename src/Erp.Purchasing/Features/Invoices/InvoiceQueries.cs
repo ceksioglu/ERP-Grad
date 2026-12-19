@@ -47,7 +47,8 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
 
     /// <summary>
     /// PUR-12: every line of the invoice against its receipt line and order line, from the stored figures only.
-    /// A line matches when the receipt line isn't billed for more than was kept, the order line isn't billed for more
+    /// A line matches when the receipt line isn't billed for more than was kept (returns settled by a credit note
+    /// don't count as billed), the order line isn't billed for more
     /// than was received and kept on all its receipt lines (returns settled by a credit note don't count), and the
     /// price is the order price. With <paramref name="approvedOnly"/>, only invoices someone approved count as billed
     /// on the order line: the payment hold uses that, so an invoice nobody approved yet doesn't hold up one that was.
@@ -101,18 +102,28 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
             .Select(g => new { OrderLineId = g.Key, Quantity = g.Sum(r => r.Quantity) })
             .ToDictionaryAsync(x => x.OrderLineId, x => x.Quantity, cancellationToken);
 
+        // The same on the receipt line: billed less its returns a credit note has settled. Goods returned and credited
+        // before the invoice is approved are no longer billed, so the invoice can still be approved (or cancelled).
+        var receiptLineIds = rows.Select(r => r.ReceiptLineId).Distinct().ToList();
+        var creditedOnReceiptLine = await db.PurchaseReturns.AsNoTracking()
+            .Where(r => receiptLineIds.Contains(r.ReceiptLineId) && r.CreditNoteId != null)
+            .GroupBy(r => r.ReceiptLineId)
+            .Select(g => new { ReceiptLineId = g.Key, Quantity = g.Sum(r => r.Quantity) })
+            .ToDictionaryAsync(x => x.ReceiptLineId, x => x.Quantity, cancellationToken);
+
         var lines = rows.Select(r =>
         {
+            var billed = r.BilledQuantity - creditedOnReceiptLine.GetValueOrDefault(r.ReceiptLineId);
             var orderLineBilled = billedOnOrderLine.GetValueOrDefault(r.OrderLineId) - creditedReturns.GetValueOrDefault(r.OrderLineId);
             var orderLineKept = keptOnOrderLine.GetValueOrDefault(r.OrderLineId);
-            var quantityVariance = r.BilledQuantity - (r.AcceptedQuantity - r.ReturnedQuantity);
+            var quantityVariance = billed - (r.AcceptedQuantity - r.ReturnedQuantity);
             var priceVariance = r.UnitPrice - r.OrderPrice;
             var amountVariance = Money.Net(r.Quantity, r.UnitPrice) - Money.Net(r.Quantity, r.OrderPrice);
             // A free line (0 on the order and the invoice) costs nothing however much of it is billed or returned, so
             // only its price is checked: a returned free item never holds up paying the rest of the invoice.
             var free = r.OrderPrice == 0 && r.UnitPrice == 0;
             return new MatchLine(r.InvoiceLineId, r.LineNo, r.ReceiptLineId, r.ItemCode, r.OrderedQuantity, r.OrderPrice, r.AcceptedQuantity,
-                r.ReturnedQuantity, r.BilledQuantity, r.Quantity, r.UnitPrice, quantityVariance, priceVariance, amountVariance,
+                r.ReturnedQuantity, billed, r.Quantity, r.UnitPrice, quantityVariance, priceVariance, amountVariance,
                 orderLineBilled, orderLineKept, free || (quantityVariance <= 0 && priceVariance == 0 && orderLineBilled <= orderLineKept));
         }).ToList();
         return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines);

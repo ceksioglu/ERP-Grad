@@ -79,6 +79,7 @@ public static class PurchasingErrors
 
     /// <summary>PUR-19: a refund that isn't wholly assigned to invoices. Arguments: refund amount, allocated amount.</summary>
     public static readonly ErpError RefundNotAllocated = Error("refund_not_allocated", StatusCodes.Status409Conflict);
+    public static readonly ErpError PaymentNotAllocated = Error("payment_not_allocated", StatusCodes.Status409Conflict);
     public static readonly ErpError AllocationExceedsPayment = Error("allocation_exceeds_payment", StatusCodes.Status409Conflict);
     public static readonly ErpError PaymentAllocationsRequired = Error("payment_allocations_required", StatusCodes.Status400BadRequest);
     public static readonly ErpError PaymentInvoiceRepeated = Error("payment_invoice_repeated", StatusCodes.Status400BadRequest);

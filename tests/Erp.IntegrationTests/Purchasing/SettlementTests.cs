@@ -305,6 +305,60 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task An_invoice_whose_returns_were_credited_before_approval_can_still_be_approved()
+    {
+        // Received 3, billed 3 and not approved yet; then 2 go back with no replacement and a credit note settles them.
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 3);
+        var line = receipt.Lines[0];
+        var invoice = await (await data.RecordInvoiceAsync(receipt.OrderId, [new { receiptLineId = line.ReceiptLineId, quantity = 3m }]))
+            .ReadAsync<InvoiceDetails>();
+        var returned = await (await data.Purchasing.PostWithKeyAsync(
+            $"/api/goods-receipts/{receipt.ReceiptId}/lines/{line.ReceiptLineId}/returns", new { quantity = 2, reason = "Scratched" })).ReadAsync<ReturnDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes", new
+        {
+            creditNoteNo = "CN-EARLY",
+            issuedOn = Today,
+            reason = "Returned",
+            subtotalAmount = 2400,
+            taxAmount = 480,
+            returnIds = new[] { returned.ReturnId },
+        })).ReadAsync<CreditNoteDetails>();
+
+        var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
+        var approve = await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve");
+        var approved = await approve.ReadAsync<InvoiceDetails>();
+        var paid = await data.PayAsync(invoice.InvoiceId, approved.BalanceDue);
+
+        // Billed 3 less the 2 credited is the 1 kept, so the match passes, the invoice is approved and the rest is paid.
+        Assert.True(match.Matched);
+        Assert.Equal((1m, 0m), (match.Lines[0].BilledQuantity, match.Lines[0].QuantityVariance));
+        Assert.Equal(("APPROVED", 1440m), (approved.Status, approved.BalanceDue));
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-15")]
+    public async Task A_payment_must_go_to_invoices_in_full()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var invoice = await data.ApprovedInvoiceAsync(receipt); // 1440.00
+
+        var partly = await data.PayAsync(invoice.InvoiceId, 1000, paymentAmount: 1440);
+        var after = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}", Cancel)).ReadAsync<InvoiceDetails>();
+        var allocations = await api.QueryAsync<long>("SELECT count(*) FROM purchasing.supplier_payment_allocation WHERE invoice_id = $1", invoice.InvoiceId);
+        var full = await data.PayAsync(invoice.InvoiceId, 1440);
+
+        var problem = await partly.AssertProblemAsync(HttpStatusCode.Conflict, "payment_not_allocated");
+        Assert.Contains("1440", problem.GetProperty("title").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0L, allocations);
+        Assert.Equal(1440m, after.BalanceDue);
+        Assert.Equal(HttpStatusCode.Created, full.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "PUR-18")]
     public async Task A_return_can_be_credited_again_after_its_credit_note_is_reversed()
     {
