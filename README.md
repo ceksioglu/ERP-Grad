@@ -37,19 +37,21 @@ flowchart LR
 
 ## Progress
 
-As of 14 December 2026. The final deadline is 27 December 2026.
+As of 19 December 2026. The final deadline is 27 December 2026.
 
 | Part | Status | Where |
 | --- | --- | --- |
 | Database | Done | `main` |
 | Shared foundation | Done | `main` |
-| Plan to Manufacture | API done | `main` |
-| Purchase to Pay | API built, in review | [#28](https://github.com/ceksioglu/ERP-Grad/pull/28), [#40](https://github.com/ceksioglu/ERP-Grad/pull/40) |
-| Order to Cash | Orders, shipments and invoices done. Payments in review. Still to build: returns, credit notes and shipping by serial number | `cycle/o2c`, [#56](https://github.com/ceksioglu/ERP-Grad/pull/56) |
-| Hire to Retire | Assignments done. Hiring, rehiring, leave and suspension in review. Still to build: leaving the company, salaries | `cycle/h2r`, [#44](https://github.com/ceksioglu/ERP-Grad/pull/44) to [#46](https://github.com/ceksioglu/ERP-Grad/pull/46) |
-| Frontend | One React app for all cycles. The shell is done: sign-in, menu, English and Turkish, light and dark themes, the shared client and components, and work centres as the example screen. Each cycle's screens follow | [docs/frontend-guide.md](docs/frontend-guide.md), [web/README.md](web/README.md) |
+| Plan to Manufacture | API and reports done. Fixes from an audit in review | `main`, [#83](https://github.com/ceksioglu/ERP-Grad/pull/83) |
+| Purchase to Pay | API built, every step from requisition to payment. Three fixes from an audit are needed before it moves to `main` | `cycle/p2p`, [#63](https://github.com/ceksioglu/ERP-Grad/pull/63) |
+| Order to Cash | Orders, shipments, invoices, payments and payment reversals, returns, credit notes and refunds done, with a weekly sales report. Shipments can now be prepared as numbered documents and completed by the person assigned. In review: requiring a document for every new shipment. Still to build: shipping serialized items | `cycle/o2c`, [#71](https://github.com/ceksioglu/ERP-Grad/pull/71) |
+| Hire to Retire | Hiring, rehiring, assignments, leave and suspension done, with their history and an assignment history report. Still to build: leaving the company, salaries | `cycle/h2r` |
+| Frontend | One React app for all cycles. The shell is done: sign-in, menu, English and Turkish, light and dark themes, the shared client and components, and work centres as the example screen. In review: production plans, HR assignments and shipment lookup. The other screens follow | `main`, [#77](https://github.com/ceksioglu/ERP-Grad/pull/77), [#78](https://github.com/ceksioglu/ERP-Grad/pull/78), [#79](https://github.com/ceksioglu/ERP-Grad/pull/79) |
 
 Each cycle is built on its own branch and moves to `main` when it's ready. Plan to Manufacture is there; the other cycles' endpoints are still on their branches. Until Sales and Purchasing arrive, a production plan's calls to them are only logged.
+
+**Next:** the other cycles' APIs move to `main`, and everyone builds their screens until 23 December. From 24 to 26 December we run the whole business through the screens together, fix what we find and remove the demo pages. [docs/frontend-guide.md](docs/frontend-guide.md) has the schedule.
 
 **What works so far**
 
@@ -58,7 +60,9 @@ Each cycle is built on its own branch and moves to `main` when it's ready. Plan 
 - **Stock:** counts, transfers, reversals, stock on a past date and items to reorder. Stock can't go below zero, even when many people post at the same time.
 - **Safe retries:** sending the same posting twice, for example after a lost connection, saves it only once.
 - **Manufacturing from plan to finished goods:** approving a plan works through every level of the bill of materials and decides what to make and what to buy. Production orders then track materials, operations, receipts and serial numbers.
-- **English and Turkish** messages throughout the API.
+- **Reports in SQL:** late production orders, weekly production and finished goods received. Each is a SQL file that the API runs as it is, so you can run the same file in psql and compare.
+- **One app for every department:** each person sees the screens their role allows, in light or dark.
+- **English and Turkish** throughout the API and the app.
 
 ## Architecture
 
