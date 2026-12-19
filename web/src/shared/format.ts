@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Language } from './i18n';
+import { currentLanguage, type Language } from './i18n';
 
 function locale(language: Language): string {
   return language === 'tr' ? 'tr-TR' : 'en-US';
@@ -56,13 +56,18 @@ export function useFormat(): Formatters {
 }
 
 /**
- * Reads a number typed in either language: "12,5" and "12.5" are both twelve and a half. With both separators, the
- * last one is the decimal separator and the other groups thousands ("1.234,5", "1,234.5"). Returns null for an empty
- * field and NaN for anything else that isn't a number.
+ * Reads a number typed in the user's language. With both separators, the last one is the decimal separator and the
+ * other groups thousands ("1.234,5", "1,234.5"). With one, the language decides: a separator that groups thousands in
+ * that language, followed by groups of three digits, groups them ("1,000" in English and "1.000" in Turkish are a
+ * thousand); otherwise it's the decimal separator, so "12,5" and "12.5" are both twelve and a half in either language.
+ * Returns null for an empty field and NaN for anything else that isn't a number.
  */
-export function parseDecimal(text: string): number | null {
+export function parseDecimal(text: string, language: Language = currentLanguage()): number | null {
   const compact = text.replace(/\s/g, '');
   if (compact === '') return null;
+  const grouping = language === 'tr' ? '.' : ',';
+  const groupedThousands = new RegExp(`^-?[1-9]\\d{0,2}(\\${grouping}\\d{3})+$`);
+  if (groupedThousands.test(compact)) return Number(compact.split(grouping).join(''));
   const decimal = Math.max(compact.lastIndexOf(','), compact.lastIndexOf('.'));
   const whole = decimal < 0 ? compact : compact.slice(0, decimal);
   const fraction = decimal < 0 ? '' : compact.slice(decimal + 1);

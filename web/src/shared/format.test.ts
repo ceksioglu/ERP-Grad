@@ -15,6 +15,28 @@ describe('parseDecimal', () => {
     expect(parseDecimal(text)).toBe(value);
   });
 
+  it.each([
+    ['1,000', 'en', 1000],
+    ['2,500', 'en', 2500],
+    ['-12,345,678', 'en', -12345678],
+    ['1.000', 'tr', 1000],
+    ['12.345.678', 'tr', 12345678],
+    ['1.000', 'en', 1],
+    ['1,000', 'tr', 1],
+    ['2,500', 'tr', 2.5],
+    ['12,5', 'en', 12.5],
+    ['12.5', 'tr', 12.5],
+    ['0,125', 'en', 0.125],
+    ['0.125', 'tr', 0.125],
+    ['1,000.5', 'en', 1000.5],
+    ['1.000,5', 'tr', 1000.5],
+  ] as const)(
+    'reads %j in %s as %d: a thousands separator only where the language groups with it',
+    (text, language, value) => {
+      expect(parseDecimal(text, language)).toBe(value);
+    },
+  );
+
   it('reads an empty field as null', () => {
     expect(parseDecimal('   ')).toBeNull();
   });
