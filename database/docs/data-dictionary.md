@@ -1465,6 +1465,7 @@ Lowers what we owe on a supplier invoice.
 | `tax_amount` | `numeric(22,2)` | Yes |  | Tax |
 | `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded it |
 | `reverses_credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | Credit note this one cancels |
+| `supplier_id` | `integer` | Yes |  | The invoice's supplier, copied by the `credit_note_supplier` trigger, so each supplier's numbers are unique |
 
 Rules:
 
@@ -1472,8 +1473,8 @@ Rules:
 - `supplier_credit_note_tax_amount_check`: `CHECK (((tax_amount >= (0)::numeric) AND (tax_amount <> 'NaN'::numeric)))`
 - `supplier_credit_note_credit_note_id_invoice_id_subtotal_amo_key`: `UNIQUE (credit_note_id, invoice_id, subtotal_amount, tax_amount)`
 - `supplier_credit_note_credit_note_id_order_id_key`: `UNIQUE (credit_note_id, order_id)`
-- `supplier_credit_note_invoice_id_credit_note_no_key`: `UNIQUE (invoice_id, credit_note_no)`
 - `supplier_credit_note_reverses_credit_note_id_key`: `UNIQUE (reverses_credit_note_id)`
+- `supplier_credit_note_supplier_id_credit_note_no_key`: `UNIQUE (supplier_id, credit_note_no)`
 
 ### `purchasing.supplier_invoice`
 
