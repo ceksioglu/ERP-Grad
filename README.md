@@ -83,7 +83,9 @@ Each cycle is a module with its own database schemas. Modules never use each oth
 
 ## Run it
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and Docker or Podman for the database. On Windows, run the script in Git Bash.
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.405 or later, and Docker or Podman for the database. On Windows, run the script in Git Bash.
+
+An older SDK can't build the project: 10.0.405 brings the .NET runtime 10.0.16, with December's security fixes. Run `dotnet --version` in the repository: it names the SDK it uses, or says that none is compatible.
 
 ```
 docker compose up -d                              # PostgreSQL 18 on localhost:5433 (Podman: podman compose up -d)
