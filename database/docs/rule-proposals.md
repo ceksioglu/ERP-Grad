@@ -2,23 +2,23 @@
 
 These changes come from the 19 December 2026 audits of Purchase to Pay and Plan to Manufacture. They are not rules yet. [backend-rules.md](backend-rules.md) stays the reference until the team agrees on each one. Once a proposal is agreed, its text moves into the table it belongs to, with a rule number, and its owner builds it.
 
-Each proposal says what goes wrong today, the rule we propose, and what the team has to decide.
+Each proposal says what goes wrong today, the rule we propose, what the team has to decide, and where it stands.
 
 ## Summary
 
-| # | Proposal | Rules | Owner |
-| --- | --- | --- | --- |
-| P-1 | A completed production order counts what it received on its plan line | MFG-10 | P2M |
-| P-2 | Extra scrap can be issued, with a reason | MFG-15, MFG-18 | P2M |
-| P-3 | Routings get effective dates, like BOMs | MFG-3, MFG-9 | P2M |
-| P-4 | Planning counts stock once in total, not once per plan | Calculations, MFG-23 | P2M |
-| P-5 | Posted receipts and shipments can be reversed while nothing depends on them | Rule 4, PUR-4, MFG-20, SAL-14 | Each cycle, Inventory |
-| P-6 | Cancelling a sales order decides what happens to its production | SAL-2, MFG-7, MFG-8 | O2C, P2M |
-| P-7 | Serial-numbered items are covered from start to end | MFG-1, MFG-19, SAL-16 | Core, P2P, O2C, P2M |
-| P-8 | Whoever approves a document isn't the one who created it | PUR-3, MFG-3 | P2P, P2M |
-| P-9 | Postings can't be dated into a closed period | CORE-7 | Foundation |
-| P-10 | Supplier invoices at another price have a way through | PUR-12, PUR-17 | P2P |
-| P-11 | Purchase to Pay gaps found in the review of PR #63 | PUR-9, PUR-12, PUR-15, PUR-19 | P2P |
+| # | Proposal | Rules | Owner | Status |
+| --- | --- | --- | --- | --- |
+| P-1 | A completed production order counts what it received on its plan line | MFG-10 | P2M | Decided |
+| P-2 | Extra scrap can be issued, with a reason | MFG-15, MFG-18 | P2M | Decided |
+| P-3 | Routings get effective dates, like BOMs | MFG-3, MFG-9 | P2M | Decided |
+| P-4 | Planning counts stock once in total, not once per plan | Calculations, MFG-23 | P2M | Decided |
+| P-5 | Posted receipts and shipments can be reversed while nothing depends on them | Rule 4, PUR-4, MFG-20, SAL-14 | Each cycle, Inventory | Proposed |
+| P-6 | Cancelling a sales order decides what happens to its production | SAL-2, MFG-7, MFG-8 | O2C, P2M | Agreed |
+| P-7 | Serial-numbered items are covered from start to end | MFG-1, MFG-19, SAL-16 | Core, P2P, O2C, P2M | Proposed |
+| P-8 | Whoever approves a document isn't the one who created it | PUR-3, MFG-3 | P2P, P2M | Proposed: not now |
+| P-9 | Postings can't be dated into a closed period | CORE-7 | Foundation | Decided |
+| P-10 | Supplier invoices at another price have a way through | PUR-12, PUR-17 | P2P | For P2P to decide |
+| P-11 | Purchase to Pay gaps found in the review of PR #63 | PUR-9, PUR-12, PUR-15, PUR-19 | P2P | 3 of 5 built in #63 |
 
 ## Already changed in the P2M fix PR
 
@@ -38,6 +38,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **To decide.** Nothing beyond agreeing. MFG-8 already counts received quantities when a plan closes, so this makes the two agree.
 
+**Decided** (P2M, 19 December). Agreed as proposed. The P2M pull request that builds it moves the rule into backend-rules.md.
+
 ## P-2. Extra scrap can be issued, with a reason
 
 **Today.** MFG-15 caps issued material at the required quantity, which already includes the BOM's scrap allowance, and MFG-18 needs that material before goods are received. If more material is spoiled than the allowance, the last units can never be received. The order can only complete short (see P-1).
@@ -49,6 +51,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 - Whether over-issues need a limit, such as a percentage of the required quantity, or a role.
 - Whether scrap is its own record or a reason on the material movement.
 
+**Decided** (P2M, 19 December). No over-issue for now. An order whose material runs out completes short, and with P-1 the rest goes back to its plan line to be ordered again. MFG-15 stays as it is.
+
 ## P-3. Routings get effective dates, like BOMs
 
 **Today.** An item has one approved routing, with no dates. MFG-9 says an unfinished production order must still use an approved routing, so approving a new revision fails while any order uses the old one. In a factory with orders always in progress, a new routing may never go live. Routings also record no approver, while BOMs, requisitions and orders do.
@@ -59,6 +63,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 - This needs `effective_from`, `effective_to` and `approved_by` on `engineering.routing`, and an overlap constraint.
 - The simpler option is to keep one approved routing per item, and let an unfinished order keep using an obsolete one it already copied. Its operations are copied onto the order anyway.
+
+**Decided** (P2M, 19 December). The simpler option: one approved routing per item, with no dates. A new revision can be approved while unfinished orders use the old one, because each order has already copied its operations. MFG-9 changes to say so. No schema change.
 
 ## P-4. Planning counts stock once in total, not once per plan
 
@@ -72,6 +78,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 - **Net against unclaimed stock only:** subtract other approved plans and unfinished orders.
 - **Also count incoming purchase orders and requisitions:** needs a read contract from Purchasing.
 
+**Decided** (P2M, 19 December). Net against unclaimed stock: "Stock used for planning: the total on hand across all locations, less what other approved plans and unfinished production orders still need of it and haven't been issued." Open purchase orders aren't counted, so no contract from Purchasing is needed.
+
 ## P-5. Posted receipts and shipments can be reversed while nothing depends on them
 
 **Today.** Backend rule 4 says to correct mistakes with a reversing record. Goods receipts (PUR-4), production receipts (MFG-20) and shipments (SAL-14) are final, but none has a reversal, except shipments before they are invoiced (SAL-17). A goods receipt typed as 100 instead of 10 can only be "fixed" with a purchase return, which records goods going back to the supplier that never left.
@@ -84,6 +92,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **To decide.** Whether a reversal needs a reason, and which role may post it.
 
+**Proposed by P2M, for O2C and P2P to agree** (19 December). A reversal needs a reason, and the cycle's own writers (and Admin) may post it, as the Sales shipment reversal already does.
+
 ## P-6. Cancelling a sales order decides what happens to its production
 
 **Today.** SAL-2 allows cancelling a confirmed order while nothing has shipped. Plan lines (MFG-7, MFG-8) and production orders made for it would stay, still counted against the cancelled order line. Sales hasn't built cancelling yet, so this is the moment to decide.
@@ -94,6 +104,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 - **Keep the work for stock:** "Cancelling a sales order turns its plan lines into lines for stock and gives back their planned quantity."
 
 **To decide.** Which of the two. Keeping the work is friendlier, but it needs a contract from Sales to P2M.
+
+**Agreed by O2C and P2M** (19 December). Refuse: "A sales order can't be cancelled while one of its lines is on a plan line that still depends on it: one on a plan that isn't closed, or one on a closed plan that received goods or still has an unfinished production order. The error names the plan." Production can remove the line from a draft plan, or close a plan whose line received nothing, and Sales tries again. Closing isn't a way out once goods were received: with 10 planned and 3 received, closing gives back 7, and the 3 stay with the order. Keeping the work for stock can come later, as a separate flow that is recorded, not as part of cancelling.
 
 ## P-7. Serial-numbered items are covered from start to end
 
@@ -110,6 +122,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **To decide.** Narrow or full. Narrow fits the sample company, which makes every serial-numbered product.
 
+**Proposed by Core and P2M, for P2P and O2C to agree** (19 December). Narrow: a serial-numbered item is made, not bought, and stock counts and adjustments can't change it. MFG-19 says exactly one serial number per unit received.
+
 ## P-8. Whoever approves a document isn't the one who created it
 
 **Today.** PUR-3 and MFG-3 only require an approver. One Purchasing user can request goods, approve the request, create and approve the order, receive the goods, record and approve the invoice, and pay it.
@@ -122,6 +136,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 - Whether an Admin may approve their own, for the demo.
 - The development users need a second Purchasing user (and a second Production user, if it covers BOMs and plans).
 
+**Proposed by P2M** (19 December). Not before the deadline. Approval stays approver-only, and the docs name it as a known limitation. Turning it on would mean reworking most existing tests, which create and approve as one user.
+
 ## P-9. Postings can't be dated into a closed period
 
 **Today.** CORE-7 refuses only future dates. Invoices, payments and receipts can be dated into a week or month that was already reported, so weekly reports change after the fact.
@@ -129,6 +145,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 **Proposed rule.** CORE-7: "Posting dates can't be in the future, nor on or before the closed-period date." An Admin sets the closed-period date, and it only moves forward.
 
 **To decide.** A closed-period date, or a fixed limit such as 30 days back. It would live in `IPostingRules`, which is foundation code.
+
+**Decided** (foundation, 19 December). A closed-period date: an Admin sets it, it only moves forward, and `IPostingRules` refuses postings on or before it. It's empty until an Admin sets it, so existing data and tests don't change.
 
 ## P-10. Supplier invoices at another price have a way through
 
@@ -141,6 +159,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **To decide.** The tolerance, and whether price-difference approval is needed at all.
 
+**P2P decides.** P2M's view (19 December): tolerance only, with P2P choosing the figure, and no separate approval for larger differences. Those can still be cancelled and recorded again at the order price.
+
 ## P-11. Purchase to Pay gaps found in the review of PR #63
 
 These were posted to PR #63. Each needs a rule so the fix has something to follow:
@@ -150,3 +170,5 @@ These were posted to PR #63. Each needs a rule so the fix has something to follo
 - **Requisition status, new under PUR-2:** "A requisition is CLOSED once every line is on a purchase order that isn't cancelled, and goes back to APPROVED when a line comes off its last one."
 - **PUR-9 and PUR-19:** "A supplier invoice isn't dated before its order, and a supplier credit note isn't dated before its invoice." Sales has the same in SAL-9.
 - **PUR-9:** "Each supplier's credit note numbers are unique", as its invoice numbers are. Today they are unique per invoice only.
+
+**Built in #63** (188a50b, 19 December): the first three, with a regression test each. The match counts credited returns on the receipt line too, a payment is assigned to invoices in full (`payment_not_allocated`), and a requisition goes back to APPROVED when a line comes off its last live order. The two dating rules and the credit note numbers come in P2P's follow-up pull request.
