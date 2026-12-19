@@ -10,4 +10,8 @@
     <!-- Revision codes, tested on their own -->
     <InternalsVisibleTo Include="Erp.UnitTests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The reports: the API runs the same SQL files as psql (Features/Reports/ReportFile.cs). -->
+    <EmbeddedResource Include="..\..\database\reports\p2m\*.sql" LogicalName="Erp.Manufacturing.Reports.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

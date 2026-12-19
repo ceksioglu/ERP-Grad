@@ -1,10 +1,14 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Erp.Api.Controllers;
+using Erp.Core.Accounts;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.FileProviders;
 
 namespace Erp.IntegrationTests.Foundation;
 
@@ -160,11 +164,157 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
     [Fact]
     public async Task Swagger_UI_is_served_and_the_root_redirects_to_it()
     {
-        var page = await Get("/swagger/index.html");
-        var root = await Get("/");
+        using var apiOnly = api.WithWebHostBuilder(builder => builder.ConfigureServices((context, _) =>
+            context.HostingEnvironment.WebRootFileProvider = new NullFileProvider()));
+        using var apiClient = apiOnly.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+        });
+        var page = await Get("/swagger/index.html", caller: apiClient);
+        var root = await Get("/", caller: apiClient);
 
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
         Assert.Equal("/swagger", root.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task Serves_the_built_app_and_its_pages_but_never_for_an_unknown_api_address()
+    {
+        var webRoot = Directory.CreateTempSubdirectory("erp-web-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "index.html"), "<title>ERP-Grad app</title>", Cancel);
+            Directory.CreateDirectory(Path.Combine(webRoot.FullName, "assets"));
+            await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "assets", "app.js"), "export {};", Cancel);
+            using var files = new PhysicalFileProvider(webRoot.FullName);
+            using var withApp = api.WithWebHostBuilder(builder => builder.ConfigureServices((context, _) =>
+                context.HostingEnvironment.WebRootFileProvider = files));
+            using var anonymous = withApp.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            using var withToken = withApp.CreateClient();
+            var token = await api.TokenAsync(DevelopmentUsers.For(ErpRoles.Sales).UserName, ErpApi.Password);
+            withToken.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            // The app and its pages, before signing in: the app signs in through the API.
+            foreach (var page in new[] { "/", "/manufacturing/work-centers/12", "/sign-in?returnTo=%2F", "/apiary" })
+            {
+                var response = await anonymous.GetAsync(page, Cancel);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+                Assert.Contains("ERP-Grad app", await response.Content.ReadAsStringAsync(Cancel));
+            }
+            using var headRequest = new HttpRequestMessage(HttpMethod.Head, "/manufacturing/work-centers/12");
+            using var head = await anonymous.SendAsync(headRequest, Cancel);
+            Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+            Assert.Empty(await head.Content.ReadAsStringAsync(Cancel));
+            var script = await anonymous.GetAsync("/assets/app.js", Cancel);
+            Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+            Assert.Equal("text/javascript", script.Content.Headers.ContentType?.MediaType);
+
+            // The API answers as before: its own errors, never the app.
+            Assert.Equal(HttpStatusCode.NotFound, (await withToken.GetAsync("/assets/missing.js", Cancel)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/auth/me", Cancel)).StatusCode);
+            var unknown = await withToken.GetAsync("/api/does-not-exist", Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+            Assert.Equal("application/problem+json", unknown.Content.Headers.ContentType?.MediaType);
+            await (await withToken.GetAsync("/API", Cancel)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await withToken.DeleteAsync("/api/does-not-exist", Cancel)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await withToken.DeleteAsync("/api/system", Cancel))
+                .AssertProblemAsync(HttpStatusCode.MethodNotAllowed, "method_not_allowed");
+            await (await anonymous.DeleteAsync("/api/system", Cancel))
+                .AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthorized");
+            Assert.Equal("Healthy", await (await anonymous.GetAsync("/health", Cancel)).Content.ReadAsStringAsync(Cancel));
+            Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/openapi/v1.json", Cancel)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/swagger/index.html", Cancel)).StatusCode);
+            foreach (var swaggerPath in new[] { "/swagger", "/swagger/" })
+            {
+                using var swaggerStart = await anonymous.GetAsync(swaggerPath, Cancel);
+                Assert.InRange((int)swaggerStart.StatusCode, 300, 399);
+                Assert.EndsWith("index.html", swaggerStart.Headers.Location?.OriginalString);
+            }
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Rebuilt_shell_revalidates_without_restarting_the_host()
+    {
+        var webRoot = Directory.CreateTempSubdirectory("erp-web-rebuild-");
+        try
+        {
+            var indexPath = Path.Combine(webRoot.FullName, "index.html");
+            var assets = Directory.CreateDirectory(Path.Combine(webRoot.FullName, "assets"));
+            var oldAsset = Path.Combine(assets.FullName, "app-old.js");
+            var newAsset = Path.Combine(assets.FullName, "app-new.js");
+            var oldStamp = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            var newStamp = oldStamp.AddSeconds(10);
+            const string oldHtml = "<script type=\"module\" src=\"/assets/app-old.js\"></script>";
+            const string newHtml = "<script type=\"module\" src=\"/assets/app-new.js\"></script>";
+            var pages = new[] { "/", "/manufacturing/work-centers/12" };
+
+            await File.WriteAllTextAsync(indexPath, oldHtml, Cancel);
+            File.SetLastWriteTimeUtc(indexPath, oldStamp.UtcDateTime);
+            await File.WriteAllTextAsync(oldAsset, "export const version = 'old';", Cancel);
+
+            using var files = new PhysicalFileProvider(webRoot.FullName);
+            using var withApp = api.WithWebHostBuilder(builder => builder.ConfigureServices((context, _) =>
+                context.HostingEnvironment.WebRootFileProvider = files));
+            using var client = withApp.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            using var withToken = withApp.CreateClient();
+            var token = await api.TokenAsync(DevelopmentUsers.For(ErpRoles.Sales).UserName, ErpApi.Password);
+            withToken.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            foreach (var page in pages)
+            {
+                using var initial = await client.GetAsync(page, Cancel);
+                Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
+                Assert.Equal(oldStamp, initial.Content.Headers.LastModified);
+                Assert.Equal(oldHtml, await initial.Content.ReadAsStringAsync(Cancel));
+            }
+            using var initialAsset = await client.GetAsync("/assets/app-old.js", Cancel);
+            Assert.Equal(HttpStatusCode.OK, initialAsset.StatusCode);
+
+            // Match Vite's replacement of the output while this API host is still running.
+            File.Delete(indexPath);
+            File.Delete(oldAsset);
+            await File.WriteAllTextAsync(newAsset, "export const version = 'new';", Cancel);
+            await File.WriteAllTextAsync(indexPath, newHtml, Cancel);
+            File.SetLastWriteTimeUtc(indexPath, newStamp.UtcDateTime);
+
+            foreach (var page in pages)
+            {
+                using var stale = new HttpRequestMessage(HttpMethod.Get, page);
+                stale.Headers.IfModifiedSince = oldStamp;
+                using var refreshed = await client.SendAsync(stale, Cancel);
+                Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+                Assert.Equal(newStamp, refreshed.Content.Headers.LastModified);
+                Assert.Equal(newHtml, await refreshed.Content.ReadAsStringAsync(Cancel));
+
+                using var current = new HttpRequestMessage(HttpMethod.Get, page);
+                current.Headers.IfModifiedSince = newStamp;
+                using var unchanged = await client.SendAsync(current, Cancel);
+                Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+                Assert.Empty(await unchanged.Content.ReadAsStringAsync(Cancel));
+
+                using var headRequest = new HttpRequestMessage(HttpMethod.Head, page);
+                headRequest.Headers.IfModifiedSince = oldStamp;
+                using var head = await client.SendAsync(headRequest, Cancel);
+                Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+                Assert.Equal(newStamp, head.Content.Headers.LastModified);
+                Assert.Empty(await head.Content.ReadAsStringAsync(Cancel));
+            }
+
+            using var oldScript = await withToken.GetAsync("/assets/app-old.js", Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, oldScript.StatusCode);
+            using var newScript = await client.GetAsync("/assets/app-new.js", Cancel);
+            Assert.Equal(HttpStatusCode.OK, newScript.StatusCode);
+            Assert.Contains("'new'", await newScript.Content.ReadAsStringAsync(Cancel));
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
     }
 }

@@ -90,4 +90,5 @@
   <data name="serial_number_taken" xml:space="preserve"><value>One of these serial numbers is already used for this item.</value></data>
   <data name="item_unit_not_in_stock" xml:space="preserve"><value>Unit {0} of this item isn't in stock.</value></data>
   <data name="invalid_serial_number" xml:space="preserve"><value>Serial number &quot;{0}&quot; must have 1 to 40 characters.</value></data>
+  <data name="week_start_not_monday" xml:space="preserve"><value>A week starts on a Monday, and {0} isn't one.</value></data>
 </root>

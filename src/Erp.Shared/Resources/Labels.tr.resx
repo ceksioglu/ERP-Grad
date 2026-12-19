@@ -52,6 +52,8 @@
   <data name="production_order_status.IN_PROGRESS" xml:space="preserve"><value>Devam ediyor</value></data>
   <data name="production_order_status.COMPLETED" xml:space="preserve"><value>Tamamlandı</value></data>
   <data name="production_order_status.CANCELLED" xml:space="preserve"><value>İptal edildi</value></data>
+  <data name="late_order_kind.OVERDUE" xml:space="preserve"><value>Gecikmiş</value></data>
+  <data name="late_order_kind.FINISHED_LATE" xml:space="preserve"><value>Geç tamamlandı</value></data>
   <data name="operation_status.WAITING" xml:space="preserve"><value>Bekliyor</value></data>
   <data name="operation_status.IN_PROGRESS" xml:space="preserve"><value>Devam ediyor</value></data>
   <data name="operation_status.COMPLETED" xml:space="preserve"><value>Tamamlandı</value></data>
