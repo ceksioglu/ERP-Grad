@@ -80,8 +80,11 @@ public sealed record ProductionOrderSummary(
 
 /// <param name="ProductionPlanLineId">The line of an approved plan to make part of (MFG-12).</param>
 /// <param name="PlannedQuantity">How much to make: no more than what's left of the line (MFG-10); whole for items counted in pieces (CORE-6).</param>
-/// <param name="PlannedStartDate">When it's planned to start. The plan line's start if left out.</param>
-/// <param name="PlannedFinishDate">When it's planned to finish. The plan line's finish if left out.</param>
+/// <param name="PlannedStartDate">
+/// When it's planned to start. The plan line's start if left out. Inside the plan's period, on a day the BOM the plan
+/// line was planned with is in effect (MFG-12).
+/// </param>
+/// <param name="PlannedFinishDate">When it's planned to finish, inside the plan's period. The plan line's finish if left out.</param>
 /// <param name="ResponsibleEmployeeId">The active employee responsible for it. The signed-in employee if left out.</param>
 public sealed record NewOrderRequest(
     [Required] int? ProductionPlanLineId,
@@ -105,7 +108,7 @@ public sealed record ReleaseOrder(int ProductionOrderId) : ICommand<ProductionOr
 /// <summary>RELEASED to IN_PROGRESS, on the day it started (MFG-13).</summary>
 public sealed record StartOrder(int ProductionOrderId, DateOnly? StartedOn) : ICommand<ProductionOrderDetails>;
 
-/// <summary>IN_PROGRESS to COMPLETED, on the day it finished, once something has been received (MFG-13).</summary>
+/// <summary>IN_PROGRESS to COMPLETED, on the day it finished, once something has been received, and not before the last receipt (MFG-13).</summary>
 public sealed record CompleteOrder(int ProductionOrderId, DateOnly? FinishedOn) : ICommand<ProductionOrderDetails>;
 
 /// <summary>Hands an unfinished order to another active employee (HR-7).</summary>

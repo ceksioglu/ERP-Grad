@@ -1,12 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Manufacturing.Features.Orders;
 using Erp.Manufacturing.Features.Plans;
-using Erp.Shared.Contracts.Fakes;
 using Erp.Shared.Contracts.Sales;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Manufacturing;
 
@@ -124,10 +123,23 @@ public sealed class PlanOrderLineTests(ErpApi api) : IClassFixture<ErpApi>
                 new PlanLineRequest(table.ItemId, sale, quantity, new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 10)), Cancel)).ReadAsync<PlanDetails>();
     }
 
-    /// <summary>The quantities P2M asked Sales to add to the order line's planned quantity, in order.</summary>
-    private decimal[] PlannedQuantityCalls(int salesOrderLineId) =>
-        [.. api.Services.GetRequiredService<ContractCallLog>()
-            .CallsTo<ISalesPlanning>(nameof(ISalesPlanning.AddPlannedQuantityAsync))
-            .Where(call => call.Arguments[0] is int line && line == salesOrderLineId)
-            .Select(call => (decimal)call.Arguments[1]!)];
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task Closing_a_plan_gives_back_what_its_orders_did_not_make()
+    {
+        var factory = await api.ApprovedPlanAsync(admin, production, sold: 10); // a plan line of 10 tables for the order line
+        var started = new DateOnly(2026, 12, 1);
+        var madeShort = await production.StartedOrderAsync(factory, 4, started);
+        await production.ReceiveAsync(madeShort.ProductionOrderId, 3, started.AddDays(2));
+        await (await production.OrderActionAsync(madeShort.ProductionOrderId, "complete", started.AddDays(3))).ReadAsync<ProductionOrderDetails>();
+        var cancelled = await (await production.CreateOrderAsync(factory.LineId, 2)).ReadAsync<ProductionOrderDetails>();
+        await (await production.OrderActionAsync(cancelled.ProductionOrderId, "cancel")).ReadAsync<ProductionOrderDetails>();
+
+        var closed = await (await production.PostWithKeyAsync($"/api/production-plans/{factory.PlanId}/close", new { })).ReadAsync<PlanDetails>();
+
+        Assert.Equal("CLOSED", closed.Status);
+        Assert.Equal([10m, -7m], PlannedQuantityCalls(factory.SalesOrderLineId!.Value)); // 10 when the line was added; 3 made
+    }
+
+    private decimal[] PlannedQuantityCalls(int salesOrderLineId) => api.PlannedQuantityCalls(salesOrderLineId);
 }

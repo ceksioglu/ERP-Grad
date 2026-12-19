@@ -3,6 +3,7 @@ using Erp.Manufacturing.Errors;
 using Erp.Manufacturing.Features.Engineering;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Purchasing;
+using Erp.Shared.Contracts.Sales;
 using Erp.Shared.Errors;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
@@ -51,10 +52,14 @@ public sealed record SubAssemblyLine(int ItemId, string ItemCode, string ItemNam
 /// </summary>
 public sealed record ApprovePlan(int PlanId) : ICommand<PlanDetails>;
 
-/// <summary>Closes an approved plan once none of its production orders is unfinished.</summary>
+/// <summary>
+/// Closes an approved plan once none of its production orders is unfinished. What it didn't make goes back to the
+/// customer order lines it planned for (MFG-8), and its orders take no more receipts.
+/// </summary>
 public sealed record ClosePlan(int PlanId) : ICommand<PlanDetails>;
 
-internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQueries queries, ICurrentUser user, IRequisitionService requisitions) :
+internal sealed class PlanApprovalHandlers(
+    ManufacturingDbContext db, PlanQueries queries, ICurrentUser user, IRequisitionService requisitions, ISalesPlanning sales) :
     ICommandHandler<ApprovePlan, PlanDetails>,
     ICommandHandler<ClosePlan, PlanDetails>
 {
@@ -71,7 +76,7 @@ internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQuerie
             await db.ManufacturableItemAsync(itemId, cancellationToken); // MFG-1, with the item locked FOR SHARE
         }
 
-        var explosion = await new PlanExplosion(db).RunAsync(plan, lines, cancellationToken);
+        var explosion = await new PlanExplosion(db).RunAsync(plan, lines, cancellationToken, lockItems: true); // and the items it decides on
         db.ProductionPlanLines.AddRange(explosion.NewLines);
         db.MaterialRequirements.AddRange(explosion.Requirements.Select(requirement => new MaterialRequirement
         {
@@ -118,6 +123,24 @@ internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQuerie
         if (open is not null)
         {
             throw new ErpException(ManufacturingErrors.PlanHasOpenOrders, plan.PlanNo, open);
+        }
+
+        // MFG-8: what the plan didn't make goes back to the customer order lines, so another plan can cover it. Every
+        // order is finished, and receipts hold the plan FOR SHARE, so what the orders received is final: a cancelled
+        // order received nothing, and one completed short gives back what it didn't make.
+        var unmade = (await db.ProductionPlanLines.AsNoTracking()
+                .Where(line => line.ProductionPlanId == plan.ProductionPlanId && line.SalesOrderLineId != null)
+                .Select(line => new
+                {
+                    Sale = line.SalesOrderLineId!.Value,
+                    Unmade = line.PlannedQuantity - line.ProductionOrders.Sum(order => order.ReceivedQuantity),
+                })
+                .ToListAsync(cancellationToken))
+            .GroupBy(line => line.Sale, line => line.Unmade)
+            .OrderBy(sale => sale.Key);
+        foreach (var sale in unmade.Where(sale => sale.Sum() > 0))
+        {
+            await sales.AddPlannedQuantityAsync(sale.Key, -sale.Sum(), cancellationToken);
         }
         plan.Status = PlanStatus.Closed;
         await db.SaveChangesAsync(cancellationToken);

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Manufacturing.Features.Orders;
+using Erp.Manufacturing.Features.Plans;
 using Erp.Manufacturing.Features.Reports;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
@@ -40,7 +41,7 @@ public sealed class LateOrderReportTests(ErpApi api) : IClassFixture<ErpApi>
     /// </summary>
     private async Task<Orders> OrdersAsync()
     {
-        var factory = await api.ApprovedPlanAsync(admin, production, bomFrom: Start);
+        var factory = await api.ApprovedPlanAsync(admin, production, bomFrom: Start, planFrom: Start);
         await production.CountAsync(Main, factory.Screws.ItemId, 10, new DateOnly(2000, 12, 1));
         await production.CountAsync(Main, factory.Wood.ItemId, 2, new DateOnly(2000, 12, 1));
         var responsible = await api.CreateEmployeeAsync();
@@ -53,8 +54,18 @@ public sealed class LateOrderReportTests(ErpApi api) : IClassFixture<ErpApi>
         started = await ActAsync(started, "start", Start.AddDays(1));
         var finishedLate = await FinishedAsync(factory, receivedOn: new DateOnly(2001, 1, 8), completedOn: new DateOnly(2001, 1, 9));
         var onTime = await FinishedAsync(factory, receivedOn: new DateOnly(2001, 1, 5), completedOn: Due);
-        var notDueYet = await NewOrderAsync(factory, Today.AddDays(30));
+        var notDueYet = await NotDueYetAsync(factory);
         return new Orders(factory, responsible, planned, started, finishedLate, onTime, cancelled, notDueYet);
+    }
+
+    /// <summary>An order of the same tables starting in 30 days, from a line of a second, current plan: orders stay in their plan's period.</summary>
+    private async Task<ProductionOrderDetails> NotDueYetAsync(ProductionData.Factory factory)
+    {
+        var plan = await production.NewPlanAsync(Today, Today.AddDays(60));
+        var line = (await (await production.AddPlanLineAsync(plan.PlanId, factory.Table.ItemId, 2, start: Today.AddDays(30), finish: Today.AddDays(35)))
+            .ReadAsync<PlanDetails>()).Lines.Single();
+        await (await production.PostWithKeyAsync($"/api/production-plans/{plan.PlanId}/approve", new { })).ReadAsync<PlanDetails>();
+        return await (await production.CreateOrderAsync(line.PlanLineId, 2, Today.AddDays(30))).ReadAsync<ProductionOrderDetails>();
     }
 
     private async Task<ProductionOrderDetails> NewOrderAsync(ProductionData.Factory factory, DateOnly start, int? responsible = null) =>

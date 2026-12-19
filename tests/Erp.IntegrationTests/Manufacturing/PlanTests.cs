@@ -2,10 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Manufacturing.Features.Plans;
-using Erp.Shared.Contracts.Fakes;
-using Erp.Shared.Contracts.Sales;
 using Erp.Shared.Users;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Manufacturing;
 
@@ -248,12 +245,7 @@ public sealed class PlanTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
     }
 
-    /// <summary>The quantities P2M asked Sales to add to the order line's planned quantity, in order.</summary>
-    private decimal[] PlannedQuantityCalls(int salesOrderLineId) =>
-        [.. api.Services.GetRequiredService<ContractCallLog>()
-            .CallsTo<ISalesPlanning>(nameof(ISalesPlanning.AddPlannedQuantityAsync))
-            .Where(call => call.Arguments[0] is int line && line == salesOrderLineId)
-            .Select(call => (decimal)call.Arguments[1]!)];
+    private decimal[] PlannedQuantityCalls(int salesOrderLineId) => api.PlannedQuantityCalls(salesOrderLineId);
 
     private Task<int> EmployeeIdAsync() =>
         api.QueryAsync<int>("SELECT employee_id FROM core.employee WHERE employee_no = $1", Erp.Core.Accounts.DevelopmentUsers.For(ErpRoles.Production).EmployeeNo);
