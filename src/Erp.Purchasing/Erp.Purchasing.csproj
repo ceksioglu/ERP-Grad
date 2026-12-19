@@ -13,7 +13,5 @@
     <EmbeddedResource Include="Demo/GoodsReceipts.html" LogicalName="Erp.Purchasing.Demo.GoodsReceipts.html" />
     <!-- The other Purchasing screens and their shared script and styles, served in Development under /purchasing. -->
     <EmbeddedResource Include="Demo/Screens/*.html;Demo/Screens/*.js;Demo/Screens/*.css" LogicalName="Erp.Purchasing.Demo.%(Filename)%(Extension)" />
-    <!-- The goods receipt report screen, served in Development at /purchasing/goods-receipts/report. -->
-    <EmbeddedResource Include="Demo/GoodsReceiptReport.html" LogicalName="Erp.Purchasing.Demo.GoodsReceiptReport.html" />
   </ItemGroup>
 </Project>

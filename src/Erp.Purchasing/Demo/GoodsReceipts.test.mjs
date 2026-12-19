@@ -620,3 +620,22 @@ test('late order lines and a late 401 from the previous session neither fill nor
   assert.equal(s.run('token'), 'token:mehmet');
   assert.doesNotMatch(s.node('report-notice').textContent, /Unauthorized/);
 });
+
+test('a report lookup that fails never leaves the earlier receipt on screen as its answer', async () => {
+  let report = () => json([reportRow]);
+  const s = screen(path => Promise.resolve(path.includes('report') ? report()
+    : path.startsWith('/api/auth/login') ? json({accessToken: 'token-ayse'}) : path.startsWith('/api/auth/me') ? json({userName: 'ayse'}) : json({items: []})));
+  await signIn(s, 'ayse');
+  s.node('report-receipt').value = '9';
+  await s.node('run-report').fire('click'); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(s.node('report-rows').children.length, 1);
+  assert.equal(s.node('report-table').hidden, false);
+
+  report = () => ({ok: false, status: 503, json: async () => ({title: 'Service unavailable'})});
+  s.node('report-receipt').value = '10';
+  await s.node('run-report').fire('click'); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(s.node('report-rows').children.length, 0);
+  assert.equal(s.node('report-table').hidden, true);
+  assert.equal(s.node('report-notice').dataset.error, 'true');
+  assert.match(s.node('psql').textContent, /receipt_id=10 /);
+});

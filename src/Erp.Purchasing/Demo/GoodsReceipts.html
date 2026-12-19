@@ -27,7 +27,7 @@ code{background:#0c1a26;border:1px solid var(--line);border-radius:6px;padding:2
 </style>
 <main>
 <div class="tag"><b>ERP Grad · Purchase to Pay</b>
-<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions">Requisitions</a><a href="/purchasing/orders">Orders</a><a href="/purchasing/goods-receipts" aria-current="page">Goods receipts</a><a href="/purchasing/goods-receipts/report">Receipt report</a><a href="/purchasing/invoices">Invoices</a><a href="/purchasing/returns">Returns</a><a href="/purchasing/payments">Payments</a></nav>
+<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions">Requisitions</a><a href="/purchasing/orders">Orders</a><a href="/purchasing/goods-receipts" aria-current="page">Goods receipts</a><a href="/purchasing/invoices">Invoices</a><a href="/purchasing/returns">Returns</a><a href="/purchasing/payments">Payments</a></nav>
 <span>Development preview</span></div>
 <section class="hero"><div class="kicker">PURCHASING</div><h1>Goods receipts</h1>
 <p>Record a delivery against an approved purchase order. Accepted goods enter stock; rejected goods don't. The receipt then appears in the SQL report below, from the same database.</p></section>
@@ -392,12 +392,7 @@ function showSaved(receipt) {
     (l.movementId ? `, stock movement ${l.movementId}` : ", no stock movement")).join("; ");
   const psql = document.createElement("code");
   psql.textContent = `psql -v from= -v to= -v receipt_id=${receipt.receiptId} -f database/reports/p2p/goods-receipts.sql`;
-  const open = document.createElement("a");
-  open.href = `/purchasing/goods-receipts/report?receiptId=${receipt.receiptId}`;
-  open.textContent = `Open receipt ID ${receipt.receiptId} on the report screen`;
-  const links = document.createElement("p");
-  links.append(open);
-  box.append(title, detail, psql, links);
+  box.append(title, detail, psql);
 }
 
 async function runReport() {
@@ -407,6 +402,9 @@ async function runReport() {
   if (from) params.set("from", from);
   if (to) params.set("to", to);
   $("psql").textContent = `psql -v from=${from} -v to=${to} -v receipt_id=${receiptId} -f database/reports/p2p/goods-receipts.sql`;
+  // Take the last result off first, so a lookup that fails never leaves an older receipt on screen (or on a printout)
+  // under the new filters, looking like their answer.
+  $("report-rows").replaceChildren(); $("report-table").hidden = true;
   say($("report-notice"), "Running the report…");
   const version = ++reportVersion;
   try {
