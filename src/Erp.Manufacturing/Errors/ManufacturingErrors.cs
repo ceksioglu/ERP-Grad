@@ -193,6 +193,7 @@ public static class ManufacturingErrors
             "planning.material_requirement_gross_requirement_check", // requirements are worked out by approval, never sent
             "planning.material_requirement_production_plan_line_id_component_item_key", // one requirement per BOM line, and a BOM lists a component once
             "planning.plan_stock_snapshot_on_hand_quantity_check", // copied from stock balances, which can't be negative
+            "planning.plan_stock_snapshot_claimed_quantity_check", // worked out by approval from quantities that can't be negative
             "production.production_order_order_no_key", // order numbers are given out under a lock
             "production.production_order_status_check", // statuses change only through the order's actions
             "production.started_order_has_start", // starting always sets the start date

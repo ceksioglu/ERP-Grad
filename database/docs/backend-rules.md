@@ -160,7 +160,7 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | Material needed per plan line | `planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)`, rounded to 4 decimals. Uses the approved BOM in effect on the planned start, which is also the needed-by date. |
 | Material required per production order | The same formula, rounded to 3 decimals, using the order's own BOM. |
 | Operation minutes | Setup minutes are copied from the routing. Run minutes are `run_minutes_per_unit * planned_quantity`. |
-| Stock used for planning | Total across all locations, saved once per plan and item. |
+| Stock used for planning | The total on hand across all locations, less what other approved plans and their unfinished production orders still need of it and haven't been issued. A plan that makes some of what it needs claims only the rest. Saved once per plan and item, with the claim. Open purchase orders aren't counted. |
 
 ### Reporting views being removed
 

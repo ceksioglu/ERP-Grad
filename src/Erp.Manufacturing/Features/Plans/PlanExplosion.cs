@@ -10,10 +10,19 @@ namespace Erp.Manufacturing.Features.Plans;
 internal sealed record Requirement(ProductionPlanLine Line, int ComponentItemId, decimal Gross, DateOnly NeededBy);
 
 /// <summary>
-/// One component across the whole plan: how much its lines need, what's in stock, what the plan makes of it, and what
-/// has to be bought. Needed by is the first day it's needed, short from the first day there isn't enough of it.
+/// One component across the whole plan: how much its lines need, what's in stock and how much of that other plans
+/// claim, what the plan makes of it, and what has to be bought. Needed by is the first day it's needed, short from the
+/// first day there isn't enough of it.
 /// </summary>
-internal sealed record ComponentNeed(Item Item, decimal Gross, decimal OnHand, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy, DateOnly? ShortFrom);
+internal sealed record ComponentNeed(
+    Item Item, decimal Gross, decimal OnHand, decimal Claimed, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy, DateOnly? ShortFrom);
+
+/// <summary>An item's stock on hand across all locations, and how much of it other plans claim (P-4).</summary>
+internal sealed record PlanningStock(int ItemId, decimal OnHand, decimal Claimed)
+{
+    /// <summary>What a plan can count on: the stock on hand less the claims, never below nothing.</summary>
+    public static decimal Free(decimal onHand, decimal claimed) => Math.Max(0, onHand - claimed);
+}
 
 /// <summary>How much of a component is missing on the day the most is, and the first day any is.</summary>
 internal sealed record Shortage(decimal Quantity, DateOnly From);
@@ -28,9 +37,10 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// <item>Each line needs, of each component of the approved BOM in effect on its start,
 /// <c>planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)</c>, rounded to 4 decimals, by its start.</item>
 /// <item>Components are netted in BOM level order, so all of an item's demand is known before it's netted: what its lines
-/// need, minus the stock on hand across all locations, minus what the plan's own lines make of it for stock. A line only
-/// counts for days after it finishes, so the shortage is that of the day the most is missing. Each item's stock counts
-/// once for the whole plan.</item>
+/// need, minus the stock used for planning, minus what the plan's own lines make of it for stock. A line only counts for
+/// days after it finishes, so the shortage is that of the day the most is missing. The stock used for planning is the
+/// stock on hand across all locations, less what other approved plans claim of it (see <see cref="StockAsync"/>), and
+/// counts once for the whole plan.</item>
 /// <item>A short item is made if it can be: a new line finishes the day before the first day it's short, and starts the
 /// item's lead time earlier; its own components are then needed too. That takes an approved routing, an approved BOM
 /// in effect on the day the line starts, and a start inside the plan period (MFG-5). Otherwise a purchasable item is
@@ -89,10 +99,7 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
         }
         var items = await db.Items.AsNoTracking().ToDictionaryAsync(item => item.ItemId, cancellationToken);
         var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
-        var onHand = (await db.StockBalances.GroupBy(balance => balance.ItemId)
-                .Select(group => new { ItemId = group.Key, Total = group.Sum(balance => balance.QuantityOnHand) })
-                .ToListAsync(cancellationToken))
-            .ToDictionary(row => row.ItemId, row => row.Total);
+        var stocks = await StockAsync(plan.ProductionPlanId, [.. level.Keys.Order()], cancellationToken);
 
         var requirements = new List<Requirement>();
         var demand = new Dictionary<int, List<(decimal Quantity, DateOnly NeededBy)>>();
@@ -145,10 +152,10 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
             var needs = demand[itemId];
             var gross = needs.Sum(need => need.Quantity);
             var neededBy = needs.Min(need => need.NeededBy);
-            var stock = onHand.GetValueOrDefault(itemId);
+            var stock = stocks.GetValueOrDefault(itemId) ?? new PlanningStock(itemId, 0, 0);
             var planned = forStock[itemId].Sum(line => line.PlannedQuantity);
             var (made, bought) = (0m, 0m);
-            var shortage = ShortageOf(needs, stock, forStock[itemId]);
+            var shortage = ShortageOf(needs, PlanningStock.Free(stock.OnHand, stock.Claimed), forStock[itemId]);
             if (shortage is not null)
             {
                 var finish = shortage.From.AddDays(-1);
@@ -189,10 +196,62 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                     throw new ErpException(ManufacturingErrors.ShortageCannotBeSupplied, item.ItemCode, Quantities.Day(shortage.From));
                 }
             }
-            components.Add(new ComponentNeed(item, gross, stock, planned + made, bought, neededBy, shortage?.From));
+            components.Add(new ComponentNeed(item, gross, stock.OnHand, stock.Claimed, planned + made, bought, neededBy, shortage?.From));
         }
         return new Explosion(newLines, requirements, components);
     }
+
+    /// <summary>
+    /// For each item, the stock on hand across all locations and how much of it other approved plans claim (P-4,
+    /// backend-rules.md "Stock used for planning"), read in one statement so both come from the same moment. A plan
+    /// claims what its lines still need of an item and haven't been issued, less what its own lines will still make of
+    /// it, never below nothing:
+    /// <list type="bullet">
+    /// <item>needs: the part of each line's requirement no production order has taken yet, in proportion to what's left of
+    /// the line, plus what its unfinished orders' components still need (required less issued);</item>
+    /// <item>makes: what's left of its lines for the item, plus what its unfinished orders for it haven't received.</item>
+    /// </list>
+    /// A plan that makes part of what it needs claims only the rest, so other plans don't make or buy again what sits in
+    /// stock waiting for it. Closed plans have no unfinished orders, so they claim nothing. Open purchase orders aren't
+    /// counted.
+    /// </summary>
+    private async Task<Dictionary<int, PlanningStock>> StockAsync(int planId, int[] itemIds, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<PlanningStock>(
+                $"""
+                WITH other_line AS (
+                    SELECT l.* FROM planning.production_plan_line l
+                    JOIN planning.production_plan p ON p.production_plan_id = l.production_plan_id
+                    WHERE p.status = 'APPROVED' AND p.production_plan_id <> {planId}
+                ),
+                open_order AS (
+                    SELECT o.*, l.production_plan_id FROM production.production_order o
+                    JOIN other_line l ON l.production_plan_line_id = o.production_plan_line_id
+                    WHERE o.status IN ('PLANNED', 'RELEASED', 'IN_PROGRESS')
+                ),
+                per_plan AS (
+                    SELECT production_plan_id, item_id, SUM(quantity) AS net FROM (
+                        SELECT l.production_plan_id, r.component_item_id AS item_id,
+                               r.gross_requirement * (l.planned_quantity - l.assigned_quantity) / l.planned_quantity AS quantity
+                        FROM planning.material_requirement r
+                        JOIN other_line l ON l.production_plan_line_id = r.production_plan_line_id
+                        UNION ALL
+                        SELECT o.production_plan_id, c.component_item_id, c.required_quantity - c.issued_quantity
+                        FROM production.production_order_component c
+                        JOIN open_order o ON o.production_order_id = c.production_order_id
+                        UNION ALL
+                        SELECT production_plan_id, item_id, -(planned_quantity - assigned_quantity) FROM other_line
+                        UNION ALL
+                        SELECT production_plan_id, item_id, -(planned_quantity - received_quantity) FROM open_order
+                    ) parts
+                    WHERE item_id = ANY ({itemIds})
+                    GROUP BY production_plan_id, item_id
+                )
+                SELECT i.item_id AS "ItemId",
+                       COALESCE((SELECT SUM(b.quantity_on_hand) FROM inventory.stock_balance b WHERE b.item_id = i.item_id), 0) AS "OnHand",
+                       ROUND(COALESCE((SELECT SUM(GREATEST(p.net, 0)) FROM per_plan p WHERE p.item_id = i.item_id), 0), 4) AS "Claimed"
+                FROM unnest({itemIds}) AS i(item_id)
+                """)
+            .ToDictionaryAsync(stock => stock.ItemId, cancellationToken);
 
     /// <summary>
     /// What a component is short of, or null if there's always enough. A day is short of what's needed up to it, less the

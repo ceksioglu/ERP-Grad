@@ -75,7 +75,7 @@ public sealed class PlanQueries(ManufacturingDbContext db)
             var names = await db.Items.AsNoTracking().Where(item => added.Contains(item.ItemId))
                 .ToDictionaryAsync(item => item.ItemId, cancellationToken);
             return Requirements(plan, true,
-                explosion.Components.Select(need => Row(need.Item, need.Gross, need.OnHand, need.PlannedProduction, need.ToBuy, need.NeededBy)),
+                explosion.Components.Select(need => Row(need.Item, need.Gross, need.OnHand, need.Claimed, need.PlannedProduction, need.ToBuy, need.NeededBy)),
                 [.. explosion.NewLines.Select(line => new SubAssemblyLine(
                     line.ItemId, names[line.ItemId].ItemCode, names[line.ItemId].ItemName, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate))]);
         }
@@ -86,7 +86,7 @@ public sealed class PlanQueries(ManufacturingDbContext db)
                 .ToListAsync(cancellationToken))
             .ToLookup(requirement => requirement.ComponentItemId, requirement => (Quantity: requirement.GrossRequirement, NeededBy: requirement.NeededByDate));
         var snapshot = await db.PlanStockSnapshots.AsNoTracking().Where(stock => stock.ProductionPlanId == planId)
-            .ToDictionaryAsync(stock => stock.ItemId, stock => stock.OnHandQuantity, cancellationToken);
+            .ToDictionaryAsync(stock => stock.ItemId, stock => (OnHand: stock.OnHandQuantity, Claimed: stock.ClaimedQuantity), cancellationToken);
         var ids = needs.Select(need => need.Key).ToList();
         var items = await db.Items.AsNoTracking().Where(item => ids.Contains(item.ItemId)).ToDictionaryAsync(item => item.ItemId, cancellationToken);
         var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
@@ -94,10 +94,10 @@ public sealed class PlanQueries(ManufacturingDbContext db)
         return Requirements(plan, false,
             needs.Select(need =>
             {
-                var (item, onHand) = (items[need.Key], snapshot.GetValueOrDefault(need.Key));
-                var shortage = PlanExplosion.ShortageOf([.. need], onHand, forStock[need.Key]); // as approval worked it out
+                var (item, stock) = (items[need.Key], snapshot.GetValueOrDefault(need.Key));
+                var shortage = PlanExplosion.ShortageOf([.. need], PlanningStock.Free(stock.OnHand, stock.Claimed), forStock[need.Key]); // as approval worked it out
                 return Row(
-                    item, need.Sum(part => part.Quantity), onHand, forStock[need.Key].Sum(line => line.PlannedQuantity),
+                    item, need.Sum(part => part.Quantity), stock.OnHand, stock.Claimed, forStock[need.Key].Sum(line => line.PlannedQuantity),
                     shortage is null ? 0 : Quantities.RoundUp(shortage.Quantity, item, fractions), need.Min(part => part.NeededBy));
             }),
             []);
@@ -107,8 +107,8 @@ public sealed class PlanQueries(ManufacturingDbContext db)
         new(plan.ProductionPlanId, plan.PlanNo, plan.Status, PlanStatus.Label(plan.Status), preview,
             [.. rows.OrderBy(row => row.NeededBy).ThenBy(row => row.ItemCode, StringComparer.Ordinal)], linesToAdd);
 
-    private static ComponentRequirement Row(Item item, decimal gross, decimal onHand, decimal planned, decimal toBuy, DateOnly neededBy) =>
-        new(item.ItemId, item.ItemCode, item.ItemName, item.UnitCode, Labels.Unit(item.UnitCode), gross, onHand, planned, toBuy, neededBy);
+    private static ComponentRequirement Row(Item item, decimal gross, decimal onHand, decimal claimed, decimal planned, decimal toBuy, DateOnly neededBy) =>
+        new(item.ItemId, item.ItemCode, item.ItemName, item.UnitCode, Labels.Unit(item.UnitCode), gross, onHand, claimed, planned, toBuy, neededBy);
 
     /// <summary>One plan with its lines, or 404 plan_not_found.</summary>
     public async Task<PlanDetails> GetAsync(int planId, CancellationToken cancellationToken)
