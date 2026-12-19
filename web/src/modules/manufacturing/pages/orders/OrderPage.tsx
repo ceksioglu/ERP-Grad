@@ -17,6 +17,7 @@ import {
 } from '@/shared/ui';
 import { planKeys } from '../plans/queries';
 import { EmployeeName } from './EmployeeName';
+import { DatedConfirm } from './DatedConfirm';
 import { OrderMaterials } from './OrderMaterials';
 import { OrderOperations } from './OrderOperations';
 import { OrderReceipts } from './OrderReceipts';
@@ -59,13 +60,29 @@ function OrderDetails({ order }: { order: Order }) {
   const [latest, setLatest] = useState<OrderPart | null>(null);
   const busy = status.locked || handOver.locked;
 
-  function statusAction(action: 'release' | 'start' | 'complete' | 'cancel') {
+  function release() {
     setLatest('status');
-    void status.save(saveRequest('post', `/api/production-orders/{id}/${action}`, { params: { path: { id } } }));
+    void status.save(saveRequest('post', '/api/production-orders/{id}/release', { params: { path: { id } } }));
   }
 
-  const confirm = (action: 'release' | 'start' | 'complete' | 'cancel', variant: 'primary' | 'secondary') => (
-    <ConfirmButton
+  /** Start, complete and cancel happen on a day: empty means today. */
+  function dated(action: 'start' | 'complete' | 'cancel', date: string | null) {
+    setLatest('status');
+    void status.save(
+      saveRequest('post', `/api/production-orders/{id}/${action}`, { params: { path: { id } }, body: { date } }),
+    );
+  }
+
+  // A start can't be later than material already issued to the order (MFG-14), so say so when there is some.
+  const issuedBeforeStart = order.status === 'RELEASED' && order.components.some((one) => one.issuedQuantity > 0);
+  const hints = {
+    start: t(issuedBeforeStart ? 'manufacturing:orders.actions.startHintIssued' : 'manufacturing:orders.dateHint'),
+    complete: t('manufacturing:orders.actions.completeHint'),
+    cancel: t('manufacturing:orders.dateHint'),
+  };
+
+  const confirm = (action: 'start' | 'complete' | 'cancel', variant: 'primary' | 'secondary') => (
+    <DatedConfirm
       key={action}
       variant={variant}
       confirmVariant={action === 'cancel' ? 'danger' : 'primary'}
@@ -73,10 +90,11 @@ function OrderDetails({ order }: { order: Order }) {
       busy={status.status === 'saving'}
       title={t(`manufacturing:orders.actions.${action}Title`, { number: order.orderNo })}
       message={t(`manufacturing:orders.actions.${action}Message`)}
-      onConfirm={() => statusAction(action)}
+      hint={hints[action]}
+      onConfirm={(date) => dated(action, date)}
     >
       {t(`manufacturing:orders.actions.${action}`)}
-    </ConfirmButton>
+    </DatedConfirm>
   );
 
   const actions = canWrite && (
@@ -94,7 +112,19 @@ function OrderDetails({ order }: { order: Order }) {
         </Button>
       )}
       {can.cancel && confirm('cancel', 'secondary')}
-      {can.release && confirm('release', 'primary')}
+      {can.release && (
+        <ConfirmButton
+          variant="primary"
+          confirmVariant="primary"
+          disabled={busy}
+          busy={status.status === 'saving'}
+          title={t('manufacturing:orders.actions.releaseTitle', { number: order.orderNo })}
+          message={t('manufacturing:orders.actions.releaseMessage')}
+          onConfirm={release}
+        >
+          {t('manufacturing:orders.actions.release')}
+        </ConfirmButton>
+      )}
       {can.start && confirm('start', 'primary')}
       {can.complete && confirm('complete', 'primary')}
     </>

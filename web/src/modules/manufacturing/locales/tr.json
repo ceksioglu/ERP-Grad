@@ -132,15 +132,17 @@
       "releaseTitle": "{{number}} serbest bırakılsın mı?",
       "releaseMessage": "Ardından emre malzeme verilebilir ve emir başlayabilir.",
       "start": "Başlat",
-      "startTitle": "{{number}} bugün başlatılsın mı?",
+      "startTitle": "{{number}} başlatılsın mı?",
       "startMessage": "Ardından operasyonları yürütülebilir ve mamul teslim alınabilir. Serbest bırakıldı durumuna geri dönemez.",
       "complete": "Tamamla",
-      "completeTitle": "{{number}} bugün tamamlansın mı?",
+      "completeTitle": "{{number}} tamamlansın mı?",
       "completeMessage": "Artık operasyon almaz. Planlanandan az ürettiyse eksik tamamlanır.",
       "cancel": "Emri iptal et",
       "cancelTitle": "{{number}} iptal edilsin mi?",
       "cancelMessage": "Emre verilen tüm malzeme geldiği lokasyona geri döner ve miktar plan satırına geri verilir.",
-      "handOver": "Devret"
+      "handOver": "Devret",
+      "startHintIssued": "Emre zaten malzeme verildi; bu yüzden ilk malzeme verilişinden sonra başlayamaz: o günü ya da daha önceki bir günü girin. Boş bırakılırsa bugün.",
+      "completeHint": "Boş bırakılırsa bugün. Başladığı günden önce ve ileri bir tarih olamaz."
     },
     "materials": {
       "title": "Malzemeler",
@@ -202,7 +204,8 @@
       "report": "Üretim girişleri raporunda aynı satırlar:",
       "serialNumbers": "Seri numaraları",
       "serialHint": "Her birim için bir tane, virgül ya da boşlukla ayırın. {{count}} yazıldı.",
-      "serialCount": "{{quantity}} birim için {{count}} seri numarası: her birim için bir tane yazın."
+      "serialCount": "{{quantity}} birim için {{count}} seri numarası: her birim için bir tane yazın.",
+      "lateHint": "Emir {{date}} tarihinde tamamlandı: teslim almayı o güne ya da öncesine tarihleyin."
     }
   },
   "workCenters": {

@@ -391,7 +391,7 @@ describe("an order's page", () => {
 
   it("keeps only the latest action's message: starting the order drops the material issue's", async () => {
     const user = userEvent.setup();
-    fakeApi({
+    const server = fakeApi({
       'POST /api/production-orders/{id}/material-issues': () =>
         json(201, {
           materialMovementId: 1,
@@ -416,12 +416,55 @@ describe("an order's page", () => {
     await within(materials).findByText('Saved.');
     await user.click(screen.getByRole('button', { name: 'Start' }));
     await user.click(
-      within(screen.getByRole('dialog', { name: 'Start UE-2027-0005 today?' })).getByRole('button', { name: 'Start' }),
+      within(screen.getByRole('dialog', { name: 'Start UE-2027-0005?' })).getByRole('button', { name: 'Start' }),
     );
 
     await screen.findByRole('button', { name: 'Receive goods' });
+    expect(server.to('POST', '/api/production-orders/5/start')[0]!.body).toEqual({ date: null });
     expect(screen.getAllByText('Saved.')).toHaveLength(1);
     expect(within(materials).queryByText('Saved.')).not.toBeInTheDocument();
+  });
+
+  it('starts on an earlier day when material was issued before: a start after the first issue is refused', async () => {
+    const user = userEvent.setup();
+    const issued = { ...released, components: [{ ...board, issuedQuantity: 7.5 }, top] };
+    const server = fakeApi({
+      'POST /api/production-orders/{id}/start': () => json(200, { ...inProgress, actualStartDate: '2026-12-14' }),
+      ...orderRoutes([issued, inProgress]),
+    });
+    renderApp(`${list}/5`, [Roles.Production]);
+
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
+    const dialog = screen.getByRole('dialog', { name: 'Start UE-2027-0005?' });
+    const date = within(dialog).getByLabelText(/Date/);
+    expect(date).toHaveAccessibleDescription(/can't start later than the first issue/);
+    await user.type(date, '2026-12-14');
+    await user.click(within(dialog).getByRole('button', { name: 'Start' }));
+
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(server.writes()[0]!.path).toBe('/api/production-orders/5/start');
+    expect(server.writes()[0]!.body).toEqual({ date: '2026-12-14' });
+    expect(server.writes()[0]!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it('takes a late receipt on a completed order that made fewer than planned, dated the day it completed', async () => {
+    const user = userEvent.setup();
+    const short = {
+      ...inProgress,
+      status: 'COMPLETED',
+      statusLabel: 'Completed',
+      receivedQuantity: 2,
+      actualFinishDate: '2026-12-18',
+    };
+    fakeApi(orderRoutes(short));
+    renderApp(`${list}/5`, [Roles.Production]);
+
+    await user.click(await screen.findByRole('button', { name: 'Receive goods' }));
+    const dialog = screen.getByRole('dialog', { name: 'Receive goods from UE-2027-0005' });
+    expect(within(dialog).getByLabelText('Quantity')).toHaveValue('1');
+    const date = within(dialog).getByLabelText(/Date/);
+    expect(date).toHaveValue('2026-12-18');
+    expect(date).toHaveAccessibleDescription('It completed on Dec 18, 2026: date the receipt that day or earlier.');
   });
 
   it("keeps the material dialog open with the API's refusal", async () => {

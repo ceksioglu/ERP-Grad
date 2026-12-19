@@ -51,7 +51,10 @@ export function allows(order: Order) {
     issue: open,
     // A completed order gives back only what it didn't use: it made fewer than planned (MFG-18).
     return: open || (order.status === 'COMPLETED' && order.receivedQuantity < order.plannedQuantity),
-    receive: order.status === 'IN_PROGRESS' && order.receivedQuantity < order.plannedQuantity,
+    // Late receipts are fine: a completed order that made fewer than planned still takes them (MFG-16).
+    receive:
+      (order.status === 'IN_PROGRESS' || order.status === 'COMPLETED') &&
+      order.receivedQuantity < order.plannedQuantity,
     operations: order.status === 'IN_PROGRESS',
   };
 }

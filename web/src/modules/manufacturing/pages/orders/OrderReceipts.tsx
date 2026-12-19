@@ -192,7 +192,11 @@ export function OrderReceipts({
         <ReceiptForm
           order={order}
           serialized={serialized}
-          initial={receiptValues(pendingBody ?? { quantity: left }, format)}
+          initial={receiptValues(
+            // A completed order's receipt is dated no later than the day it completed: start from that day.
+            pendingBody ?? { quantity: left, date: order.status === 'COMPLETED' ? order.actualFinishDate : null },
+            format,
+          )}
           save={save}
           onClose={() => {
             if (save.status === 'refused') save.reset(); // a refusal belongs to the dialog that was closed
@@ -308,7 +312,11 @@ function ReceiptForm({
           />
           <DateField
             label={t('manufacturing:orders.date')}
-            hint={t('manufacturing:orders.dateHint')}
+            hint={
+              order.status === 'COMPLETED' && order.actualFinishDate
+                ? t('manufacturing:orders.receipts.lateHint', { date: format.date(order.actualFinishDate) })
+                : t('manufacturing:orders.dateHint')
+            }
             optional
             value={values.date}
             onChange={change('date')}

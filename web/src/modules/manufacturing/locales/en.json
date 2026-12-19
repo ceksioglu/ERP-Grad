@@ -132,15 +132,17 @@
       "releaseTitle": "Release {{number}}?",
       "releaseMessage": "Material can then be issued to it, and it can start.",
       "start": "Start",
-      "startTitle": "Start {{number}} today?",
+      "startTitle": "Start {{number}}?",
       "startMessage": "Its operations can then run and goods be received. It can't go back to released.",
       "complete": "Complete",
-      "completeTitle": "Complete {{number}} today?",
+      "completeTitle": "Complete {{number}}?",
       "completeMessage": "It takes no more operations. If it made fewer than planned, it completes short.",
       "cancel": "Cancel order",
       "cancelTitle": "Cancel {{number}}?",
       "cancelMessage": "Every material issued to it goes back to the location it came from, and its plan line gets the quantity back.",
-      "handOver": "Hand over"
+      "handOver": "Hand over",
+      "startHintIssued": "Material was already issued to it, so it can't start later than the first issue: give that day or an earlier one. Today if left empty.",
+      "completeHint": "Today if left empty. Not before it started, and not in the future."
     },
     "materials": {
       "title": "Materials",
@@ -202,7 +204,8 @@
       "report": "The same rows in the production receipts report:",
       "serialNumbers": "Serial numbers",
       "serialHint": "One for each unit, separated by commas or spaces. {{count}} typed.",
-      "serialCount": "{{count}} serial numbers for {{quantity}} units: type one for each unit."
+      "serialCount": "{{count}} serial numbers for {{quantity}} units: type one for each unit.",
+      "lateHint": "It completed on {{date}}: date the receipt that day or earlier."
     }
   },
   "workCenters": {
