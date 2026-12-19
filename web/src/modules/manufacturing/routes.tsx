@@ -1,0 +1,35 @@
+import type { ModuleManifest } from '@/shared/modules';
+import { Roles } from '@/shared/roles';
+import en from './locales/en.json';
+import tr from './locales/tr.json';
+import { NewWorkCenterPage } from './pages/work-centers/NewWorkCenterPage';
+import { WorkCenterPage } from './pages/work-centers/WorkCenterPage';
+import { WorkCentersPage } from './pages/work-centers/WorkCentersPage';
+
+/**
+ * Production (Plan to Manufacture): ceksioglu.
+ *
+ * Work centres are the example screen to copy: a list with filters in the address and paging, a form for new and
+ * changed records with the API's field errors, an action that asks first, and buttons only for those who can write.
+ */
+const manufacturing: ModuleManifest = {
+  id: 'manufacturing',
+  basePath: '/manufacturing',
+  title: 'title',
+  menuRoles: [Roles.Production, Roles.Admin],
+  menu: [{ path: 'work-centers', label: 'workCenters.title' }],
+  // Nested, so ".." in a page goes back to the list: links are relative to the route, not the address.
+  routes: [
+    {
+      path: 'work-centers',
+      children: [
+        { index: true, element: <WorkCentersPage /> },
+        { path: 'new', element: <NewWorkCenterPage /> },
+        { path: ':id', element: <WorkCenterPage /> },
+      ],
+    },
+  ],
+  texts: { en, tr },
+};
+
+export default manufacturing;

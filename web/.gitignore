@@ -1,0 +1,5 @@
+node_modules/
+dist/
+coverage/
+# Written by `npm run api:types` from the API on the branch.
+src/shared/api/generated/

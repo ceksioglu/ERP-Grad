@@ -17,6 +17,7 @@ Three people build on one foundation at the same time. To keep it working for ev
 | `database/migrations/NNNN-<what>.sql` | New files only, changing only your own schemas, plus their `\ir` line in `database/install.sql`. Claim the number in your pull request. |
 | `database/docs/data-dictionary.md` | The entries for the tables your migration changes |
 | `tests/complete-modules.txt` | Your module's line, in your final pull request |
+| `web/src/modules/<yourmodule>/` | Your screens ([frontend-guide.md](frontend-guide.md)) |
 
 **Not yours: don't change**
 
@@ -261,11 +262,11 @@ Modules never reference each other. Where one cycle needs another's data changed
 |---|---|---|---|---|
 | `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | ceksioglu (Inventory) | everyone | INV-1 … INV-8 | real |
 | `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | ceksioglu (Core) | HR | CORE-9 | real |
-| `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9 | real |
+| `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9, CORE-10 | real |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 (Purchasing) | P2M | MFG-23 | stand-in |
-| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16 | stand-in |
-| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | stand-in |
+| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16 | real |
+| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | real |
 
 Each interface's comments say what it does, what it locks and which errors it gives.
 
@@ -281,6 +282,8 @@ The log is shared by your test class, so look for your own arguments rather than
 **Owning a contract.** Implement it in your module (`internal sealed class SalesPlanning : ISalesPlanning`) and register it in `AddServices`: `services.AddScoped<ISalesPlanning, SalesPlanning>()`. The host adds stand-ins only for contracts no module registered. Test it through your callers' endpoints, or through a test endpoint as `tests/Erp.IntegrationTests/Foundation/TestApi` does. Changing a contract's signature is a foundation pull request, agreed with its callers.
 
 **HR:** `core.employee` belongs to Core, so HR changes it through `IEmployees`, inside its own hire and leave commands: `CreateAsync` gives the next E- number, and `DeactivateAsync` refuses to remove the last Admin who can sign in (409 `last_admin`). When a command changes only an `hr.employment` status (on leave, suspended), call `IAdminAccounts.EnsureEmployeeCanLeaveAsync` first, for the same check.
+
+`ReactivateAsync` is for both a return from leave and a rehire. Call it before you change or add the `hr.employment` row: an open period that is `ON_LEAVE` or `SUSPENDED` means a return, and the employee signs in as before. Anything else is a rehire, and the employee's old account, if they have one, stays locked until an Admin has checked its roles and unlocks it (CORE-10, `POST /api/users/{id}/unlock`).
 
 Core refuses to close a department that still has staff (HR-8, 409 `department_has_staff`). Someone counts up to and including the last day of their assignment, unless they've left the company. For that to hold while two people work at once, lock the department when you assign someone, and check it on the row you locked: `SELECT * FROM core.department WHERE department_id = {id} AND is_active FOR SHARE`. Closing it then waits for your command and counts the new assignment; if it was closed first, you get no row.
 

@@ -90,4 +90,5 @@
   <data name="serial_number_taken" xml:space="preserve"><value>Bu seri numaralarından biri bu malzeme için zaten kullanılıyor.</value></data>
   <data name="item_unit_not_in_stock" xml:space="preserve"><value>Bu malzemenin {0} numaralı birimi stokta değil.</value></data>
   <data name="invalid_serial_number" xml:space="preserve"><value>&quot;{0}&quot; seri numarası 1 ile 40 karakter arasında olmalıdır.</value></data>
+  <data name="week_start_not_monday" xml:space="preserve"><value>Hafta pazartesi başlar; {0} pazartesi değil.</value></data>
 </root>
