@@ -167,7 +167,14 @@ function filters() {
   return {receiptId: $("receipt-id").value.trim(), from: $("from").value, to: $("to").value};
 }
 
+// Takes the last result off the screen, so a run that fails or is refused never leaves an older receipt looking like its answer.
+function clearResults() {
+  $("rows").replaceChildren(); $("receipt-facts").replaceChildren(); $("receipt-title").textContent = "";
+  $("results").hidden = true; $("receipt").hidden = true;
+}
+
 async function runReport() {
+  clearResults();
   const f = filters();
   if (f.receiptId && !/^[1-9][0-9]*$/.test(f.receiptId)) { say($("notice"), "A receipt ID is a whole number, 1 or more.", true); return false; }
   if (f.from && f.to && f.from > f.to) { say($("notice"), "'Received from' is after 'Received to'.", true); return false; }

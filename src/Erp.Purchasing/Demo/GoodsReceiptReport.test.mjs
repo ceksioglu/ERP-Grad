@@ -109,6 +109,34 @@ test('a slow answer for an earlier filter never replaces a later one', async () 
   assert.equal(text(s.node('rows').children[0])[0], 2);
 });
 
+test('a failed or refused lookup never leaves the earlier receipt on the screen', async () => {
+  let answer = path => json([row(6)]);
+  const s = screen(async path => path.startsWith('/api/auth/me') ? json({}) : answer(path), {search: '?receiptId=6'});
+  await settle(); await settle();
+  assert.equal(s.node('receipt-title').textContent, 'Receipt ID 6 · GR-2026-0006');
+
+  // The lookup for receipt 7 fails: receipt 6 must not stay on screen as if it were the answer.
+  answer = () => ({ok: false, status: 503, json: async () => ({detail: 'Service unavailable'})});
+  s.node('receipt-id').value = '7';
+  await s.node('filter-form').fire('submit'); await settle();
+  assert.equal(s.node('notice').dataset.error, 'true');
+  assert.equal(s.node('rows').children.length, 0);
+  assert.equal(s.node('results').hidden, true);
+  assert.equal(s.node('receipt').hidden, true);
+  assert.equal(s.node('receipt-title').textContent, '');
+  assert.equal(s.node('receipt-facts').children.length, 0);
+
+  // A refused filter clears it too.
+  answer = () => json([row(6)]);
+  s.node('receipt-id').value = '6';
+  await s.node('filter-form').fire('submit'); await settle();
+  assert.equal(s.node('rows').children.length, 1);
+  s.node('receipt-id').value = 'abc';
+  await s.node('filter-form').fire('submit'); await settle();
+  assert.equal(s.node('rows').children.length, 0);
+  assert.equal(s.node('receipt').hidden, true);
+});
+
 test('an expired session signs out and shows the sign-in', async () => {
   const s = screen(async () => ({ok: false, status: 401, json: async () => null}));
   await settle(); await settle();
