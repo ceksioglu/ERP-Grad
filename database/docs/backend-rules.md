@@ -4,6 +4,8 @@ The database is being rebuilt around a shared `core` schema, and most PL/pgSQL f
 
 The original code and its test files are in git at commit `0e92969`.
 
+Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-proposals.md).
+
 ## How to Read the Tables
 
 **Today** names the function or constraint that enforces the rule now. "Missing" means nothing enforces it yet.
