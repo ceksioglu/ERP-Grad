@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# The React app, built into the API by `npm run build` in web/ (see web/README.md).
+src/Erp.Api/wwwroot/

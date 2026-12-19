@@ -68,6 +68,16 @@ app.UseRequestLocalization(Languages.Options());
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// The React app (web/), once `npm run build` there has put it in wwwroot. Its files are public, so they're served
+// before the sign-in check; the app signs in through the API.
+var webFiles = app.Environment.WebRootFileProvider;
+var webApp = webFiles.GetFileInfo("index.html").Exists;
+app.UseRouting();
+if (webApp)
+{
+    app.UseStaticFiles();
+}
+
 if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.MapOpenApi().AllowAnonymous();
@@ -77,7 +87,36 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger
         options.DocumentTitle = "ERP-Grad API";
         options.EnablePersistAuthorization(); // the pasted token survives a page reload
     });
-    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
+    if (!webApp)
+    {
+        app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription().AllowAnonymous();
+    }
+}
+
+if (webApp)
+{
+    // Serve the shell only after routing has ruled out an endpoint. An API error, including the
+    // routing-generated 405 for a known path, must never be replaced by the shell.
+    app.Use(async (context, next) =>
+    {
+        var request = context.Request;
+        if (context.GetEndpoint() is null &&
+            (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) &&
+            !request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) &&
+            !Path.HasExtension(request.Path.Value?.TrimEnd('/')))
+        {
+            // Vite replaces the index on rebuild; a startup file snapshot would send an old Last-Modified.
+            var webIndex = webFiles.GetFileInfo("index.html");
+            if (webIndex.Exists)
+            {
+                await Results.Stream(webIndex.CreateReadStream(), "text/html; charset=utf-8",
+                    lastModified: webIndex.LastModified).ExecuteAsync(context);
+                return;
+            }
+        }
+
+        await next(context);
+    });
 }
 
 app.UseAuthentication();

@@ -1,0 +1,35 @@
+# Erp.Manufacturing: Plan to Manufacture
+
+Owner: **ceksioglu**. Schemas: `engineering`, `planning`, `production`. Writes need `ErpPolicies.WriteManufacturing` (Production or Admin); anyone signed in reads.
+
+Every "Backend" rule starting with MFG has a tagged test in `tests/Erp.IntegrationTests/Manufacturing/`, and `Manufacturing` is in `tests/complete-modules.txt`.
+
+## The cycle
+
+| Step | Endpoints | Rules |
+|---|---|---|
+| Engineering | `/api/boms` (drafts, lines, revisions, approve, obsolete), `/api/work-centers`, `/api/routings` (drafts, operations, revisions, approve, obsolete) | MFG-1 to MFG-4 |
+| Planning | `/api/production-plans` (drafts, lines for stock or customer orders, `GET .../requirements`, approve, close) | MFG-5 to MFG-8, MFG-23 |
+| Production | `/api/production-orders` (create from an approved plan line, release, start, complete, cancel, operations, `PUT .../responsible`), `.../material-issues`, `.../material-returns`, `.../receipts`; `/api/item-units` | MFG-9 to MFG-21 |
+| Reports | `GET /api/production-receipts`, `GET /api/production-orders/late`, `GET /api/weekly-production` | |
+
+- Only drafts of BOMs, routings and plans change; approved ones get a new revision, or a new plan.
+- Approving a plan works out its requirements through every BOM level, adds lines for the sub-assemblies it's short of, saves the stock it saw, and asks Purchasing for one requisition for what it has to buy. What the plan itself makes of a part counts only for days after it's finished, so late production doesn't hide a shortage, and short parts are made or bought for the first day they're short. A short part that can't be made, because it has no approved routing or no BOM in effect on the day production would have to start, is bought if it can be.
+- Production orders take their BOM and routing from the plan line's item, and lock what they use. Material can be issued once an order is released, and the order then starts no later than the first issue (MFG-14). Operations follow the routing: each starts once the one before it has started, and completes once it has completed.
+- Receipts are limited by the material issued by their day, and returns can't take back what received goods used (MFG-18). Serialized goods get a serial number per unit when they're received (MFG-19).
+- Each report is a SQL file in [database/reports/p2m](../../database/reports/p2m/README.md) that psql runs, and the API runs the same file, so the two can't disagree. Anyone signed in reads them, a page at a time.
+  - `GET /api/production-receipts`: every receipt, by day, order, item or location, with how much of its order had been received by then and what remained. Serial numbers belong to the order, not to one receipt: `GET /api/item-units?productionOrderId=…` lists them.
+  - `GET /api/production-orders/late`: orders that are OVERDUE (planned, released or in progress past their planned finish) or FINISHED_LATE (completed after it), with how many days late, most first.
+  - `GET /api/weekly-production?weekStart=`: for a week from Monday, what orders planned to finish that week next to what was received that week, per item.
+
+## Contracts
+
+| | Contract | What for |
+|---|---|---|
+| P2M builds | `IItemUnits` | SAL-16, for **Sales**: call `MarkShippedAsync(shipmentId, itemId, serialNumbers)` in the command that posts a shipment of a serialized item, after the shipment row exists. Each serial must be a unit of that item that's in stock (409 `item_unit_not_in_stock`); `GET /api/item-units?itemId=…&status=IN_STOCK` lists them. |
+| P2M builds | `IProductionOrderQueries` | HR-7, for **HR**: `OpenOrdersForAsync(employeeId)` lists the employee's unfinished production orders. Refuse the leave while it returns any; Production hands them over with `PUT /api/production-orders/{id}/responsible`. |
+| P2M calls | `ISalesPlanning` | MFG-8: a plan line for a customer order adds to (or gives back) the order line's planned quantity, as soon as it's added to a draft. |
+| P2M calls | `IRequisitionService` | MFG-23: plan approval creates one requisition for the plan's purchasable shortages. |
+| P2M calls | `IStockPosting` | Material issues and returns (`ProdIssue`, `ProdReturn`) and receipts (`ProdReceipt`), each with its `material_movement` or `production_receipt` row. |
+
+P2M reads `sales.sales_order`, `sales.sales_order_line` (MFG-6, MFG-7), `inventory.stock_balance` (plan stock snapshots), `inventory.stock_movement` (MFG-18 and the receipt report), and `inventory.stock_location` and `core.employee` (the report), and never writes them.

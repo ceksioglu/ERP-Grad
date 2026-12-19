@@ -1,0 +1,41 @@
+{
+  "actions": {
+    "back": "Geri",
+    "cancel": "Vazgeç",
+    "edit": "Düzenle",
+    "refresh": "Yenile",
+    "retry": "Tekrar dene",
+    "save": "Kaydet"
+  },
+  "states": {
+    "loading": "Yükleniyor…",
+    "empty": "Henüz kayıt yok.",
+    "emptyFiltered": "Bu filtrelere uyan kayıt yok."
+  },
+  "list": {
+    "pages": "Sayfalar",
+    "rows": "{{total}} kayıttan {{from}}–{{to}}",
+    "page": "Sayfa {{page}} / {{pages}}",
+    "previous": "Önceki",
+    "next": "Sonraki"
+  },
+  "fields": {
+    "optional": "isteğe bağlı",
+    "required": "Bu alanı doldurun.",
+    "number": "Bir sayı girin."
+  },
+  "save": {
+    "saving": "Kaydediliyor…",
+    "pending": "Sunucudan net bir yanıt gelmedi; kaydedilmiş de olabilir, kaydedilmemiş de. Tekrar dene aynı isteği yeniden gönderir; iki kez kaydedilemez.",
+    "saved": "Kaydedildi.",
+    "refreshFailed": "Kaydedildi, ancak sayfa yenilenemedi."
+  },
+  "errors": {
+    "noAnswer": "Sunucu yanıt vermedi. Bağlantıyı kontrol edip tekrar deneyin.",
+    "generic": "Bir sorun oluştu (hata {{status}})."
+  },
+  "active": {
+    "true": "Etkin",
+    "false": "Kullanım dışı"
+  }
+}
