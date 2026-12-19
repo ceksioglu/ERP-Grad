@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { financeHistoryRoute, invoiceDetailRoute, paymentDetailRoute, salesRoute, validKey } from './routes.js';
+import { employeeLookupRoute, financeHistoryRoute, invoiceDetailRoute, paymentDetailRoute, salesRoute, shipmentDocumentReadRoute, validKey } from './routes.js';
 import { createWriteUpstream } from './write-upstream.mjs';
 import { validPagingQuery } from './model.js';
 
@@ -10,6 +10,8 @@ const assets = new Map([
   ['/request-deadline.js', ['request-deadline.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
+  ['/shipment.js', ['shipment.js', 'text/javascript; charset=utf-8']],
+  ['/shipment-view.js', ['shipment-view.js', 'text/javascript; charset=utf-8']],
   ['/confirmed-payment.js', ['confirmed-payment.js', 'text/javascript; charset=utf-8']],
   ['/model.js', ['model.js', 'text/javascript; charset=utf-8']],
   ['/routes.js', ['routes.js', 'text/javascript; charset=utf-8']],
@@ -68,8 +70,10 @@ export function makeServer({ apiPort = 5085, keepAliveMillis = 0, requestMillis 
       const paymentDetail = !url.search && paymentDetailRoute(req.method, url.pathname);
       const financeHistory = financeHistoryRoute(req.method, url.pathname);
       const profile = url.pathname === '/api/auth/me' && req.method === 'GET' && !url.search;
+      const shipmentDoc = !url.search && shipmentDocumentReadRoute(req.method, url.pathname);
+      const employees = employeeLookupRoute(req.method, url);
       const write = !url.search && salesRoute(req.method, url.pathname);
-      if (login || list || detail || invoice || financeHistory || paymentDetail || profile || write) {
+      if (login || list || detail || invoice || financeHistory || paymentDetail || profile || shipmentDoc || employees || write) {
         if ((list || financeHistory) && !validPagingQuery(url.searchParams)) return writeJson(400, 'invalid_query');
         const headers = { 'Accept': 'application/json', 'Accept-Language': 'en-US' };
         if (!login && req.headers.authorization) headers.Authorization = req.headers.authorization;
@@ -80,8 +84,14 @@ export function makeServer({ apiPort = 5085, keepAliveMillis = 0, requestMillis 
         }
         // Finance confirms its selected order and invoice on the same API
         // connection that will receive its write. Ordinary reads need no lease.
-        const leasedRead = paymentDetail || ((detail || invoice || financeHistory) && req.headers['x-erp-write-context'] !== undefined);
+        const leasedRead = paymentDetail || ((detail || invoice || financeHistory || shipmentDoc || employees) && req.headers['x-erp-write-context'] !== undefined);
         if (leasedRead && !validKey(req.headers['x-erp-write-context'])) return writeJson(409, 'write_context_changed');
+        const employeeBody = raw => {
+          const page = JSON.parse(raw);
+          if (!Array.isArray(page?.items)) throw new Error('Invalid directory response');
+          return JSON.stringify({ items: page.items.map(({employeeId, employeeNo, firstName, lastName, isActive}) =>
+            ({employeeId, employeeNo, firstName, lastName, isActive})), total: page.total });
+        };
         let body;
         if (login || (write && req.method !== 'DELETE')) {
           if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
@@ -105,8 +115,9 @@ export function makeServer({ apiPort = 5085, keepAliveMillis = 0, requestMillis 
               return writeJson(result.status >= 400 ? result.status : 502, 'unexpected_response');
             }
             if (result.headers['idempotent-replayed'] === 'true') res.setHeader('Idempotent-Replayed', 'true');
+            const payload = employees && result.status < 400 ? employeeBody(result.data) : result.data;
             res.writeHead(result.status, { 'Content-Type': contentType });
-            return res.end(result.data);
+            return res.end(payload);
           }
           const upstream = await fetch(`http://127.0.0.1:${apiPort}${url.pathname}${url.search}`, {
             method: req.method, headers, body, redirect: 'error', signal: AbortSignal.timeout(requestMillis),
@@ -116,8 +127,9 @@ export function makeServer({ apiPort = 5085, keepAliveMillis = 0, requestMillis 
             return writeJson(upstream.ok ? 502 : upstream.status, 'unexpected_response');
           }
           const data = await upstream.arrayBuffer();
+          const payload = employees && upstream.ok ? employeeBody(Buffer.from(data)) : Buffer.from(data);
           res.writeHead(upstream.status, { 'Content-Type': contentType });
-          return res.end(Buffer.from(data));
+          return res.end(payload);
         } catch (error) {
           if (error.code === 'write_context_changed') return writeJson(409, 'write_context_changed');
           return writeJson(502, 'api_unavailable');

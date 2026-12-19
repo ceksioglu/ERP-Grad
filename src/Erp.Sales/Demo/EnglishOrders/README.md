@@ -13,3 +13,25 @@ Use **synthetic data only**. This is neither a production service nor the common
 The preview binds to loopback and forwards only explicitly supported API paths to a fixed loopback host. The server still authenticates requests and authorizes Sales mutations. Leave the preview on the same local API binding during a rehearsal. If that binding changes or a save outcome is unclear, read the order and receipt history before making another write. The normal shipment action does not support serialized items or backdated shipment posting. Invoice-ready quantities are an as-of-today read; the write command still revalidates the requested date and quantity.
 
 The weekly Sales report remains separate. The API additions do not change order or inventory write rules, nor do they add credit-note, refund, or return workflows.
+
+## Numbered shipment rehearsal (local #69 API required)
+
+This preview routes its shipment controls only to the shipment-document API, not to
+the legacy direct-post route. Prepare on a confirmed order line, choose the stock
+location and an active employee, then read the returned document number and print
+its number-only label. The active-employee directory is not an eligible-only
+directory: the server verifies active Sales/Admin account eligibility on save.
+Search by name or employee number to narrow the first 12 results. The preview does
+not request Admin account lists or expose directory contact details.
+
+Retrieve a document by its numeric ID on the same order. The last verified ID
+can be reopened with GET after a reload on the same signed-in account and verified
+connection. A different responsible person signs in and enters that document ID.
+Only that person sees the completion action; #69 enforces the rule independently.
+Prepared quantity is not a stock reservation. Completion uses actual quantity,
+posts stock in the backend, and returns the same document plus its posted shipment.
+A creator or Admin can change responsibility before completion, without moving stock.
+
+This is a standalone, loopback-only development preview. There is no document
+collection/search endpoint and no claim of an eligible-only picker or shared React
+screen. The backend legacy endpoint remains unchanged for other callers.

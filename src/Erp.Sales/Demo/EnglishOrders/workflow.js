@@ -1,6 +1,7 @@
 import { invoiceBalance, invoiceCommand, lineProgress, matchesFinanceWrite, paymentCommand } from '/finance/model.js';
 import { displayDate, displayMoney, displayNumber } from '/model.js';
 import { maxId, salesRoute, validKey } from '/routes.js';
+import { canCompleteShipment, canReassignShipment, matchesShipmentWrite, shipmentPath, validShipmentId } from '/shipment.js';
 import { createWriteFlight, preparePendingAttempt, retainPending } from '/write-state.js';
 
 const pendingStore = 'erp-o2c.pending.v1';
@@ -10,13 +11,18 @@ const labels = {
   edit: ['Edit line item', 'Save changes'],
   remove: ['Remove line item', 'Remove line'],
   confirm: ['Confirm order', 'Confirm order'],
-  ship: ['Record standard shipment', 'Save shipment'],
+  'prepare-shipment': ['Prepare numbered shipment', 'Prepare shipment'],
+  'complete-shipment': ['Complete numbered shipment', 'Post stock and complete'],
+  'reassign-shipment': ['Change responsible employee', 'Save responsible employee'],
   invoice: ['Issue customer invoice', 'Save invoice'],
   payment: ['Record payment', 'Save payment'],
 };
 const successText = {
   create: 'Draft order created.', add: 'Line item added.', edit: 'Line item updated.',
-  remove: 'Line item removed.', confirm: 'Order confirmed.', ship: 'Standard shipment recorded.',
+  remove: 'Line item removed.', confirm: 'Order confirmed.',
+  'prepare-shipment': 'Shipment prepared. Stock has not moved.',
+  'complete-shipment': 'Shipment completed. Stock was posted once.',
+  'reassign-shipment': 'Shipment responsibility changed. Stock has not moved.',
   invoice: 'Invoice issued in the ERP.', payment: 'Payment recorded in the ERP. No funds were transferred.',
 };
 const orderPath = id => `/api/sales-orders/${id}`;
@@ -54,7 +60,7 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
   const message = document.getElementById('write-message');
   const closeBtn = document.getElementById('write-close');
   const submit = document.getElementById('write-submit');
-  let userId = null;
+  let userId = null, employee = null, roleAdmin = false, directoryRequest = null;
   let writeContext = null;
   let permitted = false;
   let chosen = null;
@@ -88,6 +94,8 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
   }
   function close() {
     if (busy()) return;
+    directoryRequest?.abort();
+    directoryRequest = null;
     if (dialog.open) dialog.close();
     chosen = null;
     form.reset();
@@ -134,6 +142,8 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
   function setUser(profile, context) {
     if (!profile || !Number.isInteger(profile.userId) || !Array.isArray(profile.roles)) return;
     userId = profile.userId;
+    employee = validShipmentId(profile.employeeId) ? profile.employeeId : null;
+    roleAdmin = profile.roles.includes('Admin');
     writeContext = validKey(context) ? context : null;
     permitted = profile.roles.some(role => role === 'Sales' || role === 'Admin');
     pending = getPending(userId);
@@ -146,6 +156,8 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     closeBtn.disabled = false;
     permitted = false;
     userId = null;
+    employee = null;
+    roleAdmin = false;
     writeContext = null;
     pending = null; // The tab's unresolved action, if any, is kept separately without login data.
     close();
@@ -166,6 +178,68 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
   }
   const int = value => ({ type: 'number', min: '1', max: String(maxId), step: '1', value });
   const decimal = (value, min, max, step) => ({ type: 'number', min, max, step, value });
+  function pickEmployee() {
+    const wrap = elem('div', '', 'write-field full');
+    const searchLabel = elem('label', 'Search active employees');
+    const search = elem('input');
+    search.type = 'search';
+    search.maxLength = 60;
+    search.placeholder = 'Name or employee number';
+    searchLabel.append(search);
+    const info = elem('p', '', 'muted');
+    info.setAttribute('role', 'status');
+    const label = elem('label', 'Responsible employee');
+    const picker = elem('select');
+    picker.name = 'responsibleEmployeeId';
+    picker.required = true;
+    label.append(picker);
+    const prompt = txt => {
+      const entry = elem('option', txt);
+      entry.value = '';
+      picker.replaceChildren(entry);
+    };
+    const load = async () => {
+      directoryRequest?.abort();
+      const local = new AbortController();
+      directoryRequest = local;
+      const context = writeContext;
+      const term = search.value.trim();
+      const params = new URLSearchParams({ pageSize: '12', ...(term ? { search: term } : {}) });
+      prompt('Loading active employees…');
+      picker.disabled = true;
+      submit.disabled = true;
+      info.textContent = '';
+      try {
+        const people = await request('/api/employees?' + params, { signal: local.signal, context });
+        if (directoryRequest !== local || !fields.contains(wrap)) return;
+        if (!Array.isArray(people?.items)) throw new Error('The directory response could not be verified.');
+        const active = people.items.filter(row => row?.isActive === true && validShipmentId(row.employeeId)
+          && [row.employeeNo, row.firstName, row.lastName].every(value => typeof value === 'string' && value.length));
+        prompt(active.length ? 'Select responsible employee' : 'No active employees found');
+        for (const row of active) {
+          const option = elem('option', row.employeeNo + ' · ' + row.firstName + ' ' + row.lastName);
+          option.value = row.employeeId;
+          picker.append(option);
+        }
+        picker.disabled = !active.length;
+        submit.disabled = !active.length || !available();
+        info.textContent = (Number(people.total) > active.length ? 'More results exist. Narrow the search. ' : '')
+          + 'Active employees shown. The ERP verifies Sales or Admin access and account eligibility when you save.';
+      } catch (error) {
+        if (directoryRequest !== local || error.name === 'AbortError') return;
+        if (error.status === 401) return onExpired();
+        prompt('Directory unavailable');
+        info.textContent = error.message;
+      }
+    };
+    const searchBtn = button('Search employees', () => void load());
+    search.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); void load(); }
+    });
+    wrap.append(searchLabel, searchBtn, label, info);
+    fields.append(wrap);
+    return load;
+  }
   function reviewPending() {
     if (!retryable() || busy()) return;
     chosen = null;
@@ -184,6 +258,7 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     fields.replaceChildren();
     showMessage('');
     const today = localToday();
+    let loadEmployees;
     if (type !== 'create') fields.append(elem('p', order.orderNo ?? `Order #${order.orderId}`, 'muted full'));
     if (type === 'create') {
       input('orderNo', 'Order number', { maxlength: '24' });
@@ -199,15 +274,23 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     }
     if (type === 'confirm') fields.append(elem('p', 'Order lines cannot be edited after confirmation. Continue?', 'full'));
     if (type === 'remove') fields.append(elem('p', `Line ${line.lineNo} will be removed. Continue?`, 'full'));
-    if (type === 'ship') {
+    if (type === 'prepare-shipment') {
       const progress = lineProgress(line);
-      const shipDate = progress?.shipmentDate ?? today;
-      fields.append(elem('p', `Line ${line.lineNo} · Item #${line.itemId} · ERP shipment date: ${displayDate(shipDate)}. Standard shipments for non-serialized items only.`, 'full'));
-      if (!progress) fields.append(elem('p', 'Remaining shippable quantity is not provided by this ERP. Available stock and quantity are checked on save.', 'muted full'));
+      const limit = progress?.remainingToShipQuantity ?? line.quantity;
+      fields.append(elem('p', 'Prepare a numbered document for a non-serialized line. No inventory moves until the person assigned below completes it.', 'full'));
       input('locationId', 'Stock location ID', int(''));
-      input('quantity', 'Shipment quantity', decimal(String(Math.min(1, progress?.remainingToShipQuantity ?? line.quantity)),
-        '0.001', String(progress?.remainingToShipQuantity ?? line.quantity), '0.001'));
-      input('shippedOn', 'Shipment date', { type: 'date', min: shipDate, max: shipDate, value: shipDate });
+      input('quantity', 'Prepared quantity', decimal(String(Math.min(1, limit)), '0.001', String(limit), '0.001'));
+      loadEmployees = pickEmployee();
+    }
+    if (type === 'complete-shipment') {
+      const lineProgressDate = lineProgress(order.lines.find(item => item.orderLineId === line.orderLineId))?.shipmentDate ?? today;
+      fields.append(elem('p', `${line.shipmentNumber} · up to ${displayNumber(line.preparedQuantity)} units. This posts inventory and finishes the existing document.`, 'full'));
+      input('quantity', 'Actual shipped quantity', decimal(String(line.preparedQuantity), '0.001', String(line.preparedQuantity), '0.001'));
+      input('shippedOn', 'Shipment date', { type: 'date', min: lineProgressDate, max: lineProgressDate, value: lineProgressDate });
+    }
+    if (type === 'reassign-shipment') {
+      fields.append(elem('p', `${line.shipmentNumber} · current responsible employee #${line.responsibleEmployeeId}. Changing this person does not move stock.`, 'full'));
+      loadEmployees = pickEmployee();
     }
     if (type === 'invoice') {
       fields.append(elem('p', 'Enter quantities only for the lines you want to invoice. The ERP validates shipped quantities available to invoice and VAT for the chosen date.', 'full'));
@@ -233,6 +316,7 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     }
     submit.disabled = false;
     dialog.showModal();
+    if (loadEmployees) void loadEmployees();
   }
   function actions(order, line = null) {
     const box = elem('div', '', 'write-actions');
@@ -240,7 +324,7 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     if (permitted && line && order.status === 'DRAFT') {
       buttons.push(button('Edit', () => open('edit', order, line)), button('Remove', () => open('remove', order, line)));
     } else if (permitted && line && order.status === 'CONFIRMED') {
-      if (lineProgress(line)?.canShip !== false) buttons.push(button('Ship', () => open('ship', order, line)));
+      if (lineProgress(line)?.canShip !== false) buttons.push(button('Prepare shipment', () => open('prepare-shipment', order, line)));
     } else if (permitted && !line && order.status === 'DRAFT') {
       buttons.push(button('Add line', () => open('add', order)));
       if (order.lines.length) buttons.push(button('Confirm order', () => open('confirm', order), 'button primary'));
@@ -277,11 +361,21 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
       case 'payment':
         ({ path, body } = paymentCommand(order, line, val, localToday()));
         break;
-      case 'ship':
-        path += '/shipments'; body = { orderLineId: line.orderLineId, locationId: Number(val('locationId')), quantity: Number(val('quantity')), shippedOn: val('shippedOn') };
+      case 'prepare-shipment':
+        path = shipmentPath(order.orderId);
+        body = { orderLineId: line.orderLineId, locationId: Number(val('locationId')),
+          responsibleEmployeeId: Number(val('responsibleEmployeeId')), quantity: Number(val('quantity')) };
+        break;
+      case 'complete-shipment':
+        path = shipmentPath(order.orderId, line.documentId) + '/completion';
+        body = { quantity: Number(val('quantity')), shippedOn: val('shippedOn') };
+        break;
+      case 'reassign-shipment':
+        path = shipmentPath(order.orderId, line.documentId) + '/responsibility';
+        body = { responsibleEmployeeId: Number(val('responsibleEmployeeId')) };
         break;
     }
-    return { type, method, path, body: body === undefined ? undefined : JSON.stringify(body), orderId: order?.orderId ?? null, userId, key: crypto.randomUUID(), uncertain: false, context: writeContext };
+    return { type, method, path, body: body === undefined ? undefined : JSON.stringify(body), orderId: order?.orderId ?? null, userId, actorEmployeeId: employee, key: crypto.randomUUID(), uncertain: false, context: writeContext };
   }
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -321,12 +415,12 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     try {
       const result = await request(sent.path, { method: sent.method, body: sent.body, key: sent.key, context: sent.context });
       if (!flight.owns(attempt) || pending !== sent) return;
-      if (!matchesFinanceWrite(sent, result)) throw new Error('The ERP response did not match the request. Verify the outcome before creating another record.');
+      if (!matchesFinanceWrite(sent, result) || !matchesShipmentWrite(sent, result)) throw new Error('The ERP response did not match the request. Verify the outcome before creating another record.');
       if (sent.type === 'payment') onConfirmedPayment?.(sent.orderId, sent.context, result.payment);
       pending = null;
       syncStorage();
-      feedback(sent.type === 'ship'
-        ? `Shipment #${result.shipmentId} recorded · stock movement #${result.movementId} · ${displayNumber(result.quantity)} unit(s).`
+      feedback(matchesShipmentWrite(sent, result) && sent.type.endsWith('-shipment')
+        ? `${result.shipmentNumber} (document #${result.documentId}). ${successText[sent.type]}`
         : successText[sent.type]);
       finish();
       close();
@@ -372,6 +466,13 @@ export function workflow({ request, onSuccess, onExpired, onConnectionChanged, o
     canReconnect: () => !busy() && !pending && !hasForeignPending(userId),
     canWrite: () => available() && !pending && !busy(),
     context: () => writeContext,
+    employeeId: () => employee,
+    isAdmin: () => roleAdmin,
+    openShipment: (type, order, doc) => {
+      if (doc?.orderId !== order.orderId) return;
+      if (type === 'complete-shipment' && canCompleteShipment(doc, employee)) open(type, order, doc);
+      if (type === 'reassign-shipment' && canReassignShipment(doc, employee, roleAdmin)) open(type, order, doc);
+    },
     openFinance: (type, order, invoice) => {
       if (type === 'invoice' && order.status === 'CONFIRMED' && order.lines.length) open(type, order);
       if (type === 'payment' && invoice?.orderId === order.orderId && invoice.status === 'ISSUED') open(type, order, invoice);

@@ -4,6 +4,8 @@ import { accountIdentity, decodePage, displayDate, displayMoney, displayNumber, 
 import { lineProgress } from '/finance/model.js';
 import { workflow } from '/workflow.js';
 import { financeView } from '/finance/view.js';
+import { shipmentActions, rememberShipment, restoreShipment } from '/shipment.js';
+import { shipmentView } from '/shipment-view.js';
 
 const $ = id => document.getElementById(id);
 const ui = Object.fromEntries([
@@ -50,6 +52,7 @@ function badge(value) {
 
 function clearDetails() {
   financeUi.detach();
+  shipmentUi.detach();
   state.detailRequest?.abort();
   state.detailRequest = null;
   state.selectedId = null;
@@ -116,7 +119,7 @@ async function request(path, { signal, body, method = body !== undefined ? 'POST
   const fieldError = data?.errors && Object.values(data.errors).flat().find(x => typeof x === 'string');
   const error = new Error(
     response.status >= 500 ? connectionText
-      : response.status === 404 ? 'Order or order line not found.'
+      : response.status === 404 ? (path.includes('/shipment-documents') ? 'Shipment document not found on this order.' : 'Order or order line not found.')
       : response.status === 403 ? 'You are not authorized to perform this action.'
       : fieldError || data?.title || 'The request could not be completed. Please try again.',
   );
@@ -334,7 +337,7 @@ function displayDetail(order, invoiceRestore = null) {
     if (order.lines.some(line => !lineProgress(line)))
       details.append(el('p', '— means this ERP does not expose the progress count for that line. The ERP validates each shipment and invoice when saved.', 'finance-inline-note muted'));
   }
-  details.append(financeUi.attach(order, invoiceRestore));
+  details.append(shipmentUi.attach(order), financeUi.attach(order, invoiceRestore));
   ui['order-detail'].replaceChildren(details);
   ui['order-detail'].hidden = false;
 }
@@ -342,6 +345,7 @@ function displayDetail(order, invoiceRestore = null) {
 async function openOrder(id, { focus = false, invoiceRestore = null } = {}) {
   if (!state.token) return;
   financeUi.detach();
+  shipmentUi.detach();
   state.detailRequest?.abort();
   const controller = new AbortController();
   const epoch = state.epoch;
@@ -399,6 +403,7 @@ const writeUi = workflow({
   },
   onSuccess: async (id, type, result) => {
     const epoch = state.epoch;
+    if (shipmentActions.includes(type)) rememberShipment(tabStorage(), state.identity?.userId, writeUi.context(), id, result.documentId);
     if (type === 'create') await loadPage(1);
     if (state.epoch === epoch) await openOrder(id);
     if (state.epoch === epoch) await financeUi.applyResult(id, type, result);
@@ -410,7 +415,14 @@ const financeUi = financeView({
   request, openWrite: writeUi.openFinance, canWrite: writeUi.canWrite, getContext: writeUi.context,
   onExpired: () => endSession('Your session expired. Sign in to reopen the invoice.'),
 });
-writeUi.onControlsChanged(() => { writeUi.syncButtons(); financeUi.syncButtons(); renderSalesAccess(); });
+const shipmentUi = shipmentView({
+  request, openWrite: writeUi.openShipment, canWrite: writeUi.canWrite, getContext: writeUi.context,
+  employeeId: writeUi.employeeId, isAdmin: writeUi.isAdmin,
+  getSavedDocumentId: orderId => restoreShipment(tabStorage(), state.identity?.userId, writeUi.context(), orderId),
+  rememberDocument: (orderId, id) => rememberShipment(tabStorage(), state.identity?.userId, writeUi.context(), orderId, id),
+  onExpired: () => endSession('Your session expired. Sign in and reopen the shipment document.'),
+});
+writeUi.onControlsChanged(() => { writeUi.syncButtons(); financeUi.syncButtons(); shipmentUi.syncButtons(); renderSalesAccess(); });
 
 ui['login-form'].addEventListener('submit', async event => {
   event.preventDefault();

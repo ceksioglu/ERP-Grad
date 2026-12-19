@@ -231,3 +231,23 @@
 .table-frame[aria-label="Order line items"] .write-actions {
   justify-content: center;
 }
+
+.shipment-panel { border: 1px solid #34465f; border-radius: 12px; padding: 16px; margin: 20px 0; }
+.shipment-panel h3, .shipping-document h4 { margin: 0 0 8px; }
+.shipment-find, .shipment-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 12px; }
+.shipment-find input { max-width: 180px; }
+.shipping-document .metadata { margin-top: 10px; }
+.shipment-label-sheet { display: none; }
+@media print {
+  body.shipping-label-print > :not(.shipment-label-sheet) { display: none !important; }
+  :root:has(body.shipping-label-print) { color-scheme: light; background: white !important; color: black !important; }
+  body.shipping-label-print {
+    display: block !important; min-height: 0 !important; height: auto !important; margin: 0 !important;
+    padding: 0 !important; background: white !important; color: black !important;
+  }
+  body.shipping-label-print > .shipment-label-sheet {
+    display: block !important; width: 82mm; border: 1pt solid black; padding: 8mm; margin: 12mm;
+    background: white !important; color: black !important; break-inside: avoid;
+  }
+  .shipment-label-sheet strong { display: block; font-size: 24pt; }
+}
