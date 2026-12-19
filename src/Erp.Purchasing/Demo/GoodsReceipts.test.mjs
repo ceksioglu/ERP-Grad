@@ -639,3 +639,62 @@ test('a report lookup that fails never leaves the earlier receipt on screen as i
   assert.equal(s.node('report-notice').dataset.error, 'true');
   assert.match(s.node('psql').textContent, /receipt_id=10 /);
 });
+
+test('the password is cleared once sign-in is sent, and again on sign-out', async () => {
+  const s = screen((path, options) => Promise.resolve(path === '/api/auth/login'
+    ? (JSON.parse(options.body).password === 'right' ? json({accessToken: 'token:ayse'}) : {ok: false, status: 401, json: async () => ({title: 'Wrong user name or password'})})
+    : path === '/api/auth/me' ? json({userName: 'ayse'}) : json(path.includes('report') ? [] : {items: []})));
+  s.node('username').value = 'ayse';
+  s.node('password').value = 'wrong';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('password').value, '', 'cleared after a refused sign-in');
+
+  s.node('password').value = 'right';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('password').value, '', 'cleared after a sign-in that worked');
+  assert.equal(s.run('token'), 'token:ayse');
+
+  s.node('password').value = 'typed while signed in';
+  await s.node('sign-out').fire('click');
+  assert.equal(s.node('password').value, '', 'the sign-in form comes back empty');
+});
+
+test('a refresh started by the earlier session stops and never changes what the next account sees', async () => {
+  const posts = [], calls = [];
+  let holdOrder = false, releaseOrder;
+  const server = receiptsServer(posts, () => Promise.resolve(json({receiptId: 9, receiptNo: 'GR-9', orderNo: 'PO-4', orderStatusLabel: 'Approved',
+    lines: [{itemCode: 'ITEM', acceptedQuantity: 10, rejectedQuantity: 0, movementId: 1}]})));
+  const s = screen((path, options) => {
+    calls.push({path, auth: options?.headers?.get('Authorization')});
+    if (holdOrder && path === '/api/purchase-orders/4') { holdOrder = false; return new Promise(resolve => { releaseOrder = () => resolve(json(orderWith(4, 'ITEM'))); }); }
+    if (path.startsWith('/api/purchase-orders?')) return Promise.resolve(json({items: [{orderId: 4, orderNo: 'PO-4', supplierName: 'Supplier', statusLabel: 'Sent'}]}));
+    if (path.includes('report')) return Promise.resolve(json(options.headers.get('Authorization') === 'Bearer token:ayse' ? [reportRow] : []));
+    return server(path, options);
+  });
+  await signIn(s, 'ayse');
+  fillHeader(s);
+  s.node('order').value = '4';
+  await s.node('order').fire('change');
+
+  // ayse posts; the refresh after it waits on the order's lines when ayse signs out and admin signs in.
+  holdOrder = true;
+  const saving = s.node('receipt-form').fire('submit');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(releaseOrder, 'the refresh is waiting on the order');
+  await s.node('sign-out').fire('click');
+  await signIn(s, 'admin');
+  await new Promise(resolve => setImmediate(resolve));
+  const before = calls.length;
+  const adminScreen = () => ({notice: s.node('notice').textContent, report: s.node('report-notice').textContent, rows: s.node('report-rows').children.length,
+    lines: s.node('lines').children.length, saved: s.node('saved').hidden, order: s.node('order').value, retry: s.node('retry').hidden});
+  const seen = adminScreen();
+
+  releaseOrder();
+  await saving;
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.deepEqual(calls.slice(before), [], 'the old refresh sends nothing more, not even under the new account');
+  assert.deepEqual(adminScreen(), seen);
+  assert.equal(s.node('report-rows').children.length, 0);
+  assert.equal(posts.length, 1, 'one receipt, never a second post');
+});
