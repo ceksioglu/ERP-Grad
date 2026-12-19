@@ -1,5 +1,7 @@
 # Retail ERP Order to Cash Logical Model
 
+> **Legacy: first O2C prototype.** For the current schema, use the [physical ERD](o2c-current-erd.md) and [generated sales data dictionary](data-dictionary.md#sales).
+
 Task 2 draft for team review. The model follows a retail sale from the customer order through stock issue, invoicing, and payment. It uses shared customer, item, employee, and inventory records across the ERP cycles. The Plan to Manufacture (P2M) module builds on the same records and stock ledger; see `p2m-logical-model.md`.
 
 ## Relations and Keys
