@@ -36,7 +36,7 @@ The database is finished and merged (PR #6). The backend is built on top of it i
 | `Erp.Inventory` | `inventory` |
 
 - **One database, one transaction per request,** shared across modules.
-- **No frontend yet.** Try endpoints in **Swagger UI** at `/swagger`.
+- **The frontend is one React app** for all cycles, in `web/`; [frontend-guide.md](frontend-guide.md) says who builds what. Try endpoints in **Swagger UI** at `/swagger`.
 
 Module layout (P2M shown; yours looks the same):
 
@@ -190,3 +190,4 @@ To start over: `docker compose down -v`, then run the same commands again.
 - `database/docs/data-dictionary.md`: every table, column and constraint.
 - [docs/backend-guide.md](backend-guide.md): what's yours to change, then step by step how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.
 - `src/Erp.<Module>/README.md`: your module's contracts and rules.
+- [docs/frontend-guide.md](frontend-guide.md): the screens, their owners and how to build one.

@@ -1,0 +1,103 @@
+using System.Net;
+using System.Net.Http.Json;
+using Erp.IntegrationTests.Infrastructure;
+using Erp.Manufacturing.Features.Plans;
+using Erp.Shared.Contracts.Fakes;
+using Erp.Shared.Contracts.Sales;
+using Erp.Shared.Users;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Erp.IntegrationTests.Manufacturing;
+
+/// <summary>
+/// Plan lines saved for customer orders, and what they ask Sales to plan (MFG-7, MFG-8).
+/// <para>
+/// Sales keeps each order line's planned quantity (planned_within_ordered) through <see cref="ISalesPlanning"/>, which is
+/// still the stand-in on this branch: it records the call and changes nothing. So these tests check what P2M asks for,
+/// and they can't end with <c>AssertConsistentAsync</c>: it would rightly report that the order lines' planned
+/// quantities don't match their plan lines. At integration, with gmgunel's real ISalesPlanning, add that check here and
+/// expect Sales' 409 for a line above the ordered quantity.
+/// </para>
+/// </summary>
+public sealed class PlanOrderLineTests(ErpApi api) : IClassFixture<ErpApi>
+{
+    private readonly HttpClient production = api.LoginAs(ErpRoles.Production);
+    private readonly HttpClient admin = api.LoginAs(ErpRoles.Admin);
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Production_plans_a_line_for_a_customer_order()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var sale = await api.NewSalesOrderLineAsync(table.ItemId, 5);
+        var plan = await production.NewPlanAsync();
+
+        var response = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 5, sale);
+        var line = (await response.ReadAsync<PlanDetails>()).Lines.Single();
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal((sale, 5m), (line.SalesOrderLineId, line.PlannedQuantity));
+        Assert.StartsWith("SO-", line.SalesOrderNo);
+        Assert.Equal([5m], PlannedQuantityCalls(sale));
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-7")]
+    public async Task A_line_may_start_on_the_order_date()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var sale = await api.NewSalesOrderLineAsync(table.ItemId, 4, orderedOn: new DateOnly(2027, 2, 15));
+        var plan = await production.NewPlanAsync();
+
+        var sameDay = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 4, sale, new DateOnly(2027, 2, 15), new DateOnly(2027, 2, 20));
+
+        Assert.Equal(HttpStatusCode.Created, sameDay.StatusCode);
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task Plan_line_above_ordered_quantity()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var sale = await api.NewSalesOrderLineAsync(table.ItemId, 5);
+        var plan = await production.NewPlanAsync();
+
+        await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 6, sale)).ReadAsync<PlanDetails>();
+
+        // Every unit planned for the order line goes to Sales, which refuses more than the 5 ordered.
+        Assert.Equal([6m], PlannedQuantityCalls(sale));
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task Every_draft_change_moves_the_order_lines_planned_quantity()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var first = await api.NewSalesOrderLineAsync(table.ItemId, 10);
+        var second = await api.NewSalesOrderLineAsync(table.ItemId, 10);
+        var plan = await production.NewPlanAsync();
+        var line = (await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 3, first)).ReadAsync<PlanDetails>()).Lines.Single();
+
+        await Change(line.PlanLineId, first, 5); // +2
+        await Change(line.PlanLineId, first, 5); // the same again: nothing
+        await Change(line.PlanLineId, second, 4); // -5 on the first, +4 on the second
+        await (await production.DeleteAsync($"/api/production-plans/{plan.PlanId}/lines/{line.PlanLineId}", Cancel)).ReadAsync<PlanDetails>(); // -4
+        await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 7, first)).ReadAsync<PlanDetails>(); // +7
+        Assert.Equal(HttpStatusCode.NoContent, (await production.DeleteAsync($"/api/production-plans/{plan.PlanId}", Cancel)).StatusCode); // -7
+
+        Assert.Equal([3m, 2m, -5m, 7m, -7m], PlannedQuantityCalls(first));
+        Assert.Equal([4m, -4m], PlannedQuantityCalls(second));
+
+        async Task Change(int lineId, int sale, decimal quantity) =>
+            await (await production.PutAsJsonAsync($"/api/production-plans/{plan.PlanId}/lines/{lineId}",
+                new PlanLineRequest(table.ItemId, sale, quantity, new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 10)), Cancel)).ReadAsync<PlanDetails>();
+    }
+
+    /// <summary>The quantities P2M asked Sales to add to the order line's planned quantity, in order.</summary>
+    private decimal[] PlannedQuantityCalls(int salesOrderLineId) =>
+        [.. api.Services.GetRequiredService<ContractCallLog>()
+            .CallsTo<ISalesPlanning>(nameof(ISalesPlanning.AddPlannedQuantityAsync))
+            .Where(call => call.Arguments[0] is int line && line == salesOrderLineId)
+            .Select(call => (decimal)call.Arguments[1]!)];
+}

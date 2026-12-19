@@ -17,6 +17,7 @@ Three people build on one foundation at the same time. To keep it working for ev
 | `database/migrations/NNNN-<what>.sql` | New files only, changing only your own schemas, plus their `\ir` line in `database/install.sql`. Claim the number in your pull request. |
 | `database/docs/data-dictionary.md` | The entries for the tables your migration changes |
 | `tests/complete-modules.txt` | Your module's line, in your final pull request |
+| `web/src/modules/<yourmodule>/` | Your screens ([frontend-guide.md](frontend-guide.md)) |
 
 **Not yours: don't change**
 
@@ -264,8 +265,8 @@ Modules never reference each other. Where one cycle needs another's data changed
 | `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9, CORE-10 | real |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 (Purchasing) | P2M | MFG-23 | stand-in |
-| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16 | stand-in |
-| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | stand-in |
+| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16 | real |
+| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | real |
 
 Each interface's comments say what it does, what it locks and which errors it gives.
 
