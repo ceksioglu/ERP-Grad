@@ -1,3 +1,27 @@
 {
-  "title": "Sales"
+  "title": "Sales",
+  "shipmentDocument": {
+    "title": "Numbered shipment lookup",
+    "description": "Find a shipment document by its order ID and document ID. This screen only reads records.",
+    "lookup": "Find document",
+    "idle": "Enter both IDs to find a shipment document.",
+    "invalid": "Enter an ID between 1 and 2147483647.",
+    "notFound": "No shipment document with these IDs was found.",
+    "unavailable": "The document returned does not match these IDs.",
+    "refresh": "Refresh document",
+    "number": "Document number",
+    "orderId": "Order ID",
+    "documentId": "Document ID",
+    "postedShipmentId": "Posted shipment ID",
+    "orderLineId": "Order line ID",
+    "locationId": "Stock location ID",
+    "status": "Status",
+    "prepared": "Prepared",
+    "completed": "Completed",
+    "responsible": "Responsible employee ID",
+    "preparedQuantity": "Prepared quantity",
+    "actualQuantity": "Actual quantity",
+    "completedOn": "Completion date",
+    "pending": "Not yet posted"
+  }
 }

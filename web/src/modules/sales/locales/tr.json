@@ -1,3 +1,27 @@
 {
-  "title": "Satış"
+  "title": "Satış",
+  "shipmentDocument": {
+    "title": "Numaralı sevkiyat sorgulama",
+    "description": "Sipariş ve belge kimliğiyle sevkiyat belgesini bulun. Bu ekran yalnızca kayıtları okur.",
+    "lookup": "Belgeyi bul",
+    "idle": "Sevkiyat belgesini bulmak için iki kimliği de girin.",
+    "invalid": "1 ile 2147483647 arasında bir kimlik girin.",
+    "notFound": "Bu kimliklerle eşleşen bir sevkiyat belgesi bulunamadı.",
+    "unavailable": "Gelen belge bu kimliklerle eşleşmiyor.",
+    "refresh": "Belgeyi yenile",
+    "number": "Belge numarası",
+    "orderId": "Sipariş kimliği",
+    "documentId": "Belge kimliği",
+    "postedShipmentId": "İşlenen sevkiyat kimliği",
+    "orderLineId": "Sipariş satırı kimliği",
+    "locationId": "Stok konumu kimliği",
+    "status": "Durum",
+    "prepared": "Hazırlandı",
+    "completed": "Tamamlandı",
+    "responsible": "Sorumlu çalışan kimliği",
+    "preparedQuantity": "Hazırlanan miktar",
+    "actualQuantity": "Gerçekleşen miktar",
+    "completedOn": "Tamamlanma tarihi",
+    "pending": "Henüz işlenmedi"
+  }
 }
