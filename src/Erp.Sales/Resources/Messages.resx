@@ -55,7 +55,7 @@
   <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Enter a valid invoice number and distinct order lines with up to three quantity decimals.</value></data>
   <data name="sales_invoice_date" xml:space="preserve"><value>The issue date cannot precede the order or its billed shipments, and payment cannot be due before issue.</value></data>
   <data name="sales_invoice_order_not_confirmed" xml:space="preserve"><value>Only confirmed orders can be invoiced.</value></data>
-  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>This invoice flow does not support serialized or returned shipments.</value></data>
+  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>This invoice flow does not support serialized shipments or returns not covered by an issued invoice.</value></data>
   <data name="sales_invoice_over_shipped" xml:space="preserve"><value>The invoice exceeds the shipped quantity not yet billed.</value></data>
   <data name="sales_invoice_no_taken" xml:space="preserve"><value>This invoice number is already in use.</value></data>
   <data name="sales_payment_not_found" xml:space="preserve"><value>The payment does not belong to this invoice.</value></data>
@@ -71,4 +71,15 @@
   <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Only the creator or an administrator can reassign the shipment.</value></data>
   <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Choose an active employee with an unlocked Sales or Admin account.</value></data>
   <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>This payment cannot be reversed.</value></data>
+  <data name="sales_adjustment_invalid" xml:space="preserve"><value>The adjustment number, date, reason, amount or return lines are invalid.</value></data>
+  <data name="sales_adjustment_date" xml:space="preserve"><value>The adjustment cannot be dated before the invoice or ledger entries it relies on.</value></data>
+  <data name="sales_return_line_not_billed" xml:space="preserve"><value>The selected sales line is not billed on this invoice.</value></data>
+  <data name="sales_return_over_quantity" xml:space="preserve"><value>The return exceeds the remaining shipped or billed quantity.</value></data>
+  <data name="sales_credit_over_invoice" xml:space="preserve"><value>The credit exceeds the remaining invoice amount or tax.</value></data>
+  <data name="sales_credit_not_found" xml:space="preserve"><value>The credit note was not found on this invoice.</value></data>
+  <data name="sales_credit_no_taken" xml:space="preserve"><value>This credit note number is already in use.</value></data>
+  <data name="sales_refund_overpaid" xml:space="preserve"><value>The refund exceeds the remaining customer overpayment.</value></data>
+  <data name="sales_shipment_not_found" xml:space="preserve"><value>The shipment was not found on this order.</value></data>
+  <data name="sales_shipment_already_billed" xml:space="preserve"><value>A billed or previously returned sales line cannot use an unbilled shipment reversal.</value></data>
+  <data name="sales_shipment_document_required" xml:space="preserve"><value>Prepare a numbered shipment document, then have the assigned employee complete it.</value></data>
 </root>

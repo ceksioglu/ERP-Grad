@@ -6,6 +6,7 @@ namespace Erp.Sales.Errors;
 
 internal static class SalesErrors
 {
+    internal static readonly ErpError ShipmentDocumentRequired = new("sales_shipment_document_required", 409, typeof(Messages));
     internal static readonly ErpError ShipmentAssigneeIneligible = new("sales_shipment_assignee_ineligible", 409, typeof(Messages));
     internal static readonly ErpError ShipmentReassignmentForbidden = new("sales_shipment_reassignment_forbidden", 403, typeof(Messages));
     internal static readonly ErpError ShipmentPreparationInvalid = new("sales_shipment_preparation_invalid", 409, typeof(Messages));
@@ -47,10 +48,22 @@ internal static class SalesErrors
     internal static readonly ErpError PaymentReversalUnavailable = new("sales_payment_reversal_unavailable", 409, typeof(Messages));
     internal static readonly ErpError PaymentNoTaken = new("sales_payment_no_taken", 409, typeof(Messages));
 
+    internal static readonly ErpError AdjustmentInvalid = new("sales_adjustment_invalid", 400, typeof(Messages));
+    internal static readonly ErpError AdjustmentDate = new("sales_adjustment_date", 400, typeof(Messages));
+    internal static readonly ErpError ReturnLineNotBilled = new("sales_return_line_not_billed", 409, typeof(Messages));
+    internal static readonly ErpError ReturnOverQuantity = new("sales_return_over_quantity", 409, typeof(Messages));
+    internal static readonly ErpError CreditOverInvoice = new("sales_credit_over_invoice", 409, typeof(Messages));
+    internal static readonly ErpError CreditNotFound = new("sales_credit_not_found", 404, typeof(Messages));
+    internal static readonly ErpError CreditNoTaken = new("sales_credit_no_taken", 409, typeof(Messages));
+    internal static readonly ErpError RefundOverpaid = new("sales_refund_overpaid", 409, typeof(Messages));
+    internal static readonly ErpError ShipmentNotFound = new("sales_shipment_not_found", 404, typeof(Messages));
+    internal static readonly ErpError ShipmentAlreadyBilled = new("sales_shipment_already_billed", 409, typeof(Messages));
+
     internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>
     {
         ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
         ["sales.customer_payment_payment_no_key"] = PaymentNoTaken,
+        ["sales.credit_note_credit_note_no_key"] = CreditNoTaken,
     });
 
     internal static void Ensure(SalesOrderRules.Rejection? rejection)

@@ -1,4 +1,6 @@
+using Erp.Sales.Errors;
 using Erp.Sales.Features.Orders;
+using Erp.Shared.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
@@ -48,11 +50,11 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
     public Task<OrderLineView> DeleteLine(int id, int lineId, CancellationToken ct) =>
         commands.ExecuteAsync(new RemoveOrderLine(id, lineId), ct);
 
+    /// <summary>Rejects retired direct shipment writes; complete an existing numbered document instead.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("{id:int}/shipments")]
-    [RequiresIdempotencyKey]
-    public async Task<ActionResult<ShipmentView>> Ship(int id, ShipmentInput input, CancellationToken ct) =>
-        StatusCode(201, await commands.ExecuteAsync(new PostShipment(id, input), ct));
+    public IActionResult Ship(int id) =>
+        throw new ErpException(SalesErrors.ShipmentDocumentRequired);
 
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("{id:int}/confirmation")]
