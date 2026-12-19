@@ -76,17 +76,19 @@ public sealed class CreditNoteNumberUpgradeTests(PostgresServer server)
             "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'purchasing' AND table_name = 'supplier_credit_note' AND column_name = 'supplier_id'"));
         Assert.Equal(0L, await database.QueryAsync<long>("SELECT count(*) FROM public.schema_versions WHERE scriptname = $1", Migration));
 
-        // Once Accounting has decided the case and the one-off correction from the upgrade notes has run, it goes through.
-        await database.ExecuteAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"""
-            BEGIN;
-            ALTER TABLE purchasing.supplier_credit_note DISABLE TRIGGER keep_supplier_credit_note;
-            UPDATE purchasing.supplier_credit_note SET credit_note_no = 'IAD-7A' WHERE credit_note_id = {clash} AND credit_note_no = 'IAD-7';
-            ALTER TABLE purchasing.supplier_credit_note ENABLE TRIGGER keep_supplier_credit_note;
-            COMMIT;
-            """));
+        // The correction script from the upgrade notes: a batch with one line that changes no row is rolled back whole.
+        var wrongLine = await Assert.ThrowsAsync<PostgresException>(() => database.ExecuteAsync(CorrectionScript(
+            $"({clash}, 'IAD-7', 'IAD-7A'), ({kept}, 'IAD-8', 'IAD-8A')")));
+        var afterWrongLine = await database.NotesAsync();
+        var keepTrigger = await database.QueryAsync<string>(
+            "SELECT tgenabled::TEXT FROM pg_trigger WHERE tgname = 'keep_supplier_credit_note' AND tgrelid = 'purchasing.supplier_credit_note'::regclass");
+        // Once Accounting has decided the case and the right batch commits, the migration goes through.
+        await database.ExecuteAsync(CorrectionScript($"({clash}, 'IAD-7', 'IAD-7A')"));
         var upgrade = MigrationRunner.Run(database.ConnectionString, seed: true);
 
+        Assert.Contains($"Credit note {kept} (IAD-8): 0 rows changed, not 1", wrongLine.MessageText, StringComparison.Ordinal);
+        Assert.Equal(before, afterWrongLine);
+        Assert.Equal("O", keepTrigger); // still on
         Assert.True(upgrade.Successful, upgrade.Error?.Message);
         Assert.Equal(["IAD-7", "IAD-7A"], await database.QueryListAsync<string>(
             "SELECT credit_note_no FROM purchasing.supplier_credit_note WHERE credit_note_id = ANY($1) ORDER BY credit_note_id", new[] { kept, clash }));
@@ -117,6 +119,26 @@ public sealed class CreditNoteNumberUpgradeTests(PostgresServer server)
             .PerformUpgrade();
         Assert.True(built.Successful, built.Error?.Message);
         return new OldDatabase(server, connectionString);
+    }
+
+    /// <summary>
+    /// The correction script exactly as src/Erp.Purchasing/docs/credit-note-numbers-upgrade.md gives it, with
+    /// <paramref name="corrections"/> in place of its example line, so the notes and this test can't drift apart.
+    /// </summary>
+    private static string CorrectionScript(string corrections)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory.FullName, "ERP-Grad.slnx")))
+        {
+            directory = directory.Parent ?? throw new InvalidOperationException("The repository root wasn't found.");
+        }
+        var notes = File.ReadAllText(Path.Combine(directory.FullName, "src", "Erp.Purchasing", "docs", "credit-note-numbers-upgrade.md"));
+        var section = notes[notes.IndexOf("## Making the correction", StringComparison.Ordinal)..];
+        var start = section.IndexOf("```sql", StringComparison.Ordinal) + "```sql".Length;
+        var script = section[start..section.IndexOf("```", start, StringComparison.Ordinal)];
+        const string Example = "(2, 'IAD-7', 'IAD-7A')  -- Case 1, signed off by <name>, <date>: the supplier's document says IAD-7A.";
+        Assert.Contains(Example, script, StringComparison.Ordinal);
+        return script.Replace(Example, corrections, StringComparison.Ordinal);
     }
 
     private static string Read(string name)

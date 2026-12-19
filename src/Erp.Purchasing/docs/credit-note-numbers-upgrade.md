@@ -43,17 +43,61 @@ Nothing is deleted in any case, and amounts, dates and links never change: only 
 
 ## Making the correction
 
-Credit notes are insert-only (`keep_supplier_credit_note`), so a number is corrected with a one-off script. The database owner runs it, only after Accounting has signed off on each line. Keep the script and the sign-off together, for example in the issue for the upgrade. One `UPDATE` for each note, naming its id and its current number, so it changes exactly that row:
+Credit notes are insert-only (`keep_supplier_credit_note`), so a number is corrected with a one-off script. The database owner runs it, only after Accounting has signed off on each line. Keep the script and the sign-off together, for example in the issue for the upgrade.
+
+The script is one transaction, and it commits only if every correction is right:
+
+- It locks the credit note table first, so nobody records or reverses a credit note while it runs. Reads go on as usual.
+- Each correction names the note's id and its current number, and must change exactly one row. If any line changes none (wrong id, or the number isn't what Accounting saw) or more than one, the script stops and the whole batch rolls back.
+- Before committing, it runs the duplicate check again, and rolls back if a clash is left.
 
 ```sql
 BEGIN;
+-- Pause writes to credit notes until this commits or rolls back.
+LOCK TABLE purchasing.supplier_credit_note IN EXCLUSIVE MODE;
 ALTER TABLE purchasing.supplier_credit_note DISABLE TRIGGER keep_supplier_credit_note;
--- Case 1, signed off by <name>, <date>: the supplier's document says IAD-7A.
-UPDATE purchasing.supplier_credit_note SET credit_note_no = 'IAD-7A' WHERE credit_note_id = 2 AND credit_note_no = 'IAD-7';
+
+DO $$
+DECLARE
+    fix RECORD;
+    changed INTEGER;
+BEGIN
+    -- One row per correction Accounting signed off: (credit_note_id, current number, corrected number).
+    FOR fix IN SELECT * FROM (VALUES
+        (2, 'IAD-7', 'IAD-7A')  -- Case 1, signed off by <name>, <date>: the supplier's document says IAD-7A.
+    ) AS corrections (credit_note_id, old_no, new_no)
+    LOOP
+        UPDATE purchasing.supplier_credit_note SET credit_note_no = fix.new_no
+        WHERE credit_note_id = fix.credit_note_id AND credit_note_no = fix.old_no;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        IF changed <> 1 THEN
+            RAISE EXCEPTION 'Credit note % (%): % rows changed, not 1. Nothing is committed.', fix.credit_note_id, fix.old_no, changed;
+        END IF;
+    END LOOP;
+
+    -- The duplicate check from above: nothing may be left for migration 0006 to stop on.
+    IF EXISTS (
+        SELECT 1
+        FROM purchasing.supplier_credit_note c
+        JOIN purchasing.supplier_invoice i ON i.invoice_id = c.invoice_id
+        GROUP BY i.supplier_id, c.credit_note_no
+        HAVING count(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'Credit note numbers still clash after the corrections. Nothing is committed.';
+    END IF;
+END;
+$$;
+
 ALTER TABLE purchasing.supplier_credit_note ENABLE TRIGGER keep_supplier_credit_note;
 COMMIT;
 ```
 
-Check that each `UPDATE` reports `UPDATE 1`. Then run the check above again (it should return no rows), and run the migrator. A reversal made earlier (`IAD-7-R`) keeps its own number: it's a separate note and its number is already unique.
+Run it with `psql -v ON_ERROR_STOP=1 -f <file>`, so psql stops at the first error. The transaction is rolled back then, and nothing is changed: no number, and the keep trigger is still on. (Without `ON_ERROR_STOP` it rolls back too: PostgreSQL turns the `COMMIT` of a failed transaction into a rollback.) Fix the line it names with Accounting and run the whole script again.
 
-`CreditNoteNumberUpgradeTests` builds a database as it was before 0006, with credit notes on the old schema, and checks both paths: an upgrade with no clashes keeps every note as it was, and an upgrade with a clash stops, changes nothing, and goes through once the correction above has run.
+Once it commits, run the read-only check above once more: it should return no rows. Then run the migrator. A reversal made earlier (`IAD-7-R`) keeps its own number: it's a separate note and its number is already unique.
+
+## The delivery database
+
+The delivery database is a clean install: `install.sql`, or the migrator with `--seed`, from this branch, with its sample data. The sample data has no supplier credit notes, so the check returns no rows and 0006 has nothing to stop on. These steps are only for a database that already has credit notes recorded under the old rule, such as an earlier rehearsal copy that you decide to upgrade instead of reinstalling.
+
+`CreditNoteNumberUpgradeTests` builds a database as it was before 0006, with credit notes on the old schema, and checks both paths: an upgrade with no clashes keeps every note as it was, and an upgrade with a clash stops, changes nothing, and goes through once the correction above has run. It runs this script too: a batch with one wrong line is rolled back whole, and the right batch commits.
