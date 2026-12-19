@@ -16,6 +16,8 @@ Three people build on one foundation at the same time. To keep it working for ev
 | `tests/Erp.IntegrationTests/<YourModule>/` | Your tests, your test data helpers, and test-only endpoints if you need them (route them under `test/<module>/`) |
 | `database/migrations/NNNN-<what>.sql` | New files only, changing only your own schemas, plus their `\ir` line in `database/install.sql`. Claim the number in your pull request. |
 | `database/docs/data-dictionary.md` | The entries for the tables your migration changes |
+| `database/reports/<cycle>/` | Your reports: the SQL files that psql and your API run |
+| `database/docs/<cycle>-*` | Your cycle's models and data dictionary, and the scripts that draw them (`database/docs/tools/gen_<cycle>_*`) |
 | `tests/complete-modules.txt` | Your module's line, in your final pull request |
 | `web/src/modules/<yourmodule>/` | Your screens ([frontend-guide.md](frontend-guide.md)) |
 
@@ -66,7 +68,7 @@ When a slice of your cycle is finished, and at the latest before integration on 
 
 **Foundation updates arrive on `main`.** To pick them up, merge `main` into your cycle branch: `git switch cycle/o2c && git merge origin/main && git push`. `main` holds only reviewed work, so this needs no pull request of its own. Merge, don't rebase: others branch from your cycle branch. If your work started from an old foundation branch (`backend/f4a-auth`, `backend/f4b-contracts`, `backend/f5b-core`), merge `origin/cycle/<yours>` into it and point its pull request at your cycle branch. One change affects callers of `IStockPosting`: reversals go through `ReverseAsync`, and `StockMovementRequest` no longer has `ReversesMovementId`.
 
-**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. `.github/CODEOWNERS` asks the reviewers automatically: your module's second reviewer for your module's files, and ceksioglu for any shared file, including a new migration, the data dictionary and `tests/complete-modules.txt`.
+**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. `.github/CODEOWNERS` asks the reviewers automatically: your module's second reviewer for your module's files, your cycle's reports and docs in `database/` included, and for any shared file ceksioglu, with gmgunel as the foundation's second reviewer. Shared files include a new migration, the data dictionary and `tests/complete-modules.txt`. It only asks: nothing on GitHub enforces the approval, so wait for it before you merge.
 
 ## 1. Generate your entities
 
