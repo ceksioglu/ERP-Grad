@@ -1,7 +1,9 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Erp.Api.Controllers;
+using Erp.Core.Accounts;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Hosting;
@@ -166,5 +168,48 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, root.StatusCode);
         Assert.Equal("/swagger", root.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
+    public async Task Serves_the_built_app_and_its_pages_but_never_for_an_unknown_api_address()
+    {
+        var webRoot = Directory.CreateTempSubdirectory("erp-web-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "index.html"), "<title>ERP-Grad app</title>", Cancel);
+            Directory.CreateDirectory(Path.Combine(webRoot.FullName, "assets"));
+            await File.WriteAllTextAsync(Path.Combine(webRoot.FullName, "assets", "app.js"), "export {};", Cancel);
+            using var withApp = api.WithWebHostBuilder(builder => builder.UseSetting(WebHostDefaults.WebRootKey, webRoot.FullName));
+            var anonymous = withApp.CreateClient();
+            var withToken = withApp.CreateClient();
+            var token = await api.TokenAsync(DevelopmentUsers.For(ErpRoles.Sales).UserName, ErpApi.Password);
+            withToken.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            // The app and its pages, before signing in: the app signs in through the API.
+            foreach (var page in new[] { "/", "/manufacturing/work-centers/12", "/sign-in?returnTo=%2F" })
+            {
+                var response = await anonymous.GetAsync(page, Cancel);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+                Assert.Contains("ERP-Grad app", await response.Content.ReadAsStringAsync(Cancel));
+            }
+            var script = await anonymous.GetAsync("/assets/app.js", Cancel);
+            Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+            Assert.Equal("text/javascript", script.Content.Headers.ContentType?.MediaType);
+
+            // The API answers as before: its own errors, never the app.
+            Assert.Equal(HttpStatusCode.NotFound, (await withToken.GetAsync("/assets/missing.js", Cancel)).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/auth/me", Cancel)).StatusCode);
+            var unknown = await withToken.GetAsync("/api/does-not-exist", Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+            Assert.Equal("application/problem+json", unknown.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("Healthy", await (await anonymous.GetAsync("/health", Cancel)).Content.ReadAsStringAsync(Cancel));
+            Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/openapi/v1.json", Cancel)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/swagger/index.html", Cancel)).StatusCode);
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
     }
 }

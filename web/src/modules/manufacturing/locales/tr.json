@@ -1,0 +1,29 @@
+{
+  "title": "Üretim",
+  "workCenters": {
+    "title": "İş merkezleri",
+    "description": "Operasyonların yapıldığı yerler; günlük kapasiteleri ve saatlik ücretleriyle.",
+    "new": "Yeni iş merkezi",
+    "newTitle": "Yeni iş merkezi",
+    "create": "İş merkezini ekle",
+    "empty": "Henüz iş merkezi yok.",
+    "allDepartments": "Tüm departmanlar",
+    "showRetired": "Kullanım dışı iş merkezlerini göster",
+    "fields": {
+      "code": "Kod",
+      "codeHint": "Kısa ve benzersiz, örneğin WC-KESIM.",
+      "name": "Ad",
+      "department": "Departman",
+      "chooseDepartment": "Bir departman seçin",
+      "capacity": "Kapasite (günde saat)",
+      "hourlyRate": "Saatlik ücret (TRY)",
+      "status": "Durum"
+    },
+    "deactivate": "Kullanımdan kaldır",
+    "deactivateTitle": "{{code}} kullanımdan kaldırılsın mı?",
+    "deactivateMessage": "Kullanım dışı bir iş merkezini yeni operasyonlar kullanamaz. Daha sonra yeniden kullanıma alabilirsiniz.",
+    "activate": "Yeniden kullanıma al",
+    "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
+    "activateMessage": "Yeni operasyonlar onu yeniden kullanabilir."
+  }
+}

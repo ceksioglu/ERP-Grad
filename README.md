@@ -47,7 +47,7 @@ As of 14 December 2026. The final deadline is 27 December 2026.
 | Purchase to Pay | API built, in review | [#28](https://github.com/ceksioglu/ERP-Grad/pull/28), [#40](https://github.com/ceksioglu/ERP-Grad/pull/40) |
 | Order to Cash | Orders, shipments and invoices done. Payments in review. Still to build: returns, credit notes and shipping by serial number | `cycle/o2c`, [#56](https://github.com/ceksioglu/ERP-Grad/pull/56) |
 | Hire to Retire | Assignments done. Hiring, rehiring, leave and suspension in review. Still to build: leaving the company, salaries | `cycle/h2r`, [#44](https://github.com/ceksioglu/ERP-Grad/pull/44) to [#46](https://github.com/ceksioglu/ERP-Grad/pull/46) |
-| Frontend | Starting now: one React app for all cycles | |
+| Frontend | One React app for all cycles. The shell is done: sign-in, menu, English and Turkish, light and dark themes, the shared client and components, and work centres as the example screen. Each cycle's screens follow | [docs/frontend-guide.md](docs/frontend-guide.md), [web/README.md](web/README.md) |
 
 Each cycle is built on its own branch and moves to `main` when it's ready. Plan to Manufacture is there; the other cycles' endpoints are still on their branches. Until Sales and Purchasing arrive, a production plan's calls to them are only logged.
 
@@ -90,6 +90,17 @@ dotnet run --project src/Erp.Api                  # then open http://localhost:5
 
 **Sign in from Swagger:** call `POST /api/auth/login` as `admin`, `sales`, `production`, `purchasing` or `hr` with the password you chose. Click **Authorize** and paste the `accessToken`.
 
+**The app:** with the API running, and [Node.js](https://nodejs.org) 22 or later:
+
+```
+cd web
+npm install
+npm run api:types                                 # the API's TypeScript types
+npm run dev                                       # then open http://localhost:5173
+```
+
+Sign in with the same users and password. [web/README.md](web/README.md) has more.
+
 **See a cycle that isn't on `main` yet:** switch to its branch first, for example `git switch cycle/o2c`, then run the migrator and the API again.
 
 **Good to know**
@@ -106,6 +117,8 @@ dotnet run --project src/Erp.Api                  # then open http://localhost:5
 dotnet test
 ```
 
+For the app: `npm run check` in `web/`.
+
 Docker must be running: the tests start their own PostgreSQL, so your database isn't touched. They call the real API over HTTP, and each business rule's test is tagged with the rule's number from [backend-rules.md](database/docs/backend-rules.md). CI runs them on every pull request, along with the [database's own tests](database/README.md#test).
 
 ## Contributing
@@ -117,6 +130,7 @@ Docker must be running: the tests start their own PostgreSQL, so your database i
 | You're working on | Read |
 | --- | --- |
 | An API module | [docs/backend-guide.md](docs/backend-guide.md), starting with [section 0](docs/backend-guide.md#0-your-module-and-the-foundation), then the README in your `src/Erp.<Module>` folder |
+| A screen | [docs/frontend-guide.md](docs/frontend-guide.md), then [web/README.md](web/README.md) |
 | The database | [database/README.md](database/README.md#changing-the-database) |
 
 ## Documentation
@@ -125,6 +139,7 @@ Docker must be running: the tests start their own PostgreSQL, so your database i
 | --- | --- |
 | [docs/backend-plan.md](docs/backend-plan.md) | Backend design, API conventions, owners and schedule |
 | [docs/backend-guide.md](docs/backend-guide.md) | How to build an API module, step by step |
+| [docs/frontend-guide.md](docs/frontend-guide.md) | Who builds which screens, and how |
 | [database/README.md](database/README.md) | Installing, testing and changing the database |
 | [database/docs/backend-rules.md](database/docs/backend-rules.md) | Every business rule the backend enforces |
 | [database/docs/data-dictionary.md](database/docs/data-dictionary.md) | Every table, column and constraint, with diagrams |
@@ -133,6 +148,7 @@ Docker must be running: the tests start their own PostgreSQL, so your database i
 | --- | --- |
 | `src` | The API: `Erp.Api` (host), `Erp.Shared`, `Erp.Migrator`, and one project per module |
 | `tests` | Unit, architecture and integration tests |
+| `web` | The app: the shell, the shared parts and one folder per module |
 | `database` | Schema, migrations, sample data and database tests |
 | `docs` | Plans and guides |
 | `scripts` | `dev-secrets.sh` stores your development secrets, `scaffold.sh` generates a module's entities from the database |
