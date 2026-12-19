@@ -70,8 +70,8 @@ app.UseStatusCodePages();
 
 // The React app (web/), once `npm run build` there has put it in wwwroot. Its files are public, so they're served
 // before the sign-in check; the app signs in through the API.
-var webIndex = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
-var webApp = webIndex.Exists;
+var webFiles = app.Environment.WebRootFileProvider;
+var webApp = webFiles.GetFileInfo("index.html").Exists;
 app.UseRouting();
 if (webApp)
 {
@@ -105,9 +105,14 @@ if (webApp)
             !request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) &&
             !Path.HasExtension(request.Path.Value?.TrimEnd('/')))
         {
-            await Results.Stream(webIndex.CreateReadStream(), "text/html; charset=utf-8",
-                lastModified: webIndex.LastModified).ExecuteAsync(context);
-            return;
+            // Vite replaces the index on rebuild; a startup file snapshot would send an old Last-Modified.
+            var webIndex = webFiles.GetFileInfo("index.html");
+            if (webIndex.Exists)
+            {
+                await Results.Stream(webIndex.CreateReadStream(), "text/html; charset=utf-8",
+                    lastModified: webIndex.LastModified).ExecuteAsync(context);
+                return;
+            }
         }
 
         await next(context);

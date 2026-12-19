@@ -238,4 +238,83 @@ public sealed class ApiHostTests(ErpApi api) : IClassFixture<ErpApi>
             webRoot.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Rebuilt_shell_revalidates_without_restarting_the_host()
+    {
+        var webRoot = Directory.CreateTempSubdirectory("erp-web-rebuild-");
+        try
+        {
+            var indexPath = Path.Combine(webRoot.FullName, "index.html");
+            var assets = Directory.CreateDirectory(Path.Combine(webRoot.FullName, "assets"));
+            var oldAsset = Path.Combine(assets.FullName, "app-old.js");
+            var newAsset = Path.Combine(assets.FullName, "app-new.js");
+            var oldStamp = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            var newStamp = oldStamp.AddSeconds(10);
+            const string oldHtml = "<script type=\"module\" src=\"/assets/app-old.js\"></script>";
+            const string newHtml = "<script type=\"module\" src=\"/assets/app-new.js\"></script>";
+            var pages = new[] { "/", "/manufacturing/work-centers/12" };
+
+            await File.WriteAllTextAsync(indexPath, oldHtml, Cancel);
+            File.SetLastWriteTimeUtc(indexPath, oldStamp.UtcDateTime);
+            await File.WriteAllTextAsync(oldAsset, "export const version = 'old';", Cancel);
+
+            using var files = new PhysicalFileProvider(webRoot.FullName);
+            using var withApp = api.WithWebHostBuilder(builder => builder.ConfigureServices((context, _) =>
+                context.HostingEnvironment.WebRootFileProvider = files));
+            using var client = withApp.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            using var withToken = withApp.CreateClient();
+            var token = await api.TokenAsync(DevelopmentUsers.For(ErpRoles.Sales).UserName, ErpApi.Password);
+            withToken.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            foreach (var page in pages)
+            {
+                using var initial = await client.GetAsync(page, Cancel);
+                Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
+                Assert.Equal(oldStamp, initial.Content.Headers.LastModified);
+                Assert.Equal(oldHtml, await initial.Content.ReadAsStringAsync(Cancel));
+            }
+            using var initialAsset = await client.GetAsync("/assets/app-old.js", Cancel);
+            Assert.Equal(HttpStatusCode.OK, initialAsset.StatusCode);
+
+            // Match Vite's replacement of the output while this API host is still running.
+            File.Delete(indexPath);
+            File.Delete(oldAsset);
+            await File.WriteAllTextAsync(newAsset, "export const version = 'new';", Cancel);
+            await File.WriteAllTextAsync(indexPath, newHtml, Cancel);
+            File.SetLastWriteTimeUtc(indexPath, newStamp.UtcDateTime);
+
+            foreach (var page in pages)
+            {
+                using var stale = new HttpRequestMessage(HttpMethod.Get, page);
+                stale.Headers.IfModifiedSince = oldStamp;
+                using var refreshed = await client.SendAsync(stale, Cancel);
+                Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+                Assert.Equal(newStamp, refreshed.Content.Headers.LastModified);
+                Assert.Equal(newHtml, await refreshed.Content.ReadAsStringAsync(Cancel));
+
+                using var current = new HttpRequestMessage(HttpMethod.Get, page);
+                current.Headers.IfModifiedSince = newStamp;
+                using var unchanged = await client.SendAsync(current, Cancel);
+                Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
+                Assert.Empty(await unchanged.Content.ReadAsStringAsync(Cancel));
+
+                using var headRequest = new HttpRequestMessage(HttpMethod.Head, page);
+                headRequest.Headers.IfModifiedSince = oldStamp;
+                using var head = await client.SendAsync(headRequest, Cancel);
+                Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+                Assert.Equal(newStamp, head.Content.Headers.LastModified);
+                Assert.Empty(await head.Content.ReadAsStringAsync(Cancel));
+            }
+
+            using var oldScript = await withToken.GetAsync("/assets/app-old.js", Cancel);
+            Assert.Equal(HttpStatusCode.NotFound, oldScript.StatusCode);
+            using var newScript = await client.GetAsync("/assets/app-new.js", Cancel);
+            Assert.Equal(HttpStatusCode.OK, newScript.StatusCode);
+            Assert.Contains("'new'", await newScript.Content.ReadAsStringAsync(Cancel));
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
+    }
 }
