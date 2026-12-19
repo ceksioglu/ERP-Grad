@@ -1,3 +1,25 @@
 {
-  "title": "İnsan kaynakları"
+  "title": "İnsan kaynakları",
+  "assignmentHistory": {
+    "title": "Atama geçmişi",
+    "description": "Atama oluşturun ve bir çalışanın atama geçmişini inceleyin.",
+    "employee": "Çalışan",
+    "selectEmployee": "Atama geçmişini görmek için çalışan seçin.",
+    "noEmployees": "Görüntülenebilecek çalışan yok.",
+    "empty": "Bu çalışanın atama kaydı yok.",
+    "id": "Atama numarası",
+    "department": "Bölüm",
+    "position": "Pozisyon",
+    "supervisor": "Yönetici",
+    "notRecorded": "Kayıtlı değil",
+    "startsOn": "Başlangıç tarihi",
+    "endsOn": "Bitiş tarihi",
+    "ongoing": "Devam ediyor",
+    "newAssignment": "Yeni atama",
+    "noSupervisor": "Yönetici yok",
+    "choose": "Seçin…",
+    "reselectSupervisor": "Başlangıç tarihi değişti. Yöneticiyi yeniden seçin veya Yönetici yok seçeneğini işaretleyin.",
+    "saveAssignment": "Atamayı kaydet",
+    "confirmed": "#{{id}} numaralı atama bu çalışanın geçmişinde görünüyor."
+  }
 }
