@@ -89,7 +89,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
 
 ## API conventions
 
-- **Controllers, resource URLs.** Use `/api/<resources>` in kebab-case plurals. Actions are sub-resources: `POST /api/production-orders/{id}/release`, `POST /api/sales-orders/{id}/shipments`.
+- **Controllers, resource URLs.** Use `/api/<resources>` in kebab-case plurals. Actions are sub-resources: `POST /api/production-orders/{id}/release`, `POST /api/sales-orders/{id}/shipment-documents`.
 - **Status codes:**
 
 | Code | Used for |

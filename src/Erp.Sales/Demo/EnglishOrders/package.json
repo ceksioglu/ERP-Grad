@@ -1,0 +1,9 @@
+{
+  "name": "erp-grad-o2c-local",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
