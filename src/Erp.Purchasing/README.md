@@ -36,7 +36,7 @@ Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modu
 | Purchase requisitions | `GET/POST /api/purchase-requisitions`, `GET /{id}`, `POST/DELETE /{id}/lines`, `POST /{id}/submit`, `/approve`, `/reject`, `/cancel` | PUR-1, PUR-3, CORE-6 |
 | Shortages from P2M | `IRequisitionService` (`Features/Requisitions/RequisitionService.cs`): one SUBMITTED, HIGH priority requisition for the production department (URT) | MFG-23 |
 | Purchase orders | `GET/POST /api/purchase-orders`, `POST /api/purchase-requisitions/{id}/purchase-orders`, `POST/PUT/DELETE /{id}/lines`, `POST /{id}/approve`, `/send`, `/cancel`, `/close` | CORE-3, PUR-1, PUR-2, PUR-3, PUR-17 |
-| Goods receipts | `POST /api/purchase-orders/{id}/receipts`, `GET /api/goods-receipts`, `GET /{id}`, `GET /api/goods-receipts/report` | PUR-1, PUR-5 to PUR-8, CORE-7 |
+| Goods receipts | `POST /api/purchase-orders/{id}/receipts`, `GET /api/goods-receipts`, `GET /{id}` | PUR-1, PUR-5 to PUR-8, CORE-7 |
 | Supplier invoices | `GET/POST /api/supplier-invoices`, `POST /{id}/lines`, `/approve`, `/dispute`, `/resolve`, `/cancel` | PUR-9 to PUR-11, PUR-17 |
 | Three-way match | `GET /api/supplier-invoices/{id}/three-way-match`; approval requires a full match | PUR-12 |
 | Credit notes | `GET/POST /api/supplier-invoices/{id}/credit-notes`, `POST /{id}/credit-notes/{noteId}/reverse` | PUR-19 |
@@ -54,8 +54,6 @@ A return with `replacementExpected` lowers the order line's received quantity, s
 **Amounts.** Payments, allocations and credit notes take at most two decimals (`purchasing_amount_too_precise`), because the database would round a finer amount and leave the running totals off by a cent. A refund must be assigned to invoices in full (`refund_not_allocated`): it only pays back overpayments.
 
 **Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on the invoice, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 48 characters; a reversal number is at most 50 (the column), so when the suffix wouldn't fit, the end of the original number is cut to make room.
-
-**Goods receipt report.** `database/reports/p2p/goods-receipts.sql` is the report: one row per receipt line, with the stock it posted and what has since been billed and returned. The API runs the same file (`GET /api/goods-receipts/report?receiptId=&from=&to=`), so psql and the app always show the same rows. In Development it has its own screen at `/purchasing/goods-receipts/report`: post a receipt at `/purchasing/goods-receipts`, follow "Open receipt ID n on the report screen", and the report opens filtered to that `receipt_id`. `psql -v from= -v to= -v receipt_id=n -f database/reports/p2p/goods-receipts.sql` on the same database gives the same row. "Print / save as PDF" prints the receipt without the menu and filters.
 
 Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
 
