@@ -32,15 +32,22 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// counts for days after it finishes, so the shortage is that of the day the most is missing. Each item's stock counts
 /// once for the whole plan.</item>
 /// <item>A short item is made if it can be: a new line finishes the day before the first day it's short, and starts the
-/// item's lead time earlier; its own components are then needed too. That takes an approved routing, and an approved BOM
-/// in effect on the day the line starts. Otherwise a purchasable item is bought. Quantities round up, to whole units
-/// where the unit has no fractions.</item>
+/// item's lead time earlier; its own components are then needed too. That takes an approved routing, an approved BOM
+/// in effect on the day the line starts, and a start inside the plan period (MFG-5). Otherwise a purchasable item is
+/// bought. Quantities round up, to whole units where the unit has no fractions.</item>
 /// </list>
 /// Every line, added ones included, needs an approved BOM in effect on its start and an approved routing.
 /// </summary>
 internal sealed class PlanExplosion(ManufacturingDbContext db)
 {
-    public async Task<Explosion> RunAsync(ProductionPlan plan, IReadOnlyList<ProductionPlanLine> lines, CancellationToken cancellationToken)
+    /// <param name="plan">The plan.</param>
+    /// <param name="lines">Its lines.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <param name="lockItems">
+    /// True for approval: every item the plan's BOMs reach is locked FOR SHARE, in id order, before it's read, so none can
+    /// be retired or lose a role between the make-or-buy decision and the commit (backend-rules.md rule 2).
+    /// </param>
+    public async Task<Explosion> RunAsync(ProductionPlan plan, IReadOnlyList<ProductionPlanLine> lines, CancellationToken cancellationToken, bool lockItems = false)
     {
         if (lines.Count == 0)
         {
@@ -50,12 +57,6 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
         var bomsByItem = boms.ToLookup(bom => bom.ItemId);
         var routed = (await db.Routings.Where(routing => routing.Status == EngineeringStatus.Approved).Select(routing => routing.ItemId).ToListAsync(cancellationToken))
             .ToHashSet();
-        var items = await db.Items.AsNoTracking().ToDictionaryAsync(item => item.ItemId, cancellationToken);
-        var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
-        var onHand = (await db.StockBalances.GroupBy(balance => balance.ItemId)
-                .Select(group => new { ItemId = group.Key, Total = group.Sum(balance => balance.QuantityOnHand) })
-                .ToListAsync(cancellationToken))
-            .ToDictionary(row => row.ItemId, row => row.Total);
 
         // BOM levels over every approved BOM: a component is always deeper than anything it goes into. Approved BOMs
         // have no cycles (MFG-2), so the walk ends.
@@ -78,6 +79,20 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
         {
             Visit(line.ItemId, 0);
         }
+
+        // Every item the plan can need is now known: the lines' items and everything below them.
+        if (lockItems)
+        {
+            var reached = level.Keys.Order().ToArray();
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT 1 FROM core.item WHERE item_id = ANY({reached}) ORDER BY item_id FOR SHARE", cancellationToken);
+        }
+        var items = await db.Items.AsNoTracking().ToDictionaryAsync(item => item.ItemId, cancellationToken);
+        var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
+        var onHand = (await db.StockBalances.GroupBy(balance => balance.ItemId)
+                .Select(group => new { ItemId = group.Key, Total = group.Sum(balance => balance.QuantityOnHand) })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(row => row.ItemId, row => row.Total);
 
         var requirements = new List<Requirement>();
         var demand = new Dictionary<int, List<(decimal Quantity, DateOnly NeededBy)>>();
@@ -140,12 +155,15 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                 var start = finish.AddDays(-(item.LeadTimeDays ?? 0));
                 // Make or buy is decided on the day production would start, because that's when the new line needs its BOM.
                 // A part that can't be made then, for want of a BOM in effect or an approved routing, is bought if it can
-                // be. If it can't, but has a BOM by the day it's short, it fails below on what it's missing.
+                // be. If it can't, but has a BOM by the day it's short, it fails below on what it's missing. So is a part
+                // that would have to start before the plan period (MFG-5): bought if it can be, else refused.
                 var canBeMade = BomOn(itemId, start) is not null && routed.Contains(itemId);
                 var hasBom = BomOn(itemId, start) is not null || BomOn(itemId, shortage.From) is not null;
-                if (item is { IsActive: true, IsManufacturable: true } && (canBeMade || (hasBom && !item.IsPurchasable)))
+                var makeable = item is { IsActive: true, IsManufacturable: true } && (canBeMade || (hasBom && !item.IsPurchasable));
+                var startsInPeriod = start >= plan.PeriodStart;
+                if (makeable && (startsInPeriod || !item.IsPurchasable))
                 {
-                    if (start < plan.PeriodStart)
+                    if (!startsInPeriod)
                     {
                         throw new ErpException(ManufacturingErrors.SubAssemblyBeforePeriod, item.ItemCode, Quantities.Day(start), Quantities.Day(plan.PeriodStart)); // MFG-5
                     }

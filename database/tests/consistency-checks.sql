@@ -75,8 +75,14 @@ GROUP BY employee_id, e.is_active HAVING e.is_active <> bool_or(status = 'ACTIVE
 
 -- Sales
 UNION ALL
+-- A plan line counts what it planned, until its plan closes: then only what its production orders received (MFG-8).
 SELECT 'Sales line planned quantity', order_line_id, planned_quantity, actual FROM (
-    SELECT l.*, (SELECT COALESCE(SUM(planned_quantity), 0) FROM planning.production_plan_line WHERE sales_order_line_id = l.order_line_id) AS actual
+    SELECT l.*, (SELECT COALESCE(SUM(CASE WHEN p.status = 'CLOSED'
+                                          THEN (SELECT COALESCE(SUM(o.received_quantity), 0) FROM production.production_order o
+                                                WHERE o.production_plan_line_id = pl.production_plan_line_id)
+                                          ELSE pl.planned_quantity END), 0)
+                 FROM planning.production_plan_line pl JOIN planning.production_plan p USING (production_plan_id)
+                 WHERE pl.sales_order_line_id = l.order_line_id) AS actual
     FROM sales.sales_order_line l) x WHERE planned_quantity <> actual
 UNION ALL
 SELECT 'Sales line shipped quantity', order_line_id, shipped_quantity, actual FROM (

@@ -28,10 +28,10 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     /// A table made of 4 legs (3% scrap) and half a pack of screws; legs are made, 3 days each, of 0.06 m3 of wood (8%
     /// scrap). Every BOM and routing is approved from January 2027. In stock: 15 legs, 0.5 m3 of wood, 1 pack of screws.
     /// </summary>
-    private async Task<(ItemDetails Table, ItemDetails Legs, ItemDetails Wood, ItemDetails Screws)> FactoryAsync()
+    private async Task<(ItemDetails Table, ItemDetails Legs, ItemDetails Wood, ItemDetails Screws)> FactoryAsync(bool legsCanBeBought = false)
     {
         var table = await admin.NewItemAsync(consumable: false);
-        var legs = await admin.NewItemAsync(leadTimeDays: 3);
+        var legs = await admin.NewItemAsync(leadTimeDays: 3, purchasable: legsCanBeBought);
         var wood = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
         var screws = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "PACK");
         await ApprovedBomAsync(table.ItemId, (legs.ItemId, 4m, 3m), (screws.ItemId, 0.5m, 0m));
@@ -357,6 +357,25 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
             preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate)));
         Assert.Equal([(chair.ItemId, 5m), (seat.ItemId, 5m)], approved.Lines.Select(line => (line.ItemId, line.PlannedQuantity)));
         Assert.Empty(RequisitionCalls(plan.PlanId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-5")]
+    public async Task A_sub_assembly_too_late_to_make_in_the_period_is_bought_if_it_can_be()
+    {
+        var (table, legs, _, screws) = await FactoryAsync(legsCanBeBought: true);
+        var plan = await production.NewPlanAsync(); // from 1 January
+        await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 10, start: new DateOnly(2027, 1, 2), finish: new DateOnly(2027, 1, 9)))
+            .ReadAsync<PlanDetails>();
+
+        var approved = await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>(); // making the legs would start on 29 December
+
+        // Legs: 41.2 needed, 15 in stock: buy 27, and no wood for them. Screws: buy 4, as when the legs are made.
+        Assert.Equal(
+            new Dictionary<int, decimal> { [legs.ItemId] = 27m, [screws.ItemId] = 4m },
+            ((IReadOnlyList<ShortageLine>)Assert.Single(RequisitionCalls(plan.PlanId)).Arguments[1]!).ToDictionary(line => line.ItemId, line => line.Quantity));
+        Assert.Equal([table.ItemId], approved.Lines.Select(line => line.ItemId));
         await api.AssertConsistentAsync();
     }
 

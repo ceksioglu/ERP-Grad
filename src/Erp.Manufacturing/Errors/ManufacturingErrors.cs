@@ -79,6 +79,15 @@ public static class ManufacturingErrors
     public static readonly ErpError ProductionOrderNotFound = Error("production_order_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError UnknownPlanLine = Error("unknown_plan_line", StatusCodes.Status400BadRequest);
     public static readonly ErpError OrderExceedsPlanLine = Error("order_exceeds_plan_line", StatusCodes.Status409Conflict);
+
+    /// <summary>A production order dated outside its plan's period. Arguments: start, finish, plan number, period start, period end.</summary>
+    public static readonly ErpError OrderOutsidePlanPeriod = Error("order_outside_plan_period", StatusCodes.Status409Conflict);
+
+    /// <summary>
+    /// A production order that would use another BOM revision than its plan line was planned with. Arguments: item code,
+    /// the order's revision, the order's start, the plan line's revision, the plan line's start.
+    /// </summary>
+    public static readonly ErpError OrderBomDiffersFromPlan = Error("order_bom_differs_from_plan", StatusCodes.Status409Conflict);
     public static readonly ErpError InvalidOrderDates = Error("invalid_order_dates", StatusCodes.Status400BadRequest);
     public static readonly ErpError ResponsibleNotActive = Error("responsible_not_active", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotPlanned = Error("order_not_planned", StatusCodes.Status409Conflict);
@@ -88,6 +97,9 @@ public static class ManufacturingErrors
     public static readonly ErpError OrderFinished = Error("order_finished", StatusCodes.Status409Conflict);
     public static readonly ErpError NothingReceived = Error("nothing_received", StatusCodes.Status409Conflict);
     public static readonly ErpError FinishBeforeStart = Error("finish_before_start", StatusCodes.Status400BadRequest);
+
+    /// <summary>Completing an order on a day before goods were received from it. Arguments: order number, the latest receipt's day.</summary>
+    public static readonly ErpError FinishBeforeReceipt = Error("finish_before_receipt", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderOperationNotFound = Error("order_operation_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError OperationNotWaiting = Error("operation_not_waiting", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNotStarted = Error("operation_not_started", StatusCodes.Status409Conflict);
@@ -106,6 +118,12 @@ public static class ManufacturingErrors
     // Receipts and serial numbers (MFG-16 to MFG-19, SAL-16)
     public static readonly ErpError OrderNotStartedForReceipt = Error("order_not_started_for_receipt", StatusCodes.Status409Conflict);
     public static readonly ErpError ReceiptBeforeStart = Error("receipt_before_start", StatusCodes.Status409Conflict);
+
+    /// <summary>A receipt on a completed order dated after it finished. Arguments: order number, its finish day.</summary>
+    public static readonly ErpError ReceiptAfterFinish = Error("receipt_after_finish", StatusCodes.Status409Conflict);
+
+    /// <summary>A receipt on an order whose plan is closed. Arguments: plan number, order number.</summary>
+    public static readonly ErpError PlanClosed = Error("plan_closed", StatusCodes.Status409Conflict);
     public static readonly ErpError ReceiptExceedsPlanned = Error("receipt_exceeds_planned", StatusCodes.Status409Conflict);
     public static readonly ErpError MaterialNotIssued = Error("material_not_issued", StatusCodes.Status409Conflict);
     public static readonly ErpError SerialNumbersMismatch = Error("serial_numbers_mismatch", StatusCodes.Status400BadRequest);
