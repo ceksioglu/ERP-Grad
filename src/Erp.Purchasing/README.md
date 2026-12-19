@@ -59,7 +59,7 @@ The three-way match counts returns a credit note has settled as no longer billed
 
 **Dates.** A supplier invoice can't be dated before its order (`supplier_invoice_before_order`, PUR-9), and a credit note can't be dated before its invoice (`credit_note_before_invoice`, PUR-19), as a receipt can't be dated before its order and a payment before its invoices. The same day is fine.
 
-**Credit note numbers** are unique per supplier, as invoice numbers are (PUR-9): the same supplier credit note can't be recorded against two of its invoices (`credit_note_number_taken`). The unique key `(supplier_id, credit_note_no)` catches two at the same moment; `supplier_id` is copied from the invoice by a trigger.
+**Credit note numbers** are unique per supplier, as invoice numbers are (PUR-9): the same supplier credit note can't be recorded against two of its invoices (`credit_note_number_taken`). The unique key `(supplier_id, credit_note_no)` catches two at the same moment; `supplier_id` is copied from the invoice by a trigger. On a database that already has credit notes, the migration first checks for two notes of one supplier with the same number. If it finds any, it stops and changes nothing; [docs/credit-note-numbers-upgrade.md](docs/credit-note-numbers-upgrade.md) has the check to run before upgrading and how Accounting decides each case.
 
 **Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on any of its credit notes, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 48 characters; a reversal number is at most 50 (the column), so when the suffix wouldn't fit, the end of the original number is cut to make room.
 
