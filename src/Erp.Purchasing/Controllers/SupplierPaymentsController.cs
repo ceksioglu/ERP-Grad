@@ -24,7 +24,7 @@ public sealed class SupplierPaymentsController(ICommandRunner commands, PaymentQ
     /// <summary>
     /// Records a payment (or a refund) and assigns it to invoices of the same supplier and currency.
     /// 409 invoice_not_approved, invoice_disputed (PUR-13), payment_supplier_mismatch, payment_before_invoice (PUR-14),
-    /// payment_exceeds_balance, allocation_exceeds_payment (PUR-15), refund_exceeds_overpaid (PUR-19), 400 posting_date_in_future.
+    /// payment_exceeds_balance, allocation_exceeds_payment, payment_not_allocated (PUR-15), refund_exceeds_overpaid (PUR-19), 400 posting_date_in_future.
     /// </summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]

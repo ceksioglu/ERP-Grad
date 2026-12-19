@@ -1,0 +1,47 @@
+{
+  "name": "ERP-Grad",
+  "signIn": {
+    "title": "Giriş yap",
+    "userName": "Kullanıcı adı",
+    "password": "Parola",
+    "submit": "Giriş yap",
+    "expired": "Oturumunuz sona erdi. Yeniden giriş yapın; yanıt bekleyen bir kayıt varsa Tekrar dene ile hâlâ orada.",
+    "passwordChanged": "Parolanız değiştirildi. Yeni parolanızla giriş yapın.",
+    "signedOut": "Çıkış yaptınız."
+  },
+  "session": {
+    "checking": "Oturumunuz kontrol ediliyor…",
+    "unreachable": "Sunucu yanıt vermedi. Bağlantıyı kontrol edip tekrar deneyin."
+  },
+  "header": {
+    "menu": "Menü",
+    "language": "Dil",
+    "dark": "Koyu tema",
+    "changePassword": "Parolayı değiştir",
+    "signOut": "Çıkış yap"
+  },
+  "home": {
+    "title": "Hoş geldiniz, {{name}}",
+    "roles": "Rolleriniz: {{roles}}",
+    "noMenu": "Rolleriniz için henüz ekran yok."
+  },
+  "password": {
+    "title": "Parolayı değiştir",
+    "description": "Değişiklikten sonra hesabınızın tüm oturumları kapanır, bu oturum da.",
+    "current": "Mevcut parola",
+    "new": "Yeni parola",
+    "repeat": "Yeni parola (tekrar)",
+    "mismatch": "İki yeni parola aynı değil.",
+    "submit": "Parolayı değiştir",
+    "noAnswer": "Sunucudan net bir yanıt gelmedi; parolanız değişmiş olabilir. Öğrenmek için iki paroladan biriyle yeniden giriş yapın."
+  },
+  "notFound": {
+    "title": "Sayfa bulunamadı",
+    "message": "Bu sayfa yok ya da taşındı.",
+    "home": "Başlangıç sayfasına git"
+  },
+  "languages": {
+    "en": "English",
+    "tr": "Türkçe"
+  }
+}

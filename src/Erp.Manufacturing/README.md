@@ -10,13 +10,17 @@ Every "Backend" rule starting with MFG has a tagged test in `tests/Erp.Integrati
 |---|---|---|
 | Engineering | `/api/boms` (drafts, lines, revisions, approve, obsolete), `/api/work-centers`, `/api/routings` (drafts, operations, revisions, approve, obsolete) | MFG-1 to MFG-4 |
 | Planning | `/api/production-plans` (drafts, lines for stock or customer orders, `GET .../requirements`, approve, close) | MFG-5 to MFG-8, MFG-23 |
-| Production | `/api/production-orders` (create from an approved plan line, release, start, complete, cancel, operations, `PUT .../responsible`), `.../material-issues`, `.../material-returns`, `.../receipts`; `/api/item-units`; the report `GET /api/production-receipts` | MFG-9 to MFG-21 |
+| Production | `/api/production-orders` (create from an approved plan line, release, start, complete, cancel, operations, `PUT .../responsible`), `.../material-issues`, `.../material-returns`, `.../receipts`; `/api/item-units` | MFG-9 to MFG-21 |
+| Reports | `GET /api/production-receipts`, `GET /api/production-orders/late`, `GET /api/weekly-production` | |
 
 - Only drafts of BOMs, routings and plans change; approved ones get a new revision, or a new plan.
 - Approving a plan works out its requirements through every BOM level, adds lines for the sub-assemblies it's short of, saves the stock it saw, and asks Purchasing for one requisition for what it has to buy. What the plan itself makes of a part counts only for days after it's finished, so late production doesn't hide a shortage, and short parts are made or bought for the first day they're short. A short part that can't be made, because it has no approved routing or no BOM in effect on the day production would have to start, is bought if it can be.
 - Production orders take their BOM and routing from the plan line's item, and lock what they use. Material can be issued once an order is released, and the order then starts no later than the first issue (MFG-14). Operations follow the routing: each starts once the one before it has started, and completes once it has completed.
 - Receipts are limited by the material issued by their day, and returns can't take back what received goods used (MFG-18). Serialized goods get a serial number per unit when they're received (MFG-19).
-- `GET /api/production-receipts` reports every receipt, by day, order, item or location, with how much of its order had been received by then and what remained. Serial numbers belong to the order, not to one receipt: `GET /api/item-units?productionOrderId=…` lists them.
+- Each report is a SQL file in [database/reports/p2m](../../database/reports/p2m/README.md) that psql runs, and the API runs the same file, so the two can't disagree. Anyone signed in reads them, a page at a time.
+  - `GET /api/production-receipts`: every receipt, by day, order, item or location, with how much of its order had been received by then and what remained. Serial numbers belong to the order, not to one receipt: `GET /api/item-units?productionOrderId=…` lists them.
+  - `GET /api/production-orders/late`: orders that are OVERDUE (planned, released or in progress past their planned finish) or FINISHED_LATE (completed after it), with how many days late, most first.
+  - `GET /api/weekly-production?weekStart=`: for a week from Monday, what orders planned to finish that week next to what was received that week, per item.
 
 ## Contracts
 

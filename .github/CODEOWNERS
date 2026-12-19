@@ -30,3 +30,13 @@
 /tests/Erp.IntegrationTests/HR/             @gmgunel @ceksioglu
 /tests/Erp.IntegrationTests/Purchasing/     @ziyad-21 @ceksioglu
 /tests/Erp.IntegrationTests/Manufacturing/  @ceksioglu @gmgunel @ziyad-21
+
+# The React app (web/): the shell, the shared parts and the settings are ceksioglu's; each module folder is its
+# owner's first (docs/frontend-guide.md, section 4).
+/web/                                       @ceksioglu
+/web/src/modules/sales/                     @gmgunel @ceksioglu
+/web/src/modules/hr/                        @gmgunel @ceksioglu
+/web/src/modules/purchasing/                @ziyad-21 @ceksioglu
+/web/src/modules/manufacturing/             @ceksioglu @gmgunel @ziyad-21
+/web/src/modules/inventory/                 @ceksioglu @gmgunel @ziyad-21
+/web/src/modules/core/                      @ceksioglu @gmgunel @ziyad-21

@@ -1,0 +1,29 @@
+{
+  "title": "Production",
+  "workCenters": {
+    "title": "Work centres",
+    "description": "Where operations are done, with their daily capacity and hourly rate.",
+    "new": "New work centre",
+    "newTitle": "New work centre",
+    "create": "Add work centre",
+    "empty": "No work centres yet.",
+    "allDepartments": "All departments",
+    "showRetired": "Show retired work centres",
+    "fields": {
+      "code": "Code",
+      "codeHint": "Short and unique, such as WC-KESIM.",
+      "name": "Name",
+      "department": "Department",
+      "chooseDepartment": "Choose a department",
+      "capacity": "Capacity (hours a day)",
+      "hourlyRate": "Hourly rate (TRY)",
+      "status": "Status"
+    },
+    "deactivate": "Retire",
+    "deactivateTitle": "Retire {{code}}?",
+    "deactivateMessage": "New operations can't use a retired work centre. You can bring it back into use later.",
+    "activate": "Bring back into use",
+    "activateTitle": "Bring {{code}} back into use?",
+    "activateMessage": "New operations can use it again."
+  }
+}

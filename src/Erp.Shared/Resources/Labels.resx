@@ -71,6 +71,8 @@
   <data name="production_order_status.IN_PROGRESS" xml:space="preserve"><value>In progress</value></data>
   <data name="production_order_status.COMPLETED" xml:space="preserve"><value>Completed</value></data>
   <data name="production_order_status.CANCELLED" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="late_order_kind.OVERDUE" xml:space="preserve"><value>Overdue</value></data>
+  <data name="late_order_kind.FINISHED_LATE" xml:space="preserve"><value>Finished late</value></data>
   <data name="operation_status.WAITING" xml:space="preserve"><value>Waiting</value></data>
   <data name="operation_status.IN_PROGRESS" xml:space="preserve"><value>In progress</value></data>
   <data name="operation_status.COMPLETED" xml:space="preserve"><value>Completed</value></data>

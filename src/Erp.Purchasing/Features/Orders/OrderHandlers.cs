@@ -88,8 +88,13 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
     {
         var order = await LockAsync(command.OrderId, cancellationToken);
         EnsureDraft(order);
-        db.PurchaseOrderLines.Remove(await LineAsync(order, command.OrderLineId, cancellationToken));
+        var line = await LineAsync(order, command.OrderLineId, cancellationToken);
+        db.PurchaseOrderLines.Remove(line);
         await db.SaveChangesAsync(cancellationToken);
+        if (line.RequisitionLineId is { } requisitionLineId)
+        {
+            await ReopenRequisitionsAsync([requisitionLineId], cancellationToken);
+        }
         return await queries.GetAsync(order.OrderId, cancellationToken);
     }
 
@@ -131,6 +136,11 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
                     throw new ErpException(PurchasingErrors.OrderHasInvoices, order.OrderNo); // an invoice can arrive before the goods
                 }
                 order.Status = "CANCELLED";
+                await db.SaveChangesAsync(cancellationToken);
+                await ReopenRequisitionsAsync(await db.PurchaseOrderLines.AsNoTracking()
+                    .Where(l => l.OrderId == order.OrderId && l.RequisitionLineId != null)
+                    .Select(l => l.RequisitionLineId!.Value)
+                    .ToListAsync(cancellationToken), cancellationToken);
                 break;
             case OrderAction.Close:
                 if (order.Status is not ("APPROVED" or "SENT"))
@@ -231,6 +241,24 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
                     && r.PurchaseRequisitionLines.All(l => l.PurchaseOrderLines.Any(o => o.Order.Status != "CANCELLED")))
                 .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "CLOSED"), cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// The other half of closing a requisition: once one of its lines is on no order that isn't cancelled (its order was
+    /// cancelled or the line removed), a CLOSED requisition is APPROVED again, so its lines can be ordered. A requisition
+    /// whose lines all still sit on a live order stays CLOSED.
+    /// </summary>
+    private async Task ReopenRequisitionsAsync(IReadOnlyCollection<int> requisitionLineIds, CancellationToken cancellationToken)
+    {
+        if (requisitionLineIds.Count == 0)
+        {
+            return;
+        }
+        await db.PurchaseRequisitions
+            .Where(r => r.PurchaseRequisitionLines.Any(l => requisitionLineIds.Contains(l.RequisitionLineId))
+                && r.Status == "CLOSED"
+                && r.PurchaseRequisitionLines.Any(l => !l.PurchaseOrderLines.Any(o => o.Order.Status != "CANCELLED")))
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.Status, "APPROVED"), cancellationToken);
     }
 
     /// <summary>The line's item; for a requisition line, checks the requisition is approved and the item the same (PUR-2).</summary>
