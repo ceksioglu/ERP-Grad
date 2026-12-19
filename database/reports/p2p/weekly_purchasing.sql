@@ -1,8 +1,9 @@
 -- psql -X -v ON_ERROR_STOP=1 -v week_start=2026-12-07 -f weekly_purchasing.sql
 -- week_start must be a Monday in YYYY-MM-DD; any other day stops the report with "week_start must be a Monday".
 -- The week is [Monday, following Monday).
--- One row per purchase order that had activity in the week: it was ordered, goods were received,
--- an invoice was issued, or money moved (payment, refund or reversal). Drafts and cancelled orders are left out.
+-- One row per purchase order that had activity in the week: it was ordered, goods were received or returned to
+-- the supplier, an invoice or a credit note (or its reversal) was issued, or money moved (payment, refund or
+-- reversal). Drafts and cancelled orders are left out.
 -- Quantities are in each item's unit. Amounts are in the order's currency: ordered_net excludes tax,
 -- invoiced_total and balance_due include it. Cancelled invoices don't count toward invoice totals, balances or
 -- the match, but money that moved on them (a payment, refund or reversal) still counts in paid_this_week.
@@ -90,6 +91,18 @@ active AS (
     SELECT i.order_id
     FROM purchasing.supplier_invoice i CROSS JOIN week w
     WHERE i.status <> 'CANCELLED' AND i.issued_on >= w.starts_on AND i.issued_on < w.ends_before
+    UNION
+    -- Goods sent back to the supplier: the day they left is the date of their PURCHASE_RETURN movement.
+    SELECT r.order_id
+    FROM purchasing.purchase_return r
+    JOIN inventory.stock_movement m ON m.movement_id = r.movement_id
+    CROSS JOIN week w
+    WHERE m.moved_on >= w.starts_on AND m.moved_on < w.ends_before
+    UNION
+    -- A credit note, or the note that reverses one.
+    SELECT c.order_id
+    FROM purchasing.supplier_credit_note c CROSS JOIN week w
+    WHERE c.issued_on >= w.starts_on AND c.issued_on < w.ends_before
     UNION
     SELECT order_id FROM cash
 ),

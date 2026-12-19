@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Purchasing.Features.Invoices;
 using Erp.Purchasing.Features.Orders;
@@ -83,6 +84,34 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task An_order_whose_only_activity_this_week_is_a_return_or_a_credit_note_is_listed()
+    {
+        // Ordered, received and invoiced three weeks ago; nothing else happened to either order since then.
+        var thisWeek = Monday(Today);
+        var earlier = thisWeek.AddDays(-21);
+        var returned = await InvoicedEarlierAsync(earlier);
+        var credited = await InvoicedEarlierAsync(earlier);
+
+        // This week: one order only sends goods back, the other only gets a credit note.
+        var receipt = returned.Receipt;
+        await (await data.Purchasing.PostWithKeyAsync(
+            $"/api/goods-receipts/{receipt.ReceiptId}/lines/{receipt.Lines[0].ReceiptLineId}/returns", new { quantity = 1, reason = "Scratched" }))
+            .ReadAsync<Erp.Purchasing.Features.Returns.ReturnDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{credited.Invoice.InvoiceId}/credit-notes",
+            new { creditNoteNo = "CN-WEEK", issuedOn = Today, reason = "Price", subtotalAmount = 100, taxAmount = 20 })).ReadAsync<CreditNoteDetails>();
+
+        var report = await RunReportAsync(thisWeek);
+        var weekBefore = await RunReportAsync(thisWeek.AddDays(-7));
+
+        Assert.True(report.ContainsKey(returned.Order.OrderNo), "an order whose only activity this week is a return is listed");
+        Assert.True(report.ContainsKey(credited.Order.OrderNo), "an order whose only activity this week is a credit note is listed");
+        Assert.Equal((0m, 0m), (report[returned.Order.OrderNo].AcceptedThisWeek, report[returned.Order.OrderNo].PaidThisWeek));
+        Assert.Equal((await GetInvoiceAsync(credited.Invoice.InvoiceId)).BalanceDue, report[credited.Order.OrderNo].BalanceDue);
+        Assert.False(weekBefore.ContainsKey(returned.Order.OrderNo));
+        Assert.False(weekBefore.ContainsKey(credited.Order.OrderNo));
+    }
+
+    [Fact]
     public async Task A_week_without_activity_is_empty()
     {
         await data.ApprovedOrderAsync(quantity: 1);
@@ -104,6 +133,27 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Contains("week_start must be a Monday, not Tuesday", tuesday.MessageText);
         Assert.Contains("week_start must be a Monday, not Sunday", sunday.MessageText);
         Assert.NotNull(report);
+    }
+
+    /// <summary>An approved order of 3 boards, ordered, received and invoiced (approved) on <paramref name="day"/>.</summary>
+    private async Task<(OrderDetails Order, Erp.Purchasing.Features.Receipts.ReceiptDetails Receipt, InvoiceDetails Invoice)> InvoicedEarlierAsync(DateOnly day)
+    {
+        var created = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            expectedOn = day.AddDays(2),
+            orderedOn = day,
+            lines = new[] { new { itemId = Board, quantity = 3m } },
+        }, Cancel)).ReadAsync<OrderDetails>();
+        var order = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{created.OrderId}/approve", new { })).ReadAsync<OrderDetails>();
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 3, receivedOn: day))
+            .ReadAsync<Erp.Purchasing.Features.Receipts.ReceiptDetails>();
+        var recorded = await (await data.RecordInvoiceAsync(order.OrderId,
+            [new { receiptLineId = receipt.Lines[0].ReceiptLineId, quantity = 3m }], issuedOn: day)).ReadAsync<InvoiceDetails>();
+        var invoice = await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{recorded.InvoiceId}/approve", new { }))
+            .ReadAsync<InvoiceDetails>();
+        return (order, receipt, invoice);
     }
 
     private static DateOnly Monday(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
