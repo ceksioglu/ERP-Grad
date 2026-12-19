@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useFormat } from '@/shared/format';
-import { Button, ConfirmButton, DataTable, SaveBar, Section, type Column } from '@/shared/ui';
+import { Button, ConfirmButton, DataTable, LinkButton, SaveBar, Section, type Column } from '@/shared/ui';
 import { PlanLineForm } from './PlanLineForm';
 import { planKeys } from './queries';
 import { lineRequest, lineValues, type Plan, type PlanLine, type PlanLineRequest } from './values';
@@ -13,7 +13,18 @@ type Editing = { kind: 'new' } | { kind: 'change'; line: PlanLine };
  * What the plan makes. A draft's lines are added, changed and removed here; each change reloads the plan and its
  * requirements. A line save without a clear answer reopens its dialog after a reload, locked, with Retry.
  */
-export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: boolean; busy: boolean }) {
+export function PlanLines({
+  plan,
+  editable,
+  canOrder,
+  busy,
+}: {
+  plan: Plan;
+  editable: boolean;
+  /** An approved plan, and someone who can write: each line with quantity left offers a new production order. */
+  canOrder: boolean;
+  busy: boolean;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const id = plan.planId;
@@ -87,6 +98,24 @@ export function PlanLines({ plan, editable, busy }: { plan: Plan; editable: bool
       header: t('manufacturing:plans.lines.finish'),
       cell: (row) => format.date(row.plannedFinishDate),
     },
+    ...(canOrder
+      ? [
+          {
+            key: 'order',
+            header: <span className="visually-hidden">{t('manufacturing:plans.lines.actions')}</span>,
+            align: 'end' as const,
+            cell: (row: PlanLine) =>
+              row.assignedQuantity < row.plannedQuantity && (
+                <LinkButton
+                  variant="ghost"
+                  to={`/manufacturing/orders/new?planId=${plan.planId}&lineId=${row.planLineId}`}
+                >
+                  {t('manufacturing:plans.lines.newOrder')}
+                </LinkButton>
+              ),
+          },
+        ]
+      : []),
     ...(editable
       ? [
           {
