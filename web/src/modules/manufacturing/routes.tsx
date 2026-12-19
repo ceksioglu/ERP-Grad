@@ -2,6 +2,9 @@ import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
+import { NewPlanPage } from './pages/plans/NewPlanPage';
+import { PlanPage } from './pages/plans/PlanPage';
+import { PlansPage } from './pages/plans/PlansPage';
 import { NewWorkCenterPage } from './pages/work-centers/NewWorkCenterPage';
 import { WorkCenterPage } from './pages/work-centers/WorkCenterPage';
 import { WorkCentersPage } from './pages/work-centers/WorkCentersPage';
@@ -17,9 +20,20 @@ const manufacturing: ModuleManifest = {
   basePath: '/manufacturing',
   title: 'title',
   menuRoles: [Roles.Production, Roles.Admin],
-  menu: [{ path: 'work-centers', label: 'workCenters.title' }],
+  menu: [
+    { path: 'plans', label: 'plans.title' },
+    { path: 'work-centers', label: 'workCenters.title' },
+  ],
   // Nested, so ".." in a page goes back to the list: links are relative to the route, not the address.
   routes: [
+    {
+      path: 'plans',
+      children: [
+        { index: true, element: <PlansPage /> },
+        { path: 'new', element: <NewPlanPage /> },
+        { path: ':id', element: <PlanPage /> },
+      ],
+    },
     {
       path: 'work-centers',
       children: [
