@@ -52,7 +52,8 @@ public sealed record InvoiceSummary(
 
 /// <summary>
 /// One invoice line compared with the stored order and receipt (PUR-12). Nobody types these figures in.
-/// QuantityVariance is everything billed on the receipt line minus what was kept (accepted minus returned);
+/// BilledQuantity is everything billed on the receipt line by invoices that aren't cancelled, less its returns settled by
+/// a credit note; QuantityVariance is that minus what was kept (accepted minus returned);
 /// PriceVariance is the invoice price minus the order price; AmountVariance is this line's value at the invoice price
 /// minus its value at the order price. OrderLineBilledQuantity is everything billed on the order line by invoices that
 /// aren't cancelled, less returns settled by a credit note; OrderLineKeptQuantity is what all the order line's receipts

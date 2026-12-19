@@ -64,6 +64,7 @@
   <data name="payment_exceeds_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcundan fazla.</value></data>
   <data name="refund_exceeds_overpaid" xml:space="preserve"><value>İade, faturada fazla ödenen tutardan fazla.</value></data>
   <data name="refund_not_allocated" xml:space="preserve"><value>İade yalnızca fazla ödemeleri geri öder, bu yüzden tamamı faturalara dağıtılmalıdır: iade {0}, dağıtılan {1}.</value></data>
+  <data name="payment_not_allocated" xml:space="preserve"><value>Ödemenin tamamı faturalara dağıtılmalıdır, çünkü dağıtılmayan kısım sonradan hiçbir faturaya uygulanamaz: ödeme {0}, dağıtılan {1}.</value></data>
   <data name="allocation_exceeds_payment" xml:space="preserve"><value>Faturalara dağıtılan tutarlar ödeme tutarını aşıyor.</value></data>
   <data name="payment_allocations_required" xml:space="preserve"><value>Ödemeyi en az bir faturaya dağıtın.</value></data>
   <data name="payment_invoice_repeated" xml:space="preserve"><value>{0} tedarikçi faturası bu ödemede birden fazla kez geçiyor.</value></data>

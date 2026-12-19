@@ -40,6 +40,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                 .Where(r => returnIds.Contains(r.ReturnId))
                 .Select(r => new
                 {
+                    r.ReceiptLineId,
                     r.Quantity,
                     r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
                     TaxRate = db.SupplierInvoiceLines
@@ -49,11 +50,13 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                         .FirstOrDefault(),
                 })
                 .ToListAsync(cancellationToken);
-            // Added up unrounded, then rounded down to the cent once: the invoice rounds per line and suppliers work
-            // out the VAT on the note's total, so rounding each return first could ask for a cent more than was billed
-            // and leave a return that no note can settle.
-            var returnsNet = decimal.Round(returns.Sum(r => r.Quantity * r.UnitPrice), 2, MidpointRounding.ToZero);
-            var returnsTax = decimal.Round(returns.Sum(r => r.Quantity * r.UnitPrice * (r.TaxRate ?? InvoiceHandlers.DefaultTaxRate) / 100), 2, MidpointRounding.ToZero);
+            // Rounded down to the cent per receipt line, like the invoice rounds per line, then added up: suppliers work
+            // out the VAT on the note's total, so rounding each return, or all of them at once, could ask for a cent
+            // more than was billed and leave returns that no note can settle.
+            var byReceiptLine = returns.GroupBy(r => r.ReceiptLineId).ToList();
+            var returnsNet = byReceiptLine.Sum(line => decimal.Round(line.Sum(r => r.Quantity * r.UnitPrice), 2, MidpointRounding.ToZero));
+            var returnsTax = byReceiptLine.Sum(line => decimal.Round(
+                line.Sum(r => r.Quantity * r.UnitPrice * (r.TaxRate ?? InvoiceHandlers.DefaultTaxRate) / 100), 2, MidpointRounding.ToZero));
             if (request.SubtotalAmount < returnsNet || request.TaxAmount < returnsTax)
             {
                 throw new ErpException(PurchasingErrors.CreditNoteBelowReturns,

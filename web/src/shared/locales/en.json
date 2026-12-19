@@ -1,0 +1,41 @@
+{
+  "actions": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "save": "Save"
+  },
+  "states": {
+    "loading": "Loading…",
+    "empty": "Nothing here yet.",
+    "emptyFiltered": "Nothing matches these filters."
+  },
+  "list": {
+    "pages": "Pages",
+    "rows": "{{from}}–{{to}} of {{total}}",
+    "page": "Page {{page}} of {{pages}}",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "fields": {
+    "optional": "optional",
+    "required": "Fill this in.",
+    "number": "Enter a number."
+  },
+  "save": {
+    "saving": "Saving…",
+    "pending": "No clear answer from the server, so this may or may not have been saved. Retry sends the same request again; it can't be saved twice.",
+    "saved": "Saved.",
+    "refreshFailed": "Saved, but the page couldn't be reloaded."
+  },
+  "errors": {
+    "noAnswer": "The server didn't answer. Check the connection, then try again.",
+    "generic": "Something went wrong (error {{status}})."
+  },
+  "active": {
+    "true": "Active",
+    "false": "Retired"
+  }
+}

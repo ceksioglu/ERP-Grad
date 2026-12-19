@@ -42,6 +42,30 @@ jobs:
       - name: Integration tests (PostgreSQL 18 in a Testcontainers container)
         run: dotnet test --configuration Release --project tests/Erp.IntegrationTests
 
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      # npm run api:types builds and starts this branch's API to read its OpenAPI document (no database needed).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: API types, type check, lint, formatting and tests
+        run: npm run check
+      - name: Build
+        run: npm run build
+
   database:
     name: database
     runs-on: ubuntu-latest
@@ -78,6 +102,11 @@ jobs:
         run: dotnet run --project src/Erp.Migrator -- --seed | tee second-run.log && grep -q "Nothing to run" second-run.log
       - name: Database tests
         run: psql -X -q -v ON_ERROR_STOP=1 -f database/tests/run-all.sql
+      - name: The P2M report files run in psql (the API runs the same files)
+        run: |
+          psql -X -q -v ON_ERROR_STOP=1 -v from= -v to= -v order_id= -v item_id= -v location_id= -f database/reports/p2m/production-receipts.sql
+          psql -X -q -v ON_ERROR_STOP=1 -v today= -v kind= -v item_id= -v responsible_id= -v from= -v to= -f database/reports/p2m/late-orders.sql
+          psql -X -q -v ON_ERROR_STOP=1 -v week_start=2026-11-02 -f database/reports/p2m/weekly-production.sql
       - name: Concurrency test (installs its own database with install.sql)
         run: bash database/tests/concurrency-test.sh
       - name: Generated entities match the database

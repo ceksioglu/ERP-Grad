@@ -115,6 +115,9 @@ public static class ManufacturingErrors
     public static readonly ErpError SerialNumberTaken = Error("serial_number_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitNotInStock = Error("item_unit_not_in_stock", StatusCodes.Status409Conflict);
 
+    // Reports
+    public static readonly ErpError WeekStartNotMonday = Error("week_start_not_monday", StatusCodes.Status400BadRequest);
+
     /// <summary>The error each constraint turns into (backend-rules.md rule 6).</summary>
     public static readonly ConstraintErrors Constraints = new(
         new Dictionary<string, ErpError>

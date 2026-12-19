@@ -1,0 +1,138 @@
+/* The frame: header, menu and page. Only theme.css variables here. */
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.app-brand {
+  color: var(--color-text);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-header__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-user {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.app-user span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.app-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 15rem 1fr;
+}
+
+.app-nav {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+
+.app-nav section + section {
+  margin-top: var(--space-4);
+}
+
+.app-nav h2 {
+  margin-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.app-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-nav a {
+  display: block;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.app-nav a:hover {
+  background: var(--color-surface-muted);
+}
+
+.app-nav a.active {
+  background: var(--color-info-bg);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.app-main {
+  min-width: 0;
+  padding: var(--space-5);
+}
+
+.app-centered {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.app-sign-in {
+  width: min(24rem, 100%);
+}
+
+.app-narrow {
+  max-width: 28rem;
+}
+
+.app-home {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}
+
+.app-home h2 {
+  margin-bottom: var(--space-2);
+  font-size: 1rem;
+}
+
+.app-home ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+@media (max-width: 800px) {
+  .app-body {
+    grid-template-columns: 1fr;
+  }
+
+  .app-nav {
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+}
