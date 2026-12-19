@@ -211,6 +211,13 @@ internal sealed class OrderHandlers(
         }
         order.Status = OrderStatus.Completed;
         order.ActualFinishDate = finishedOn; // completing needs a finish date
+        // MFG-10: a completed order takes up its plan line at what it received, so what it didn't make can be ordered again.
+        var unmade = order.PlannedQuantity - order.ReceivedQuantity;
+        if (unmade > 0)
+        {
+            await db.ProductionPlanLines.Where(line => line.ProductionPlanLineId == order.ProductionPlanLineId)
+                .ExecuteUpdateAsync(set => set.SetProperty(line => line.AssignedQuantity, line => line.AssignedQuantity - unmade), cancellationToken);
+        }
         await db.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(order.ProductionOrderId, cancellationToken);
     }

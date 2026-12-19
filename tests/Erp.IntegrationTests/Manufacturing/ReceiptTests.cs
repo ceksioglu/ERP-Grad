@@ -297,6 +297,47 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    // MFG-10: a completed order takes up its plan line at what it received.
+
+    [Fact]
+    [Trait("Rule", "MFG-10")]
+    public async Task Completing_short_gives_the_rest_back_to_the_plan_line()
+    {
+        var (factory, order) = await OrderAsync(); // 4 of the line's 10 tables
+        await (await ReceiveAsync(order, 2, new DateOnly(2026, 12, 5))).ReadAsync<ReceiptPosted>();
+
+        await (await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 6))).ReadAsync<ProductionOrderDetails>();
+        var assigned = await AssignedAsync(factory.LineId);
+        var rest = await production.CreateOrderAsync(factory.LineId, 8);
+        var more = await production.CreateOrderAsync(factory.LineId, 1);
+
+        Assert.Equal(2m, assigned);
+        Assert.Equal(HttpStatusCode.Created, rest.StatusCode);
+        await more.AssertProblemAsync(HttpStatusCode.Conflict, "order_exceeds_plan_line");
+        Assert.Equal(10m, await AssignedAsync(factory.LineId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-10")]
+    public async Task A_late_receipt_on_a_completed_order_takes_room_on_its_plan_line_again()
+    {
+        var (factory, order) = await OrderAsync();
+        await (await ReceiveAsync(order, 2, new DateOnly(2026, 12, 5))).ReadAsync<ReceiptPosted>();
+        await (await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 6))).ReadAsync<ProductionOrderDetails>();
+
+        var late = await (await ReceiveAsync(order, 1, new DateOnly(2026, 12, 6))).ReadAsync<ReceiptPosted>();
+        var assigned = await AssignedAsync(factory.LineId);
+        await (await production.CreateOrderAsync(factory.LineId, 7)).ReadAsync<ProductionOrderDetails>(); // the rest of the line
+        var noRoom = await ReceiveAsync(order, 1, new DateOnly(2026, 12, 6));
+
+        Assert.Equal((3m, 3m), (late.ReceivedQuantity, assigned));
+        await noRoom.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_exceeds_plan_line");
+        Assert.Equal(3m, await api.StockAsync(Main, factory.Table.ItemId));
+        Assert.Equal(10m, await AssignedAsync(factory.LineId));
+        await api.AssertConsistentAsync();
+    }
+
     // MFG-19: there can't be more serial numbers than units received.
 
     [Fact]
@@ -372,4 +413,7 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
 
     private async Task<IReadOnlyList<ItemUnitDetails>> UnitsAsync(ProductionOrderDetails order) =>
         (await production.GetFromJsonAsync<Paged<ItemUnitDetails>>($"/api/item-units?productionOrderId={order.ProductionOrderId}", Cancel))!.Items;
+
+    private Task<decimal> AssignedAsync(int planLineId) =>
+        api.QueryAsync<decimal>("SELECT assigned_quantity FROM planning.production_plan_line WHERE production_plan_line_id = $1", planLineId);
 }

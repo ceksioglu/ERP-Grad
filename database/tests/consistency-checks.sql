@@ -113,7 +113,8 @@ SELECT 'Customer invoice paid, credited or refunded amount', invoice_id, paid_am
 -- Manufacturing
 UNION ALL
 SELECT 'Plan line assigned quantity', production_plan_line_id, assigned_quantity, actual FROM (
-    SELECT l.*, (SELECT COALESCE(SUM(planned_quantity), 0) FROM production.production_order
+    SELECT l.*, (SELECT COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN received_quantity ELSE planned_quantity END), 0)
+                 FROM production.production_order
                  WHERE production_plan_line_id = l.production_plan_line_id AND status <> 'CANCELLED') AS actual
     FROM planning.production_plan_line l) x WHERE assigned_quantity <> actual
 UNION ALL

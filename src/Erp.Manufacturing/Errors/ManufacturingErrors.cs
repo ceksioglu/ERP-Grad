@@ -124,6 +124,12 @@ public static class ManufacturingErrors
     /// <summary>A receipt on an order whose plan is closed. Arguments: plan number, order number.</summary>
     public static readonly ErpError PlanClosed = Error("plan_closed", StatusCodes.Status409Conflict);
     public static readonly ErpError ReceiptExceedsPlanned = Error("receipt_exceeds_planned", StatusCodes.Status409Conflict);
+
+    /// <summary>
+    /// A late receipt on a completed order whose plan line has no room left: what it didn't make was ordered again (MFG-10).
+    /// Arguments: order number, how much more its plan line can take.
+    /// </summary>
+    public static readonly ErpError ReceiptExceedsPlanLine = Error("receipt_exceeds_plan_line", StatusCodes.Status409Conflict);
     public static readonly ErpError MaterialNotIssued = Error("material_not_issued", StatusCodes.Status409Conflict);
     public static readonly ErpError SerialNumbersMismatch = Error("serial_numbers_mismatch", StatusCodes.Status400BadRequest);
     public static readonly ErpError SerialNumbersNotAllowed = Error("serial_numbers_not_allowed", StatusCodes.Status400BadRequest);

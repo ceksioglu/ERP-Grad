@@ -85,6 +85,7 @@
   <data name="order_not_started_for_receipt" xml:space="preserve"><value>Goods are received only from in-progress or completed orders, and production order {0} isn't one.</value></data>
   <data name="receipt_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so nothing can be received from it before that.</value></data>
   <data name="receipt_after_finish" xml:space="preserve"><value>Production order {0} finished on {1}, so nothing can be received from it after that.</value></data>
+  <data name="receipt_exceeds_plan_line" xml:space="preserve"><value>Production order {0} is completed and what it didn't make went back to its plan line, which has been ordered again since: only {1} more can be received from it.</value></data>
   <data name="plan_closed" xml:space="preserve"><value>Production plan {0} is closed, so nothing more can be received from its production order {1}.</value></data>
   <data name="receipt_exceeds_planned" xml:space="preserve"><value>That would receive more than the production order's planned quantity.</value></data>
   <data name="material_not_issued" xml:space="preserve"><value>Not enough {1} had been issued to production order {0} by {2} for that many units.</value></data>
