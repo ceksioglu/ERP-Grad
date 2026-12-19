@@ -168,6 +168,7 @@ function signOut(message) {
   session++;
   token = null; sessionStorage.removeItem("erp.purchasing.token");
   user = ""; pending = null; saving = false;
+  $("password").value = ""; // the sign-in form comes back empty for whoever signs in next
   clearScreen();
   show(false); say($("notice"), ""); if (message) alertLogin(message);
   update();
@@ -189,8 +190,10 @@ $("login").addEventListener("submit", async e => {
   e.preventDefault();
   $("sign-in").disabled = true;
   session++; // a new sign-in: answers still on their way for the previous one are dropped
+  const credentials = JSON.stringify({userName: $("username").value, password: $("password").value});
+  $("password").value = ""; // not kept in the form once it is sent, whatever the answer
   try {
-    const result = await api("/api/auth/login", {method: "POST", body: JSON.stringify({userName: $("username").value, password: $("password").value})});
+    const result = await api("/api/auth/login", {method: "POST", body: credentials});
     token = result.accessToken; sessionStorage.setItem("erp.purchasing.token", token);
     await start();
   } catch (err) { if (!err.stale) alertLogin(err.message); }
@@ -372,6 +375,9 @@ async function refreshAfterSave(orderId) {
   $("refresh").hidden = true;
   try {
     await loadOrders(orderId);
+    // Signed out while the orders loaded: this refresh belongs to the earlier session, so it stops here instead of
+    // running the report again under the next account.
+    if (mine !== session) return;
     const reported = await runReport();
     if (mine !== session) return; // signed out meanwhile: nothing of this receipt goes on the next account's screen
     if (!reported) throw new Error("the report didn't run");
