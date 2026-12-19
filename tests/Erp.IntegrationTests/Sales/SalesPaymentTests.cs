@@ -367,9 +367,7 @@ public sealed class SalesPaymentTests(ErpApi api) : IClassFixture<ErpApi>
             INSERT INTO inventory.stock_movement (movement_type, location_id, item_id, quantity, moved_on, recorded_by, reason)
             VALUES ('ADJUSTMENT_IN',$1,$2,1,$3,2,'Payment test opening stock')
             """, location, item, Today);
-        using var shipped = await client.PostWithKeyAsync($"{Orders}/{order.OrderId}/shipments",
-            new ShipmentInput(line.OrderLineId, location, 1m, Today));
-        _ = await shipped.ReadAsync<ShipmentView>();
+        await ShipmentApi.ShipAsync(client, order.OrderId, line.OrderLineId, location, 1m, Today);
         using var issued = await client.PostWithKeyAsync($"{Orders}/{order.OrderId}/invoices",
             new InvoiceInput(No("P-I-", 24), Today, Today.AddDays(5), [new(line.OrderLineId, 1m)]));
         return await issued.ReadAsync<InvoiceView>();

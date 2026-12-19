@@ -81,4 +81,5 @@
   <data name="sales_refund_overpaid" xml:space="preserve"><value>The refund exceeds the remaining customer overpayment.</value></data>
   <data name="sales_shipment_not_found" xml:space="preserve"><value>The shipment was not found on this order.</value></data>
   <data name="sales_shipment_already_billed" xml:space="preserve"><value>A billed or previously returned sales line cannot use an unbilled shipment reversal.</value></data>
+  <data name="sales_shipment_document_required" xml:space="preserve"><value>Prepare a numbered shipment document, then have the assigned employee complete it.</value></data>
 </root>

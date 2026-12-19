@@ -34,4 +34,4 @@ A creator or Admin can change responsibility before completion, without moving s
 
 This is a standalone, loopback-only development preview. There is no document
 collection/search endpoint and no claim of an eligible-only picker or shared React
-screen. The backend legacy endpoint remains unchanged for other callers.
+screen. Direct shipment creation via the legacy endpoint returns `409 sales_shipment_document_required`; the separate reversal endpoint remains available.

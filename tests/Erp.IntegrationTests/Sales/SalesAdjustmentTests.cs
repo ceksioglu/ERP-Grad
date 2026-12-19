@@ -464,10 +464,11 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
             INSERT INTO inventory.stock_movement(movement_type, location_id, item_id, quantity, moved_on, recorded_by, reason)
             VALUES ('ADJUSTMENT_IN',$1,$2,10,$3,2,'Sales adjustment opening stock')
             """, location, item, Today);
-        using var shipped = await client.PostWithKeyAsync($"{Orders}/{order.OrderId}/shipments",
-            new ShipmentInput(line.OrderLineId, location, quantity, Today));
-        var shipment = await shipped.ReadAsync<ShipmentView>();
-        return new(order.OrderId, line.OrderLineId, item, location, shipment.ShipmentId, shipment.MovementId);
+        var document = await ShipmentApi.ShipAsync(client, order.OrderId, line.OrderLineId, location, quantity, Today);
+        var shipmentId = Assert.IsType<int>(document.ShipmentId);
+        var movementId = await api.QueryAsync<int>(
+            "SELECT movement_id FROM sales.shipment WHERE shipment_id=$1 AND order_line_id=$2", shipmentId, line.OrderLineId);
+        return new(order.OrderId, line.OrderLineId, item, location, shipmentId, movementId);
     }
 
     private async Task<(decimal Paid, decimal Credited, decimal Refunded, decimal Shipped, decimal Invoiced, decimal Returned,

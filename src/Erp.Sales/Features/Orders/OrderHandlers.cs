@@ -16,7 +16,6 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
       ICommandHandler<EditOrderLine, OrderLineView>,
       ICommandHandler<RemoveOrderLine, OrderLineView>,
       ICommandHandler<ConfirmOrder, OrderHeader>,
-      ICommandHandler<PostShipment, ShipmentView>,
       ICommandHandler<PrepareShipment, ShipmentDocumentView>,
       ICommandHandler<CompleteShipment, ShipmentDocumentView>,
       ICommandHandler<ReassignShipment, ShipmentDocumentView>
@@ -110,17 +109,16 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         return Header(order);
     }
 
-    public async Task<ShipmentView> HandleAsync(PostShipment command, CancellationToken ct)
+    private async Task<int> PostDocumentShipmentAsync(
+        SalesOrder order, ShipmentDocumentView document, CompleteShipmentInput input, CancellationToken ct)
     {
-        var order = await LockAsync(command.OrderId, ct);
-        var input = command.Input;
         if (order.Status != "CONFIRMED")
             throw new ErpException(SalesErrors.ShipmentOrderNotConfirmed);
         // Keep historical shipments disabled until historical balances and order-date limits are verified together.
         if (input.ShippedOn < order.OrderedOn
             || input.ShippedOn != DateOnly.FromDateTime(time.GetLocalNow().DateTime))
             throw new ErpException(SalesErrors.ShipmentDate);
-        var line = await LineAsync(order.OrderId, input.OrderLineId, ct);
+        var line = await LineAsync(order.OrderId, document.OrderLineId, ct);
         if (input.Quantity <= 0 || decimal.Round(input.Quantity, 3) != input.Quantity)
             throw new ErpException(SalesErrors.InvalidPrecision);
         var serialized = await db.Items.Where(item => item.ItemId == line.ItemId)
@@ -130,7 +128,7 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         if (input.Quantity > line.Quantity - line.ShippedQuantity)
             throw new ErpException(SalesErrors.ShipmentOverOrder);
         var ids = await stock.PostAsync(
-            [new(StockMovementType.SaleIssue, input.LocationId, line.ItemId, input.Quantity, input.ShippedOn)], ct);
+            [new(StockMovementType.SaleIssue, document.LocationId, line.ItemId, input.Quantity, input.ShippedOn)], ct);
         // Atomic increment on the current database value; a late limit failure rolls back the shared stock posting.
         var updated = await db.SalesOrderLines.Where(row => row.OrderId == order.OrderId
                 && row.OrderLineId == line.OrderLineId && row.ShippedQuantity + input.Quantity <= row.Quantity)
@@ -141,14 +139,14 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         {
             OrderLineId = line.OrderLineId,
             ItemId = line.ItemId,
-            LocationId = input.LocationId,
+            LocationId = document.LocationId,
             Quantity = input.Quantity,
             MovementId = ids.Single(),
             MovementType = "SALE_ISSUE",
         };
         db.Shipments.Add(shipment);
         await db.SaveChangesAsync(ct);
-        return new(shipment.ShipmentId, shipment.MovementId, shipment.OrderLineId, shipment.LocationId, shipment.Quantity);
+        return shipment.ShipmentId;
     }
 
     public async Task<ShipmentDocumentView> HandleAsync(PrepareShipment command, CancellationToken ct)
@@ -196,10 +194,9 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         if (!await shipmentEligibility.CanCompleteAsync(user.EmployeeId, ct))
             throw new ErpException(SalesErrors.ShipmentAssigneeIneligible);
 
-        var posted = await HandleAsync(new PostShipment(order.OrderId,
-            new(document.OrderLineId, document.LocationId, command.Input.Quantity, command.Input.ShippedOn)), ct);
+        var shipmentId = await PostDocumentShipmentAsync(order, document, command.Input, ct);
         await db.Database.ExecuteSqlAsync($"""
-            UPDATE sales.shipment_document SET shipment_id={posted.ShipmentId}, actual_quantity={posted.Quantity},
+            UPDATE sales.shipment_document SET shipment_id={shipmentId}, actual_quantity={command.Input.Quantity},
                 completed_by={user.EmployeeId}, completed_on={command.Input.ShippedOn}
             WHERE document_id={document.DocumentId}
             """, ct);
