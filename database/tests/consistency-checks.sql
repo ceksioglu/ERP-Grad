@@ -61,6 +61,15 @@ SELECT 'Reversal in the wrong direction, or of another reversal', r.movement_id,
 FROM inventory.stock_movement r JOIN inventory.movement_type rt USING (movement_type)
 JOIN inventory.stock_movement m ON m.movement_id = r.reverses_movement_id JOIN inventory.movement_type mt ON mt.movement_type = m.movement_type
 WHERE rt.direction = mt.direction OR m.reverses_movement_id IS NOT NULL
+UNION ALL
+-- Items counted in whole units move and are required in whole units (CORE-6, MFG-15). A BOM may still use part of one.
+SELECT 'Part of a whole unit moved, movement', m.movement_id, m.quantity, TRUNC(m.quantity)
+FROM inventory.stock_movement m JOIN core.item i USING (item_id) JOIN core.unit_of_measure u USING (unit_code)
+WHERE NOT u.allows_fractions AND m.quantity <> TRUNC(m.quantity)
+UNION ALL
+SELECT 'Part of a whole unit required, production component', c.production_order_component_id, c.required_quantity, CEIL(c.required_quantity)
+FROM production.production_order_component c JOIN core.item i ON i.item_id = c.component_item_id JOIN core.unit_of_measure u USING (unit_code)
+WHERE NOT u.allows_fractions AND c.required_quantity <> TRUNC(c.required_quantity)
 
 -- Employees
 UNION ALL
