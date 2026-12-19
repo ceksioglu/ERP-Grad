@@ -544,3 +544,66 @@ test('a write answered after its account signed out stays with that account: nev
   assert.equal(posts[1].auth, 'Bearer token-purchasing');
   assert.equal(storage.has(ownKey), false);
 });
+
+test('the password is cleared once sign-in is sent, and again on sign-out', async () => {
+  const user = {name: 'purchasing'};
+  const s = load('Orders.html', (path, options) => {
+    if (path === '/api/auth/login') {
+      return Promise.resolve(JSON.parse(options.body).password === 'right' ? json({accessToken: 'token-' + user.name}) : json({title: 'Wrong user name or password'}, 401));
+    }
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '', new Map(), user);
+  await s.started;
+  s.node('username').value = 'purchasing';
+  s.node('password').value = 'wrong';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('password').value, '', 'cleared after a refused sign-in');
+  assert.equal(s.node('login-note').textContent, 'Wrong user name or password');
+
+  s.node('password').value = 'right';
+  await s.node('login').fire('submit');
+  assert.equal(s.node('password').value, '', 'cleared after a sign-in that worked');
+  assert.equal(s.node('app').hidden, false);
+
+  s.node('password').value = 'typed while signed in';
+  await s.node('sign-out').fire('click');
+  assert.equal(s.node('password').value, '', 'the sign-in form comes back empty');
+});
+
+test("a refresh started by the earlier session stops and leaves the next account's screen unchanged", async () => {
+  const user = {name: 'purchasing'};
+  const calls = [], held = [];
+  let hold = false;
+  const s = load('Orders.html', (path, options) => {
+    const auth = options?.headers?.get('Authorization');
+    calls.push(`${auth} ${path}`);
+    if (path === '/api/auth/login') return Promise.resolve(json({accessToken: 'token-' + user.name}));
+    if (hold && auth === 'Bearer token' && path.startsWith('/api/purchase-orders')) {
+      return new Promise(resolve => held.push(() => resolve(path.startsWith('/api/purchase-orders?') ? page([draftOrder(5)]) : json(draftOrder(5)))));
+    }
+    if (path === '/api/purchase-orders/5') return Promise.resolve(json(draftOrder(5)));
+    if (path.startsWith('/api/purchase-orders')) return Promise.resolve(page(auth === 'Bearer token' ? [draftOrder(5)] : []));
+    return Promise.resolve(lookups(path) ?? page([]));
+  }, '', undefined, user);
+  await s.started;
+  await s.run('pick(5)');
+
+  // purchasing presses Refresh; its answers are still on their way when it signs out and admin signs in.
+  hold = true;
+  s.node('refresh').fire('click');
+  await tick();
+  assert.ok(held.length > 0, 'the refresh is waiting');
+  await signInAs(s, user, 'admin');
+  await tick();
+  const screenNow = () => ({list: s.node('list').children.length, lines: s.node('lines').children.length, detail: s.node('detail-body').hidden,
+    current: s.run('current'), notice: s.node('notice').textContent, refreshNotice: s.node('refresh-notice').textContent,
+    failed: s.node('refresh').dataset.failed, retry: s.node('retry').hidden});
+  const before = screenNow(), sent = calls.length;
+
+  for (const release of held) release();
+  await tick(); await tick();
+
+  assert.deepEqual(screenNow(), before);
+  assert.equal(s.node('list').children.length, 0, "admin's list stays admin's (empty)");
+  assert.deepEqual(calls.slice(sent), [], 'the old refresh sends nothing more, not even under the new account');
+});

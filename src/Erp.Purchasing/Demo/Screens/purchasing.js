@@ -168,15 +168,19 @@ async function send(attempt) {
   posting.busy = false; dropPending();
   attempt.saved(result);
   page.update(); updateBar();
+  if (mine !== session) return result;
   await refreshAfter(() => attempt.refresh ? attempt.refresh(result) : page.refresh());
   return result;
 }
 
 /** Reloads after a save. If that fails, the confirmation stays and Refresh reads again without saving. */
 async function refreshAfter(load) {
-  try { await load(); $("refresh").dataset.failed = "false"; }
+  // A request of an earlier session never answers (see api), so its refresh stops where it waits. The checks below
+  // make sure that nothing of it touches the screen even if a page's refresh awaits something else.
+  const mine = session;
+  try { await load(); if (mine !== session) return; $("refresh").dataset.failed = "false"; }
   catch (err) {
-    if (err.signedOut) return;
+    if (err.signedOut || mine !== session) return;
     $("refresh").dataset.failed = "true";
     say($("refresh-notice"), `Saved, but the screen didn't refresh: ${err.message}. Press Refresh; it only reads, it doesn't save again.`, true);
     return;
@@ -216,6 +220,7 @@ function signOut(message) {
   if (posting.pending) keptForAccount.set(posting.pending.userName, posting.pending); // and in sessionStorage, under its account
   posting.busy = false; posting.pending = null;
   token = null; me = null; canWrite = false; ready = false; sessionStorage.removeItem(TOKEN_KEY);
+  $("password").value = ""; // the sign-in form comes back empty for whoever signs in next
   clearAccount();
   show(false);
   if (message) { const p = $("login-note"); p.textContent = message; p.dataset.error = "true"; }
@@ -278,8 +283,10 @@ function screen(definition) {
     $("sign-in").disabled = true;
     session++; // a new sign-in: answers still on their way for an earlier one are dropped
     clearAccount(); // and nothing a request ended by the last 401 wrote stays on the screen
+    const credentials = JSON.stringify({userName: $("username").value, password: $("password").value});
+    $("password").value = ""; // not kept in the form once it is sent, whatever the answer
     try {
-      const result = await api("/api/auth/login", {method: "POST", body: JSON.stringify({userName: $("username").value, password: $("password").value})});
+      const result = await api("/api/auth/login", {method: "POST", body: credentials});
       token = result.accessToken; sessionStorage.setItem(TOKEN_KEY, token);
       await begin();
     } catch (err) { const p = $("login-note"); p.textContent = err.message; p.dataset.error = "true"; }
