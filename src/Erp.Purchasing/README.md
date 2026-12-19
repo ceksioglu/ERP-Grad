@@ -29,7 +29,7 @@ Every "Backend" rule starting with PUR, plus CORE-3: a new order refuses an inac
 
 ## Status
 
-Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modules.txt`: each "Backend" PUR rule and CORE-3 has a tagged test, and every constraint in the `purchasing` schema has an error. No foundation file, schema file or migration was changed.
+Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modules.txt`: each "Backend" PUR rule and CORE-3 has a tagged test, and every constraint in the `purchasing` schema has an error. No foundation file or schema file was changed. Purchasing's one migration, `0006-purchasing-credit-note-numbers-per-supplier.sql`, makes credit note numbers unique per supplier.
 
 | Step | Endpoints | Rules |
 |---|---|---|
@@ -39,7 +39,7 @@ Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modu
 | Goods receipts | `POST /api/purchase-orders/{id}/receipts`, `GET /api/goods-receipts`, `GET /{id}` | PUR-1, PUR-5 to PUR-8, CORE-7 |
 | Supplier invoices | `GET/POST /api/supplier-invoices`, `POST /{id}/lines`, `/approve`, `/dispute`, `/resolve`, `/cancel` | PUR-9 to PUR-11, PUR-17 |
 | Three-way match | `GET /api/supplier-invoices/{id}/three-way-match`; approval requires a full match | PUR-12 |
-| Credit notes | `GET/POST /api/supplier-invoices/{id}/credit-notes`, `POST /{id}/credit-notes/{noteId}/reverse` | PUR-19 |
+| Credit notes | `GET/POST /api/supplier-invoices/{id}/credit-notes`, `POST /{id}/credit-notes/{noteId}/reverse` | PUR-9, PUR-19 |
 | Returns to suppliers | `POST /api/goods-receipts/{id}/lines/{lineId}/returns`, `GET /api/purchase-returns`, `GET /{id}` | PUR-18 |
 | Payments and refunds | `GET/POST /api/supplier-payments`, `GET /{id}`, `POST /{id}/reverse` | PUR-13 to PUR-16, PUR-19 |
 
@@ -47,7 +47,7 @@ Statuses, priorities, payment types and payment methods go out with a label in t
 
 A return with `replacementExpected` lowers the order line's received quantity, so the replacement can be received. An order its last receipt closed reopens as `SENT`. An order closed by hand while lines were still open stays `CLOSED`: the buyer chose not to wait for more goods.
 
-A requisition is `CLOSED` once every one of its lines is on an order that isn't cancelled. When one of its lines comes off its last live order, because that order is cancelled or the line is removed from a draft, the requisition is `APPROVED` again, so the line can be ordered. A line that still sits on a live order keeps it `CLOSED`.
+A requisition is `CLOSED` once every one of its lines is on an order that isn't cancelled. When one of its lines comes off its last live order, because that order is cancelled or the line is removed from a draft, the requisition is `APPROVED` again, so the line can be ordered. A line that still sits on a live order keeps it `CLOSED`. Reopening locks the requisition first, as ordering its lines does, so an order that closes it at the same moment can't leave it `CLOSED` with a line on no live order.
 
 The three-way match counts returns a credit note has settled as no longer billed, on the receipt line as on the order line. So goods returned and credited before the invoice is approved don't hold up its approval.
 
@@ -57,7 +57,11 @@ The three-way match counts returns a credit note has settled as no longer billed
 
 **Amounts.** Payments, allocations and credit notes take at most two decimals (`purchasing_amount_too_precise`), because the database would round a finer amount and leave the running totals off by a cent. A payment must be assigned to invoices in full (`payment_not_allocated`), because a payment never changes after it is recorded, so money left unassigned could never be applied. A refund must be assigned in full too (`refund_not_allocated`): it only pays back overpayments.
 
-**Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on the invoice, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 48 characters; a reversal number is at most 50 (the column), so when the suffix wouldn't fit, the end of the original number is cut to make room.
+**Dates.** A supplier invoice can't be dated before its order (`supplier_invoice_before_order`, PUR-9), and a credit note can't be dated before its invoice (`credit_note_before_invoice`, PUR-19), as a receipt can't be dated before its order and a payment before its invoices. The same day is fine.
+
+**Credit note numbers** are unique per supplier, as invoice numbers are (PUR-9): the same supplier credit note can't be recorded against two of its invoices (`credit_note_number_taken`). The unique key `(supplier_id, credit_note_no)` catches two at the same moment; `supplier_id` is copied from the invoice by a trigger.
+
+**Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on any of its credit notes, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 48 characters; a reversal number is at most 50 (the column), so when the suffix wouldn't fit, the end of the original number is cut to make room.
 
 Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
 
