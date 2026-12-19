@@ -19,7 +19,12 @@ public interface IEmployees
     /// </summary>
     Task DeactivateAsync(int employeeId, CancellationToken cancellationToken);
 
-    /// <summary>Makes the employee active again. 404 employee_not_found.</summary>
+    /// <summary>
+    /// Makes the employee active again. Call it before changing or adding the hr.employment row, because that row
+    /// tells the two cases apart. Back from leave or suspension (ON_LEAVE, SUSPENDED), they sign in as before.
+    /// Otherwise it's a rehire, and their old account, if any, stays locked until an Admin unlocks it (CORE-10), so
+    /// HR can't give earlier roles back. Does nothing if they're already active. 404 employee_not_found.
+    /// </summary>
     Task ReactivateAsync(int employeeId, CancellationToken cancellationToken);
 }
 
