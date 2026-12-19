@@ -19,6 +19,23 @@ import { statusTone } from '../../common/status';
 
 type Line = Order['lines'][number];
 
+/**
+ * Whether Cancel may show: only once both lists have loaded for this order (not a placeholder from another order,
+ * not failed) and prove there are no receipts and no live invoice, all invoices fitting on the page that was read.
+ * While anything is loading, failed or unproven, Cancel stays hidden; the API would refuse it anyway.
+ */
+function canCancel(receipts: ReturnType<typeof useReceipts>, invoices: ReturnType<typeof useInvoices>): boolean {
+  const settled = (query: { isSuccess: boolean; isPlaceholderData: boolean; isFetching: boolean }) =>
+    query.isSuccess && !query.isPlaceholderData && !query.isFetching;
+  if (!settled(receipts) || !settled(invoices)) return false;
+  const found = invoices.data!;
+  return (
+    receipts.data!.total === 0 &&
+    found.items.length === found.total &&
+    found.items.every((invoice) => invoice.status === 'CANCELLED')
+  );
+}
+
 /** One order: its lines with what was received, its status changes, and its receipts and invoices. */
 export function OrderPage() {
   const id = Number(useParams().id);
@@ -39,8 +56,7 @@ function OrderDetails({ details }: { details: Order }) {
   // The API refuses to cancel an order with receipts or live invoices; the same lists are shown below.
   const receipts = useReceipts({ orderId: id, page: 1, pageSize: 200 });
   const invoices = useInvoices({ orderId: id, page: 1, pageSize: 200 });
-  const cancellable =
-    receipts.data?.total === 0 && (invoices.data?.items ?? []).every((invoice) => invoice.status === 'CANCELLED');
+  const cancellable = canCancel(receipts, invoices);
 
   const columns: Column<Line>[] = [
     { key: 'lineNo', header: '#', align: 'end', cell: (row) => row.lineNo },
