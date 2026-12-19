@@ -5,3 +5,4 @@
 # One module per line: Foundation (CORE and INV rules), Manufacturing, Sales, Purchasing or HR.
 Foundation
 Manufacturing
+Purchasing
