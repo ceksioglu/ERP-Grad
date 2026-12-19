@@ -11,8 +11,8 @@ namespace Erp.IntegrationTests.Manufacturing;
 
 /// <summary>
 /// Approving a plan: requirements through every BOM level, sub-assembly lines, the stock snapshot and the purchase
-/// requisition for shortages (MFG-5, MFG-23); the draft's preview; closing. IRequisitionService is still the stand-in on
-/// this branch, so these tests check what P2M asks Purchasing for.
+/// requisition for shortages (MFG-5, MFG-23); the draft's preview; closing. They check the requisitions Purchasing saves
+/// for the plan.
 /// </summary>
 public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 {
