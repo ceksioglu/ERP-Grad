@@ -71,6 +71,61 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
 
     [Fact]
     [Trait("Rule", "PUR-2")]
+    public async Task A_requisition_reopens_when_one_of_its_lines_comes_off_its_last_live_order()
+    {
+        var requisition = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions", new
+        {
+            departmentId = PurchasingDepartment,
+            requiredBy = Today.AddDays(10),
+            lines = new[] { new { itemId = Board, quantity = 5m }, new { itemId = Board, quantity = 2m } },
+        }, Cancel)).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/submit", new { })).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/approve", new { })).ReadAsync<RequisitionDetails>();
+        var second = requisition.Lines[1].RequisitionLineId;
+        async Task<string> StatusAsync() =>
+            (await (await data.Purchasing.GetAsync($"/api/purchase-requisitions/{requisition.RequisitionId}", Cancel)).ReadAsync<RequisitionDetails>()).Status;
+        async Task<OrderDetails> OrderByHandAsync(int requisitionLineId) => await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders",
+            new { supplierId = BoardSupplier, expectedOn = Today.AddDays(7), lines = new[] { new { quantity = 2m, requisitionLineId } } }, Cancel)).ReadAsync<OrderDetails>();
+
+        // Both lines on one draft order, plus a line typed by hand: the requisition is CLOSED.
+        var whole = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders",
+            new { supplierId = BoardSupplier })).ReadAsync<OrderDetails>();
+        var byHand = await (await data.Purchasing.PostAsJsonAsync($"/api/purchase-orders/{whole.OrderId}/lines", new { itemId = Board, quantity = 1m }, Cancel))
+            .ReadAsync<OrderDetails>();
+        var closed = await StatusAsync();
+
+        // Removing the hand-typed line leaves every requisition line on a live order: still CLOSED.
+        var handLine = byHand.Lines.Single(l => l.RequisitionLineId is null).OrderLineId;
+        await (await data.Purchasing.DeleteAsync($"/api/purchase-orders/{whole.OrderId}/lines/{handLine}", Cancel)).ReadAsync<OrderDetails>();
+        var stillClosed = await StatusAsync();
+
+        // Removing a requisition line from its only order reopens the requisition; ordering it again closes it.
+        var secondLine = whole.Lines.Single(l => l.RequisitionLineId == second).OrderLineId;
+        await (await data.Purchasing.DeleteAsync($"/api/purchase-orders/{whole.OrderId}/lines/{secondLine}", Cancel)).ReadAsync<OrderDetails>();
+        var afterRemove = await StatusAsync();
+        var again = await OrderByHandAsync(second);
+        var closedAgain = await StatusAsync();
+
+        // Cancelling that order reopens it again, and so does cancelling the first one.
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{again.OrderId}/cancel", new { })).ReadAsync<OrderDetails>();
+        var afterCancel = await StatusAsync();
+        var third = await OrderByHandAsync(second);
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{whole.OrderId}/cancel", new { })).ReadAsync<OrderDetails>();
+        var afterFirstCancelled = await StatusAsync();
+        var orderable = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders",
+            new { supplierId = BoardSupplier })).ReadAsync<OrderDetails>();
+
+        Assert.Equal(("CLOSED", "CLOSED"), (closed, stillClosed));
+        Assert.Equal(("APPROVED", "CLOSED"), (afterRemove, closedAgain));
+        Assert.Equal(("APPROVED", "APPROVED"), (afterCancel, afterFirstCancelled));
+        Assert.Equal(requisition.Lines[0].RequisitionLineId, Assert.Single(orderable.Lines).RequisitionLineId); // only the line not on a live order
+        Assert.Equal(second, Assert.Single(third.Lines).RequisitionLineId);
+        Assert.Equal("CLOSED", await StatusAsync());
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-2")]
     public async Task A_requisition_orders_only_the_lines_not_yet_ordered_by_hand()
     {
         var requisition = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions", new

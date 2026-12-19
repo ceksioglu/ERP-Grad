@@ -35,6 +35,13 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
             throw new ErpException(PurchasingErrors.RefundNotAllocated,
                 request.Amount.ToString(CultureInfo.InvariantCulture), allocated.ToString(CultureInfo.InvariantCulture));
         }
+        if (allocated != request.Amount)
+        {
+            // PUR-15: allocations are only made here and a payment never changes afterwards, so money left unassigned
+            // could never lower any invoice. A payment goes to invoices in full.
+            throw new ErpException(PurchasingErrors.PaymentNotAllocated,
+                request.Amount.ToString(CultureInfo.InvariantCulture), allocated.ToString(CultureInfo.InvariantCulture));
+        }
         if (allocations.GroupBy(a => a.InvoiceId).FirstOrDefault(g => g.Count() > 1) is { } repeated)
         {
             throw new ErpException(PurchasingErrors.PaymentInvoiceRepeated, repeated.Key!.Value);
@@ -83,8 +90,9 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 }
                 // PUR-12: returned goods not yet credited, or a reversed credit note, can leave the order billed for more
                 // than was kept. Only approved invoices count here: one nobody approved yet doesn't hold up this one.
+                // A free line (0 on the order and the invoice) is owed nothing, so a returned free item holds nothing up.
                 var overbilled = (await invoiceQueries.MatchAsync(invoice.InvoiceId, cancellationToken, approvedOnly: true)).Lines
-                    .Where(l => l.OrderLineBilledQuantity > l.OrderLineKeptQuantity)
+                    .Where(l => l.OrderLineBilledQuantity > l.OrderLineKeptQuantity && !(l.OrderPrice == 0 && l.InvoicePrice == 0))
                     .Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.ItemCode} billed {l.OrderLineBilledQuantity} vs kept {l.OrderLineKeptQuantity}"))
                     .Distinct()
                     .ToList();

@@ -1,7 +1,7 @@
 using Erp.Manufacturing.Data;
+using Erp.Manufacturing.Features.Reports;
 using Erp.Shared.Queries;
 using Erp.Shared.Resources;
-using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Manufacturing.Features.Orders;
 
@@ -37,47 +37,25 @@ public sealed record ProductionReceiptRow(
     decimal Quantity, decimal PlannedQuantity, decimal ReceivedSoFar, decimal Remaining,
     int? InspectedById, string? InspectedByNo, string? InspectedByName, string? Notes, int MovementId);
 
-/// <summary>Reads what production has delivered into stock.</summary>
+/// <summary>Reads what production has delivered into stock: database/reports/p2m/production-receipts.sql.</summary>
 public sealed class ProductionReceiptQueries(ManufacturingDbContext db)
 {
+    private static readonly ReportFile Report = new("production-receipts.sql");
+
     /// <summary>
     /// Receipts, the latest day first, filtered by day, order, item and location. Each counts the order's receipts up to
-    /// itself, so the filters go around the query: a range of days leaves earlier receipts out of the list, not the count.
+    /// itself, so the filters go around the count: a range of days leaves earlier receipts out of the list, not the count.
     /// </summary>
-    public async Task<Paged<ProductionReceiptRow>> ListAsync(
-        DateOnly? from, DateOnly? to, int? productionOrderId, int? itemId, int? locationId, PageRequest paging, CancellationToken cancellationToken)
-    {
-        var page = await db.Database.SqlQuery<ProductionReceiptRow>(
-                $"""
-                SELECT receipt.production_receipt_id AS "ProductionReceiptId", movement.moved_on AS "ReceivedOn",
-                       made.production_order_id AS "ProductionOrderId", made.order_no AS "OrderNo",
-                       made.status AS "OrderStatus", '' AS "OrderStatusLabel",
-                       item.item_id AS "ItemId", item.item_code AS "ItemCode", item.item_name AS "ItemName",
-                       item.unit_code AS "UnitCode", '' AS "UnitLabel",
-                       place.location_id AS "LocationId", place.location_code AS "LocationCode", place.location_name AS "LocationName",
-                       receipt.quantity AS "Quantity", made.planned_quantity AS "PlannedQuantity",
-                       sum(receipt.quantity) OVER so_far AS "ReceivedSoFar",
-                       made.planned_quantity - sum(receipt.quantity) OVER so_far AS "Remaining",
-                       inspector.employee_id AS "InspectedById", inspector.employee_no AS "InspectedByNo",
-                       inspector.first_name || ' ' || inspector.last_name AS "InspectedByName",
-                       receipt.notes AS "Notes", receipt.movement_id AS "MovementId"
-                FROM production.production_receipt receipt
-                JOIN production.production_order made ON made.production_order_id = receipt.production_order_id
-                JOIN inventory.stock_movement movement ON movement.movement_id = receipt.movement_id
-                JOIN inventory.stock_location place ON place.location_id = receipt.location_id
-                JOIN core.item item ON item.item_id = receipt.item_id
-                LEFT JOIN core.employee inspector ON inspector.employee_id = receipt.inspected_by
-                WINDOW so_far AS (PARTITION BY receipt.production_order_id ORDER BY movement.moved_on, receipt.production_receipt_id)
-                """)
-            .Where(row => (from == null || row.ReceivedOn >= from)
-                          && (to == null || row.ReceivedOn <= to)
-                          && (productionOrderId == null || row.ProductionOrderId == productionOrderId)
-                          && (itemId == null || row.ItemId == itemId)
-                          && (locationId == null || row.LocationId == locationId))
-            .OrderByDescending(row => row.ReceivedOn).ThenByDescending(row => row.ProductionReceiptId)
-            .ToPageAsync(paging, cancellationToken);
-        return new Paged<ProductionReceiptRow>(
-            [.. page.Items.Select(row => row with { OrderStatusLabel = OrderStatus.Label(row.OrderStatus), UnitLabel = Labels.Unit(row.UnitCode) })],
-            page.Page, page.PageSize, page.Total);
-    }
+    public Task<Paged<ProductionReceiptRow>> ListAsync(
+        DateOnly? from, DateOnly? to, int? productionOrderId, int? itemId, int? locationId, PageRequest paging, CancellationToken cancellationToken) =>
+        Report.PageAsync(db, [ReportArguments.Day(from), ReportArguments.Day(to), ReportArguments.Id(productionOrderId), ReportArguments.Id(itemId), ReportArguments.Id(locationId)],
+            paging, row => new ProductionReceiptRow(
+                row.Get<int>("production_receipt_id"), row.Get<DateOnly>("received_on"),
+                row.Get<int>("production_order_id"), row.Get<string>("order_no"), row.Get<string>("order_status"), OrderStatus.Label(row.Get<string>("order_status")),
+                row.Get<int>("item_id"), row.Get<string>("item_code"), row.Get<string>("item_name"), row.Get<string>("unit_code"), Labels.Unit(row.Get<string>("unit_code")),
+                row.Get<int>("location_id"), row.Get<string>("location_code"), row.Get<string>("location_name"),
+                row.Get<decimal>("quantity"), row.Get<decimal>("planned_quantity"), row.Get<decimal>("received_so_far"), row.Get<decimal>("remaining"),
+                row.GetValueOrNull<int>("inspected_by_id"), row.GetOrNull<string>("inspected_by_no"), row.GetOrNull<string>("inspected_by_name"),
+                row.GetOrNull<string>("notes"), row.Get<int>("movement_id")),
+            cancellationToken);
 }
