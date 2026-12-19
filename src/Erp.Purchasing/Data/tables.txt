@@ -1,0 +1,6 @@
+schema purchasing
+# Read only: master data the purchasing documents point at
+table core.supplier
+table core.item
+table core.department
+table core.employee

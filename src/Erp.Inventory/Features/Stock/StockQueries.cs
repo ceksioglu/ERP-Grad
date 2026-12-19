@@ -29,6 +29,7 @@ public sealed record StockBalanceRow(int LocationId, string LocationCode, int It
 /// <param name="ItemCode">The item's code.</param>
 /// <param name="ItemName">The item's name.</param>
 /// <param name="UnitCode">The item's unit.</param>
+/// <param name="UnitLabel">The unit, in the caller's language.</param>
 /// <param name="Quantity">How much, always positive.</param>
 /// <param name="MovedOn">The day the stock moved.</param>
 /// <param name="RecordedById">The employee who recorded it.</param>
@@ -40,8 +41,8 @@ public sealed record StockBalanceRow(int LocationId, string LocationCode, int It
 /// <param name="ReversedByMovementId">The reversal that took this movement back, if any.</param>
 public sealed record MovementDetails(
     int MovementId, string MovementType, string MovementTypeLabel, string Direction,
-    int LocationId, string LocationCode, int ItemId, string ItemCode, string ItemName, string UnitCode, decimal Quantity,
-    DateOnly MovedOn, int RecordedById, string RecordedByNo, string RecordedByName, DateTime RecordedAt,
+    int LocationId, string LocationCode, int ItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel,
+    decimal Quantity, DateOnly MovedOn, int RecordedById, string RecordedByNo, string RecordedByName, DateTime RecordedAt,
     string? Reason, int? ReversesMovementId, int? ReversedByMovementId);
 
 /// <summary>An item whose stock is below its reorder level.</summary>
@@ -137,6 +138,7 @@ public sealed class StockQueries(InventoryDbContext inventory)
             movement.Item.ItemCode,
             movement.Item.ItemName,
             movement.Item.UnitCode,
+            "",
             movement.Quantity,
             movement.MovedOn,
             movement.RecordedBy,
@@ -147,5 +149,6 @@ public sealed class StockQueries(InventoryDbContext inventory)
             movement.ReversesMovementId,
             inventory.StockMovements.Where(reversal => reversal.ReversesMovementId == movement.MovementId).Select(reversal => (int?)reversal.MovementId).FirstOrDefault()));
 
-    private static MovementDetails Labelled(MovementDetails movement) => movement with { MovementTypeLabel = Labels.MovementType(movement.MovementType) };
+    private static MovementDetails Labelled(MovementDetails movement) =>
+        movement with { MovementTypeLabel = Labels.MovementType(movement.MovementType), UnitLabel = Labels.Unit(movement.UnitCode) };
 }
