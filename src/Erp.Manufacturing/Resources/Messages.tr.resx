@@ -34,7 +34,6 @@
   <data name="routing_not_draft" xml:space="preserve"><value>{0} rotasının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
   <data name="routing_not_approved" xml:space="preserve"><value>{0} rotasının {1} revizyonu onaylı değil.</value></data>
   <data name="routing_has_no_operations" xml:space="preserve"><value>{0} rotasının {1} revizyonunda operasyon yok; onaylanamaz.</value></data>
-  <data name="routing_in_use" xml:space="preserve"><value>{0} rotasının {1} revizyonu kullanımdan kaldırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
   <data name="operation_no_taken" xml:space="preserve"><value>Rotada bu numaralı bir operasyon zaten var.</value></data>
   <data name="invalid_operation_no" xml:space="preserve"><value>Operasyon numaraları sıfırdan büyük olmalıdır.</value></data>
   <data name="invalid_minutes" xml:space="preserve"><value>Hazırlık ve işlem süreleri negatif olamaz.</value></data>

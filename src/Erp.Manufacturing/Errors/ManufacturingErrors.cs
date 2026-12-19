@@ -49,7 +49,6 @@ public static class ManufacturingErrors
     public static readonly ErpError RoutingNotDraft = Error("routing_not_draft", StatusCodes.Status409Conflict);
     public static readonly ErpError RoutingNotApproved = Error("routing_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError RoutingHasNoOperations = Error("routing_has_no_operations", StatusCodes.Status409Conflict);
-    public static readonly ErpError RoutingInUse = Error("routing_in_use", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNoTaken = Error("operation_no_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError InvalidOperationNo = Error("invalid_operation_no", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidMinutes = Error("invalid_minutes", StatusCodes.Status400BadRequest);

@@ -88,9 +88,9 @@ public sealed class RoutingsController(ICommandRunner commands, RoutingQueries q
         commands.ExecuteAsync(new RemoveOperation(id, operationId), cancellationToken);
 
     /// <summary>
-    /// Approves a draft. The item's earlier approved routing becomes obsolete. 409 routing_not_draft,
-    /// routing_has_no_operations, work_center_inactive, item_inactive or item_not_manufacturable (MFG-1), or
-    /// routing_in_use while an unfinished production order uses the earlier routing (MFG-9).
+    /// Approves a draft. The item's earlier approved routing becomes obsolete; production orders that use it keep the
+    /// operations they copied (MFG-9). 409 routing_not_draft, routing_has_no_operations, work_center_inactive,
+    /// item_inactive or item_not_manufacturable (MFG-1).
     /// </summary>
     [HttpPost("{id:int}/approve")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -99,8 +99,8 @@ public sealed class RoutingsController(ICommandRunner commands, RoutingQueries q
         commands.ExecuteAsync(new ApproveRouting(id), cancellationToken);
 
     /// <summary>
-    /// Takes an approved routing out of use: it becomes OBSOLETE. 409 routing_not_approved, or routing_in_use while an
-    /// unfinished production order uses it (MFG-9).
+    /// Takes an approved routing out of use: it becomes OBSOLETE, and no new production order can use it. Orders that
+    /// use it keep the operations they copied (MFG-9). 409 routing_not_approved.
     /// </summary>
     [HttpPost("{id:int}/obsolete")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
