@@ -16,7 +16,7 @@ namespace Erp.Core.Features.Users;
 /// <param name="EmployeeName">The employee's first and last name.</param>
 /// <param name="Roles">Admin, Sales, Purchasing, Production and/or HR.</param>
 /// <param name="Locked">True while the account can't sign in.</param>
-/// <param name="LockedUntil">When a lockout after wrong passwords ends. Empty if the account isn't locked, or an Admin locked it until further notice.</param>
+/// <param name="LockedUntil">When a lockout after wrong passwords ends. Empty if the account isn't locked, or stays locked until an Admin unlocks it.</param>
 public sealed record UserDetails(
     int UserId,
     string UserName,
