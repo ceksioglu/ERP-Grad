@@ -1,6 +1,10 @@
 {
   "title": "Purchasing",
-  "actions": { "approve": "Approve", "reject": "Reject", "cancel": "Cancel" },
+  "actions": {
+    "approve": "Approve",
+    "reject": "Reject",
+    "cancel": "Cancel"
+  },
   "fields": {
     "status": "Status",
     "allStatuses": "All statuses",
@@ -45,7 +49,12 @@
       "CLOSED": "Closed",
       "CANCELLED": "Cancelled"
     },
-    "priorities": { "LOW": "Low", "MEDIUM": "Medium", "HIGH": "High", "URGENT": "Urgent" },
+    "priorities": {
+      "LOW": "Low",
+      "MEDIUM": "Medium",
+      "HIGH": "High",
+      "URGENT": "Urgent"
+    },
     "submit": "Submit for approval",
     "submitTitle": "Submit {{no}} for approval?",
     "submitMessage": "Its lines can't be changed after this.",
@@ -181,7 +190,12 @@
       "refunded": "Refunded",
       "balanceDue": "Balance due"
     },
-    "statuses": { "RECEIVED": "Received", "APPROVED": "Approved", "DISPUTED": "Disputed", "CANCELLED": "Cancelled" },
+    "statuses": {
+      "RECEIVED": "Received",
+      "APPROVED": "Approved",
+      "DISPUTED": "Disputed",
+      "CANCELLED": "Cancelled"
+    },
     "approveTitle": "Approve {{no}}?",
     "approveMessage": "Only an invoice whose three-way match passes can be approved. It can then be paid.",
     "dispute": "Dispute",
@@ -191,7 +205,8 @@
     "resolveTitle": "Resolve the dispute on {{no}}?",
     "resolveMessage": "It goes back to approved if it was approved before, otherwise to received.",
     "cancelTitle": "Cancel {{no}}?",
-    "cancelMessage": "Only an invoice nothing was paid or credited on can be cancelled. This can't be undone."
+    "cancelMessage": "Only an invoice nothing was paid or credited on can be cancelled. This can't be undone.",
+    "receiptsFailed": "The receipts of this order could not be loaded. Refresh the page to try again."
   },
   "match": {
     "title": "Three-way match",
@@ -254,13 +269,17 @@
       "amount": "Amount",
       "bankReference": "Bank reference"
     },
-    "types": { "PAYMENT": "Payment", "REFUND": "Refund from the supplier" },
+    "types": {
+      "PAYMENT": "Payment",
+      "REFUND": "Refund from the supplier"
+    },
     "methods": {
       "BANK_TRANSFER": "Bank transfer",
       "EFT": "EFT",
       "CHECK": "Cheque",
       "CREDIT_CARD": "Credit card",
       "CASH": "Cash"
-    }
+    },
+    "oneCurrency": "Pay invoices of one currency at a time."
   }
 }

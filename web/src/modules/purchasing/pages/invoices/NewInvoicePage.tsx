@@ -56,7 +56,7 @@ export function NewInvoicePage() {
       .map((line) => ({
         ...line,
         receiptNo: receipt.receiptNo,
-        left: line.acceptedQuantity - line.billedQuantity - line.returnedQuantity,
+        left: line.acceptedQuantity - line.billedQuantity,
       }))
       .filter((line) => line.left > 0),
   );
@@ -140,7 +140,8 @@ export function NewInvoicePage() {
             error={api.dueOn}
           />
         </fieldset>
-        {orderId && !receipts.isPending && billable.length === 0 && (
+        {orderId && receipts.isError && <Message tone="danger">{t('purchasing:invoices.receiptsFailed')}</Message>}
+        {orderId && !receipts.isPending && !receipts.isError && billable.length === 0 && (
           <Message tone="info">{t('purchasing:invoices.nothingToBill')}</Message>
         )}
         {billable.map((line) => (

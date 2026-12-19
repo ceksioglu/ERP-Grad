@@ -117,17 +117,20 @@ function InvoiceDetails({ details }: { details: Invoice }) {
           {t('purchasing:invoices.resolve')}
         </Action>
       )}
-      {status !== 'CANCELLED' && (
-        <Action
-          save={action}
-          variant="danger"
-          title={t('purchasing:invoices.cancelTitle', { no })}
-          message={t('purchasing:invoices.cancelMessage')}
-          request={() => saveRequest('post', '/api/supplier-invoices/{id}/cancel', path)}
-        >
-          {t('purchasing:actions.cancel')}
-        </Action>
-      )}
+      {status !== 'CANCELLED' &&
+        details.paidAmount === 0 &&
+        details.creditedAmount === 0 &&
+        details.refundedAmount === 0 && (
+          <Action
+            save={action}
+            variant="danger"
+            title={t('purchasing:invoices.cancelTitle', { no })}
+            message={t('purchasing:invoices.cancelMessage')}
+            request={() => saveRequest('post', '/api/supplier-invoices/{id}/cancel', path)}
+          >
+            {t('purchasing:actions.cancel')}
+          </Action>
+        )}
     </>
   );
 
@@ -332,17 +335,28 @@ function CreditNotes({ invoice, canWrite }: { invoice: Invoice; canWrite: boolea
             />
           )}
         </QueryView>
-        {canWrite && invoice.status !== 'CANCELLED' && <NewCreditNote invoice={invoice} />}
+        {canWrite && <NewCreditNote invoice={invoice} open={invoice.status !== 'CANCELLED'} />}
       </div>
     </Section>
   );
 }
 
-function NewCreditNote({ invoice }: { invoice: Invoice }) {
+function NewCreditNote({ invoice, open: invoiceOpen }: { invoice: Invoice; open: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const returns = useReturns({ orderId: invoice.orderId, page: 1, pageSize: 200 });
-  const save = useSave({ id: `purchasing.invoice.${invoice.invoiceId}.credit-note`, refresh: [purchasingKeys.all] });
+  const save = useSave({
+    id: `purchasing.invoice.${invoice.invoiceId}.credit-note`,
+    refresh: [purchasingKeys.all],
+    // A fresh form after a save, so a second click can't record the same note again.
+    onSaved: () => {
+      setCreditNoteNo('');
+      setReason('');
+      setSubtotal('');
+      setTax('');
+      setReturnIds([]);
+    },
+  });
   const pending = save.pending?.body as
     | {
         creditNoteNo: string;
@@ -361,6 +375,7 @@ function NewCreditNote({ invoice }: { invoice: Invoice }) {
   const [returnIds, setReturnIds] = useState<number[]>(pending?.returnIds ?? []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const open = (returns.data?.items ?? []).filter((found) => found.creditNoteId === null);
+  if (!invoiceOpen) return save.status === 'idle' ? null : <SaveBar save={save} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();

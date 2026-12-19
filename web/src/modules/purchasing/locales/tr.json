@@ -1,6 +1,10 @@
 {
   "title": "Satın Alma",
-  "actions": { "approve": "Onayla", "reject": "Reddet", "cancel": "İptal et" },
+  "actions": {
+    "approve": "Onayla",
+    "reject": "Reddet",
+    "cancel": "İptal et"
+  },
   "fields": {
     "status": "Durum",
     "allStatuses": "Tüm durumlar",
@@ -45,7 +49,12 @@
       "CLOSED": "Kapandı",
       "CANCELLED": "İptal edildi"
     },
-    "priorities": { "LOW": "Düşük", "MEDIUM": "Orta", "HIGH": "Yüksek", "URGENT": "Acil" },
+    "priorities": {
+      "LOW": "Düşük",
+      "MEDIUM": "Orta",
+      "HIGH": "Yüksek",
+      "URGENT": "Acil"
+    },
     "submit": "Onaya gönder",
     "submitTitle": "{{no}} onaya gönderilsin mi?",
     "submitMessage": "Bundan sonra satırları değiştirilemez.",
@@ -107,7 +116,7 @@
     "chooseOrder": "Sipariş seçin…",
     "noOpenOrders": "Mal bekleyen sipariş yok. Önce bir siparişi onaylayın.",
     "chooseLocation": "Stok yeri seçin…",
-    "lineLegend": "{{item}}: {{ordered}} siparişin {{open}} kadarı kaldı",
+    "lineLegend": "{{item}}: sipariş {{ordered}}, kalan {{open}}",
     "reasonRequired": "Malların neden reddedildiğini yazın.",
     "noLines": "En az bir satıra miktar girin.",
     "post": "Mal kabulünü kaydet",
@@ -181,7 +190,12 @@
       "refunded": "Geri ödenen",
       "balanceDue": "Kalan borç"
     },
-    "statuses": { "RECEIVED": "Alındı", "APPROVED": "Onaylandı", "DISPUTED": "İtirazlı", "CANCELLED": "İptal edildi" },
+    "statuses": {
+      "RECEIVED": "Alındı",
+      "APPROVED": "Onaylandı",
+      "DISPUTED": "İtirazlı",
+      "CANCELLED": "İptal edildi"
+    },
     "approveTitle": "{{no}} onaylansın mı?",
     "approveMessage": "Yalnızca üçlü eşleşmesi tutan fatura onaylanabilir. Sonra ödenebilir.",
     "dispute": "İtiraz et",
@@ -191,7 +205,8 @@
     "resolveTitle": "{{no}} üzerindeki itiraz çözülsün mü?",
     "resolveMessage": "Daha önce onaylandıysa onaylandı durumuna, değilse alındı durumuna döner.",
     "cancelTitle": "{{no}} iptal edilsin mi?",
-    "cancelMessage": "Yalnızca hiç ödeme veya alacak yapılmamış fatura iptal edilebilir. Geri alınamaz."
+    "cancelMessage": "Yalnızca hiç ödeme veya alacak yapılmamış fatura iptal edilebilir. Geri alınamaz.",
+    "receiptsFailed": "Bu siparişin mal kabulleri yüklenemedi. Yeniden denemek için sayfayı yenileyin."
   },
   "match": {
     "title": "Üçlü eşleşme",
@@ -254,13 +269,17 @@
       "amount": "Tutar",
       "bankReference": "Banka referansı"
     },
-    "types": { "PAYMENT": "Ödeme", "REFUND": "Tedarikçiden geri ödeme" },
+    "types": {
+      "PAYMENT": "Ödeme",
+      "REFUND": "Tedarikçiden geri ödeme"
+    },
     "methods": {
       "BANK_TRANSFER": "Banka havalesi",
       "EFT": "EFT",
       "CHECK": "Çek",
       "CREDIT_CARD": "Kredi kartı",
       "CASH": "Nakit"
-    }
+    },
+    "oneCurrency": "Tek seferde yalnızca tek para birimindeki faturaları ödeyin."
   }
 }

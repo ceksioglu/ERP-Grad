@@ -111,15 +111,18 @@ function ReceiptDetails({ details }: { details: Receipt }) {
           <code>{psqlCommand(details.receiptId)}</code>
         </pre>
       </Section>
-      {canWrite && details.lines.some((line) => line.acceptedQuantity > line.returnedQuantity) && (
-        <ReturnForm receipt={details} />
+      {canWrite && (
+        <ReturnForm
+          receipt={details}
+          open={details.lines.some((line) => line.acceptedQuantity > line.returnedQuantity)}
+        />
       )}
     </div>
   );
 }
 
 /** Sends accepted goods of one receipt line back to the supplier; they leave stock. */
-function ReturnForm({ receipt }: { receipt: Receipt }) {
+function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const navigate = useNavigate();
@@ -138,6 +141,9 @@ function ReturnForm({ receipt }: { receipt: Receipt }) {
   const [replacement, setReplacement] = useState(pending?.replacementExpected ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<TypedSaveRequest<{ returnId: number }> | null>(null);
+
+  // Nothing left to return: only a save still waiting for its answer (Retry) is left to show.
+  if (!open) return save.status === 'idle' ? null : <SaveBar save={save} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();

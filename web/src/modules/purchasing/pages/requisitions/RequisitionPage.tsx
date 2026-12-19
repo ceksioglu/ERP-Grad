@@ -138,13 +138,13 @@ function RequisitionDetails({ details }: { details: Requisition }) {
           rowKey={(row) => row.requisitionLineId}
         />
       </Section>
-      {canWrite && details.status === 'APPROVED' && <OrderFromRequisition requisitionId={id} />}
+      {canWrite && <OrderFromRequisition requisitionId={id} approved={details.status === 'APPROVED'} />}
     </div>
   );
 }
 
 /** Orders every line of an approved requisition from one supplier, at its prices; the requisition closes. */
-function OrderFromRequisition({ requisitionId }: { requisitionId: number }) {
+function OrderFromRequisition({ requisitionId, approved }: { requisitionId: number; approved: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const suppliers = useSuppliers();
@@ -157,6 +157,9 @@ function OrderFromRequisition({ requisitionId }: { requisitionId: number }) {
   const [supplierId, setSupplierId] = useState(pending?.supplierId ? String(pending.supplierId) : '');
   const [expectedOn, setExpectedOn] = useState(pending?.expectedOn ?? '');
   const [error, setError] = useState<string>();
+
+  // Once ordered, the requisition is closed: only a save still waiting for its answer (Retry) is left to show.
+  if (!approved) return save.status === 'idle' ? null : <SaveBar save={save} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();

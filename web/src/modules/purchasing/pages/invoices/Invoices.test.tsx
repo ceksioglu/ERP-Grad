@@ -92,6 +92,15 @@ describe('one supplier invoice', () => {
   });
 });
 
+describe('cancelling an invoice', () => {
+  it('is offered only while nothing was paid, credited or refunded', async () => {
+    fakeApi(invoiceApi({ ...invoice, status: 'APPROVED', paidAmount: 10, balanceDue: 162.8 }));
+    renderApp('/purchasing/invoices/6', [Roles.Purchasing]);
+    await screen.findByRole('link', { name: 'Pay' });
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
+});
+
 describe('recording an invoice', () => {
   it('bills what was accepted on the order and opens the new invoice', async () => {
     const user = userEvent.setup();

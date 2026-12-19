@@ -67,4 +67,31 @@ describe('one purchase order', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   });
+
+  it('hides Cancel once goods were received, as the API refuses it', async () => {
+    fakeApi({
+      ...masterData,
+      'GET /api/goods-receipts': () =>
+        json(
+          200,
+          page([
+            {
+              receiptId: 6,
+              receiptNo: 'GR-2026-0006',
+              orderId: 8,
+              orderNo: 'PO-2026-0006',
+              locationId: 1,
+              deliveryNoteNo: 'IRS-001',
+              receivedOn: '2026-12-19',
+            },
+          ]),
+        ),
+      'GET /api/supplier-invoices': () => json(200, page([])),
+      'GET /api/purchase-orders/{id}': () => json(200, order),
+    });
+    renderApp('/purchasing/orders/8', [Roles.Purchasing]);
+    await screen.findByRole('link', { name: 'GR-2026-0006' });
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
 });

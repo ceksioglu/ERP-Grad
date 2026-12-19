@@ -57,7 +57,13 @@ export function NewPaymentPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<TypedSaveRequest<{ paymentId: number }> | null>(null);
   const invoices = useInvoices(
-    { supplierId: idFrom(supplierId), status: 'APPROVED', page: 1, pageSize: 200 },
+    // A payment goes to approved invoices; a refund to any overpaid one, even if it was disputed since.
+    {
+      supplierId: idFrom(supplierId),
+      status: paymentType === 'REFUND' ? undefined : 'APPROVED',
+      page: 1,
+      pageSize: 200,
+    },
     !!supplierId,
   );
   const refund = paymentType === 'REFUND';
@@ -80,11 +86,16 @@ export function NewPaymentPage() {
     if (total === null) found.amount = t('shared:fields.required');
     else if (Number.isNaN(total)) found.amount = t('shared:fields.number');
     const sending: PaymentRequest['allocations'] = [];
+    const currencies = new Set<string>();
     for (const invoice of payable) {
       const value = parseDecimal(allocations[invoice.invoiceId] ?? '');
       if (value !== null && Number.isNaN(value)) found[`invoice.${invoice.invoiceId}`] = t('shared:fields.number');
-      else if (value) sending.push({ invoiceId: invoice.invoiceId, amount: value });
+      else if (value) {
+        sending.push({ invoiceId: invoice.invoiceId, amount: value });
+        currencies.add(invoice.currencyCode);
+      }
     }
+    if (currencies.size > 1) found.allocations = t('purchasing:payments.oneCurrency');
     if (supplierId && sending.length === 0 && Object.keys(found).length === 0)
       found.allocations = t('purchasing:payments.noAllocations');
     setErrors(found);
@@ -97,7 +108,7 @@ export function NewPaymentPage() {
           paymentType,
           paidOn,
           paymentMethod: method,
-          currencyCode: payable[0]?.currencyCode ?? 'TRY',
+          currencyCode: [...currencies][0]!,
           amount: total!,
           bankReference: bankReference.trim() || null,
           allocations: sending,

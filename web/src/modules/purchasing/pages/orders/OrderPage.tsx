@@ -36,6 +36,11 @@ function OrderDetails({ details }: { details: Order }) {
   const path = { params: { path: { id } } };
   const money = (value: number | null | undefined) => format.money(value, details.currencyCode);
   const open = details.status === 'APPROVED' || details.status === 'SENT';
+  // The API refuses to cancel an order with receipts or live invoices; the same lists are shown below.
+  const receipts = useReceipts({ orderId: id, page: 1, pageSize: 200 });
+  const invoices = useInvoices({ orderId: id, page: 1, pageSize: 200 });
+  const cancellable =
+    receipts.data?.total === 0 && (invoices.data?.items ?? []).every((invoice) => invoice.status === 'CANCELLED');
 
   const columns: Column<Line>[] = [
     { key: 'lineNo', header: '#', align: 'end', cell: (row) => row.lineNo },
@@ -105,7 +110,7 @@ function OrderDetails({ details }: { details: Order }) {
           {t('purchasing:orders.close')}
         </Action>
       )}
-      {(details.status === 'DRAFT' || open) && (
+      {(details.status === 'DRAFT' || open) && cancellable && (
         <Action
           save={action}
           variant="danger"

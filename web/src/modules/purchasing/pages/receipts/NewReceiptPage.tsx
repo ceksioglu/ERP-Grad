@@ -12,6 +12,7 @@ import {
   Message,
   NumberField,
   PageHeader,
+  QueryView,
   SaveBar,
   SelectField,
   TextField,
@@ -79,14 +80,20 @@ export function NewReceiptPage() {
       {!approved.isPending && !sent.isPending && openOrders.length === 0 && (
         <Message tone="info">{t('purchasing:receipts.noOpenOrders')}</Message>
       )}
-      {order.data && (
-        <ReceiptForm
-          key={order.data.orderId}
-          order={order.data}
-          initial={pending?.body as GoodsReceiptRequest | undefined}
-          save={save}
-        />
+      {orderId !== undefined && (
+        <QueryView query={order}>
+          {(found) => (
+            <ReceiptForm
+              key={found.orderId}
+              order={found}
+              initial={pending?.body as GoodsReceiptRequest | undefined}
+              save={save}
+            />
+          )}
+        </QueryView>
       )}
+      {/* A save waiting for its answer keeps its Retry even when the order can't be shown. */}
+      {pending && !order.data && <SaveBar save={save} />}
     </div>
   );
 }

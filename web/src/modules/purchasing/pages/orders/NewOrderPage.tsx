@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
+import { useFormat } from '@/shared/format';
 import { Button, DateField, PageHeader, SaveBar, SelectField, TextField } from '@/shared/ui';
 import { emptyLine, readLines, type LineErrors, type LineValues } from '../../common/lines';
 import { LinesEditor } from '../../common/LinesEditor';
@@ -12,6 +13,7 @@ import { purchasingKeys, useSuppliers, type OrderRequest } from '../../common/qu
 export function NewOrderPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const format = useFormat();
   const canWrite = useCan('Write.Purchasing');
   const suppliers = useSuppliers();
   const save = useSave({
@@ -26,8 +28,8 @@ export function NewOrderPage() {
   const [lines, setLines] = useState<LineValues[]>(
     pending?.lines?.map((line) => ({
       itemId: String(line.itemId ?? ''),
-      quantity: String(line.quantity),
-      price: line.unitPrice == null ? '' : String(line.unitPrice),
+      quantity: format.numberInput(line.quantity),
+      price: format.numberInput(line.unitPrice),
     })) ?? [emptyLine],
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
