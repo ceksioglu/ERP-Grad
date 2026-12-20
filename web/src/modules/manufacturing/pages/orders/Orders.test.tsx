@@ -52,6 +52,8 @@ const planned = {
   orderNo: 'UE-2027-0005',
   planId: 4,
   planNo: 'PP-2027-0004',
+  planStatus: 'APPROVED',
+  planStatusLabel: 'Approved',
   planLineId: 11,
   itemId: 30,
   itemCode: 'TBL-OAK',
@@ -465,6 +467,27 @@ describe("an order's page", () => {
     const date = within(dialog).getByLabelText(/Date/);
     expect(date).toHaveValue('2026-12-18');
     expect(date).toHaveAccessibleDescription('It completed on Dec 18, 2026: date the receipt that day or earlier.');
+  });
+
+  it('offers no late receipt once the plan is closed, and still does on an open plan', async () => {
+    const short = {
+      ...inProgress,
+      status: 'COMPLETED',
+      statusLabel: 'Completed',
+      receivedQuantity: 2,
+      actualFinishDate: '2026-12-18',
+    };
+    fakeApi(orderRoutes({ ...short, planStatus: 'CLOSED', planStatusLabel: 'Closed' }));
+    const closed = renderApp(`${list}/5`, [Roles.Production]);
+
+    expect(await screen.findByRole('heading', { name: /UE-2027-0005/ })).toBeInTheDocument();
+    expect(await screen.findByText('Nothing received yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Receive goods' })).not.toBeInTheDocument();
+    closed.unmount();
+
+    fakeApi(orderRoutes(short));
+    renderApp(`${list}/5`, [Roles.Production]);
+    expect(await screen.findByRole('button', { name: 'Receive goods' })).toBeInTheDocument();
   });
 
   it("keeps the material dialog open with the API's refusal", async () => {

@@ -294,6 +294,10 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
 
         await afterClose.AssertProblemAsync(HttpStatusCode.Conflict, "plan_closed");
         Assert.Equal(2m, await api.StockAsync(Main, factory.Table.ItemId));
+        // The order says its plan is closed, so the screen can hide Receive goods.
+        var read = await production.GetFromJsonAsync<ProductionOrderDetails>($"/api/production-orders/{order.ProductionOrderId}", Cancel);
+        Assert.Equal(("APPROVED", "CLOSED"), (order.PlanStatus, read!.PlanStatus));
+        Assert.False(string.IsNullOrEmpty(read.PlanStatusLabel));
         await api.AssertConsistentAsync();
     }
 
