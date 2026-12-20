@@ -28,13 +28,12 @@ export function BalancesPage() {
   const list = useListParams({ locationId: '', itemId: '', categoryCode: '', onDate: '', includeZero: 'false' });
   const categories = useCategories();
   const canCount = useCan('Write.Inventory');
-  const serialized = new Set(
-    (useAllItems().data?.items ?? []).filter((item) => item.isSerialized).map((item) => item.itemId),
-  );
+  // Count links wait for both lists: until they arrive, a serial-numbered item or a retired location can't be told.
+  const items = useAllItems().data?.items;
+  const locations = useAllLocations().data?.items;
+  const serialized = new Set((items ?? []).filter((item) => item.isSerialized).map((item) => item.itemId));
   const open = new Set(
-    (useAllLocations().data?.items ?? [])
-      .filter((location) => location.isActive)
-      .map((location) => location.locationId),
+    (locations ?? []).filter((location) => location.isActive).map((location) => location.locationId),
   );
   const onDate = dayFilter(list.filters.onDate);
   const balances = useBalances({
@@ -82,6 +81,7 @@ export function BalancesPage() {
             align: 'end' as const,
             nowrap: true,
             cell: (row: Balance) =>
+              items !== undefined &&
               open.has(row.locationId) &&
               !serialized.has(row.itemId) && (
                 <Link

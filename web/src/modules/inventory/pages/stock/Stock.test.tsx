@@ -119,6 +119,20 @@ describe('stock on hand', () => {
     expect(screen.getAllByRole('link', { name: /^Count .* at / })).toHaveLength(1);
   });
 
+  it('offers no count until the items are known, so never one of a serial-numbered item', async () => {
+    const table = { ...boards, itemId: 60, itemCode: 'TBL-OAK', itemName: 'Oak table', unitLabel: 'pcs', quantity: 2 };
+    fakeApi({
+      ...filters,
+      'GET /api/stock/balances': () => json(200, page([boards, table])),
+      'GET /api/items': ['never'],
+    });
+    renderApp('/inventory/stock', [Roles.Production]);
+
+    await screen.findByRole('link', { name: 'Movements of TBL-OAK at WH-01' });
+    await screen.findByRole('option', { name: 'WH-01 – Main warehouse' }); // the locations are in
+    expect(screen.queryByRole('link', { name: /^Count .* at / })).not.toBeInTheDocument();
+  });
+
   it('offers no count to those who only read stock', async () => {
     fakeApi({ 'GET /api/stock/balances': () => json(200, page([boards])), ...filters });
     renderApp('/inventory/stock', [Roles.Sales]);

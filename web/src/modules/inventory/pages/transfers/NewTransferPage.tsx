@@ -89,9 +89,13 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
           label={t('inventory:fields.item')}
           value={values.itemId}
           onChange={change('itemId')}
-          options={items
-            .filter((one) => one.isActive)
-            .map((one) => ({ value: String(one.itemId), label: codeAndName(one.itemCode, one.itemName) }))}
+          options={items.map((one) => ({
+            value: String(one.itemId),
+            // A retired item can still have stock to move, as it can still be counted.
+            label: one.isActive
+              ? codeAndName(one.itemCode, one.itemName)
+              : t('inventory:retired', { name: codeAndName(one.itemCode, one.itemName) }),
+          }))}
           placeholder={t('inventory:chooseItem')}
           error={errors.itemId ?? api.itemId}
         />

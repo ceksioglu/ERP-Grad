@@ -16,6 +16,7 @@ const locations = page([
 const items = page([
   { itemId: 50, itemCode: 'OAK-BOARD', itemName: 'Oak board', unitLabel: 'm²', isSerialized: false, isActive: true },
   { itemId: 60, itemCode: 'TBL-OAK', itemName: 'Oak table', unitLabel: 'pcs', isSerialized: true, isActive: true },
+  { itemId: 70, itemCode: 'GLUE-OLD', itemName: 'Old glue', unitLabel: 'kg', isSerialized: false, isActive: false },
 ]);
 const transfer = {
   transferId: 5,
@@ -79,7 +80,8 @@ describe('a new transfer', () => {
     });
     const { router } = renderApp('/inventory/transfers/new', [Roles.Purchasing]);
 
-    await user.selectOptions(await screen.findByLabelText('Item'), 'OAK-BOARD – Oak board');
+    expect(await screen.findByRole('option', { name: 'GLUE-OLD – Old glue (retired)' })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Item'), 'OAK-BOARD – Oak board');
     const from = screen.getByLabelText('From');
     expect(
       await within(from).findByRole('option', { name: 'WH-01 – Main warehouse · 12.5 m² on hand' }),
