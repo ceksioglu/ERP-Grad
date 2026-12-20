@@ -12,13 +12,13 @@ Each proposal says what goes wrong today, the rule we propose, what the team has
 | P-2 | Extra scrap can be issued, with a reason | MFG-15, MFG-18 | P2M | Decided |
 | P-3 | Routings get effective dates, like BOMs | MFG-3, MFG-9 | P2M | Decided |
 | P-4 | Planning counts stock once in total, not once per plan | Calculations, MFG-23 | P2M | Decided |
-| P-5 | Posted receipts and shipments can be reversed while nothing depends on them | Rule 4, PUR-4, MFG-20, SAL-14 | Each cycle, Inventory | Proposed |
+| P-5 | Posted receipts and shipments can be reversed while nothing depends on them | Rule 4, PUR-4, MFG-20, SAL-14 | Each cycle, Inventory | Agreed |
 | P-6 | Cancelling a sales order decides what happens to its production | SAL-2, MFG-7, MFG-8 | O2C, P2M | Agreed |
-| P-7 | Serial-numbered items are covered from start to end | MFG-1, MFG-19, SAL-16 | Core, P2P, O2C, P2M | Proposed |
-| P-8 | Whoever approves a document isn't the one who created it | PUR-3, MFG-3 | P2P, P2M | Proposed: not now |
+| P-7 | Serial-numbered items are covered from start to end | MFG-1, MFG-19, SAL-16 | Core, P2P, O2C, P2M | Agreed: narrow |
+| P-8 | Whoever approves a document isn't the one who created it | PUR-3, MFG-3 | P2P, P2M | Not now |
 | P-9 | Postings can't be dated into a closed period | CORE-7 | Foundation | Decided |
-| P-10 | Supplier invoices at another price have a way through | PUR-12, PUR-17 | P2P | For P2P to decide |
-| P-11 | Purchase to Pay gaps found in the review of PR #63 | PUR-9, PUR-12, PUR-15, PUR-19 | P2P | 3 of 5 built in #63 |
+| P-10 | Supplier invoices at another price have a way through | PUR-12, PUR-17 | P2P | Decided |
+| P-11 | Purchase to Pay gaps found in the review of PR #63 | PUR-9, PUR-12, PUR-15, PUR-19 | P2P | 3 built in #63, 2 in #95 |
 
 ## Already changed in the P2M fix PR
 
@@ -94,6 +94,11 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **Proposed by P2M, for O2C and P2P to agree** (19 December). A reversal needs a reason, and the cycle's own writers (and Admin) may post it, as the Sales shipment reversal already does.
 
+**Agreed** by P2P and O2C (19 December), with these details:
+
+- **Goods receipt line (P2P):** nothing depends on it when it isn't billed, it isn't returned, and its accepted quantity is still in stock, so the reversing movement can't take stock negative. The reversal lowers the order line's received quantity, and a RECEIVED order goes back to SENT.
+- **Shipment (O2C):** authorized Sales users or Admin post it. The invoice and return checks stay, with no Admin override. The original shipment stays as it is, with one linked reversing stock movement. Partial and serial-numbered reversals aren't part of the first delivery.
+
 ## P-6. Cancelling a sales order decides what happens to its production
 
 **Today.** SAL-2 allows cancelling a confirmed order while nothing has shipped. Plan lines (MFG-7, MFG-8) and production orders made for it would stay, still counted against the cancelled order line. Sales hasn't built cancelling yet, so this is the moment to decide.
@@ -124,6 +129,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **Proposed by Core and P2M, for P2P and O2C to agree** (19 December). Narrow: a serial-numbered item is made, not bought, and stock counts and adjustments can't change it. MFG-19 says exactly one serial number per unit received.
 
+**Agreed, narrow,** by P2P and O2C (19 December). The guard sits on the item in Core: a serial-numbered item can't be purchasable. PUR-1 already refuses items that aren't purchasable, and the two serial-numbered items in the sample data already aren't, so nothing changes for P2P's data or tests. Sales ships only an existing, eligible serial number from the dispatch location, and serial-numbered shipments stay disabled until the serial state, the shipment and the stock movement can be checked together.
+
 ## P-8. Whoever approves a document isn't the one who created it
 
 **Today.** PUR-3 and MFG-3 only require an approver. One Purchasing user can request goods, approve the request, create and approve the order, receive the goods, record and approve the invoice, and pay it.
@@ -136,7 +143,7 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 - Whether an Admin may approve their own, for the demo.
 - The development users need a second Purchasing user (and a second Production user, if it covers BOMs and plans).
 
-**Proposed by P2M** (19 December). Not before the deadline. Approval stays approver-only, and the docs name it as a known limitation. Turning it on would mean reworking most existing tests, which create and approve as one user.
+**Proposed by P2M** (19 December). Not before the deadline. Approval stays approver-only, and the docs name it as a known limitation. Turning it on would mean reworking most existing tests, which create and approve as one user. P2P agreed (19 December).
 
 ## P-9. Postings can't be dated into a closed period
 
@@ -159,7 +166,7 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **To decide.** The tolerance, and whether price-difference approval is needed at all.
 
-**P2P decides.** P2M's view (19 December): tolerance only, with P2P choosing the figure, and no separate approval for larger differences. Those can still be cancelled and recorded again at the order price.
+**Decided by P2P** (19 December). Tolerance only, no separate approval. PUR-12: "An invoice line passes the price check when its net amount differs from quantity × order price by no more than the lower of 1.00 TRY and 0.5% of that amount." A larger difference doesn't pass: the invoice is disputed, and the supplier corrects it with a corrected invoice or a credit note. We don't record it again at the order price, because the recorded invoice must match the supplier's document.
 
 ## P-11. Purchase to Pay gaps found in the review of PR #63
 
@@ -171,4 +178,4 @@ These were posted to PR #63. Each needs a rule so the fix has something to follo
 - **PUR-9 and PUR-19:** "A supplier invoice isn't dated before its order, and a supplier credit note isn't dated before its invoice." Sales has the same in SAL-9.
 - **PUR-9:** "Each supplier's credit note numbers are unique", as its invoice numbers are. Today they are unique per invoice only.
 
-**Built in #63** (188a50b, 19 December): the first three, with a regression test each. The match counts credited returns on the receipt line too, a payment is assigned to invoices in full (`payment_not_allocated`), and a requisition goes back to APPROVED when a line comes off its last live order. The two dating rules and the credit note numbers come in P2P's follow-up pull request.
+**Built in #63** (188a50b, 19 December): the first three, with a regression test each. The match counts credited returns on the receipt line too, a payment is assigned to invoices in full (`payment_not_allocated`), and a requisition goes back to APPROVED when a line comes off its last live order. The two dating rules and the credit note numbers are in P2P's follow-up, #95.
