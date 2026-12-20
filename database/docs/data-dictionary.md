@@ -12,6 +12,10 @@ Master data shared by every business cycle.
 
 ```mermaid
 erDiagram
+    closed_period {
+        integer closed_period_id PK
+        integer closed_by FK
+    }
     customer {
         integer customer_id PK
     }
@@ -40,6 +44,21 @@ erDiagram
     item_category ||--o{ item : ""
     unit_of_measure ||--o{ item : ""
 ```
+
+### `core.closed_period`
+
+Each time an Admin closed a period. The latest `closed_through` is in force: nothing is posted on or before it (CORE-7).
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `closed_period_id` | `integer` | Yes | PK | Generated identifier |
+| `closed_through` | `date` | Yes |  | The last closed day |
+| `closed_by` | `integer` | Yes | FK → `core.employee` | Admin who closed it |
+| `closed_at` | `timestamp with time zone` | Yes |  | When it was closed |
+
+Rules:
+
+- `closed_period_closed_through_key`: `UNIQUE (closed_through)`
 
 ### `core.customer`
 
