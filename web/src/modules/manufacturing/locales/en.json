@@ -202,6 +202,7 @@
       "standing": "Received so far {{received}} of {{planned}}.",
       "saved": "Saved as receipt #{{id}}.",
       "report": "The same rows in the production receipts report:",
+      "openReport": "Open the report",
       "serialNumbers": "Serial numbers",
       "serialHint": "One for each unit, separated by commas or spaces. {{count}} typed.",
       "serialCount": "{{count}} serial numbers for {{quantity}} units: type one for each unit.",
@@ -233,5 +234,64 @@
     "activate": "Bring back into use",
     "activateTitle": "Bring {{code}} back into use?",
     "activateMessage": "New operations can use it again."
+  },
+  "reports": {
+    "title": "Reports",
+    "description": "Production reports. Each runs the same SQL file as psql does, in database/reports/p2m.",
+    "allItems": "All items",
+    "lateOrders": {
+      "title": "Late production orders",
+      "description": "Overdue orders, still open past their planned finish, and orders that finished after it. Most days late first.",
+      "kind": "Kind",
+      "allKinds": "Both kinds",
+      "kinds": {
+        "OVERDUE": "Overdue",
+        "FINISHED_LATE": "Finished late"
+      },
+      "daysLate": "Days late",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "plannedFinish": "Planned finish",
+      "actualFinish": "Finished",
+      "open": "Not yet",
+      "responsible": "Responsible",
+      "everyone": "Everyone",
+      "finishFrom": "Planned finish from",
+      "finishTo": "Planned finish to",
+      "empty": "No late production orders."
+    },
+    "weeklyProduction": {
+      "title": "Weekly production",
+      "description": "For one week, per item: what production orders planned to finish, next to what was received from production.",
+      "week": "Week",
+      "weekHint": "Any day opens the week it's in, Monday to Sunday.",
+      "previous": "Previous week",
+      "next": "Next week",
+      "range": "{{from}} – {{to}}",
+      "ordersDue": "Orders due",
+      "planned": "Planned",
+      "receipts": "Receipts",
+      "receiptsOf": "Receipts of {{item}} that week",
+      "received": "Received",
+      "difference": "Difference",
+      "empty": "Nothing was planned to finish or received this week."
+    },
+    "productionReceipts": {
+      "title": "Production receipts",
+      "description": "Finished goods received from production, the latest day first, with each receipt's ID as psql shows it.",
+      "id": "Receipt ID",
+      "receivedOn": "Received on",
+      "quantity": "Quantity",
+      "soFar": "Order received so far",
+      "location": "Location",
+      "allLocations": "All locations",
+      "inspectedBy": "Inspected by",
+      "notes": "Notes",
+      "from": "From",
+      "to": "To",
+      "onlyOrder": "Only order {{order}}",
+      "allOrders": "Show every order",
+      "empty": "Nothing has been received from production yet."
+    }
   }
 }
