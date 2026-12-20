@@ -1,39 +1,73 @@
-# Who is asked to review. GitHub never asks the author. The last line that matches a file wins.
-# With "Require review from Code Owners" on, a pull request needs an approval from an owner of every file it changes.
+# Who GitHub asks to review a pull request. It never asks the author. The last line that matches a file wins.
+# This file only picks the reviewers. Nothing enforces their approval: main and the cycle branches have no branch
+# protection. The team rule still holds: one teammate approves and CI is green before anything merges.
+# A pull request uses this file as it is on the branch it goes into, so cycle branches pick up changes when they
+# merge main.
 
-# Shared files that aren't build or code settings: the whole team.
+# Anything not listed below, such as README.md and LICENSE: the whole team.
 *                                           @ceksioglu @gmgunel @ziyad-21
 
-# The foundation and everything shared: ceksioglu. Module owners don't change these (docs/backend-guide.md,
-# section 0); the few shared files a module pull request may touch (a new migration and its install.sql line,
-# the data dictionary, its line in tests/complete-modules.txt) need ceksioglu's approval too.
-/src/                                       @ceksioglu
-/tests/                                     @ceksioglu
-/database/                                  @ceksioglu
-/docs/                                      @ceksioglu
-/scripts/                                   @ceksioglu
-/.github/                                   @ceksioglu
-/Directory.Build.props                      @ceksioglu
-/Directory.Packages.props                   @ceksioglu
-/ERP-Grad.slnx                              @ceksioglu
-/global.json                                @ceksioglu
-/dotnet-tools.json                          @ceksioglu
-/.editorconfig                              @ceksioglu
-/docker-compose.yml                         @ceksioglu
+# The foundation and everything shared: ceksioglu, with gmgunel as the second reviewer. Module owners don't change
+# these (docs/backend-guide.md, section 0). The few shared files a module pull request may touch (a new migration
+# and its install.sql line, the data dictionary, its line in tests/complete-modules.txt) need ceksioglu's approval.
+/src/                                       @ceksioglu @gmgunel
+/tests/                                     @ceksioglu @gmgunel
+/database/                                  @ceksioglu @gmgunel
+/docs/                                      @ceksioglu @gmgunel
+/scripts/                                   @ceksioglu @gmgunel
+/.github/                                   @ceksioglu @gmgunel
+/Directory.Build.props                      @ceksioglu @gmgunel
+/Directory.Packages.props                   @ceksioglu @gmgunel
+/ERP-Grad.slnx                              @ceksioglu @gmgunel
+/global.json                                @ceksioglu @gmgunel
+/dotnet-tools.json                          @ceksioglu @gmgunel
+/.editorconfig                              @ceksioglu @gmgunel
+/.gitignore                                 @ceksioglu @gmgunel
+/docker-compose.yml                         @ceksioglu @gmgunel
 
-# Each module: its owner first. The other names review the owner's own pull requests.
+# Contracts between modules (docs/backend-guide.md, section 7): ceksioglu, and the owners who build or call each one.
+# Core: HR calls IEmployees and IAdminAccounts. Inventory: every cycle posts stock. Fakes: the stand-ins for all of
+# them. Sales: gmgunel builds ISalesPlanning, P2M calls it. Purchasing: ziyad-21 builds IRequisitionService, P2M calls
+# it. Manufacturing: Sales calls IItemUnits, HR calls IProductionOrderQueries.
+/src/Erp.Shared/Contracts/Core/             @ceksioglu @gmgunel
+/src/Erp.Shared/Contracts/Inventory/        @ceksioglu @gmgunel @ziyad-21
+/src/Erp.Shared/Contracts/Fakes/            @ceksioglu @gmgunel @ziyad-21
+/src/Erp.Shared/Contracts/Sales/            @ceksioglu @gmgunel
+/src/Erp.Shared/Contracts/Purchasing/       @ceksioglu @ziyad-21
+/src/Erp.Shared/Contracts/Manufacturing/    @ceksioglu @gmgunel
+
+# The rules every cycle follows: the whole team.
+/database/docs/backend-rules.md             @ceksioglu @gmgunel @ziyad-21
+/database/docs/rule-proposals.md            @ceksioglu @gmgunel @ziyad-21
+
+# Each module: its owner first. The other names review the owner's own pull requests. A cycle's files outside its
+# module folder count as its own: its reports, its models and data dictionary, and the scripts that draw them.
 /src/Erp.Sales/                             @gmgunel @ceksioglu
-/src/Erp.HR/                                @gmgunel @ceksioglu
-/src/Erp.Purchasing/                        @ziyad-21 @ceksioglu
-/src/Erp.Manufacturing/                     @ceksioglu @gmgunel @ziyad-21
 /tests/Erp.IntegrationTests/Sales/          @gmgunel @ceksioglu
-/tests/Erp.IntegrationTests/HR/             @gmgunel @ceksioglu
-/tests/Erp.IntegrationTests/Purchasing/     @ziyad-21 @ceksioglu
-/tests/Erp.IntegrationTests/Manufacturing/  @ceksioglu @gmgunel @ziyad-21
+/database/reports/o2c/                      @gmgunel @ceksioglu
+/database/docs/o2c-*                        @gmgunel @ceksioglu
 
-# The React app (web/): the shell, the shared parts and the settings are ceksioglu's; each module folder is its
-# owner's first (docs/frontend-guide.md, section 4).
-/web/                                       @ceksioglu
+/src/Erp.HR/                                @gmgunel @ceksioglu
+/tests/Erp.IntegrationTests/HR/             @gmgunel @ceksioglu
+/database/reports/h2r/                      @gmgunel @ceksioglu
+/database/docs/h2r-*                        @gmgunel @ceksioglu
+
+/src/Erp.Purchasing/                        @ziyad-21 @ceksioglu
+/tests/Erp.IntegrationTests/Purchasing/     @ziyad-21 @ceksioglu
+/database/reports/p2p/                      @ziyad-21 @ceksioglu
+/database/docs/p2p-*                        @ziyad-21 @ceksioglu
+/database/docs/tools/gen_p2p_*              @ziyad-21 @ceksioglu
+
+/src/Erp.Manufacturing/                     @ceksioglu @gmgunel @ziyad-21
+/tests/Erp.IntegrationTests/Manufacturing/  @ceksioglu @gmgunel @ziyad-21
+/tests/Erp.UnitTests/Manufacturing/         @ceksioglu @gmgunel @ziyad-21
+/database/reports/p2m/                      @ceksioglu @gmgunel @ziyad-21
+/database/docs/p2m-*                        @ceksioglu @gmgunel @ziyad-21
+/database/docs/tools/gen_p2m_*              @ceksioglu @gmgunel @ziyad-21
+
+# The React app (web/): the shell, the shared parts and the settings are ceksioglu's, with gmgunel as the second
+# reviewer; each module folder is its owner's first (docs/frontend-guide.md, section 4).
+/web/                                       @ceksioglu @gmgunel
 /web/src/modules/sales/                     @gmgunel @ceksioglu
 /web/src/modules/hr/                        @gmgunel @ceksioglu
 /web/src/modules/purchasing/                @ziyad-21 @ceksioglu
