@@ -12,7 +12,7 @@ Each proposal says what goes wrong today, the rule we propose, what the team has
 | P-2 | Extra scrap can be issued, with a reason | MFG-15, MFG-18 | P2M | Decided |
 | P-3 | Routings get effective dates, like BOMs | MFG-3, MFG-9 | P2M | Decided |
 | P-4 | Planning counts stock once in total, not once per plan | Calculations, MFG-23 | P2M | Decided |
-| P-5 | Posted receipts and shipments can be reversed while nothing depends on them | Rule 4, PUR-4, MFG-20, SAL-14 | Each cycle, Inventory | Agreed |
+| P-5 | Posted receipts and shipments can be reversed while nothing depends on them | Rule 4, PUR-4, MFG-20, SAL-14 | Each cycle, Inventory | Agreed: after the deadline |
 | P-6 | Cancelling a sales order decides what happens to its production | SAL-2, MFG-7, MFG-8 | O2C, P2M | Agreed |
 | P-7 | Serial-numbered items are covered from start to end | MFG-1, MFG-19, SAL-16 | Core, P2P, O2C, P2M | Agreed: narrow |
 | P-8 | Whoever approves a document isn't the one who created it | PUR-3, MFG-3 | P2P, P2M | Not now |
@@ -98,6 +98,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 - **Goods receipt line (P2P):** nothing depends on it when it isn't billed, it isn't returned, and its accepted quantity is still in stock, so the reversing movement can't take stock negative. The reversal lowers the order line's received quantity, and a RECEIVED order goes back to SENT.
 - **Shipment (O2C):** authorized Sales users or Admin post it. The invoice and return checks stay, with no Admin override. The original shipment stays as it is, with one linked reversing stock movement. Partial and serial-numbered reversals aren't part of the first delivery.
+
+**After the deadline** (20 December). Nobody builds P-5 before 27 December. It needs reversal support in Inventory and a reversal in each cycle, and that doesn't fit the last week. Until then, the corrections that exist today stay: a purchase return for a goods receipt, and reversing a shipment's movement before it's invoiced (SAL-17). A production receipt has no correction until then.
 
 ## P-6. Cancelling a sales order decides what happens to its production
 
