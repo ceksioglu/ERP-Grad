@@ -65,6 +65,12 @@ internal sealed class OrderHandlers(
         {
             throw new ErpException(ManufacturingErrors.InvalidOrderDates);
         }
+        // MFG-12: the order follows its plan, inside the plan's period.
+        if (start < plan.PeriodStart || finish > plan.PeriodEnd)
+        {
+            throw new ErpException(ManufacturingErrors.OrderOutsidePlanPeriod,
+                Quantities.Day(start), Quantities.Day(finish), plan.PlanNo, Quantities.Day(plan.PeriodStart), Quantities.Day(plan.PeriodEnd));
+        }
         var responsible = request.ResponsibleEmployeeId ?? user.EmployeeId;
         if (request.ResponsibleEmployeeId is { } named && !await employees.IsActiveAsync(named, cancellationToken))
         {
@@ -82,6 +88,25 @@ internal sealed class OrderHandlers(
                 .AsNoTracking()
                 .ToListAsync(cancellationToken)).SingleOrDefault()
             ?? throw new ErpException(ManufacturingErrors.NoBomInEffect, item.ItemCode, Quantities.Day(start));
+        // MFG-12: and with the BOM its plan line was planned with, the one in effect on the line's start, because that's
+        // the material the plan bought. If no approved BOM is in effect on that day any more, there's nothing to keep to.
+        if (start != line.PlannedStartDate)
+        {
+            var planned = (await db.Boms
+                    .FromSql($"""
+                        SELECT * FROM engineering.bom
+                        WHERE item_id = {item.ItemId} AND status = 'APPROVED' AND effective_from <= {line.PlannedStartDate}
+                          AND (effective_to IS NULL OR effective_to >= {line.PlannedStartDate})
+                        FOR SHARE
+                        """)
+                    .AsNoTracking()
+                    .ToListAsync(cancellationToken)).SingleOrDefault();
+            if (planned is not null && planned.BomId != bom.BomId)
+            {
+                throw new ErpException(ManufacturingErrors.OrderBomDiffersFromPlan,
+                    item.ItemCode, bom.Revision, Quantities.Day(start), planned.Revision, Quantities.Day(line.PlannedStartDate));
+            }
+        }
         var routing = (await db.Routings
                 .FromSql($"SELECT * FROM engineering.routing WHERE item_id = {item.ItemId} AND status = 'APPROVED' ORDER BY routing_id FOR SHARE")
                 .AsNoTracking()
@@ -176,6 +201,13 @@ internal sealed class OrderHandlers(
         if (finishedOn < order.ActualStartDate)
         {
             throw new ErpException(ManufacturingErrors.FinishBeforeStart);
+        }
+        // Goods were made by the day they were received, so the order can't have finished before its last receipt.
+        var lastReceipt = await db.ProductionReceipts.Where(receipt => receipt.ProductionOrderId == order.ProductionOrderId)
+            .MaxAsync(receipt => (DateOnly?)receipt.StockMovement.MovedOn, cancellationToken);
+        if (finishedOn < lastReceipt)
+        {
+            throw new ErpException(ManufacturingErrors.FinishBeforeReceipt, order.OrderNo, Quantities.Day(lastReceipt.Value));
         }
         order.Status = OrderStatus.Completed;
         order.ActualFinishDate = finishedOn; // completing needs a finish date

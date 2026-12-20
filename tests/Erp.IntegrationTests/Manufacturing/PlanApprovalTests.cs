@@ -3,17 +3,16 @@ using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Inventory.Features.Stock;
 using Erp.Manufacturing.Features.Plans;
-using Erp.Shared.Contracts.Fakes;
 using Erp.Shared.Contracts.Purchasing;
 using Erp.Shared.Users;
-using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Erp.IntegrationTests.Manufacturing;
 
 /// <summary>
 /// Approving a plan: requirements through every BOM level, sub-assembly lines, the stock snapshot and the purchase
-/// requisition for shortages (MFG-5, MFG-23); the draft's preview; closing. IRequisitionService is still the stand-in on
-/// this branch, so these tests check what P2M asks Purchasing for.
+/// requisition for shortages (MFG-5, MFG-23); the draft's preview; closing. They check the requisitions Purchasing saves
+/// for the plan.
 /// </summary>
 public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 {
@@ -28,10 +27,10 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     /// A table made of 4 legs (3% scrap) and half a pack of screws; legs are made, 3 days each, of 0.06 m3 of wood (8%
     /// scrap). Every BOM and routing is approved from January 2027. In stock: 15 legs, 0.5 m3 of wood, 1 pack of screws.
     /// </summary>
-    private async Task<(ItemDetails Table, ItemDetails Legs, ItemDetails Wood, ItemDetails Screws)> FactoryAsync()
+    private async Task<(ItemDetails Table, ItemDetails Legs, ItemDetails Wood, ItemDetails Screws)> FactoryAsync(bool legsCanBeBought = false)
     {
         var table = await admin.NewItemAsync(consumable: false);
-        var legs = await admin.NewItemAsync(leadTimeDays: 3);
+        var legs = await admin.NewItemAsync(leadTimeDays: 3, purchasable: legsCanBeBought);
         var wood = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
         var screws = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "PACK");
         await ApprovedBomAsync(table.ItemId, (legs.ItemId, 4m, 3m), (screws.ItemId, 0.5m, 0m));
@@ -89,11 +88,11 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 
         await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
 
-        var call = Assert.Single(RequisitionCalls(plan.PlanId));
+        var call = Assert.Single(await RequisitionsAsync(plan.PlanId));
         Assert.Equal(
             new Dictionary<int, decimal> { [wood.ItemId] = 1.25m, [screws.ItemId] = 4m },
-            ((IReadOnlyList<ShortageLine>)call.Arguments[1]!).ToDictionary(line => line.ItemId, line => line.Quantity));
-        Assert.Equal(new DateOnly(2027, 2, 6), call.Arguments[2]); // when the wood is first needed
+            call.Lines.ToDictionary(line => line.ItemId, line => line.Quantity));
+        Assert.Equal(new DateOnly(2027, 2, 6), call.RequiredBy); // when the wood is first needed
         await api.AssertConsistentAsync();
     }
 
@@ -108,7 +107,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         var approved = await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
 
         Assert.Single(approved.Lines); // 15 legs in stock: none to make
-        Assert.Empty(RequisitionCalls(plan.PlanId));
+        Assert.Empty(await RequisitionsAsync(plan.PlanId));
         await api.AssertConsistentAsync();
     }
 
@@ -154,7 +153,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 
         var preview = await RequirementsAsync(plan.PlanId);
         var approved = await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
-        var call = Assert.Single(RequisitionCalls(plan.PlanId));
+        var call = Assert.Single(await RequisitionsAsync(plan.PlanId));
 
         // 45.32 less 15 is 30.32 short on 1 February: 31 legs, finished the day before, not before 2 January.
         Assert.Equal([(legs.ItemId, 31m, new DateOnly(2027, 1, 28), new DateOnly(2027, 1, 31))],
@@ -164,8 +163,8 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         // Wood: 31 x 0.06 x 1.08 = 2.0088 for the legs on 28 January, 0.5 in stock. Screws: 5.5 packs, 1 in stock, short from 1 February.
         Assert.Equal(
             new Dictionary<int, decimal> { [wood.ItemId] = 1.509m, [screws.ItemId] = 5m },
-            ((IReadOnlyList<ShortageLine>)call.Arguments[1]!).ToDictionary(shortage => shortage.ItemId, shortage => shortage.Quantity));
-        Assert.Equal(new DateOnly(2027, 1, 28), call.Arguments[2]);
+            call.Lines.ToDictionary(shortage => shortage.ItemId, shortage => shortage.Quantity));
+        Assert.Equal(new DateOnly(2027, 1, 28), call.RequiredBy);
         await api.AssertConsistentAsync();
     }
 
@@ -191,7 +190,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
 
         Assert.Equal(
             new Dictionary<int, decimal> { [seat.ItemId] = 5m },
-            ((IReadOnlyList<ShortageLine>)Assert.Single(RequisitionCalls(plan.PlanId)).Arguments[1]!).ToDictionary(line => line.ItemId, line => line.Quantity));
+            Assert.Single(await RequisitionsAsync(plan.PlanId)).Lines.ToDictionary(line => line.ItemId, line => line.Quantity));
         Assert.Equal((5m, 0m, 8m, 5m, new DateOnly(2027, 2, 1)), Components(saved)[seat.ItemId]);
         await api.AssertConsistentAsync();
     }
@@ -260,7 +259,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Single(bought.Lines);
         Assert.Equal(
             new Dictionary<int, decimal> { [seat.ItemId] = 5m },
-            ((IReadOnlyList<ShortageLine>)Assert.Single(RequisitionCalls(chairs.PlanId)).Arguments[1]!).ToDictionary(line => line.ItemId, line => line.Quantity));
+            Assert.Single(await RequisitionsAsync(chairs.PlanId)).Lines.ToDictionary(line => line.ItemId, line => line.Quantity));
         await unmade.AssertProblemAsync(HttpStatusCode.Conflict, "no_approved_routing");
         await api.AssertConsistentAsync();
     }
@@ -286,10 +285,10 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         var made = await (await ApproveAsync(march.PlanId)).ReadAsync<PlanDetails>();
 
         Assert.Single(bought.Lines);
-        Assert.Equal([seat.ItemId], ((IReadOnlyList<ShortageLine>)Assert.Single(RequisitionCalls(february.PlanId)).Arguments[1]!).Select(line => line.ItemId));
+        Assert.Equal([seat.ItemId], Assert.Single(await RequisitionsAsync(february.PlanId)).Lines.Select(line => line.ItemId));
         Assert.Equal((seat.ItemId, 5m, new DateOnly(2027, 3, 15), new DateOnly(2027, 3, 19)),
             made.Lines[1] is var line ? (line.ItemId, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate) : default);
-        Assert.Empty(RequisitionCalls(march.PlanId));
+        Assert.Empty(await RequisitionsAsync(march.PlanId));
         await api.AssertConsistentAsync();
     }
 
@@ -323,15 +322,15 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
             Assert.Equal((7m, 2m, 0m, 5m, new DateOnly(2027, 1, 2)), Components(previewed)[seat.ItemId]);
             Assert.Equal(2, (await approve.ReadAsync<PlanDetails>()).Lines.Count);
             Assert.Equal(Components(previewed), Components(await RequirementsAsync(plan.PlanId)));
-            var call = Assert.Single(RequisitionCalls(plan.PlanId));
-            Assert.Equal([(seat.ItemId, 5m)], ((IReadOnlyList<ShortageLine>)call.Arguments[1]!).Select(line => (line.ItemId, line.Quantity)));
-            Assert.Equal(new DateOnly(2027, 2, 1), call.Arguments[2]);
+            var call = Assert.Single(await RequisitionsAsync(plan.PlanId));
+            Assert.Equal([(seat.ItemId, 5m)], call.Lines.Select(line => (line.ItemId, line.Quantity)));
+            Assert.Equal(new DateOnly(2027, 2, 1), call.RequiredBy);
         }
         else
         {
             await preview.AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
             await approve.AssertProblemAsync(HttpStatusCode.Conflict, "no_bom_in_effect");
-            Assert.Empty(RequisitionCalls(plan.PlanId));
+            Assert.Empty(await RequisitionsAsync(plan.PlanId));
         }
         await api.AssertConsistentAsync();
     }
@@ -356,7 +355,26 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal([(seat.ItemId, 5m, new DateOnly(2027, 1, 27), new DateOnly(2027, 1, 31))],
             preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity, line.PlannedStartDate, line.PlannedFinishDate)));
         Assert.Equal([(chair.ItemId, 5m), (seat.ItemId, 5m)], approved.Lines.Select(line => (line.ItemId, line.PlannedQuantity)));
-        Assert.Empty(RequisitionCalls(plan.PlanId));
+        Assert.Empty(await RequisitionsAsync(plan.PlanId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-5")]
+    public async Task A_sub_assembly_too_late_to_make_in_the_period_is_bought_if_it_can_be()
+    {
+        var (table, legs, _, screws) = await FactoryAsync(legsCanBeBought: true);
+        var plan = await production.NewPlanAsync(); // from 1 January
+        await (await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 10, start: new DateOnly(2027, 1, 2), finish: new DateOnly(2027, 1, 9)))
+            .ReadAsync<PlanDetails>();
+
+        var approved = await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>(); // making the legs would start on 29 December
+
+        // Legs: 41.2 needed, 15 in stock: buy 27, and no wood for them. Screws: buy 4, as when the legs are made.
+        Assert.Equal(
+            new Dictionary<int, decimal> { [legs.ItemId] = 27m, [screws.ItemId] = 4m },
+            Assert.Single(await RequisitionsAsync(plan.PlanId)).Lines.ToDictionary(line => line.ItemId, line => line.Quantity));
+        Assert.Equal([table.ItemId], approved.Lines.Select(line => line.ItemId));
         await api.AssertConsistentAsync();
     }
 
@@ -374,7 +392,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         await approveEmpty.AssertProblemAsync(HttpStatusCode.Conflict, "plan_has_no_lines");
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
         await responses.Single(response => response.StatusCode != HttpStatusCode.OK).AssertProblemAsync(HttpStatusCode.Conflict, "plan_not_draft");
-        Assert.Single(RequisitionCalls(plan.PlanId));
+        Assert.Single(await RequisitionsAsync(plan.PlanId));
         Assert.Equal(2, (await production.GetPlanAsync(plan.PlanId)).Lines.Count); // legs added once
         await api.AssertConsistentAsync();
     }
@@ -448,10 +466,33 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     private async Task CountAsync(int itemId, decimal quantity) =>
         await (await production.PostWithKeyAsync("/api/stock/adjustments", new StockCountRequest(1, itemId, quantity, null, "Opening stock"))).ReadAsync<object>();
 
-    private IReadOnlyList<ContractCall> RequisitionCalls(int planId) =>
-        [.. api.Services.GetRequiredService<ContractCallLog>()
-            .CallsTo<IRequisitionService>(nameof(IRequisitionService.CreateForShortagesAsync))
-            .Where(call => call.Arguments[0] is int plan && plan == planId)];
+    private sealed record PlanRequisition(IReadOnlyList<ShortageLine> Lines, DateOnly RequiredBy);
+
+    /// <summary>The purchase requisitions Purchasing actually saved for the plan, with their lines.</summary>
+    private async Task<IReadOnlyList<PlanRequisition>> RequisitionsAsync(int planId)
+    {
+        await using var connection = new NpgsqlConnection(api.ConnectionString);
+        await connection.OpenAsync(Cancel);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT r.requisition_id, r.required_by, l.item_id, l.quantity
+            FROM purchasing.purchase_requisition r
+            JOIN purchasing.purchase_requisition_line l ON l.requisition_id = r.requisition_id
+            WHERE r.production_plan_id = $1
+            ORDER BY r.requisition_id, l.line_no
+            """, connection);
+        command.Parameters.AddWithValue(planId);
+        var rows = new List<(int Id, DateOnly RequiredBy, ShortageLine Line)>();
+        await using (var reader = await command.ExecuteReaderAsync(Cancel))
+        {
+            while (await reader.ReadAsync(Cancel))
+            {
+                rows.Add((reader.GetInt32(0), reader.GetFieldValue<DateOnly>(1), new ShortageLine(reader.GetInt32(2), reader.GetDecimal(3))));
+            }
+        }
+        return [.. rows.GroupBy(row => (row.Id, row.RequiredBy))
+            .Select(group => new PlanRequisition([.. group.Select(row => row.Line)], group.Key.RequiredBy))];
+    }
 
     private Task<int> EmployeeIdAsync() =>
         api.QueryAsync<int>("SELECT employee_id FROM core.employee WHERE employee_no = $1", Erp.Core.Accounts.DevelopmentUsers.For(ErpRoles.Production).EmployeeNo);

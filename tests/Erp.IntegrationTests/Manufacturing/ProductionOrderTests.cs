@@ -132,9 +132,10 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
     [Trait("Rule", "MFG-9")]
     public async Task Production_order_without_an_approved_routing_or_before_its_BOM()
     {
-        var (table, _, _, lineId) = await ApprovedPlanAsync();
+        var factory = await api.ApprovedPlanAsync(admin, production, bomFrom: new DateOnly(2027, 1, 20));
+        var (table, lineId) = (factory.Table, factory.LineId);
 
-        var beforeBom = await CreateAsync(lineId, 1, start: new DateOnly(2026, 12, 20)); // the BOM is in effect from January
+        var beforeBom = await CreateAsync(lineId, 1, start: new DateOnly(2027, 1, 10)); // in the plan's period, before the BOM
         var routing = await api.QueryAsync<int>("SELECT routing_id FROM engineering.routing WHERE item_id = $1 AND status = 'APPROVED'", table.ItemId);
         await (await production.MakeRoutingObsoleteAsync(routing)).ReadAsync<object>();
         var noRouting = await CreateAsync(lineId, 1);
@@ -156,6 +157,38 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
 
         await retire.AssertProblemAsync(HttpStatusCode.Conflict, "bom_in_use");
         await replace.AssertProblemAsync(HttpStatusCode.Conflict, "bom_in_use");
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-12")]
+    public async Task An_order_stays_inside_its_plans_period()
+    {
+        var (_, _, _, lineId) = await ApprovedPlanAsync(); // the plan runs from January to March 2027
+
+        var before = await CreateAsync(lineId, 1, start: new DateOnly(2026, 12, 28));
+        var after = await CreateAsync(lineId, 1, start: new DateOnly(2027, 3, 28)); // would finish on 2 April
+        var inside = await CreateAsync(lineId, 1, start: new DateOnly(2027, 3, 26)); // finishes on 31 March
+
+        await before.AssertProblemAsync(HttpStatusCode.Conflict, "order_outside_plan_period");
+        await after.AssertProblemAsync(HttpStatusCode.Conflict, "order_outside_plan_period");
+        Assert.Equal(HttpStatusCode.Created, inside.StatusCode);
+        Assert.Equal(1m, await AssignedAsync(lineId));
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-12")]
+    public async Task An_order_uses_the_BOM_its_plan_line_was_planned_with()
+    {
+        var (_, bomId, _, lineId) = await ApprovedPlanAsync(); // revision A from January; the plan line starts on 1 February
+        var next = await (await production.NewRevisionAsync(bomId, new DateOnly(2027, 3, 1))).ReadAsync<BomDetails>();
+        await (await production.ApproveAsync(next.BomId)).ReadAsync<BomDetails>(); // A now ends on 28 February
+
+        var onNext = await CreateAsync(lineId, 1, start: new DateOnly(2027, 3, 5));
+        var onPlanned = await CreateAsync(lineId, 1, start: new DateOnly(2027, 2, 20));
+
+        await onNext.AssertProblemAsync(HttpStatusCode.Conflict, "order_bom_differs_from_plan");
+        Assert.Equal(bomId, (await onPlanned.ReadAsync<ProductionOrderDetails>()).BomId);
+        Assert.Equal(1m, await AssignedAsync(lineId));
     }
 
     // MFG-13: statuses change in a fixed order; starting needs a start date and completing a finish date.

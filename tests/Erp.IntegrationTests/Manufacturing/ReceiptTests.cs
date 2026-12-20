@@ -50,6 +50,7 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
 
     [Fact]
     [Trait("Rule", "MFG-13")]
+    [Trait("Rule", "MFG-16")]
     public async Task Goods_go_into_stock_and_the_order_completes_short_with_late_receipts_still_allowed()
     {
         var (factory, order) = await OrderAsync();
@@ -57,13 +58,30 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         var response = await ReceiveAsync(order, 2, new DateOnly(2026, 12, 5));
         var received = await response.ReadAsync<ReceiptPosted>();
         var completed = await (await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 6))).ReadAsync<ProductionOrderDetails>();
-        var late = await (await ReceiveAsync(order, 1, new DateOnly(2026, 12, 7))).ReadAsync<ReceiptPosted>();
+        var late = await (await ReceiveAsync(order, 1, new DateOnly(2026, 12, 6))).ReadAsync<ReceiptPosted>(); // recorded late, made by the finish
+        var afterFinish = await ReceiveAsync(order, 1, new DateOnly(2026, 12, 7));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal((2m, 4m), (received.ReceivedQuantity, received.PlannedQuantity));
         Assert.Equal(("COMPLETED", "Completed", (DateOnly?)new DateOnly(2026, 12, 6)), (completed.Status, completed.StatusLabel, completed.ActualFinishDate));
         Assert.Equal(3m, late.ReceivedQuantity);
+        await afterFinish.AssertProblemAsync(HttpStatusCode.Conflict, "receipt_after_finish");
         Assert.Equal(3m, await api.StockAsync(Main, factory.Table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-13")]
+    public async Task An_order_does_not_finish_before_goods_came_from_it()
+    {
+        var (_, order) = await OrderAsync();
+        await (await ReceiveAsync(order, 2, new DateOnly(2026, 12, 5))).ReadAsync<ReceiptPosted>();
+
+        var tooEarly = await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 4));
+        var sameDay = await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 5));
+
+        await tooEarly.AssertProblemAsync(HttpStatusCode.Conflict, "finish_before_receipt");
+        Assert.Equal((DateOnly?)new DateOnly(2026, 12, 5), (await sameDay.ReadAsync<ProductionOrderDetails>()).ActualFinishDate);
         await api.AssertConsistentAsync();
     }
 
@@ -254,12 +272,28 @@ public sealed class ReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         var screws = await (await ReturnAsync(order, factory.Screws.ItemId, 1)).ReadAsync<MaterialPosted>();
         var wood = await (await ReturnAsync(order, factory.Wood.ItemId, 0.22m)).ReadAsync<MaterialPosted>();
         var tooMuch = await ReturnAsync(order, factory.Wood.ItemId, 0.001m);
-        var late = await ReceiveAsync(order, 1);
+        var late = await ReceiveAsync(order, 1, new DateOnly(2026, 12, 6)); // dated by the finish; the returns today count against it
 
         Assert.Equal((1m, 0.22m), (screws.IssuedQuantity, wood.IssuedQuantity));
         await tooMuch.AssertProblemAsync(HttpStatusCode.Conflict, "return_used_by_receipts");
         await late.AssertProblemAsync(HttpStatusCode.Conflict, "material_not_issued"); // its material went back
         Assert.Equal((9m, 1.78m), (await api.StockAsync(Main, factory.Screws.ItemId), await api.StockAsync(Main, factory.Wood.ItemId)));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-16")]
+    public async Task A_closed_plans_orders_take_no_more_receipts()
+    {
+        var (factory, order) = await OrderAsync();
+        await (await ReceiveAsync(order, 2, new DateOnly(2026, 12, 5))).ReadAsync<ReceiptPosted>();
+        await (await production.OrderActionAsync(order.ProductionOrderId, "complete", new DateOnly(2026, 12, 6))).ReadAsync<ProductionOrderDetails>();
+        await (await production.PostWithKeyAsync($"/api/production-plans/{factory.PlanId}/close", new { })).ReadAsync<object>();
+
+        var afterClose = await ReceiveAsync(order, 1, new DateOnly(2026, 12, 6)); // dated by the finish, but the plan gave back what wasn't made
+
+        await afterClose.AssertProblemAsync(HttpStatusCode.Conflict, "plan_closed");
+        Assert.Equal(2m, await api.StockAsync(Main, factory.Table.ItemId));
         await api.AssertConsistentAsync();
     }
 

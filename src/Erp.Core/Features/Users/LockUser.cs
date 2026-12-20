@@ -25,14 +25,12 @@ internal sealed class LockUserHandler(
         }
         await lastAdmin.EnsureNotLastAdminAsync(command.UserId, cancellationToken);
         var user = await auth.LockAccountAsync(command.UserId, cancellationToken);
-        (await users.SetLockoutEnabledAsync(user, true)).ThrowIfFailed();
-        (await users.SetLockoutEndDateAsync(user, AccountLock.Indefinite)).ThrowIfFailed();
-        (await users.UpdateSecurityStampAsync(user)).ThrowIfFailed();
+        await users.LockUntilUnlockedAsync(user);
         return await queries.GetAsync(user.Id, cancellationToken);
     }
 }
 
-/// <summary>An Admin unlocks an account, whether an Admin locked it or too many wrong passwords did.</summary>
+/// <summary>An Admin unlocks an account, whether an Admin, a rehire (CORE-10) or too many wrong passwords locked it.</summary>
 public sealed record UnlockUser(int UserId) : ICommand<UserDetails>;
 
 internal sealed class UnlockUserHandler(AuthDbContext auth, UserManager<AppUser> users, UserQueries queries)

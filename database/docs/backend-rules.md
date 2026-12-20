@@ -43,6 +43,7 @@ The original code and its test files are in git at commit `0e92969`.
 | CORE-7 | Posting dates (receipts, shipments, payments) can't be in the future. Planned and due dates can. | Missing | Backend | |
 | CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
 | CORE-9 | At least one Admin can always sign in: an account with the Admin role that no Admin has locked, whose employee is active. Locking an account, changing its roles or making its employee inactive can't take the last one away. A lockout after wrong passwords ends by itself, so that account still counts. | Missing | Backend | |
+| CORE-10 | When a former employee is rehired, their old account stays locked until an Admin unlocks it, so nobody gets their earlier roles back without an Admin deciding it. Coming back from leave or suspension doesn't lock it. | Missing | Backend | |
 
 ## Inventory
 
@@ -89,18 +90,18 @@ The original code and its test files are in git at commit `0e92969`.
 | MFG-2 | No item can be a component of itself at any depth. Check when a line is added or changed, and when the BOM's own item changes. Allow one BOM change at a time during the check. | `engineering.assert_bom_acyclic`, for lines only | Backend | BOM lists its own parent; BOM cycle legs -> seat -> legs; BOM cycle three levels deep (table -> legs -> seat -> table) |
 | MFG-3 | An approved BOM has an approver, and approved BOMs for one item can't overlap in time. | Check constraint. Overlap is missing. | Constraint | |
 | MFG-4 | An approved BOM can't be edited. Create a new revision. | Missing | Backend | |
-| MFG-5 | Plan lines stay inside the plan period, including when the period changes. | `planning.guard_plan_line`, `planning.guard_plan_period` | Backend | Plan line outside plan period; Plan period shrunk below its lines |
+| MFG-5 | Plan lines stay inside the plan period, including when the period changes. A sub-assembly that approval would have to start making before the period is bought instead, if it can be. | `planning.guard_plan_line`, `planning.guard_plan_period` | Backend | Plan line outside plan period; Plan period shrunk below its lines |
 | MFG-6 | A plan line for a customer order has the same item as the order line. | Composite foreign key | Constraint | Plan line item differs from sales order line item |
 | MFG-7 | That customer order is confirmed and dated on or before the planned start. | `planning.guard_plan_line` | Backend | Plan line for a draft sales order; Plan line starts before the order date |
-| MFG-8 | The quantity planned for an order line can't exceed the quantity ordered. | `planning.guard_plan_line` | Constraint + backend | Plan line above ordered quantity |
+| MFG-8 | The quantity planned for an order line can't exceed the quantity ordered. Closing a plan gives back to each order line what its plan lines planned but their production orders didn't receive. | `planning.guard_plan_line` | Constraint + backend | Plan line above ordered quantity |
 | MFG-9 | A production order uses an approved routing and a BOM that is approved and in effect on the planned start. Check again if any of these change. | `production.guard_production_order` | Backend | Production order with a draft BOM |
 | MFG-10 | Production orders that aren't cancelled can't exceed the plan line quantity, and the line can't be cut below them. | `production.guard_production_order`, for orders only | Constraint + backend | Production orders above plan line quantity |
 | MFG-11 | Components and operations come from the order's own BOM and routing. | Composite foreign keys | Constraint | Operation from another item routing; Component not in the order BOM; Switch BOM of an order that has components |
-| MFG-12 | Production starts only from an approved plan. | Missing | Backend | |
-| MFG-13 | Status changes follow a fixed order, and completed orders can't be reopened. Starting needs a start date and completing needs a finish date. | Check constraints for dates. The order is missing. | Constraint for dates. Backend for the order. | |
+| MFG-12 | Production starts only from an approved plan. A production order's dates are inside the plan's period, and the BOM in effect on its start is the one in effect on its plan line's start, so it uses the material the plan was planned with. | Missing | Backend | |
+| MFG-13 | Status changes follow a fixed order, and completed orders can't be reopened. Starting needs a start date and completing needs a finish date, which isn't before the order's last receipt. | Check constraints for dates. The order is missing. | Constraint for dates. Backend for the order. | |
 | MFG-14 | Materials are issued only to released or in-progress orders, and not before the order's actual start once it has one. | `production.post_material_issue`. The date check is missing. | Backend | Issue to a planned (not released) order; Issue to a completed order |
 | MFG-15 | Issued material can't exceed the required quantity. The required quantity comes from the BOM and can't be raised by hand. | `production.post_material_issue`. The second part is missing. | Constraint + backend | Issue above required quantity |
-| MFG-16 | Goods are received only from in-progress or completed orders, and not before the actual start. | `production.post_production_receipt` | Backend | Receipt from a not-started order; Receipt before order start |
+| MFG-16 | Goods are received only from in-progress or completed orders, not before the actual start, and from a completed order not after it finished. Once its plan is closed, an order takes no more receipts. | `production.post_production_receipt` | Backend | Receipt from a not-started order; Receipt before order start |
 | MFG-17 | Received goods can't exceed the planned quantity, and the planned quantity can't be cut below what was received. | `production.post_production_receipt`, for receipts only | Constraint + backend | Receipt above planned quantity |
 | MFG-18 | Materials must be issued before finished goods are received. | Missing | Backend | |
 | MFG-19 | There can't be more serial numbers than units received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
