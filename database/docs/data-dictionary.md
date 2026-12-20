@@ -137,6 +137,7 @@ Rules:
 - `item_reorder_level_check`: `CHECK (((reorder_level >= (0)::numeric) AND (reorder_level <> 'NaN'::numeric)))`
 - `item_standard_cost_check`: `CHECK (((standard_cost >= (0)::numeric) AND (standard_cost <> 'NaN'::numeric)))`
 - `sellable_has_price`: `CHECK (((NOT is_sellable) OR (list_price IS NOT NULL)))`
+- `serialized_not_purchasable`: `CHECK ((NOT (is_serialized AND is_purchasable)))`
 - `item_item_code_key`: `UNIQUE (item_code)`
 
 ### `core.item_category`

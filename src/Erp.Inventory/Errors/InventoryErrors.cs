@@ -25,6 +25,10 @@ public static class InventoryErrors
     public static readonly ErpError MovementNotFound = Error("movement_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError ReversalCannotBeReversed = Error("reversal_cannot_be_reversed", StatusCodes.Status409Conflict);
     public static readonly ErpError NotAnAdjustment = Error("not_an_adjustment", StatusCodes.Status409Conflict);
+
+    /// <summary>CORE-11: stock counts and their adjustments leave serial-numbered items alone. Argument: item code.</summary>
+    public static readonly ErpError ItemHasSerialNumbers = Error("item_has_serial_numbers", StatusCodes.Status409Conflict);
+
     public static readonly ErpError TransferNotFound = Error("transfer_not_found", StatusCodes.Status404NotFound);
 
     /// <summary>The error each inventory constraint turns into (backend-rules.md rule 6).</summary>

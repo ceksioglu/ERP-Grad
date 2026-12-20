@@ -44,6 +44,7 @@ The original code and its test files are in git at commit `0e92969`.
 | CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
 | CORE-9 | At least one Admin can always sign in: an account with the Admin role that no Admin has locked, whose employee is active. Locking an account, changing its roles or making its employee inactive can't take the last one away. A lockout after wrong passwords ends by itself, so that account still counts. | Missing | Backend | |
 | CORE-10 | When a former employee is rehired, their old account stays locked until an Admin unlocks it, so nobody gets their earlier roles back without an Admin deciding it. Coming back from leave or suspension doesn't lock it. | Missing | Backend | |
+| CORE-11 | A serial-numbered item is made, not bought: it can't be purchasable, because only a production receipt gives each unit its serial number. Whether an item has serial numbers can't change once it has stock or transactions. Stock counts and their adjustments leave serial-numbered items alone. | Missing | Constraint `serialized_not_purchasable` for not purchasable. Backend for the rest. | |
 
 ## Inventory
 
@@ -104,7 +105,7 @@ The original code and its test files are in git at commit `0e92969`.
 | MFG-16 | Goods are received only from in-progress or completed orders, and not before the actual start. | `production.post_production_receipt` | Backend | Receipt from a not-started order; Receipt before order start |
 | MFG-17 | Received goods can't exceed the planned quantity, and the planned quantity can't be cut below what was received. | `production.post_production_receipt`, for receipts only | Constraint + backend | Receipt above planned quantity |
 | MFG-18 | Materials must be issued before finished goods are received. | Missing | Backend | |
-| MFG-19 | There can't be more serial numbers than units received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
+| MFG-19 | A receipt of a serial-numbered item lists exactly one serial number per unit received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
 | MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | DB function | Posted material issue changed; Posted production receipt deleted |
 | MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements. Set `movement_type = 'PROD_RETURN'` on the material movement too: it defaults to `PROD_ISSUE`. | |
 | MFG-22 | Quantities are positive and can't be `NaN`. | Check constraints | Constraint | NaN planned quantity; NaN issue quantity; NaN receipt quantity |

@@ -19,6 +19,7 @@
   <data name="item_code_taken" xml:space="preserve"><value>Bu kod başka bir malzemeye ait.</value></data>
   <data name="item_needs_role" xml:space="preserve"><value>Bir malzeme satın alınabilir, üretilebilir, sarf edilebilir veya satılabilir olmalıdır.</value></data>
   <data name="sellable_item_needs_price" xml:space="preserve"><value>Satılabilir bir malzemenin liste fiyatı olmalıdır.</value></data>
+  <data name="serialized_item_not_purchasable" xml:space="preserve"><value>Seri numaralı bir malzeme satın alınmaz, üretilir: aynı zamanda satın alınabilir olamaz.</value></data>
   <data name="invalid_list_price" xml:space="preserve"><value>Liste fiyatı sıfır veya daha büyük bir sayı olmalıdır.</value></data>
   <data name="invalid_standard_cost" xml:space="preserve"><value>Standart maliyet sıfır veya daha büyük bir sayı olmalıdır.</value></data>
   <data name="invalid_reorder_level" xml:space="preserve"><value>Yeniden sipariş seviyesi sıfır veya daha büyük bir sayı olmalıdır.</value></data>
@@ -46,5 +47,6 @@
   <data name="department_has_staff" xml:space="preserve"><value>{0} departmanında hâlâ çalışan var ({1}). Kapatmadan önce onları başka bir departmana geçirin veya ayrılışlarını kaydedin.</value></data>
   <data name="item_not_found" xml:space="preserve"><value>{0} numaralı malzeme yok.</value></data>
   <data name="item_unit_in_use" xml:space="preserve"><value>{0} malzemesinin birimi değiştirilemez: {1} biriminde stoku, siparişi veya başka kayıtları var.</value></data>
+  <data name="item_serialized_in_use" xml:space="preserve"><value>{0} malzemesinin seri numaralı olup olmadığı değiştirilemez: stoku, siparişi veya başka kayıtları var.</value></data>
   <data name="employee_not_found" xml:space="preserve"><value>{0} numaralı çalışan yok.</value></data>
 </root>
