@@ -18,7 +18,7 @@ BEGIN;
 -- Later changes, one numbered file each in database/migrations, go here in order.
 \ir migrations/0001-stock-location-active.sql
 \ir migrations/0002-valid-sample-tax-numbers.sql
-\ir migrations/0006-plan-stock-claimed.sql
+\ir migrations/0007-plan-stock-claimed.sql
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql
