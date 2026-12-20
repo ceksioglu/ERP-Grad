@@ -1,5 +1,29 @@
 {
   "title": "Master data",
+  "status": "Status",
+  "addedOn": "Added on {{date}}",
+  "days_one": "{{count}} day",
+  "days_other": "{{count}} days",
+  "errors": {
+    "days": "Enter a whole number of days."
+  },
+  "taxNumber": {
+    "label": "Tax number",
+    "vknHint": "A company's VKN: 10 digits.",
+    "tcknHint": "A person's TC kimlik no: 11 digits.",
+    "eitherHint": "A company's VKN (10 digits) or a person's TC kimlik no (11 digits).",
+    "vknShape": "A VKN has 10 digits.",
+    "tcknShape": "A TC kimlik no has 11 digits and doesn't start with 0.",
+    "checkDigits": "The check digits don't match: look for a typing mistake."
+  },
+  "contact": {
+    "taxOffice": "Tax office",
+    "contactPerson": "Contact person",
+    "email": "Email",
+    "phone": "Phone",
+    "city": "City",
+    "address": "Address"
+  },
   "items": {
     "title": "Items",
     "description": "Materials, parts and products: everything that is bought, made, used up in production or sold.",
@@ -64,5 +88,105 @@
     "activate": "Bring back into use",
     "activateTitle": "Bring {{code}} back into use?",
     "activateMessage": "New records can choose it again."
+  },
+  "customers": {
+    "title": "Customers",
+    "description": "Who the company sells to: companies and people, with their tax numbers and contacts.",
+    "new": "New customer",
+    "newTitle": "New customer",
+    "numbered": "It gets the next customer number, such as M-0012.",
+    "create": "Add customer",
+    "empty": "No customers yet.",
+    "search": "Number or name",
+    "showRetired": "Show retired customers",
+    "fields": {
+      "code": "Number",
+      "name": "Name",
+      "type": "Type",
+      "chooseType": "Choose a type"
+    },
+    "types": {
+      "CORPORATE": "Corporate",
+      "INDIVIDUAL": "Individual"
+    },
+    "deactivate": "Retire",
+    "deactivateTitle": "Retire {{code}}?",
+    "deactivateMessage": "New sales orders can't use a retired customer; its orders so far stay as they are. You can bring it back into use later.",
+    "activate": "Bring back into use",
+    "activateTitle": "Bring {{code}} back into use?",
+    "activateMessage": "New sales orders can use it again."
+  },
+  "suppliers": {
+    "title": "Suppliers",
+    "description": "Who the company buys from, with their tax numbers, contacts and payment terms.",
+    "new": "New supplier",
+    "newTitle": "New supplier",
+    "numbered": "It gets the next supplier number, such as T-0012.",
+    "create": "Add supplier",
+    "empty": "No suppliers yet.",
+    "search": "Number or name",
+    "showRetired": "Show retired suppliers",
+    "fields": {
+      "code": "Number",
+      "name": "Name",
+      "paymentTermsDays": "Payment terms (days)"
+    },
+    "deactivate": "Retire",
+    "deactivateTitle": "Retire {{code}}?",
+    "deactivateMessage": "New purchase orders can't use a retired supplier; its orders so far stay as they are. You can bring it back into use later.",
+    "activate": "Bring back into use",
+    "activateTitle": "Bring {{code}} back into use?",
+    "activateMessage": "New purchase orders can use it again."
+  },
+  "departments": {
+    "title": "Departments",
+    "description": "The company's departments, each under the one it belongs to.",
+    "new": "New department",
+    "newTitle": "New department",
+    "create": "Add department",
+    "empty": "No departments yet.",
+    "showRetired": "Show closed departments",
+    "fields": {
+      "code": "Code",
+      "codeHint": "Short and unique, such as SAT.",
+      "name": "Name",
+      "parent": "Part of",
+      "noParent": "None: a top-level department",
+      "location": "Location",
+      "locationHint": "Where it is, such as the building.",
+      "description": "Description"
+    },
+    "deactivate": "Close",
+    "deactivateTitle": "Close {{code}}?",
+    "deactivateMessage": "New assignments and work centres can't use a closed department, and it can't close while anyone still works there. You can reopen it later.",
+    "activate": "Reopen",
+    "activateTitle": "Reopen {{code}}?",
+    "activateMessage": "New assignments and work centres can use it again."
+  },
+  "locations": {
+    "title": "Stock locations",
+    "description": "The warehouses and stores that hold stock.",
+    "new": "New location",
+    "newTitle": "New stock location",
+    "create": "Add location",
+    "empty": "No stock locations yet.",
+    "showRetired": "Show retired locations",
+    "fields": {
+      "code": "Code",
+      "codeHint": "Short and unique, such as DEPO-ANA.",
+      "name": "Name",
+      "type": "Type",
+      "chooseType": "Choose a type"
+    },
+    "types": {
+      "WAREHOUSE": "Warehouse",
+      "STORE": "Store"
+    },
+    "deactivate": "Retire",
+    "deactivateTitle": "Retire {{code}}?",
+    "deactivateMessage": "Stock can't move to a retired location, and a location can't be retired while it holds any. You can bring it back into use later.",
+    "activate": "Bring back into use",
+    "activateTitle": "Bring {{code}} back into use?",
+    "activateMessage": "Stock can move there again."
   }
 }
