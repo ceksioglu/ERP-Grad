@@ -26,3 +26,64 @@ Supplier invoices, their approval, payments and the three-way match are built in
 ## Rules you test
 
 Every "Backend" rule starting with PUR, plus CORE-3: a new order refuses an inactive supplier. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Purchasing` to `tests/complete-modules.txt` in your final pull request.
+
+## Status
+
+Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modules.txt`: each "Backend" PUR rule and CORE-3 has a tagged test, and every constraint in the `purchasing` schema has an error. No foundation file, schema file or migration was changed.
+
+| Step | Endpoints | Rules |
+|---|---|---|
+| Purchase requisitions | `GET/POST /api/purchase-requisitions`, `GET /{id}`, `POST/DELETE /{id}/lines`, `POST /{id}/submit`, `/approve`, `/reject`, `/cancel` | PUR-1, PUR-3, CORE-6 |
+| Shortages from P2M | `IRequisitionService` (`Features/Requisitions/RequisitionService.cs`): one SUBMITTED, HIGH priority requisition for the production department (URT) | MFG-23 |
+| Purchase orders | `GET/POST /api/purchase-orders`, `POST /api/purchase-requisitions/{id}/purchase-orders`, `POST/PUT/DELETE /{id}/lines`, `POST /{id}/approve`, `/send`, `/cancel`, `/close` | CORE-3, PUR-1, PUR-2, PUR-3, PUR-17 |
+| Goods receipts | `POST /api/purchase-orders/{id}/receipts`, `GET /api/goods-receipts`, `GET /{id}` | PUR-1, PUR-5 to PUR-8, CORE-7 |
+| Supplier invoices | `GET/POST /api/supplier-invoices`, `POST /{id}/lines`, `/approve`, `/dispute`, `/resolve`, `/cancel` | PUR-9 to PUR-11, PUR-17 |
+| Three-way match | `GET /api/supplier-invoices/{id}/three-way-match`; approval requires a full match | PUR-12 |
+| Credit notes | `GET/POST /api/supplier-invoices/{id}/credit-notes`, `POST /{id}/credit-notes/{noteId}/reverse` | PUR-19 |
+| Returns to suppliers | `POST /api/goods-receipts/{id}/lines/{lineId}/returns`, `GET /api/purchase-returns`, `GET /{id}` | PUR-18 |
+| Payments and refunds | `GET/POST /api/supplier-payments`, `GET /{id}`, `POST /{id}/reverse` | PUR-13 to PUR-16, PUR-19 |
+
+Statuses, priorities, payment types and payment methods go out with a label in the caller's language next to the code (`status` and `statusLabel`); the labels are in `Erp.Shared/Resources/Labels.resx` and `Labels.tr.resx`.
+
+A return with `replacementExpected` lowers the order line's received quantity, so the replacement can be received. An order its last receipt closed reopens as `SENT`. An order closed by hand while lines were still open stays `CLOSED`: the buyer chose not to wait for more goods.
+
+A requisition is `CLOSED` once every one of its lines is on an order that isn't cancelled. When one of its lines comes off its last live order, because that order is cancelled or the line is removed from a draft, the requisition is `APPROVED` again, so the line can be ordered. A line that still sits on a live order keeps it `CLOSED`.
+
+The three-way match counts returns a credit note has settled as no longer billed, on the receipt line as on the order line. So goods returned and credited before the invoice is approved don't hold up its approval.
+
+**What an order line can be billed for (PUR-12).** Everything billed on the line by invoices that aren't cancelled, less returns a credit note has settled, can't exceed what the line's receipts kept (accepted minus returned). It's not compared with the ordered quantity: on a line that isn't fully delivered, that would let replacement goods be billed and paid twice. Approval checks this against every live invoice, so a replacement invoice is approved only once the return it replaces is credited. A failed match says `order line billed X vs kept Y`.
+
+**The payment hold.** Before a payment, the same check runs, but only invoices someone approved count as billed. A replacement invoice that is only recorded doesn't hold up paying the approved original. Returned goods that aren't credited yet do: the original is paid again once the credit note is in (`invoice_order_line_overbilled`). The same happens after a credit note for returned goods is reversed. A return counts as credited only when a credit note covering its full value is linked to it, both the net at the order price and the VAT at the rate it was billed at, rounded down to the cent per receipt line like the invoice, then added up, so rounding never asks for more than was billed: a note for less is refused with `credit_note_below_returns` if it names the return, and can be recorded without it, so a partial credit never lifts the hold. A free line (price 0 on the order and the invoice) is owed nothing, so a returned free item never holds up a payment.
+
+**Amounts.** Payments, allocations and credit notes take at most two decimals (`purchasing_amount_too_precise`), because the database would round a finer amount and leave the running totals off by a cent. A payment must be assigned to invoices in full (`payment_not_allocated`), because a payment never changes after it is recorded, so money left unassigned could never be applied. A refund must be assigned in full too (`refund_not_allocated`): it only pays back overpayments.
+
+**Credit note reversals** are numbered with the original's number and `-R`. If the supplier already used that number on the invoice, the reversal gets `-R2`, `-R3` and so on. Credit note numbers are up to 48 characters; a reversal number is at most 50 (the column), so when the suffix wouldn't fit, the end of the original number is cut to make room.
+
+Every status change, receipt, invoice, credit note, return and payment needs an `Idempotency-Key`: a retry with the same key returns the first answer and posts nothing again.
+
+### Code
+
+| Folder | Contents |
+|---|---|
+| `Controllers/` | One controller per document; they only route |
+| `Features/<Document>/` | The command records, their handlers and the `*Queries` class |
+| `Features/Common/` | Document numbers (`PR-`, `PO-`, `GR-`, `PAY-YYYY-NNNN`, under an advisory lock), master data checks (CORE-3, PUR-1), invoice rounding |
+| `Errors/PurchasingErrors.cs` | Error codes and the constraint catalogue; texts in `Resources/Messages.resx` and `Messages.tr.resx` |
+| `Demo/p2p-demo.sh` | The whole cycle through the running API |
+
+### Demo
+
+With the API running on a database built with `--seed`:
+
+```
+src/Erp.Purchasing/Demo/p2p-demo.sh <password>   # the password you gave scripts/dev-secrets.sh
+```
+
+It raises a requisition for 10 HM-0002 boards, orders it from T-0002, receives 8 accepted and 2 rejected into DEPO-ANA (stock rises by 8 only), records and matches the invoice, approves and pays it.
+
+## Next steps
+
+- **Integration (by 19 December):** open a pull request from `cycle/p2p` into `main`. Manufacturing's MFG-23 command now reaches the real `IRequisitionService` instead of the stand-in; its owner may want an end-to-end test from a production plan.
+- **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
+- **Reports:** supplier balances and order fulfilment (received, rejected, billed and open per order line) can be added as query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
+- **Frontend:** the screens can follow the endpoints above, in the order of the demo script.

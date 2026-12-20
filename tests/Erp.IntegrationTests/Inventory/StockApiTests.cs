@@ -264,6 +264,7 @@ public sealed class StockApiTests(ErpApi api) : IClassFixture<ErpApi>
 
         Assert.Equal(["ADJUSTMENT_OUT", "ADJUSTMENT_IN"], movements.Items.Select(movement => movement.MovementType));
         Assert.Equal(["Sayım eksiği", "Sayım fazlası"], movements.Items.Select(movement => movement.MovementTypeLabel));
+        Assert.All(movements.Items, movement => Assert.Equal(("PIECE", "Adet"), (movement.UnitCode, movement.UnitLabel)));
         Assert.All(movements.Items, movement => Assert.Equal("E-0003", movement.RecordedByNo));
         Assert.Equal(2m, Assert.Single(shortages!.Items).Quantity);
     }
