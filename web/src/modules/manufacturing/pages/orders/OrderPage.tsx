@@ -170,7 +170,15 @@ function OrderDetails({ order }: { order: Order }) {
           </>
         )}
         <dt>{t('manufacturing:orders.fields.bomAndRouting')}</dt>
-        <dd>{t('manufacturing:orders.revisions', { bom: order.bomRevision, routing: order.routingRevision })}</dd>
+        <dd>
+          <Link to={`/manufacturing/boms/${order.bomId}`}>
+            {t('manufacturing:orders.bomRevision', { revision: order.bomRevision })}
+          </Link>
+          {', '}
+          <Link to={`/manufacturing/routings/${order.routingId}`}>
+            {t('manufacturing:orders.routingRevision', { revision: order.routingRevision })}
+          </Link>
+        </dd>
         <dt>{t('manufacturing:orders.fields.responsible')}</dt>
         <dd>
           <EmployeeName id={order.responsibleEmployeeId} />

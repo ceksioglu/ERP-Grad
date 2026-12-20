@@ -324,7 +324,8 @@ describe("an order's page", () => {
 
     expect(await screen.findByText('Ayşe Yılmaz (E-0002)')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'PP-2027-0004' })).toHaveAttribute('href', '/manufacturing/plans/4');
-    expect(screen.getByText('BOM B, routing A')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'BOM B' })).toHaveAttribute('href', '/manufacturing/boms/3');
+    expect(screen.getByRole('link', { name: 'routing A' })).toHaveAttribute('href', '/manufacturing/routings/2');
     const materials = screen.getByRole('region', { name: 'Materials' });
     const boardRow = within(materials).getByText('OAK-BOARD – Oak board').closest('tr')!;
     expect(within(boardRow).getAllByText('7.5 m²')).toHaveLength(2); // required, and still to issue
