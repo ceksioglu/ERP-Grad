@@ -16,6 +16,7 @@ export function formatters(language: Language) {
   const date = new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' });
   const dateTime = new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short' });
   const input = new Intl.NumberFormat(tag, { maximumFractionDigits: 3, useGrouping: false });
+  const exact = new Intl.NumberFormat(tag, { maximumFractionDigits: 10 });
 
   return {
     /** 1.234,50 ₺ or ₺1,234.50. Empty for null. */
@@ -42,6 +43,16 @@ export function formatters(language: Language) {
     /** A number as it goes into an input: no grouping, the language's decimal separator. */
     numberInput(value: number | null | undefined): string {
       return value == null ? '' : input.format(value);
+    },
+    /**
+     * Every decimal of a number, with a narrow space between thousands instead of the language's separator: "1 125"
+     * or "1,125" in Turkish. Shows a typed number as it will be saved, which "1.125" alone can't in both languages.
+     */
+    exact(value: number): string {
+      return exact
+        .formatToParts(value)
+        .map((part) => (part.type === 'group' ? '\u202f' : part.value))
+        .join('');
     },
   };
 }
@@ -77,4 +88,15 @@ export function parseDecimal(text: string, language: Language = currentLanguage(
     return Number.NaN;
   }
   return Number(`${digits || '0'}.${fraction || '0'}`);
+}
+
+/**
+ * A number typed in one language, written as it would be typed in another, with the same value and every decimal:
+ * "1.125" in English (one and an eighth) is "1,125" in Turkish. Returns the text unchanged when it isn't a number.
+ */
+export function retypeDecimal(text: string, from: Language, to: Language): string {
+  const value = parseDecimal(text, from);
+  if (value === null || Number.isNaN(value) || from === to) return text;
+  const plain = String(value);
+  return to === 'tr' ? plain.replace('.', ',') : plain;
 }

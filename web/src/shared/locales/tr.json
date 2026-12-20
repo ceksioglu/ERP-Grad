@@ -22,7 +22,8 @@
   "fields": {
     "optional": "isteğe bağlı",
     "required": "Bu alanı doldurun.",
-    "number": "Bir sayı girin."
+    "number": "Bir sayı girin.",
+    "savedAs": "Kaydedilecek değer: {{value}}"
   },
   "save": {
     "saving": "Kaydediliyor…",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatters, parseDecimal } from './format';
+import { formatters, parseDecimal, retypeDecimal } from './format';
 
 describe('parseDecimal', () => {
   it.each([
@@ -67,5 +67,33 @@ describe('formatters', () => {
     expect(formatters('tr').numberInput(1234.5)).toBe('1234,5');
     expect(formatters('en').numberInput(1234.5)).toBe('1234.5');
     expect(formatters('en').numberInput(null)).toBe('');
+  });
+});
+
+describe('retypeDecimal', () => {
+  it.each([
+    ['1.125', 'en', 'tr', '1,125'],
+    ['1,125', 'en', 'tr', '1125'],
+    ['1,125', 'tr', 'en', '1.125'],
+    ['1.125', 'tr', 'en', '1125'],
+    ['12,5', 'en', 'tr', '12,5'],
+    ['1.234,5', 'tr', 'en', '1234.5'],
+    ['0.0005', 'en', 'tr', '0,0005'],
+  ] as const)('writes %j typed in %s as %j in %s, with the same value', (text, from, to, rewritten) => {
+    expect(retypeDecimal(text, from, to)).toBe(rewritten);
+    expect(parseDecimal(rewritten, to)).toBe(parseDecimal(text, from));
+  });
+
+  it.each(['', 'abc', '1,2,3x'])('leaves %j as it is', (text) => {
+    expect(retypeDecimal(text, 'en', 'tr')).toBe(text);
+  });
+});
+
+describe('formatters.exact', () => {
+  it('groups thousands with a narrow space, so the number reads the same whichever separator the language uses', () => {
+    expect(formatters('en').exact(1125)).toBe('1\u202f125');
+    expect(formatters('tr').exact(1125)).toBe('1\u202f125');
+    expect(formatters('en').exact(1.125)).toBe('1.125');
+    expect(formatters('tr').exact(1234.5)).toBe('1\u202f234,5');
   });
 });
