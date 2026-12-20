@@ -1,0 +1,41 @@
+import type { components } from '@/shared/api/generated/schema';
+import type { Formatters } from '@/shared/format';
+import type { BadgeTone } from '@/shared/ui';
+import type { Item } from '../stock/values';
+
+export type Transfer = components['schemas']['TransferDetails'];
+export type TransferRequest = components['schemas']['TransferRequest'];
+
+/** The new transfer form's values, as typed. */
+export interface TransferValues {
+  itemId: string;
+  fromLocationId: string;
+  toLocationId: string;
+  quantity: string;
+  movedOn: string;
+  note: string;
+}
+
+/** The form's values, empty or from the request a pending save is waiting to send again. */
+export function transferValues(source: Partial<TransferRequest> | undefined, format: Formatters): TransferValues {
+  return {
+    itemId: source?.itemId ? String(source.itemId) : '',
+    fromLocationId: source?.fromLocationId ? String(source.fromLocationId) : '',
+    toLocationId: source?.toLocationId ? String(source.toLocationId) : '',
+    quantity: format.numberInput(source?.quantity),
+    movedOn: source?.movedOn ?? '',
+    note: source?.note ?? '',
+  };
+}
+
+export function transferTone(reversed: boolean): BadgeTone {
+  return reversed ? 'neutral' : 'success';
+}
+
+/**
+ * Each item's unit label, from the items list: a transfer names its item but not its unit. Empty until the items
+ * arrive, and the quantity shows without a unit meanwhile.
+ */
+export function unitsOf(items: Item[] | undefined): Map<number, string> {
+  return new Map((items ?? []).map((item) => [item.itemId, item.unitLabel]));
+}

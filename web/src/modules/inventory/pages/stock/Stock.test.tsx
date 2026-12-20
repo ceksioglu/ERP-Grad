@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page } from '@/test/fake-api';
+import { fakeApi, json, page, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
 
 // The stock screens, with the API's answers faked. The API's rules (INV-1 to INV-8) have their own tests in
@@ -28,7 +28,15 @@ const locations = page([
 ]);
 const items = page([
   { itemId: 50, itemCode: 'OAK-BOARD', itemName: 'Oak board', unitCode: 'M2', unitLabel: 'm²', isActive: true },
-  { itemId: 60, itemCode: 'TBL-OAK', itemName: 'Oak table', unitCode: 'PIECE', unitLabel: 'pcs', isActive: true },
+  {
+    itemId: 60,
+    itemCode: 'TBL-OAK',
+    itemName: 'Oak table',
+    unitCode: 'PIECE',
+    unitLabel: 'pcs',
+    isSerialized: true,
+    isActive: true,
+  },
 ]);
 const categories = [
   { categoryCode: 'RAW', categoryLabel: 'Raw material' },
@@ -96,6 +104,27 @@ describe('stock on hand', () => {
       'href',
       '/inventory/movements?itemId=50&locationId=1',
     );
+  });
+
+  it('offers a count of each row to those who write stock, but not of serial-numbered items or at retired locations', async () => {
+    const table = { ...boards, itemId: 60, itemCode: 'TBL-OAK', itemName: 'Oak table', unitLabel: 'pcs', quantity: 2 };
+    const retired = { ...boards, locationId: 2, locationCode: 'WH-02' };
+    fakeApi({ 'GET /api/stock/balances': () => json(200, page([boards, table, retired])), ...filters });
+    renderApp('/inventory/stock', [Roles.Production]);
+
+    expect(await screen.findByRole('link', { name: 'Count OAK-BOARD at WH-01' })).toHaveAttribute(
+      'href',
+      '/inventory/count?locationId=1&itemId=50',
+    );
+    expect(screen.getAllByRole('link', { name: /^Count .* at / })).toHaveLength(1);
+  });
+
+  it('offers no count to those who only read stock', async () => {
+    fakeApi({ 'GET /api/stock/balances': () => json(200, page([boards])), ...filters });
+    renderApp('/inventory/stock', [Roles.Sales]);
+
+    await screen.findByRole('link', { name: 'Movements of OAK-BOARD at WH-01' });
+    expect(screen.queryByRole('link', { name: /^Count .* at / })).not.toBeInTheDocument();
   });
 
   it('filters by location, a past day and zero balances, and keeps the filters in the address', async () => {
@@ -264,12 +293,94 @@ describe('one movement', () => {
   });
 });
 
+describe('taking back a count', () => {
+  const surplus = {
+    ...issue,
+    movementId: 31,
+    movementType: 'ADJUSTMENT_IN',
+    movementTypeLabel: 'Count surplus',
+    direction: 'IN',
+    quantity: 2,
+    reason: 'Weekly count',
+    reversedByMovementId: null,
+  };
+
+  it("takes back a count's adjustment with a reason, and then links the reversal", async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      'GET /api/stock/movements/{id}': [json(200, surplus), json(200, { ...surplus, reversedByMovementId: 32 })],
+      'POST /api/stock/adjustments/{id}/reverse': () =>
+        json(201, { ...reversal, movementId: 32, reversesMovementId: 31 }),
+    });
+    renderApp('/inventory/movements/31', [Roles.Purchasing]);
+
+    await user.click(await screen.findByRole('button', { name: 'Take back' }));
+    const dialog = screen.getByRole('dialog', { name: 'Take back movement #31?' });
+    expect(dialog).toHaveTextContent('A reversal dated today takes the 2 m² this count found out of stock again.');
+    await user.type(within(dialog).getByLabelText('Reason'), 'Counted the wrong shelf');
+    await user.click(within(dialog).getByRole('button', { name: 'Take back' }));
+
+    expect(await screen.findByRole('link', { name: '#32' })).toHaveAttribute('href', '/inventory/movements/32');
+    expect(screen.queryByRole('button', { name: 'Take back' })).not.toBeInTheDocument();
+    const [post] = server.to('POST', '/api/stock/adjustments/31/reverse');
+    expect(post!.body).toEqual({ reason: 'Counted the wrong shelf' });
+    expect(post!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it("shows the API's refusal", async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      'GET /api/stock/movements/{id}': () => json(200, surplus),
+      'POST /api/stock/adjustments/{id}/reverse': () =>
+        problem(409, 'insufficient_stock', 'There is not enough OAK-BOARD at WH-01.'),
+    });
+    renderApp('/inventory/movements/31', [Roles.Production]);
+
+    await user.click(await screen.findByRole('button', { name: 'Take back' }));
+    await user.type(screen.getByLabelText('Reason'), 'Counted the wrong shelf');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take back' }));
+
+    expect(await screen.findByText('There is not enough OAK-BOARD at WH-01.')).toBeInTheDocument();
+  });
+
+  it("offers no take back for a document's movement", async () => {
+    fakeApi({ 'GET /api/stock/movements/{id}': () => json(200, issue) });
+    renderApp('/inventory/movements/12', [Roles.Production]);
+
+    await screen.findByRole('heading', { name: 'Stock movement #12' });
+    expect(screen.queryByRole('button', { name: 'Take back' })).not.toBeInTheDocument();
+  });
+
+  it('offers no take back for a count already taken back', async () => {
+    fakeApi({ 'GET /api/stock/movements/{id}': () => json(200, { ...surplus, reversedByMovementId: 32 }) });
+    renderApp('/inventory/movements/31', [Roles.Production]);
+
+    await screen.findByRole('link', { name: '#32' });
+    expect(screen.queryByRole('button', { name: 'Take back' })).not.toBeInTheDocument();
+  });
+
+  it('offers no take back to those who only read stock', async () => {
+    fakeApi({ 'GET /api/stock/movements/{id}': () => json(200, surplus) });
+    renderApp('/inventory/movements/31', [Roles.Sales]);
+
+    await screen.findByRole('heading', { name: 'Stock movement #31' });
+    expect(screen.queryByRole('button', { name: 'Take back' })).not.toBeInTheDocument();
+  });
+});
+
 describe('the menu', () => {
   it('offers stock to Production, Purchasing and Admin', async () => {
     fakeApi({ 'GET /api/stock/balances': () => json(200, page([boards])), ...filters });
     renderApp('/inventory/stock', [Roles.Purchasing]);
 
-    expect(await screen.findByRole('link', { name: 'Stock on hand' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Stock movements' })).toBeInTheDocument();
+    const menu = await screen.findByRole('navigation', { name: 'Menu' });
+    expect(within(menu).getByRole('link', { name: 'Stock on hand' })).toBeInTheDocument();
+    expect(within(menu).getByRole('link', { name: 'Stock movements' })).toBeInTheDocument();
+    expect(within(menu).getByRole('link', { name: 'Count stock' })).toHaveAttribute('href', '/inventory/count');
+    expect(within(menu).getByRole('link', { name: 'Transfers' })).toHaveAttribute('href', '/inventory/transfers');
+    expect(within(menu).getByRole('link', { name: 'Below reorder level' })).toHaveAttribute(
+      'href',
+      '/inventory/below-reorder',
+    );
   });
 });

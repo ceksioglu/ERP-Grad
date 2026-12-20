@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { useListParams } from '@/shared/list-params';
 import {
@@ -13,18 +14,28 @@ import {
   type Column,
 } from '@/shared/ui';
 import { ItemFilter, LocationFilter } from './Filters';
-import { useBalances, useCategories } from './queries';
+import { useAllItems, useAllLocations, useBalances, useCategories } from './queries';
 import { dayFilter, idFilter, type Balance } from './values';
 
 /**
  * What each location holds, by location then item: now, or at the end of a past day. Zero balances only on request.
- * Each row opens its movements.
+ * Each row opens its movements, and for those who write stock, a count of it (not for serial-numbered items, CORE-11,
+ * nor at a retired location, which takes no postings).
  */
 export function BalancesPage() {
   const { t } = useTranslation();
   const format = useFormat();
   const list = useListParams({ locationId: '', itemId: '', categoryCode: '', onDate: '', includeZero: 'false' });
   const categories = useCategories();
+  const canCount = useCan('Write.Inventory');
+  const serialized = new Set(
+    (useAllItems().data?.items ?? []).filter((item) => item.isSerialized).map((item) => item.itemId),
+  );
+  const open = new Set(
+    (useAllLocations().data?.items ?? [])
+      .filter((location) => location.isActive)
+      .map((location) => location.locationId),
+  );
   const onDate = dayFilter(list.filters.onDate);
   const balances = useBalances({
     locationId: idFilter(list.filters.locationId),
@@ -63,6 +74,26 @@ export function BalancesPage() {
         </Link>
       ),
     },
+    ...(canCount
+      ? [
+          {
+            key: 'count',
+            header: <span className="visually-hidden">{t('inventory:balances.count')}</span>,
+            align: 'end' as const,
+            nowrap: true,
+            cell: (row: Balance) =>
+              open.has(row.locationId) &&
+              !serialized.has(row.itemId) && (
+                <Link
+                  to={`/inventory/count?locationId=${row.locationId}&itemId=${row.itemId}`}
+                  aria-label={t('inventory:balances.countOf', { item: row.itemCode, location: row.locationCode })}
+                >
+                  {t('inventory:balances.count')}
+                </Link>
+              ),
+          },
+        ]
+      : []),
   ];
 
   return (
