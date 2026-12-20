@@ -1,5 +1,6 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api, read } from '@/shared/api/client';
+import { keepPreviousPage } from '@/shared/list-params';
 import type { MovementType } from './values';
 
 /** Query keys: stock changes with every posting, so screens that post refresh stockKeys.all. */
@@ -34,7 +35,8 @@ export function useBalances(query: BalanceQuery) {
   return useQuery({
     queryKey: stockKeys.balances(query),
     queryFn: ({ signal }) => read((signal) => api.GET('/api/stock/balances', { params: { query }, signal }), signal),
-    placeholderData: keepPreviousData,
+    // A new date or filter hides the old rows until its answer arrives: today's balance must not show under a past day.
+    placeholderData: keepPreviousPage(query),
   });
 }
 
@@ -42,7 +44,7 @@ export function useMovements(query: MovementQuery) {
   return useQuery({
     queryKey: stockKeys.movements(query),
     queryFn: ({ signal }) => read((signal) => api.GET('/api/stock/movements', { params: { query }, signal }), signal),
-    placeholderData: keepPreviousData,
+    placeholderData: keepPreviousPage(query),
   });
 }
 
