@@ -17,7 +17,8 @@ interface LineValues {
 /**
  * Records a supplier invoice for an order, billing what was received and accepted. Without a price a line takes the
  * order price, and without a rate 20 % VAT. The three-way match on the invoice then compares it with the order and
- * the receipts.
+ * the receipts. An invoice needs at least one line: the app has no way to add lines afterwards, and approval refuses an
+ * invoice without any.
  */
 export function NewInvoicePage() {
   const { t } = useTranslation();
@@ -86,6 +87,7 @@ export function NewInvoicePage() {
         if (value !== null && Number.isNaN(value)) found[`${field}.${line.receiptLineId}`] = t('shared:fields.number');
       if (quantity) sending.push({ receiptLineId: line.receiptLineId, quantity, unitPrice: price, taxRate });
     }
+    if (sending.length === 0) found.lines = t('purchasing:invoices.noLines');
     setErrors(found);
     if (Object.keys(found).length > 0) return;
     void save.save(
@@ -176,6 +178,7 @@ export function NewInvoicePage() {
             />
           </fieldset>
         ))}
+        {errors.lines && <Message tone="danger">{errors.lines}</Message>}
         <SaveBar save={save}>
           <Button type="submit" variant="primary" disabled={save.locked}>
             {t('purchasing:invoices.create')}

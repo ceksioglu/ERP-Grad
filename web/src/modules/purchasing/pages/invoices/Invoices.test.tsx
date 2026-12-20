@@ -124,4 +124,22 @@ describe('recording an invoice', () => {
       lines: [{ receiptLineId: 7, quantity: 8, unitPrice: null, taxRate: null }],
     });
   });
+
+  it('refuses to record an invoice without any line', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...invoiceApi(invoice),
+      'GET /api/purchase-orders': () =>
+        json(200, page([{ orderId: 8, orderNo: 'PO-2026-0006', supplierName: 'Doğu Metal', status: 'SENT' }])),
+      'GET /api/goods-receipts': () => json(200, page([{ receiptId: 6 }])),
+      'GET /api/goods-receipts/{id}': () => json(200, receipt),
+      'POST /api/supplier-invoices': () => json(200, invoice),
+    });
+    renderApp('/purchasing/invoices/new?orderId=8', [Roles.Purchasing]);
+    await screen.findByText('GR-2026-0006, BL-0001: 8 left to bill');
+    await user.type(screen.getByLabelText('Invoice'), 'FAT-001');
+    await user.click(screen.getByRole('button', { name: 'Record invoice' }));
+    expect(await screen.findByText(/at least one line/)).toBeInTheDocument();
+    expect(server.writes()).toHaveLength(0);
+  });
 });
