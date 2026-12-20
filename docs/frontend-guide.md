@@ -86,7 +86,8 @@ web/
       hr/                gmgunel
       purchasing/        ziyad-21
       manufacturing/     ceksioglu
-      core/              ceksioglu (master data, user accounts)
+      core/              ceksioglu (master data)
+      admin/             ceksioglu (user accounts)
       inventory/         ceksioglu (stock)
 ```
 

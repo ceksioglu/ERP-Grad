@@ -6,7 +6,7 @@ import type { Problem } from './problems';
 export type SessionUser = components['schemas']['UserDetails'];
 
 /** Why the user was signed out, shown on the sign-in page. */
-export type SignOutReason = 'signedOut' | 'expired' | 'passwordChanged';
+export type SignOutReason = 'signedOut' | 'expired' | 'passwordChanged' | 'rolesChanged';
 
 export interface SessionValue {
   /** checking: a saved token is being checked; unreachable: the API didn't answer that check. */

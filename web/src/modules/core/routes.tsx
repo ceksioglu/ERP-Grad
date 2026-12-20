@@ -4,7 +4,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 
 /**
- * Master data and user accounts: ceksioglu.
+ * Master data: ceksioglu. User accounts are in modules/admin.
  *
  * Add each page to routes and its link to menu. Pages go in pages/, one folder per screen with its tests, and every
  * text goes into both locales. docs/frontend-guide.md has the rules; modules/manufacturing has an example to copy.
