@@ -30,6 +30,7 @@
       "rolesHint": "Tick at least one.",
       "tracking": "Tracking",
       "isSerialized": "Each unit has its own serial number",
+      "serializedHint": "It can't change once the item has stock, orders or any other record.",
       "listPrice": "List price (TRY)",
       "listPriceHint": "Needed when the item is sold.",
       "standardCost": "Standard cost (TRY)",
@@ -53,6 +54,7 @@
     "errors": {
       "noRole": "Tick at least one: bought, made, used up in production or sold.",
       "priceWhenSellable": "An item that is sold needs a list price.",
+      "serializedBought": "A serial-numbered item is made, not bought: untick Bought from suppliers or this.",
       "negative": "Enter 0 or more.",
       "decimals_one": "Use at most {{count}} decimal.",
       "decimals_other": "Use at most {{count}} decimals.",

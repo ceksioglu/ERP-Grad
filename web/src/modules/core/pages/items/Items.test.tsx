@@ -209,6 +209,22 @@ describe('a new item', () => {
     expect(server.writes()).toEqual([]);
   });
 
+  it('says a serial-numbered item is made, not bought', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi(lookups);
+    renderApp(`${list}/new`, [Roles.Admin]);
+
+    await user.click(await screen.findByLabelText('Bought from suppliers'));
+    await user.click(screen.getByLabelText('Each unit has its own serial number'));
+    await user.click(screen.getByRole('button', { name: 'Add item' }));
+
+    expect(screen.getByRole('group', { name: 'Tracking' })).toHaveAccessibleDescription(
+      'A serial-numbered item is made, not bought: untick Bought from suppliers or this.',
+    );
+    expect(screen.getByRole('group', { name: 'Used for' })).toHaveAccessibleDescription('Tick at least one.');
+    expect(server.writes()).toEqual([]);
+  });
+
   it("shows the API's refusal, and its messages next to their fields", async () => {
     const user = userEvent.setup();
     fakeApi({
@@ -253,6 +269,9 @@ describe('one item', () => {
     renderApp(`${list}/3`, [Roles.Admin]);
 
     expect(await screen.findByLabelText('Unit')).toHaveAccessibleDescription(
+      "It can't change once the item has stock, orders or any other record.",
+    );
+    expect(screen.getByRole('group', { name: 'Tracking' })).toHaveAccessibleDescription(
       "It can't change once the item has stock, orders or any other record.",
     );
     expect(screen.getByLabelText(/Reorder level/)).toHaveValue('5');
