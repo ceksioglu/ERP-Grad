@@ -4,11 +4,7 @@ import { Navigate, useSearchParams } from 'react-router';
 import type { Problem } from '@/shared/api/problems';
 import { useSession } from '@/shared/api/session';
 import { Button, Message, PasswordField, ProblemMessage, TextField } from '@/shared/ui';
-
-/** Only addresses inside the app: never another site. */
-function safeReturn(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/sign-in') ? value : '/';
-}
+import { safeReturn } from './return-to';
 
 export function SignInPage() {
   const { t } = useTranslation();
