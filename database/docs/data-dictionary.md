@@ -1465,6 +1465,7 @@ A credit note from a supplier that lowers what we owe on one of their invoices, 
 | `tax_amount` | `numeric(22,2)` | Yes |  | VAT on the credited amount |
 | `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who entered the credit note |
 | `reverses_credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | Set only on a reversal: the credit note it cancels, for the same invoice and amounts |
+| `supplier_id` | `integer` | Yes |  | Supplier |
 
 Rules:
 
@@ -1472,8 +1473,8 @@ Rules:
 - `supplier_credit_note_tax_amount_check`: `CHECK (((tax_amount >= (0)::numeric) AND (tax_amount <> 'NaN'::numeric)))`
 - `supplier_credit_note_credit_note_id_invoice_id_subtotal_amo_key`: `UNIQUE (credit_note_id, invoice_id, subtotal_amount, tax_amount)`
 - `supplier_credit_note_credit_note_id_order_id_key`: `UNIQUE (credit_note_id, order_id)`
-- `supplier_credit_note_invoice_id_credit_note_no_key`: `UNIQUE (invoice_id, credit_note_no)`
 - `supplier_credit_note_reverses_credit_note_id_key`: `UNIQUE (reverses_credit_note_id)`
+- `supplier_credit_note_supplier_id_credit_note_no_key`: `UNIQUE (supplier_id, credit_note_no)`
 
 ### `purchasing.supplier_invoice`
 

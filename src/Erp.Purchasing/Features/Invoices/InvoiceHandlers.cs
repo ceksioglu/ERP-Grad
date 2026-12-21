@@ -31,6 +31,10 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
         }
         var issuedOn = request.IssuedOn!.Value;
         rules.EnsureNotInFuture(issuedOn); // CORE-7
+        if (issuedOn < order.OrderedOn)
+        {
+            throw new ErpException(PurchasingErrors.InvoiceBeforeOrder, Day(issuedOn), order.OrderNo, Day(order.OrderedOn)); // PUR-9
+        }
         var dueOn = request.DueOn ?? issuedOn.AddDays(order.PaymentTermsDays);
         if (dueOn < issuedOn)
         {
@@ -190,6 +194,8 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
             throw new ErpException(PurchasingErrors.InvoiceStatusInvalid, invoice.InvoiceNo, invoice.Status, action);
         }
     }
+
+    private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Describe(ThreeWayMatch match) => string.Join("; ", match.Lines.Where(l => !l.Matched).Select(l =>
     {
