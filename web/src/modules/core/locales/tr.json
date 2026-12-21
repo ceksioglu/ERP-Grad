@@ -54,6 +54,7 @@
       "rolesHint": "En az birini işaretleyin.",
       "tracking": "İzleme",
       "isSerialized": "Her birimin kendi seri numarası var",
+      "serializedHint": "Malzemenin stoğu, siparişi veya başka bir kaydı olduktan sonra değiştirilemez.",
       "listPrice": "Liste fiyatı (TRY)",
       "listPriceHint": "Satılan malzemede gerekli.",
       "standardCost": "Standart maliyet (TRY)",
@@ -77,6 +78,7 @@
     "errors": {
       "noRole": "En az birini işaretleyin: satın alınır, üretilir, üretimde tüketilir veya satılır.",
       "priceWhenSellable": "Satılan bir malzemenin liste fiyatı olmalı.",
+      "serializedBought": "Seri numaralı bir malzeme satın alınmaz, üretilir: Tedarikçiden satın alınır'ı veya bunu kaldırın.",
       "negative": "0 veya daha büyük bir sayı girin.",
       "decimals_one": "En fazla {{count}} ondalık basamak kullanın.",
       "decimals_other": "En fazla {{count}} ondalık basamak kullanın.",

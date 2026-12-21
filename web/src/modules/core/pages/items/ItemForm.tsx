@@ -19,8 +19,8 @@ type Errors = Partial<Record<keyof Values | 'roles', string>>;
 
 /**
  * An item's fields, for a new one and for changes. The API checks everything again; this catches what can't be sent
- * and the item's two rules (CORE-1: at least one use; a sellable item has a list price), so their messages show next
- * to their fields, and shows the API's messages next to theirs.
+ * and the item's rules (CORE-1: at least one use, and a sellable item has a list price; CORE-11: a serial-numbered
+ * item isn't bought), so their messages show next to their fields, and shows the API's messages next to theirs.
  */
 export function ItemForm({
   initial,
@@ -32,7 +32,7 @@ export function ItemForm({
   initial: Values;
   save: Save<unknown>;
   submitLabel: string;
-  /** Changing a saved item: its unit can't change once it's used (CORE-5), so the unit field says so. */
+  /** Changing a saved item: its unit (CORE-5) and serial numbers (CORE-11) can't change once it's used, so they say so. */
   editing?: boolean;
   onSubmit: (request: ItemRequest) => void;
 }) {
@@ -74,6 +74,7 @@ export function ItemForm({
     if (!values.categoryCode) found.categoryCode = t('shared:fields.required');
     if (!values.unitCode) found.unitCode = t('shared:fields.required');
     if (!itemRoles.some((role) => values[role])) found.roles = t('core:items.errors.noRole');
+    if (values.isSerialized && values.isPurchasable) found.isSerialized = t('core:items.errors.serializedBought');
     const standardCost = amount('standardCost', 2, found);
     const listPrice = amount('listPrice', 2, found);
     const reorderLevel = amount('reorderLevel', 3, found);
@@ -159,7 +160,11 @@ export function ItemForm({
             />
           ))}
         </CheckboxGroup>
-        <CheckboxGroup label={t('core:items.fields.tracking')}>
+        <CheckboxGroup
+          label={t('core:items.fields.tracking')}
+          hint={editing ? t('core:items.fields.serializedHint') : undefined}
+          error={errors.isSerialized}
+        >
           <CheckboxField
             label={t('core:items.fields.isSerialized')}
             checked={values.isSerialized}
