@@ -74,6 +74,8 @@ Every status change, receipt, invoice, credit note, return and payment needs an 
 | `Features/Common/` | Document numbers (`PR-`, `PO-`, `GR-`, `PAY-YYYY-NNNN`, under an advisory lock), master data checks (CORE-3, PUR-1), invoice rounding |
 | `Errors/PurchasingErrors.cs` | Error codes and the constraint catalogue; texts in `Resources/Messages.resx` and `Messages.tr.resx` |
 | `Demo/p2p-demo.sh` | The whole cycle through the running API |
+| `Demo/GoodsReceipts.html` | The goods receipt screen, at `/purchasing/goods-receipts` |
+| `Demo/Screens/` | The other screens (below), their shared `purchasing.js` and `purchasing.css`, and their tests |
 
 ### Demo
 
@@ -85,9 +87,31 @@ src/Erp.Purchasing/Demo/p2p-demo.sh <password>   # the password you gave scripts
 
 It raises a requisition for 10 HM-0002 boards, orders it from T-0002, receives 8 accepted and 2 rejected into DEPO-ANA (stock rises by 8 only), records and matches the invoice, approves and pays it.
 
+### Screens
+
+In Development only, with the API running, open **`/purchasing`** and sign in once as `purchasing` (or `admin`). Every screen uses the endpoints above.
+
+| Screen | Path | What it does |
+|---|---|---|
+| Home | `/purchasing` | The flow, with a link to each screen |
+| Requisitions | `/purchasing/requisitions` | Create a draft, add and remove lines, submit, approve, reject, cancel; order an approved one from a supplier |
+| Purchase orders | `/purchasing/orders` | Create a draft, add, change and remove lines, approve, send, close, cancel; the order's receipts and invoices |
+| Goods receipts | `/purchasing/goods-receipts` | Receive an approved or sent order (from #53) |
+| Invoices and matching | `/purchasing/invoices` | Record an invoice from the received lines, add lines, see the three-way match per line and for every invoice on the order, approve, dispute, resolve, cancel; record and reverse credit notes |
+| Returns | `/purchasing/returns` | Return accepted goods from a receipt line, with or without replacements; the list of returns and whether each is credited |
+| Payments | `/purchasing/payments` | Pay or refund one or more invoices of a supplier; reverse a payment |
+
+Every write sends an `Idempotency-Key` and is kept in sessionStorage, for the account that sent it, until its whole answer is read (20 s at most). If the answer is lost, stalls or is unclear (no answer, unreadable, 408 or 5xx), the form keeps the values that were sent and **Retry** sends them again with the same key, so it is saved once, also after a reload or signing in again as the same account. Once a write is saved, its confirmation stays even if the lists fail to reload, and **Refresh** only reads again. A late answer for an earlier choice or filter is ignored. Tests: `node --test src/Erp.Purchasing/Demo/Screens/Screens.test.mjs`.
+
+### Documentation and report
+
+- [p2p-data-dictionary.md](../../database/docs/p2p-data-dictionary.md): every P2P table and column, the shared tables it uses, the status flows, which endpoint writes each table, and where each PUR rule is enforced (constraint, trigger, backend file and test). Generated from the database by `database/docs/tools/gen_p2p_data_dictionary.py`, which stops with an error when the text and the database disagree.
+- [Weekly purchasing report](../../database/reports/p2p/README.md): a read-only query showing, per order, what was ordered, received, rejected, invoiced, matched, paid that week and still owed. `WeeklyReportTests` checks it against the API.
+
 ## Next steps
 
 - **Integration (by 19 December):** open a pull request from `cycle/p2p` into `main`. Manufacturing's MFG-23 command now reaches the real `IRequisitionService` instead of the stand-in; its owner may want an end-to-end test from a production plan.
 - **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
-- **Reports:** supplier balances and order fulfilment (received, rejected, billed and open per order line) can be added as query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
-- **Frontend:** the screens can follow the endpoints above, in the order of the demo script.
+- **Reports:** the goods receipt report (`database/reports/p2p/goods-receipts.sql`) is also served by `GET /api/goods-receipts/report`; the weekly report above is SQL only. Supplier balances, or the weekly report itself, can become query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
+- **backend-rules.md:** the "Where enforced" column of the PUR rows predates the module and still says "Missing" for rules enforced now. The current state is in the P2P data dictionary. The file is shared, so the update is proposed to ceksioglu rather than made here.
+- **Frontend:** every Purchasing screen is in Development under `/purchasing` (see Screens above); [Demo/REHEARSAL.md](Demo/REHEARSAL.md) is the demo script. Next: Turkish labels (the API already sends `statusLabel` in the caller's language).
