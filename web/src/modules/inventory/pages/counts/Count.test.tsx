@@ -154,7 +154,9 @@ describe('counting stock', () => {
     await user.clear(screen.getByLabelText('Counted quantity'));
     await user.type(screen.getByLabelText('Counted quantity'), '1.2345');
     await user.click(screen.getByRole('button', { name: 'Record count' }));
-    expect(screen.getByLabelText('Counted quantity')).toHaveAccessibleDescription('In m². Use at most 3 decimals.');
+    expect(screen.getByLabelText('Counted quantity')).toHaveAccessibleDescription(
+      'In m². Saved as 1.2345 Use at most 3 decimals.',
+    );
     expect(server.writes()).toEqual([]);
 
     await user.clear(screen.getByLabelText('Counted quantity'));
