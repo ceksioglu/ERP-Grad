@@ -274,6 +274,65 @@ describe('one work centre', () => {
   });
 });
 
+describe('numbers and the language switch', () => {
+  it('sends what was typed in English after switching to Turkish, not a thousand times more', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      'GET /api/departments': () => json(200, departments),
+      'POST /api/work-centers': () => json(201, { ...cutting, workCenterId: 9 }),
+      'GET /api/work-centers/{id}': () => json(200, { ...cutting, workCenterId: 9 }),
+    });
+    renderApp(`${list}/new`, [Roles.Production]);
+
+    await user.type(await screen.findByLabelText('Code'), 'WC-KESIM');
+    await user.type(screen.getByLabelText('Name'), 'Cutting');
+    await user.selectOptions(screen.getByLabelText('Department'), 'PRD – Production');
+    await user.type(screen.getByLabelText('Capacity (hours a day)'), '1.125');
+    await user.type(screen.getByLabelText(/Hourly rate/), '1,250');
+    expect(screen.getByText('Saved as 1 250')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Language'), 'Türkçe');
+    const capacity = await screen.findByLabelText('Kapasite (günde saat)');
+    await waitFor(() => expect(capacity).toHaveValue('1,125'));
+    expect(screen.getByLabelText(/Saatlik ücret/)).toHaveValue('1250');
+    await user.click(screen.getByRole('button', { name: 'İş merkezini ekle' }));
+
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(server.writes()[0]!.body).toMatchObject({ capacityHoursPerDay: 1.125, hourlyRate: 1250 });
+  });
+
+  it('keeps a prefilled value when the language changes before saving', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      'GET /api/departments': () => json(200, departments),
+      'GET /api/work-centers/{id}': () => json(200, { ...cutting, capacityHoursPerDay: 7.125 }),
+      'PUT /api/work-centers/{id}': () => json(200, cutting),
+    });
+    renderApp(`${list}/1`, [Roles.Production]);
+
+    expect(await screen.findByLabelText('Capacity (hours a day)')).toHaveValue('7.125');
+    await user.selectOptions(screen.getByLabelText('Language'), 'Türkçe');
+    await waitFor(() => expect(screen.getByLabelText('Kapasite (günde saat)')).toHaveValue('7,125'));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(server.writes()[0]!.body).toMatchObject({ capacityHoursPerDay: 7.125 });
+  });
+
+  it('shows a number typed with a separator as it will be saved', async () => {
+    const user = userEvent.setup();
+    fakeApi({ 'GET /api/departments': () => json(200, departments) });
+    renderApp(`${list}/new`, [Roles.Production]);
+
+    const capacity = await screen.findByLabelText('Capacity (hours a day)');
+    await user.type(capacity, '7');
+    expect(screen.queryByText(/^Saved as/)).not.toBeInTheDocument();
+    // The page's texts match with spaces normalized; the narrow space itself is checked in format.test.ts.
+    await user.type(capacity, ',500');
+    expect(screen.getByText('Saved as 7 500')).toBeInTheDocument();
+  });
+});
+
 describe('for Sales, who can read but not write', () => {
   it('shows the list without "New work centre"', async () => {
     fakeApi({
