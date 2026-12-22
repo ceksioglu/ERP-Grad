@@ -249,6 +249,60 @@ describe('a new invoice', () => {
     expect(server.writes()).toEqual([]);
   });
 
+  it('asks again when the order changed the invoice while the question was open', async () => {
+    const user = userEvent.setup();
+    let details = order();
+    const server = salesApi({
+      'GET /api/sales-orders/{id}': () => json(200, details),
+      [issueRoute]: () => json(201, invoice),
+    });
+    open();
+    await user.type(await screen.findByLabelText('Invoice number'), 'INV-0005'); // the quantities stay as offered
+    await issue(user);
+    details = order(line(71, 1, 20, 20), line(72, 2, 40, 4)); // more has shipped
+    reconnect();
+    await screen.findByText(/^20 pcs can be invoiced/);
+    await waitFor(() =>
+      expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Issue invoice' })).toBeEnabled(),
+    );
+    await answer(user);
+    expect(await screen.findByText(/^The order changed while this was open/)).toBeInTheDocument();
+    expect(await chairs()).toHaveValue('20');
+    expect(server.writes()).toEqual([]);
+
+    await issue(user);
+    expect(screen.queryByText(/^The order changed while this was open/)).not.toBeInTheDocument();
+    await answer(user);
+    await screen.findByRole('heading', { name: 'INV-0005' });
+    expect(server.writes()[0]!.body).toMatchObject({ lines: [{ quantity: 20 }, { quantity: 4 }] });
+  });
+
+  it('keeps the offered and the typed quantities when the language changes', async () => {
+    const user = userEvent.setup();
+    const server = salesApi({
+      'GET /api/sales-orders/{id}': () => json(200, order(line(71, 1, 20, 1.125), line(72, 2, 40, 4))),
+      [issueRoute]: () => json(201, invoice),
+    });
+    open();
+    await user.type(await screen.findByLabelText('Invoice number'), 'INV-0005');
+    const desks = screen.getByLabelText('2. MM-0003 – Desk');
+    await user.clear(desks);
+    await user.type(desks, '2.125');
+    expect(await chairs()).toHaveValue('1.125');
+
+    const language = screen.getByLabelText('Language');
+    await user.selectOptions(language, 'Türkçe');
+    await waitFor(async () => expect(await chairs()).toHaveValue('1,125'));
+    expect(desks).toHaveValue('2,125');
+    await user.selectOptions(language, 'English');
+    await waitFor(async () => expect(await chairs()).toHaveValue('1.125'));
+    await user.selectOptions(language, 'Türkçe');
+    await user.click(await screen.findByRole('button', { name: 'Faturayı kes' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Faturayı kes' }));
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(server.writes()[0]!.body).toMatchObject({ lines: [{ quantity: 1.125 }, { quantity: 2.125 }] });
+  });
+
   it("can't be sent while the order is being read again, not even from the open question", async () => {
     const user = userEvent.setup();
     let reads = 0;

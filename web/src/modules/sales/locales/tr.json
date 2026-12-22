@@ -109,6 +109,7 @@
     "overAvailable": "0 ile {{quantity}} arasında olmalı.",
     "noLines": "En az bir satır için miktar yazın.",
     "issue": "Faturayı kes",
+    "changed": "Bu sırada sipariş değişti, fatura da onunla birlikte değişti. Kontrol edip yeniden kesin.",
     "issueTitle": "{{number}} kesilsin mi?",
     "issueMessage": "Kesilen fatura değiştirilemez. Siparişteki fiyatlar ve KDV oranları geçerlidir.",
     "status": "Durum",

@@ -5,7 +5,17 @@ import { Navigate, useNavigate, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { parseDecimal, useFormat } from '@/shared/format';
-import { Button, DateField, Dialog, NumberField, PageHeader, QueryView, SaveBar, TextField } from '@/shared/ui';
+import {
+  Button,
+  DateField,
+  Dialog,
+  Message,
+  NumberField,
+  PageHeader,
+  QueryView,
+  SaveBar,
+  TextField,
+} from '@/shared/ui';
 import { orderKeys, useItems, useOrder } from '../orders/queries';
 import { itemLabel, type Order, type OrderLine } from '../orders/values';
 import { apiToday, billable, usualDueDate, type InvoiceRequest } from './values';
@@ -70,7 +80,9 @@ function InvoiceForm({ order, reloading }: { order: Order; reloading: boolean })
       : {},
   );
   const [errors, setErrors] = useState<Errors>({ quantity: {} });
-  const [asking, setAsking] = useState(false);
+  // The invoice the open question is about. Only that one is sent.
+  const [asking, setAsking] = useState<InvoiceRequest>();
+  const [changed, setChanged] = useState(false);
 
   // A pending save's own lines stay listed: if it was saved, they may have nothing left to invoice.
   const lines = order.lines.filter((line) => billable(line) > 0 || pendingQuantity(line) !== undefined);
@@ -117,14 +129,24 @@ function InvoiceForm({ order, reloading }: { order: Order; reloading: boolean })
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!save.locked && !reloading && check()) setAsking(true);
+    if (save.locked || reloading) return;
+    setChanged(false);
+    setAsking(check());
   }
 
-  /** Checked once more: the order may have been read again while the question was open. */
+  /**
+   * Checked once more: the order may have been read again while the question was open. If the invoice is another one now,
+   * it's shown first and asked again, not sent: nobody agreed to that one.
+   */
   function issue() {
-    setAsking(false);
+    const agreed = JSON.stringify(asking);
+    setAsking(undefined);
     const body = check();
     if (!body) return;
+    if (JSON.stringify(body) !== agreed) {
+      setChanged(true);
+      return;
+    }
     const params = { path: { orderId: order.orderId } };
     void save.save(saveRequest('post', '/api/sales-orders/{orderId}/invoices', { params, body }));
   }
@@ -182,6 +204,7 @@ function InvoiceForm({ order, reloading }: { order: Order; reloading: boolean })
           {errors.lines ?? api.lines}
         </p>
       )}
+      {changed && <Message tone="warning">{t('sales:invoices.changed')}</Message>}
       <SaveBar save={save}>
         <Button type="submit" variant="primary" disabled={save.locked || reloading}>
           {t('sales:invoices.issue')}
@@ -189,11 +212,11 @@ function InvoiceForm({ order, reloading }: { order: Order; reloading: boolean })
       </SaveBar>
       {asking && (
         <Dialog
-          title={t('sales:invoices.issueTitle', { number: invoiceNo.trim() })}
-          onClose={() => setAsking(false)}
+          title={t('sales:invoices.issueTitle', { number: asking.invoiceNo })}
+          onClose={() => setAsking(undefined)}
           actions={
             <>
-              <Button onClick={() => setAsking(false)}>{t('shared:actions.cancel')}</Button>
+              <Button onClick={() => setAsking(undefined)}>{t('shared:actions.cancel')}</Button>
               <Button variant="primary" disabled={reloading} onClick={issue}>
                 {t('sales:invoices.issue')}
               </Button>

@@ -109,6 +109,7 @@
     "overAvailable": "From 0 to {{quantity}}.",
     "noLines": "Type a quantity for at least one line.",
     "issue": "Issue invoice",
+    "changed": "The order changed while this was open, and the invoice with it. Check it, then issue it again.",
     "issueTitle": "Issue {{number}}?",
     "issueMessage": "An issued invoice can't be changed. The order's prices and tax rates apply.",
     "status": "Status",
