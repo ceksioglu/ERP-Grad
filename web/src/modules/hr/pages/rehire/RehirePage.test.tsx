@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
+import { i18n } from '@/shared/i18n';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { MemoryRouter } from 'react-router';
@@ -64,7 +65,12 @@ it('keeps employee identity, validates previous inclusive close, and confirms th
   expect(submit).toBeDisabled();
   fireEvent.change(date, { target: { value: '2026-12-22' } });
   await user.click(submit);
-  expect(await screen.findByText(/E-0007 rehired. New employment ID: 18/)).toBeInTheDocument();
+  expect(await screen.findByText('E-0007 · Ada Demo rehired on Dec 22, 2026.')).toBeInTheDocument();
+  await act(async () => i18n.changeLanguage('tr'));
+  expect(
+    screen.getByText('E-0007 · Ada Demo adlı çalışan 22 Ara 2026 tarihinde yeniden işe alındı.'),
+  ).toBeInTheDocument();
+  await act(async () => i18n.changeLanguage('en'));
   expect(await screen.findByRole('link', { name: 'Open assignment history' })).toHaveAttribute(
     'href',
     '/hr/assignment-history?employeeId=7',
@@ -112,7 +118,7 @@ it('retry sends the original keyed request even after the employee is no longer 
     await queryClient.invalidateQueries({ queryKey: ['hr', 'employment', 'rehire-options'] });
   });
   await user.click(retry);
-  expect(await screen.findByText(/New employment ID: 18/)).toBeInTheDocument();
+  expect(await screen.findByText('E-0007 · Ada Demo rehired on Dec 22, 2026.')).toBeInTheDocument();
   const [original, repeated] = api.writes();
   expect(api.writes()).toHaveLength(2);
   expect(original?.headers.get('Idempotency-Key')).toBeTruthy();

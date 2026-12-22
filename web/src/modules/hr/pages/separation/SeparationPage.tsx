@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useSearchParams } from 'react-router';
 import { api, read } from '@/shared/api/client';
 import type { components } from '@/shared/api/generated/schema';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest, useSave, type Save } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
+import { useFormat } from '@/shared/format';
 import {
   Button,
   CheckboxField,
@@ -17,7 +18,7 @@ import {
   Section,
   SelectField,
 } from '@/shared/ui';
-import { assignmentKeys } from '../assignment-history/queries';
+import { assignmentKeys, useAssignmentOptions } from '../assignment-history/queries';
 
 type Candidate = components['schemas']['SeparationChoice'];
 type Request = components['schemas']['SeparationRequest'];
@@ -35,7 +36,30 @@ function SeparationScreen() {
   const { t } = useTranslation('hr');
   const [params, setParams] = useSearchParams();
   const id = Number(params.get('employeeId') ?? '');
-  const employeeId = Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  const [saved, setSaved] = useState<Saved>();
+  const [savedLabel, setSavedLabel] = useState('');
+  const save = useSave<Saved>({
+    id: 'hr.employment.separation',
+    refresh,
+    onSaved: (result) => {
+      setSaved(result);
+      setSavedLabel(selected ? `${selected.employeeNo} · ${selected.employeeName}` : historyLabel);
+    },
+  });
+  const pendingId = Number(save.pending?.params?.path?.employeeId);
+  useEffect(() => {
+    if (Number.isSafeInteger(pendingId) && pendingId > 0 && id !== pendingId) {
+      setParams({ employeeId: String(pendingId) }, { replace: true });
+    }
+  }, [pendingId, id, setParams]);
+  // A pending write belongs to its original employee, not the current address or selection.
+  const employeeId =
+    saved?.employeeId ??
+    (Number.isSafeInteger(pendingId) && pendingId > 0 ? pendingId : undefined) ??
+    (Number.isSafeInteger(id) && id > 0 ? id : undefined);
+  const history = useAssignmentOptions();
+  const employee = history.data?.historyEmployees.find((person) => person.id === employeeId);
+  const historyLabel = employee ? `${employee.code} · ${employee.label}` : '';
   const options = useQuery({
     queryKey: [...employmentKey, 'separation-options'],
     queryFn: ({ signal }) => read((signal) => api.GET('/api/hr/employments/separation-options', { signal }), signal),
@@ -47,7 +71,10 @@ function SeparationScreen() {
       label: `${employee.employeeNo} · ${employee.employeeName}`,
     })) ?? [];
   if (employeeId !== undefined && !selected)
-    candidates.push({ value: String(employeeId), label: t('separation.employeeId', { id: employeeId }) });
+    candidates.push({
+      value: String(employeeId),
+      label: historyLabel || savedLabel || t('separation.employeeId', { id: employeeId }),
+    });
 
   return (
     <div className="ui-stack">
@@ -60,16 +87,22 @@ function SeparationScreen() {
           value={employeeId?.toString() ?? ''}
           options={candidates}
           placeholder={t('separation.choose')}
-          disabled={!candidates.length}
-          onChange={(event) =>
-            setParams(event.currentTarget.value ? { employeeId: event.currentTarget.value } : {}, { replace: true })
-          }
+          disabled={save.locked || !candidates.length}
+          onChange={(event) => {
+            setSaved(undefined);
+            setSavedLabel('');
+            save.reset();
+            setParams(event.currentTarget.value ? { employeeId: event.currentTarget.value } : {}, { replace: true });
+          }}
         />
         {employeeId !== undefined && (
           <SeparationForm
             key={employeeId}
             employeeId={employeeId}
             candidate={selected}
+            save={save}
+            saved={saved}
+            employeeLabel={savedLabel || historyLabel}
             today={options.data?.today}
             current={options.isSuccess && options.fetchStatus === 'idle'}
             reload={() => void options.refetch()}
@@ -83,21 +116,26 @@ function SeparationScreen() {
 function SeparationForm({
   employeeId,
   candidate,
+  save,
+  saved,
+  employeeLabel,
   today,
   current,
   reload,
 }: {
   employeeId: number;
   candidate?: Candidate;
+  save: Save<Saved>;
+  saved?: Saved;
+  employeeLabel: string;
   today?: string;
   current: boolean;
   reload: () => void;
 }) {
   const { t } = useTranslation('hr');
+  const format = useFormat();
   const [reason, setReason] = useState('');
   const [ack, setAck] = useState<{ key: string | null; changed: boolean }>({ key: null, changed: false });
-  const [saved, setSaved] = useState<Saved>();
-  const save = useSave<Saved>({ id: `hr.employment.${employeeId}.separation`, refresh, onSaved: setSaved });
   const pending = save.pending?.body as Request | undefined;
   const stale = save.problem?.code === 'employment_status_stale';
   const shownReason = pending?.reason ?? reason;
@@ -118,11 +156,9 @@ function SeparationForm({
     return (
       <div className="ui-stack">
         <Message tone="success">
-          {t('separation.completed', {
-            employeeId: saved.employeeId,
-            employmentId: saved.employmentId,
-            day: saved.leftOn,
-          })}
+          {employeeLabel
+            ? t('separation.completed', { employee: employeeLabel, day: format.date(saved.leftOn) })
+            : t('separation.completedWithoutName', { day: format.date(saved.leftOn) })}
         </Message>
         <SaveBar save={save} />
       </div>

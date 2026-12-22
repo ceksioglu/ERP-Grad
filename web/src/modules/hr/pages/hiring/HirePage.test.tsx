@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router';
+import { i18n } from '@/shared/i18n';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { providers, renderApp, signedIn, testQueryClient, testUser } from '@/test/render';
@@ -41,7 +42,10 @@ it('hires exactly once and offers assignment only after the exact new employee i
   });
   const { router } = renderApp(path, [Roles.HR]);
   const user = await fill();
-  expect(await screen.findByText(/E-0025 \(ID 25\) hired. Employment ID: 26/)).toBeInTheDocument();
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
+  await act(async () => i18n.changeLanguage('tr'));
+  expect(screen.getByText('E-0025 · Deniz Demo adlı çalışan 22 Ara 2026 tarihinde işe alındı.')).toBeInTheDocument();
+  await act(async () => i18n.changeLanguage('en'));
   const link = await screen.findByRole('link', { name: 'Open assignment history' });
   expect(link).toHaveAttribute('href', '/hr/assignment-history?employeeId=25');
   expect(link.closest('.ui-row')).toContainElement(screen.getByRole('button', { name: 'Hire another employee' }));
@@ -79,7 +83,7 @@ it('retry reuses the hire request and never enables assignments without the new 
   const user = await fill();
   expect(queryClient.getQueryState(employeeKey)?.isInvalidated).toBe(false);
   await user.click(await screen.findByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText(/Employment ID: 26/)).toBeInTheDocument();
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open assignment history' })).not.toBeInTheDocument();
   const [initial, retry] = api.writes();
   expect(api.writes()).toHaveLength(2);
@@ -112,7 +116,7 @@ it('keeps the confirmed hire when options refresh fails and retries only the rea
   renderApp(path, [Roles.HR]);
   const user = await fill();
   const refresh = await screen.findByRole('button', { name: 'Refresh' });
-  expect(screen.getByText(/Employment ID: 26/)).toBeInTheDocument();
+  expect(screen.getByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open assignment history' })).not.toBeInTheDocument();
   recover = true;
   await user.click(refresh);

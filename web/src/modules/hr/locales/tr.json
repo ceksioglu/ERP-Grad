@@ -34,7 +34,7 @@
     "dateTooEarly": "İşe giriş tarihi 1 Ocak 1950 veya sonrası olmalı.",
     "dateInFuture": "İşe giriş tarihi gelecekte olamaz.",
     "save": "Çalışanı kaydet",
-    "confirmed": "{{employeeNo}} numaralı çalışan (ID {{employeeId}}) işe alındı. İstihdam ID: {{employmentId}}.",
+    "confirmed": "{{employeeNo}} · {{name}} adlı çalışan {{day}} tarihinde işe alındı.",
     "openAssignments": "Atama geçmişini aç",
     "another": "Başka çalışan işe al"
   },
@@ -61,7 +61,8 @@
     "reconfirm": "Çalışanın kaydı değişti. Kaydı gözden geçirip ayrılışı tekrar onaylayın.",
     "save": "Ayrılışı kaydet",
     "refresh": "Çalışan kayıtlarını yenile",
-    "completed": "#{{employeeId}} numaralı çalışanın #{{employmentId}} istihdam kaydı için ayrılış {{day}} tarihinde kaydedildi."
+    "completed": "{{employee}} adlı çalışanın ayrılışı {{day}} tarihinde kaydedildi.",
+    "completedWithoutName": "Çalışanın ayrılışı {{day}} tarihinde kaydedildi."
   },
   "rehire": {
     "title": "Çalışanı yeniden işe al",
@@ -76,8 +77,9 @@
     "save": "Çalışanı yeniden işe al",
     "pendingEmployee": "Çalışan #{{id}} (sonucu belirsiz istek)",
     "stale": "Çalışan veya önceki dönemi değişti. Kaydetmeden önce güncel bir seçim yapın.",
-    "confirmed": "{{no}} yeniden işe alındı. Yeni istihdam kimliği: {{id}}.",
-    "another": "Başka bir çalışanı yeniden işe al"
+    "confirmed": "{{no}} · {{name}} adlı çalışan {{day}} tarihinde yeniden işe alındı.",
+    "another": "Başka bir çalışanı yeniden işe al",
+    "confirmedWithoutName": "{{no}} numaralı çalışan {{day}} tarihinde yeniden işe alındı."
   },
   "employmentStatus": {
     "title": "İstihdam durumu",

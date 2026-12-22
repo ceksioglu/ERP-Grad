@@ -34,7 +34,7 @@
     "dateTooEarly": "The hire date must be 1 January 1950 or later.",
     "dateInFuture": "The hire date cannot be in the future.",
     "save": "Save employee",
-    "confirmed": "Employee {{employeeNo}} (ID {{employeeId}}) hired. Employment ID: {{employmentId}}.",
+    "confirmed": "Employee {{employeeNo}} · {{name}} hired on {{day}}.",
     "openAssignments": "Open assignment history",
     "another": "Hire another employee"
   },
@@ -61,7 +61,8 @@
     "reconfirm": "The employee’s record changed. Review it and confirm the departure again.",
     "save": "Record departure",
     "refresh": "Refresh employee records",
-    "completed": "Departure recorded for employee #{{employeeId}}, employment #{{employmentId}}, on {{day}}."
+    "completed": "Departure recorded for {{employee}} on {{day}}.",
+    "completedWithoutName": "Employee departure recorded on {{day}}."
   },
   "rehire": {
     "title": "Rehire employee",
@@ -76,8 +77,9 @@
     "save": "Rehire employee",
     "pendingEmployee": "Employee #{{id}} (unconfirmed request)",
     "stale": "The employee or their previous period changed. Select a current option before submitting.",
-    "confirmed": "{{no}} rehired. New employment ID: {{id}}.",
-    "another": "Rehire another employee"
+    "confirmed": "{{no}} · {{name}} rehired on {{day}}.",
+    "another": "Rehire another employee",
+    "confirmedWithoutName": "{{no}} rehired on {{day}}."
   },
   "employmentStatus": {
     "title": "Employment status",

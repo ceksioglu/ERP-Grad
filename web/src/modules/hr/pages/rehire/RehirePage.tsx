@@ -36,12 +36,20 @@ function RehireForm() {
   const [selected, setSelected] = useState('');
   const [date, setDate] = useState('');
   const [saved, setSaved] = useState<Saved>();
+  const [savedName, setSavedName] = useState('');
   const choices = useQuery({
     queryKey: choicesKey,
     queryFn: ({ signal }) => read((signal) => api.GET('/api/hr/employments/rehire-options', { signal }), signal),
   });
   const options = useAssignmentOptions();
-  const save = useSave<Saved>({ id: 'hr.employment.rehire', refresh, onSaved: setSaved });
+  const save = useSave<Saved>({
+    id: 'hr.employment.rehire',
+    refresh,
+    onSaved: (result) => {
+      setSaved(result);
+      setSavedName(former ? `${former.firstName} ${former.lastName}` : '');
+    },
+  });
   const { refetch } = choices;
   const refusal = save.problem;
   useEffect(() => {
@@ -69,6 +77,10 @@ function RehireForm() {
       (employee) => employee.id === saved.employeeId && employee.code === saved.employeeNo,
     );
 
+  const savedEmployee = options.data?.historyEmployees.find(
+    (employee) => employee.id === saved?.employeeId && employee.code === saved.employeeNo,
+  );
+  const name = savedName || savedEmployee?.label || '';
   const displaySelection = pendingId ? `pending:${pendingId}` : former ? selected : '';
 
   return (
@@ -136,7 +148,11 @@ function RehireForm() {
         </form>
         {saved && (
           <div className="ui-stack">
-            <Message tone="success">{t('rehire.confirmed', { no: saved.employeeNo, id: saved.employmentId })}</Message>
+            <Message tone="success">
+              {name
+                ? t('rehire.confirmed', { no: saved.employeeNo, name, day: format.date(saved.hiredOn) })
+                : t('rehire.confirmedWithoutName', { no: saved.employeeNo, day: format.date(saved.hiredOn) })}
+            </Message>
             <div className="ui-row">
               {assignmentReady && (
                 <LinkButton to={`/hr/assignment-history?employeeId=${saved.employeeId}`}>
@@ -148,6 +164,7 @@ function RehireForm() {
                   setSelected('');
                   setDate('');
                   setSaved(undefined);
+                  setSavedName('');
                   save.reset();
                 }}
               >

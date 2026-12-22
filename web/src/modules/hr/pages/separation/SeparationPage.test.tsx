@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router';
+import { i18n } from '@/shared/i18n';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { providers, renderApp, signedIn, testQueryClient, testUser } from '@/test/render';
@@ -19,6 +20,14 @@ const employee = {
   status: 'ON_LEAVE',
   statusLabel: 'On leave',
   statusEventId: 7,
+};
+const historyOptions = {
+  today,
+  employees: [],
+  historyEmployees: [{ id: 25, code: 'E-0025', label: 'Deniz Demo' }],
+  departments: [],
+  positions: [],
+  supervisors: [],
 };
 const saved = { employeeId: 25, employmentId: 26, leftOn: today, status: 'TERMINATED', reason: 'RESIGNED' };
 const save = () => screen.getByRole('button', { name: 'Record departure' });
@@ -50,7 +59,12 @@ it('uses the open employment snapshot, server date and an explicit confirmation'
   renderApp(path, [Roles.HR]);
   const user = await prepare();
   await user.click(save());
-  expect(await screen.findByText(/Departure recorded for employee #25/)).toBeInTheDocument();
+  expect(await screen.findByText('Departure recorded for E-0025 · Deniz Demo on Dec 22, 2026.')).toBeInTheDocument();
+  await act(async () => i18n.changeLanguage('tr'));
+  expect(
+    screen.getByText('E-0025 · Deniz Demo adlı çalışanın ayrılışı 22 Ara 2026 tarihinde kaydedildi.'),
+  ).toBeInTheDocument();
+  await act(async () => i18n.changeLanguage('en'));
   expect(api.writes()).toHaveLength(1);
   expect(api.writes()[0]?.body).toEqual({
     leftOn: today,
@@ -79,10 +93,17 @@ it('refreshes a stale candidate without writing again and requires fresh confirm
   expect(api.writes()).toHaveLength(1);
 });
 
-it('offers only same-key retry on reload after the committed employee disappears from options', async () => {
+it('recovers same-key Retry from the menu even when the departed employee disappeared from options', async () => {
   let departed = false;
   const api = fakeApi({
-    [options]: () => json(200, { today, employees: departed ? [] : [employee] }),
+    [options]: () =>
+      json(200, {
+        today,
+        employees: departed
+          ? [{ ...employee, employeeId: 99, employeeNo: 'E-0099', employeeName: 'Other Demo' }]
+          : [employee],
+      }),
+    'GET /api/hr/assignments/options': () => json(200, historyOptions),
     [endpoint]: () => {
       if (departed) return json(200, saved);
       departed = true;
@@ -94,14 +115,19 @@ it('offers only same-key retry on reload after the committed employee disappears
   await user.click(save());
   await screen.findByRole('button', { name: 'Retry' });
   first.unmount();
-  renderApp(`${path}?employeeId=25`, [Roles.HR]);
+  const { router } = renderApp(path, [Roles.HR]);
+  expect(await screen.findByLabelText('Employee leaving')).toBeDisabled();
+  expect(screen.getByLabelText('Employee leaving')).toHaveValue('25');
+  await waitFor(() => expect(router.state.location.search).toBe('?employeeId=25'));
   await user.click(await screen.findByRole('button', { name: 'Retry' }));
-  expect(await screen.findByText(/Departure recorded for employee #25/)).toBeInTheDocument();
+  expect(await screen.findByText('Departure recorded for E-0025 · Deniz Demo on Dec 22, 2026.')).toBeInTheDocument();
   expect(api.writes()).toHaveLength(2);
   const [attempt, retry] = api.writes();
   expect(attempt?.headers.get('Idempotency-Key')).toBeTruthy();
   expect(retry?.headers.get('Idempotency-Key')).toBe(attempt?.headers.get('Idempotency-Key'));
   expect(retry?.body).toEqual(attempt?.body);
+  expect(retry?.path).toBe(attempt?.path);
+  await waitFor(() => expect(screen.getByLabelText('Employee leaving')).toBeEnabled());
 });
 
 it('does not load the departure options for a Sales-only session', async () => {
