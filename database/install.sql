@@ -19,6 +19,7 @@ BEGIN;
 \ir migrations/0001-stock-location-active.sql
 \ir migrations/0002-valid-sample-tax-numbers.sql
 \ir migrations/0008-serialized-not-purchasable.sql
+\ir migrations/0009-item-unit-location.sql
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql

@@ -17,5 +17,19 @@ public partial class ItemUnit
 
     public int? ShipmentId { get; set; }
 
+    public int? ProductionReceiptId { get; set; }
+
+    public int? LocationId { get; set; }
+
+    public DateOnly? LocatedSince { get; set; }
+
+    public virtual ICollection<ItemUnitTransfer> ItemUnitTransfers { get; set; } = new List<ItemUnitTransfer>();
+
+    public virtual StockLocation? Location { get; set; }
+
     public virtual ProductionOrder ProductionOrder { get; set; } = null!;
+
+    public virtual ProductionReceipt? ProductionReceipt { get; set; }
+
+    public virtual Shipment? Shipment { get; set; }
 }

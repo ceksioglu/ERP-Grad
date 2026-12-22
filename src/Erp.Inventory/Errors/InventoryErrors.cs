@@ -54,6 +54,7 @@ public static class InventoryErrors
             "inventory.reversal_has_original", // IStockPosting builds reversals from the original movement
             "inventory.stock_movement_movement_id_location_id_item_id_quantity_dir_key", // only a target for reversal_matches_original; movement_id is unique anyway
             "inventory.stock_movement_movement_id_movement_type_location_id_item_i_key", // only a target for transfer_matches_in/out; movement_id is unique anyway
+            "inventory.transfer_with_item", // only a target for item_unit_transfer's foreign key; the id is unique anyway
             "inventory.stock_transfer_in_type_check", // always the column default, TRANSFER_IN
             "inventory.stock_transfer_out_type_check", // always the column default, TRANSFER_OUT
             "inventory.stock_transfer_in_movement_id_key", // IStockPosting posts a new movement for each transfer

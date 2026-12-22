@@ -15,6 +15,9 @@ public static class ManufacturingErrors
     public static readonly ErpError ItemNotManufacturable = Error("item_not_manufacturable", StatusCodes.Status409Conflict);
     public static readonly ErpError ComponentNotConsumable = Error("component_not_consumable", StatusCodes.Status409Conflict);
 
+    /// <summary>INV-9: material issues don't name units, so a serial-numbered item can't be a material. Argument: item code.</summary>
+    public static readonly ErpError ComponentHasSerialNumbers = Error("component_has_serial_numbers", StatusCodes.Status409Conflict);
+
     /// <summary>A BOM or plan dated before 2000. Arguments: the date, the earliest one.</summary>
     public static readonly ErpError DateTooEarly = Error("date_too_early", StatusCodes.Status400BadRequest);
 
@@ -115,6 +118,16 @@ public static class ManufacturingErrors
     public static readonly ErpError SerialNumberTaken = Error("serial_number_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitNotInStock = Error("item_unit_not_in_stock", StatusCodes.Status409Conflict);
 
+    // Where units are (INV-9)
+    public static readonly ErpError ItemUnitNotFound = Error("item_unit_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError UnknownLocation = Error("unknown_location", StatusCodes.Status400BadRequest);
+    public static readonly ErpError ItemUnitLocationUnknown = Error("item_unit_location_unknown", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitElsewhere = Error("item_unit_elsewhere", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitNotThereYet = Error("item_unit_not_there_yet", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitLocationKnown = Error("item_unit_location_known", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitOverStock = Error("item_unit_over_stock", StatusCodes.Status409Conflict);
+    public static readonly ErpError SerialNumbersNotRecorded = Error("serial_numbers_not_recorded", StatusCodes.Status409Conflict);
+
     // Reports
     public static readonly ErpError WeekStartNotMonday = Error("week_start_not_monday", StatusCodes.Status400BadRequest);
 
@@ -189,5 +202,9 @@ public static class ManufacturingErrors
             "production.production_receipt_movement_id_key", // IStockPosting posts a new movement for each receipt
             "production.item_unit_status_check", // units are IN_STOCK when received and SHIPPED through IItemUnits
             "production.shipped_unit_has_shipment", // IItemUnits sets the status and the shipment together
+            "production.only_stock_has_location", // IItemUnits clears the location when it marks a unit shipped
+            "production.location_has_day", // a location and its day are always set and cleared together
+            "production.unit_with_item", // only a target for item_unit_transfer's foreign key; the id is unique anyway
+            "production.receipt_with_order_and_item", // only a target for units' foreign key; the id is unique anyway
         ]);
 }

@@ -178,6 +178,11 @@ internal sealed class MaterialHandlers(
         var component = await db.ProductionOrderComponents.AsNoTracking()
                 .SingleOrDefaultAsync(row => row.ProductionOrderId == order.ProductionOrderId && row.ComponentItemId == request.ComponentItemId, cancellationToken)
             ?? throw new ErpException(ManufacturingErrors.ComponentNotInOrder);
+        // INV-9: new BOMs can't have a serial-numbered material, but one approved before that rule still can.
+        if (await db.Items.Where(row => row.ItemId == component.ComponentItemId && row.IsSerialized).Select(row => row.ItemCode).SingleOrDefaultAsync(cancellationToken) is { } serialized)
+        {
+            throw new ErpException(ManufacturingErrors.ComponentHasSerialNumbers, serialized);
+        }
         return (order, component, movedOn);
     }
 

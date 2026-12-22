@@ -130,6 +130,13 @@ UNION ALL
 SELECT 'More serial numbers than units shipped, shipment', shipment_id, s.quantity, COUNT(*)
 FROM production.item_unit JOIN sales.shipment s USING (shipment_id)
 GROUP BY shipment_id, s.quantity HAVING COUNT(*) > s.quantity
+UNION ALL
+SELECT 'Serial numbers at a location (INV-9), item', item_id, on_hand, units FROM (
+    SELECT i.item_id, COALESCE(b.quantity_on_hand, 0) AS on_hand,
+           (SELECT COUNT(*) FROM production.item_unit u WHERE u.item_id = i.item_id AND u.location_id = l.location_id) AS units
+    FROM core.item i CROSS JOIN inventory.stock_location l
+    LEFT JOIN inventory.stock_balance b ON b.item_id = i.item_id AND b.location_id = l.location_id
+    WHERE i.is_serialized) x WHERE on_hand <> units
 
 -- Purchasing. A return that will be replaced lowers the received quantity.
 UNION ALL

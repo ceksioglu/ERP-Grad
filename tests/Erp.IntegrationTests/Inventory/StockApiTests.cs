@@ -193,6 +193,9 @@ public sealed class StockApiTests(ErpApi api) : IClassFixture<ErpApi>
         await reversed.AssertProblemAsync(HttpStatusCode.Conflict, "item_has_serial_numbers");
         Assert.Equal(2m, await api.QueryAsync<decimal>(
             "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id = $1 AND item_id = $2", location, item.ItemId));
+
+        // Stock without serial numbers fails the consistency check (INV-9) that the other tests here end with.
+        await api.ExecuteAsync("UPDATE core.item SET is_serialized = FALSE WHERE item_id = $1", item.ItemId);
     }
 
     [Fact]

@@ -66,6 +66,24 @@ internal sealed class FakeItemUnits(ContractCallLog log, ILogger<FakeItemUnits> 
         Record(nameof(MarkShippedAsync), shipmentId, itemId, serialNumbers);
         return Task.CompletedTask;
     }
+
+    public Task UndoShipmentAsync(int shipmentId, CancellationToken cancellationToken)
+    {
+        Record(nameof(UndoShipmentAsync), shipmentId);
+        return Task.CompletedTask;
+    }
+
+    public Task MoveAsync(int transferId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
+    {
+        Record(nameof(MoveAsync), transferId, serialNumbers);
+        return Task.CompletedTask;
+    }
+
+    public Task UndoMoveAsync(int transferId, CancellationToken cancellationToken)
+    {
+        Record(nameof(UndoMoveAsync), transferId);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class FakeProductionOrderQueries(ContractCallLog log, ILogger<FakeProductionOrderQueries> logger)
