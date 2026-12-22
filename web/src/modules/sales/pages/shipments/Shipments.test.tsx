@@ -632,3 +632,74 @@ describe('shipping items with serial numbers', () => {
     expect(await within(dialog).findByText(/Another 2 pcs can't ship yet/)).toBeInTheDocument();
   });
 });
+
+describe('reversing a shipment', () => {
+  const reversal = 'POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal';
+  const out = (shippedQuantity: number, availableToInvoiceQuantity: number) =>
+    order([line(71, 1, 20, 40 - shippedQuantity, { shippedQuantity, availableToInvoiceQuantity })]);
+  const button = () => screen.queryByRole('button', { name: 'Reverse' });
+
+  it('asks why, and shows it as reversed', async () => {
+    const user = userEvent.setup();
+    let isReversed = false;
+    const server = shippingApi(
+      () => json(200, [{ ...shipped, isReversed }]),
+      {
+        [reversal]: () => {
+          isReversed = true;
+          return json(200, {});
+        },
+      },
+      out(8, 8),
+    );
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Reverse' }));
+    const dialog = screen.getByRole('dialog', { name: 'Reverse SHP-00000005?' });
+    expect(await within(dialog).findByText(/back in stock at WH-01/)).toBeInTheDocument();
+    const send = within(dialog).getByRole('button', { name: 'Reverse' });
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+    expect(within(dialog).getByText('Fill this in.')).toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+
+    await user.type(within(dialog).getByLabelText('Reason'), 'Wrong address');
+    await user.click(send);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.to('POST', '/api/sales-orders/12/shipments/90/reversal')[0]!.body).toEqual({
+      reason: 'Wrong address',
+    });
+    await waitFor(() => expect(button()).not.toBeInTheDocument()); // once is enough
+  });
+
+  it.each([
+    ['some of its line is invoiced', [Roles.Sales], shipped, out(8, 5)],
+    ['it was reversed already', [Roles.Sales], { ...shipped, isReversed: true }, out(8, 8)],
+    ['it has not left yet', [Roles.Sales], prepared, out(8, 8)],
+    ['the role only reads', [Roles.Production], shipped, out(8, 8)],
+  ])('is not offered when %s', async (_, roles, document, details) => {
+    shippingApi(() => json(200, [document]), {}, details);
+    open(roles);
+    expect(await within(await section()).findByText('SHP-00000005')).toBeInTheDocument();
+    expect(button()).not.toBeInTheDocument();
+  });
+
+  it('keeps one without an answer for Retry after a reload', async () => {
+    const user = userEvent.setup();
+    let documents: object[] = [{ ...shipped, isReversed: false }];
+    const server = shippingApi(() => json(200, documents), { [reversal]: ['no answer', json(200, {})] }, out(8, 8));
+    const { unmount } = open();
+    await user.click(await screen.findByRole('button', { name: 'Reverse' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Reason'), 'Wrong address{Enter}');
+    await within(dialog).findByRole('button', { name: 'Retry' });
+    unmount();
+    documents = [{ ...shipped, isReversed: true }]; // it was saved after all
+    open();
+    const again = await screen.findByRole('dialog', { name: 'Reverse SHP-00000005?' });
+    expect(within(again).getByLabelText('Reason')).toHaveValue('Wrong address');
+    await user.click(within(again).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const [first, second] = server.writes();
+    expect(second!.headers.get('Idempotency-Key')).toBe(first!.headers.get('Idempotency-Key'));
+  });
+});

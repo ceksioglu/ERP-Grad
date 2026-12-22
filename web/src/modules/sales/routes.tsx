@@ -4,6 +4,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { InvoicePage } from './pages/invoices/InvoicePage';
 import { NewInvoicePage } from './pages/invoices/NewInvoicePage';
+import { NewReturnPage } from './pages/returns/NewReturnPage';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
 import { OrderPage } from './pages/orders/OrderPage';
 import { OrdersPage } from './pages/orders/OrdersPage';
@@ -36,7 +37,13 @@ const sales: ModuleManifest = {
           children: [
             { index: true, element: <OrderPage /> },
             { path: 'invoices/new', element: <NewInvoicePage /> },
-            { path: 'invoices/:invoiceId', element: <InvoicePage /> },
+            {
+              path: 'invoices/:invoiceId',
+              children: [
+                { index: true, element: <InvoicePage /> },
+                { path: 'return', element: <NewReturnPage /> },
+              ],
+            },
           ],
         },
       ],

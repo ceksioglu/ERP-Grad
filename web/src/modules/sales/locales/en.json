@@ -91,7 +91,11 @@
     "serialGone": "{{serial}} · not here any more",
     "serialsGone": "Not here any more: {{serials}}. Untick what has left.",
     "handOver": "Hand over",
-    "handOverTitle": "Hand over {{number}}"
+    "handOverTitle": "Hand over {{number}}",
+    "reverse": "Reverse",
+    "reverseTitle": "Reverse {{number}}?",
+    "reverseMessage": "For goods that came back before they were invoiced, or never left. All of it goes back in stock at {{location}} and can be shipped again.",
+    "reason": "Reason"
   },
   "invoices": {
     "title": "Invoices",
@@ -125,7 +129,9 @@
     "tax": "Tax",
     "total": "Total",
     "paid": "Paid",
-    "balance": "Balance due"
+    "balance": "Balance due",
+    "credited": "Credited",
+    "refunded": "Given back"
   },
   "payments": {
     "title": "Payments",
@@ -151,7 +157,45 @@
     "takeBackTitle": "Take back {{number}}?",
     "takeBackMessage": "For a payment recorded by mistake: {{amount}} becomes due again. Both entries stay in the history, and no money moves.",
     "takenBack": "Taken back",
-    "takesBack": "Takes back {{number}}"
+    "takesBack": "Takes back {{number}}",
+    "owed": "The customer paid more than is due. Give it back, then record the refund here.",
+    "refund": "Record refund",
+    "refundTitle": "Refund for {{number}}",
+    "refundMessage": "For money you have already given back. Nothing is transferred from here, and a refund can't be changed.",
+    "refundHint": "{{amount}} is owed to the customer.",
+    "overOwed": "No more than what is owed to the customer."
+  },
+  "returns": {
+    "new": "Return goods",
+    "title": "Return on {{number}}",
+    "description": "The goods go back in stock, and the customer is credited at the invoice's prices and tax rates.",
+    "nothing": "Nothing on this invoice can come back.",
+    "number": "Credit note number",
+    "numberHint": "Must be new.",
+    "numberTaken": "Another credit note already has this number.",
+    "returnedOn": "Day they came back",
+    "beforeInvoice": "The invoice is dated {{date}}.",
+    "future": "This day is still to come.",
+    "to": "Put in stock at",
+    "choose": "Choose a location",
+    "reason": "Reason",
+    "left": "Up to {{quantity}} can come back. Leave it empty if none does.",
+    "serialsLeft": "Tick what came back: up to {{quantity}}.",
+    "serialsEmpty": "The customer has none of these left.",
+    "serialGone": "{{serial}} · already back",
+    "serialsGone": "Already back: {{serials}}. Untick what came back earlier.",
+    "overLeft": "No more than {{quantity}}.",
+    "noLines": "Choose what came back on at least one line.",
+    "record": "Record return",
+    "changed": "The invoice changed while this was open, and the return with it. Check it, then record it again.",
+    "confirmTitle": "Record {{number}}?",
+    "confirmMessage": "The goods go in stock and the customer is credited. A return can't be changed.",
+    "creditNotes": "Returns and credit notes",
+    "date": "Date",
+    "goods": "What came back",
+    "noGoods": "Nothing, only the price",
+    "into": "to {{location}}",
+    "returned": "Returned"
   },
   "shipmentDocument": {
     "title": "Numbered shipment lookup",
