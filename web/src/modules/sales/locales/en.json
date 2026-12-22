@@ -18,6 +18,7 @@
     "status": "Status",
     "prepared": "Prepared",
     "completed": "Completed",
+    "reversed": "Reversed",
     "responsible": "Responsible employee ID",
     "preparedQuantity": "Prepared quantity",
     "actualQuantity": "Actual quantity",

@@ -95,6 +95,7 @@ function ShipmentDocumentResult({ orderId, documentId }: { orderId: number; docu
         }
 
         const completed = doc.shipmentId != null;
+        const status = doc.isReversed ? 'reversed' : completed ? 'completed' : 'prepared';
         return (
           <section className="ui-stack">
             <h2>{doc.shipmentNumber}</h2>
@@ -113,7 +114,7 @@ function ShipmentDocumentResult({ orderId, documentId }: { orderId: number; docu
               <dd>{doc.responsibleEmployeeId}</dd>
               <dt>{t('status')}</dt>
               <dd>
-                <StatusBadge label={t(completed ? 'completed' : 'prepared')} tone={completed ? 'success' : 'neutral'} />
+                <StatusBadge label={t(status)} tone={status === 'completed' ? 'success' : 'neutral'} />
               </dd>
               <dt>{t('preparedQuantity')}</dt>
               <dd>{format.quantity(doc.preparedQuantity)}</dd>

@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { i18n } from '@/shared/i18n';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
@@ -11,6 +12,7 @@ const doc = {
   orderId: 2,
   documentId: 17,
   shipmentId: 39,
+  isReversed: false,
   shipmentNumber: 'SH-2026-0099',
   responsibleEmployeeId: 7,
   orderLineId: 4,
@@ -32,6 +34,47 @@ describe('numbered shipment lookup', () => {
     expect(screen.getByText('17')).toBeInTheDocument();
     expect(screen.getByText('39')).toBeInTheDocument();
     expect(api.to('GET', request)).toHaveLength(1);
+    expect(api.writes()).toEqual([]);
+  });
+
+  it('shows a prepared document without posting history', async () => {
+    const api = fakeApi({
+      ['GET ' + request]: () => json(200, { ...doc, shipmentId: null, actualQuantity: null, completedOn: null }),
+    });
+    renderApp(route + '?orderId=2&documentId=17', [Roles.Sales]);
+    expect(await screen.findByText('Prepared')).toBeInTheDocument();
+    expect(screen.getByText('Not yet posted')).toBeInTheDocument();
+    expect(screen.queryByText('Actual quantity')).not.toBeInTheDocument();
+    expect(screen.queryByText('Completion date')).not.toBeInTheDocument();
+    expect(api.writes()).toEqual([]);
+  });
+
+  it('shows Reversed instead of Completed after refreshing, without changing posting history', async () => {
+    const api = fakeApi({ ['GET ' + request]: [json(200, doc), json(200, { ...doc, isReversed: true })] });
+    renderApp(route + '?orderId=2&documentId=17', [Roles.Sales]);
+    expect(await screen.findByText('Completed')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh document' }));
+    expect(await screen.findByText('Reversed')).toBeInTheDocument();
+    expect(screen.queryByText('Completed')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: doc.shipmentNumber })).toBeInTheDocument();
+    for (const [label, value] of [
+      ['Posted shipment ID', '39'],
+      ['Prepared quantity', '5'],
+      ['Actual quantity', '4'],
+      ['Completion date', 'Dec 17, 2026'],
+    ]) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(value!);
+    }
+    expect(api.to('GET', request)).toHaveLength(2);
+    expect(api.writes()).toEqual([]);
+  });
+
+  it('shows the Turkish reversal label on the read-only lookup', async () => {
+    await i18n.changeLanguage('tr');
+    const api = fakeApi({ ['GET ' + request]: () => json(200, { ...doc, isReversed: true }) });
+    renderApp(route + '?orderId=2&documentId=17', [Roles.Production]);
+    expect(await screen.findByText('Geri alındı')).toBeInTheDocument();
+    expect(screen.queryByText('Tamamlandı')).not.toBeInTheDocument();
     expect(api.writes()).toEqual([]);
   });
 
