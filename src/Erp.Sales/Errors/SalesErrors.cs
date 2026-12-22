@@ -59,11 +59,22 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentNotFound = new("sales_shipment_not_found", 404, typeof(Messages));
     internal static readonly ErpError ShipmentAlreadyBilled = new("sales_shipment_already_billed", 409, typeof(Messages));
 
-    internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>
+    internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
         ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
         ["sales.customer_payment_payment_no_key"] = PaymentNoTaken,
         ["sales.credit_note_credit_note_no_key"] = CreditNoTaken,
+
+        // Keep the domain response if the database catches a limit during concurrent writes.
+        ["sales.planned_within_ordered"] = PlannedWithinOrdered,
+        ["sales.shipped_within_ordered"] = ShipmentOverOrder,
+        ["sales.invoiced_within_shipped"] = InvoiceOverShipped,
+        ["sales.returned_within_shipped"] = ReturnOverQuantity,
+        ["sales.paid_within_total"] = PaymentOverBalance,
+        ["sales.credited_within_total"] = CreditOverInvoice,
+        ["sales.refunded_within_overpaid"] = RefundOverpaid,
+        ["sales.due_after_issue"] = InvoiceDate,
+        ["sales.customer_payment_reverses_payment_id_key"] = PaymentReversalUnavailable,
     });
 
     internal static void Ensure(SalesOrderRules.Rejection? rejection)

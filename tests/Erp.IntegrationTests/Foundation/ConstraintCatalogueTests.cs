@@ -60,6 +60,29 @@ public sealed class ConstraintCatalogueTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Empty(missing);
     }
 
+    [Theory]
+    [InlineData("planned_within_ordered", "planned_within_ordered", 409)]
+    [InlineData("shipped_within_ordered", "shipment_over_order", 409)]
+    [InlineData("invoiced_within_shipped", "sales_invoice_over_shipped", 409)]
+    [InlineData("returned_within_shipped", "sales_return_over_quantity", 409)]
+    [InlineData("paid_within_total", "sales_payment_over_balance", 409)]
+    [InlineData("credited_within_total", "sales_credit_over_invoice", 409)]
+    [InlineData("refunded_within_overpaid", "sales_refund_overpaid", 409)]
+    [InlineData("due_after_issue", "sales_invoice_date", 400)]
+    [InlineData("customer_payment_reverses_payment_id_key", "sales_payment_reversal_unavailable", 409)]
+    public void Sales_constraints_find_the_registered_domain_error(string constraint, string code, int status)
+    {
+        var sqlState = constraint == "customer_payment_reverses_payment_id_key"
+            ? PostgresErrorCodes.UniqueViolation
+            : PostgresErrorCodes.CheckViolation;
+        var violation = new PostgresException("constraint failed", "ERROR", "ERROR", sqlState,
+            schemaName: "sales", constraintName: constraint);
+
+        var error = Assert.IsType<ErpError>(Catalogue.Find(violation));
+        Assert.Equal(code, error.Code);
+        Assert.Equal(status, error.Status);
+    }
+
     [Fact]
     public async Task Every_catalogue_entry_names_a_constraint_that_exists()
     {
