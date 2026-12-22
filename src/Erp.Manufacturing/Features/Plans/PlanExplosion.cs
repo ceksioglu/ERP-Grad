@@ -209,7 +209,8 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
     /// <list type="bullet">
     /// <item>needs: the part of each line's requirement no production order has taken yet, in proportion to what's left of
     /// the line, plus what its unfinished orders' components still need (required less issued);</item>
-    /// <item>makes: what's left of its lines for the item, plus what its unfinished orders for it haven't received.</item>
+    /// <item>makes: what's left of its lines for the item, plus what its unfinished orders for it haven't received. Only
+    /// lines for stock count, as in the plan's own netting: what a line makes for a customer order goes to that customer.</item>
     /// </list>
     /// A plan that makes part of what it needs claims only the rest, so other plans don't make or buy again what sits in
     /// stock waiting for it. Closed plans have no unfinished orders, so they claim nothing. Open purchase orders aren't
@@ -224,7 +225,7 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                     WHERE p.status = 'APPROVED' AND p.production_plan_id <> {planId}
                 ),
                 open_order AS (
-                    SELECT o.*, l.production_plan_id FROM production.production_order o
+                    SELECT o.*, l.production_plan_id, l.sales_order_line_id FROM production.production_order o
                     JOIN other_line l ON l.production_plan_line_id = o.production_plan_line_id
                     WHERE o.status IN ('PLANNED', 'RELEASED', 'IN_PROGRESS')
                 ),
@@ -239,9 +240,9 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
                         FROM production.production_order_component c
                         JOIN open_order o ON o.production_order_id = c.production_order_id
                         UNION ALL
-                        SELECT production_plan_id, item_id, -(planned_quantity - assigned_quantity) FROM other_line
+                        SELECT production_plan_id, item_id, -(planned_quantity - assigned_quantity) FROM other_line WHERE sales_order_line_id IS NULL
                         UNION ALL
-                        SELECT production_plan_id, item_id, -(planned_quantity - received_quantity) FROM open_order
+                        SELECT production_plan_id, item_id, -(planned_quantity - received_quantity) FROM open_order WHERE sales_order_line_id IS NULL
                     ) parts
                     WHERE item_id = ANY ({itemIds})
                     GROUP BY production_plan_id, item_id

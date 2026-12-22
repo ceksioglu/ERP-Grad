@@ -164,6 +164,34 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((0.5m, 1.7496m, 0.519m), Stock(preview)[wood.ItemId]);
     }
 
+    [Theory]
+    [InlineData(false)] // the customer's legs are only planned
+    [InlineData(true)] // or already on an unfinished production order
+    [Trait("Rule", "MFG-23")]
+    public async Task What_a_plan_makes_for_a_customer_does_not_lower_its_claim(bool ordered)
+    {
+        var (table, legs, _, _) = await FactoryAsync();
+        var first = await PlanForTablesAsync(table.ItemId, 2); // 8.24 legs, from the 15 in stock
+        var customer = await api.NewSalesOrderLineAsync(legs.ItemId, 8);
+        await (await production.AddPlanLineAsync(first.PlanId, legs.ItemId, 8, customer)).ReadAsync<PlanDetails>();
+        // Sales keeps the planned quantity; its stand-in on this branch doesn't, so set it here.
+        await api.ExecuteAsync("UPDATE sales.sales_order_line SET planned_quantity = 8 WHERE order_line_id = $1", customer);
+        var approved = await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>();
+        var customerLine = Assert.Single(approved.Lines, line => line.SalesOrderLineId == customer);
+        if (ordered)
+        {
+            await (await production.CreateOrderAsync(customerLine.PlanLineId, 8)).ReadAsync<ProductionOrderDetails>();
+        }
+        var second = await PlanForTablesAsync(table.ItemId, 2);
+
+        var preview = await RequirementsAsync(second.PlanId);
+
+        // The 8 legs being made go to the customer, so the first plan still claims all 8.24 it needs: 6.76 are left, make 2.
+        Assert.Equal((15m, 8.24m, 0m), Stock(preview)[legs.ItemId]);
+        Assert.Equal([(legs.ItemId, 2m)], preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity)));
+        await api.AssertConsistentAsync();
+    }
+
     [Fact]
     [Trait("Rule", "MFG-23")]
     public async Task An_order_takes_over_its_lines_claim_until_its_material_is_issued()
