@@ -1,31 +1,32 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useFormat } from '@/shared/format';
 import { Button, ConfirmButton, DataTable, SaveBar, Section, type Column } from '@/shared/ui';
+import type { Editing, LineSaves } from './line-saves';
 import { ItemName, ItemQuantity } from './names';
 import { OrderLineForm } from './OrderLineForm';
-import { orderKeys } from './queries';
 import { lineValues, type Order, type OrderLine, type OrderLineRequest } from './values';
-
-type Editing = { kind: 'new' } | { kind: 'change'; line: OrderLine };
 
 /**
  * What the customer ordered. A draft's lines are added, changed and removed here; a confirmed order's show how much
  * has shipped and can be invoiced. A line save without a clear answer reopens its dialog after a reload, with Retry.
  */
-export function OrderLines({ order, editable, busy }: { order: Order; editable: boolean; busy: boolean }) {
+export function OrderLines({
+  order,
+  editable,
+  busy,
+  saves,
+}: {
+  order: Order;
+  editable: boolean;
+  busy: boolean;
+  saves: LineSaves;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const id = order.orderId;
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const lineSave = useSave({
-    id: `sales.order.${id}.line`,
-    refresh: [orderKeys.one(id)],
-    onSaved: () => setEditing(null),
-  });
-  const removeSave = useSave({ id: `sales.order.${id}.line-remove`, refresh: [orderKeys.one(id)] });
-  const locked = busy || lineSave.locked || removeSave.locked;
+  const { editing, setEditing, line: lineSave, remove: removeSave } = saves;
+  const locked = busy || saves.locked;
 
   // A pending save from before a reload reopens its dialog, with its own request: Retry sends that one again.
   const pending = lineSave.pending;

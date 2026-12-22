@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem } from '@/test/fake-api';
+import { fakeApi, json, page, problem, type Reply } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
 import { today } from './values';
 
@@ -337,6 +337,76 @@ describe('a draft order', () => {
     expect(await screen.findByText('Confirmed')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add line' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirm order' })).not.toBeInTheDocument();
+  });
+
+  describe("can't be confirmed while a line change", () => {
+    const confirmButton = () => screen.getByRole('button', { name: 'Confirm order' });
+
+    /** Removes line 1, or changes it, up to sending the request. */
+    async function send(change: 'remove' | 'save') {
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: change === 'remove' ? 'Remove' : 'Change' }));
+      expect(confirmButton()).toBeEnabled();
+      const dialog = within(screen.getByRole('dialog'));
+      await user.click(dialog.getByRole('button', { name: change === 'remove' ? 'Remove' : 'Save' }));
+      return user;
+    }
+
+    it.each(['remove', 'save'] as const)('is on its way or its lines are not reloaded yet (%s)', async (change) => {
+      let answer = (_: Response) => {};
+      let reload = (_: Response) => {};
+      const write = () => new Promise<Response>((resolve) => (answer = resolve));
+      let reads = 0;
+      fakeApi({
+        ...names,
+        'GET /api/sales-orders/{id}': () =>
+          reads++ === 0 ? json(200, draft) : new Promise<Response>((resolve) => (reload = resolve)),
+        'DELETE /api/sales-orders/{id}/lines/{lineId}': write,
+        'PUT /api/sales-orders/{id}/lines/{lineId}': write,
+      });
+      renderApp(one, [Roles.Sales]);
+      await send(change);
+
+      expect(await screen.findByText('Saving…')).toBeInTheDocument();
+      expect(confirmButton()).toBeDisabled();
+      answer(json(200, line));
+      await waitFor(() => expect(reads).toBe(2)); // saved, and reading the order again
+      expect(confirmButton()).toBeDisabled();
+      reload(json(200, draft));
+      await waitFor(() => expect(confirmButton()).toBeEnabled());
+    });
+
+    it.each(['remove', 'save'] as const)('got no clear answer, until Retry settles it (%s)', async (change) => {
+      const answers: Reply[] = ['no answer', json(200, line)];
+      const api = fakeApi({
+        ...routes,
+        'DELETE /api/sales-orders/{id}/lines/{lineId}': answers,
+        'PUT /api/sales-orders/{id}/lines/{lineId}': answers,
+      });
+      renderApp(one, [Roles.Sales]);
+      const user = await send(change);
+
+      const retry = await screen.findByRole('button', { name: 'Retry' });
+      expect(confirmButton()).toBeDisabled();
+      await user.click(retry);
+      await waitFor(() => expect(confirmButton()).toBeEnabled());
+      expect(api.writes()).toHaveLength(2);
+    });
+
+    it('was saved but the order could not be read again: the page shows only the error until it can', async () => {
+      fakeApi({
+        ...names,
+        'GET /api/sales-orders/{id}': [json(200, draft), problem(403, 'forbidden', 'Not now.'), json(200, draft)],
+        'DELETE /api/sales-orders/{id}/lines/{lineId}': () => json(200, line),
+      });
+      renderApp(one, [Roles.Sales]);
+      const user = await send('remove');
+
+      expect(await screen.findByText('Not now.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Confirm order' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(confirmButton()).toBeEnabled());
+    });
   });
 
   it("can't be confirmed while it has no lines", async () => {

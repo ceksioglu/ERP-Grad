@@ -4,6 +4,7 @@ import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useLineSaves } from './line-saves';
 import { CustomerName } from './names';
 import { OrderLines } from './OrderLines';
 import { orderKeys, useOrder } from './queries';
@@ -13,16 +14,21 @@ import { statusTone, type Order } from './values';
 export function OrderPage() {
   const id = Number(useParams().id);
   const order = useOrder(id);
-  return <QueryView query={order}>{(details) => <OrderDetails order={details} />}</QueryView>;
+  return (
+    <QueryView query={order}>{(details) => <OrderDetails order={details} reloading={order.isFetching} />}</QueryView>
+  );
 }
 
-function OrderDetails({ order }: { order: Order }) {
+function OrderDetails({ order, reloading }: { order: Order; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Sales');
   const id = order.orderId;
   const editable = canWrite && order.status === 'DRAFT';
   const confirm = useSave({ id: `sales.order.${id}.confirm`, refresh: [orderKeys.all] });
+  const lines = useLineSaves(id);
+  // Confirming makes the lines final, so it waits until every line change is settled and the lines shown are current.
+  const unsettled = lines.locked || reloading;
 
   return (
     <div className="ui-stack">
@@ -36,7 +42,7 @@ function OrderDetails({ order }: { order: Order }) {
             <ConfirmButton
               variant="primary"
               confirmVariant="primary"
-              disabled={confirm.locked}
+              disabled={confirm.locked || unsettled}
               busy={confirm.status === 'saving'}
               title={t('sales:orders.confirmTitle', { number: order.orderNo })}
               message={t('sales:orders.confirmMessage')}
@@ -62,7 +68,7 @@ function OrderDetails({ order }: { order: Order }) {
         <dt>{t('sales:orders.fields.currency')}</dt>
         <dd>{order.currencyCode}</dd>
       </dl>
-      <OrderLines order={order} editable={editable} busy={confirm.locked} />
+      <OrderLines order={order} editable={editable} busy={confirm.locked} saves={lines} />
     </div>
   );
 }
