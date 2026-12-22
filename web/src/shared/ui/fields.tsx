@@ -1,5 +1,15 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ChangeEvent,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatters, parseDecimal, retypeDecimal } from '../format';
+import type { Language } from '../i18n';
 
 interface FieldBase {
   label: ReactNode;
@@ -84,13 +94,53 @@ export function PasswordField({ label, error, hint, optional, ...input }: InputP
 /**
  * A number typed as text, so "12,5" works in Turkish: read it with parseDecimal from shared/format. Keep the value as
  * a string in the form's state.
+ *
+ * The language decides what "1.125" means, so when it changes, the field rewrites its text in the new language with
+ * the same value, through the form's own onChange: "1.125" typed in English becomes "1,125" in Turkish, and is still
+ * sent as 1.125, not 1125. Under a typed separator, a hint shows the number as it will be saved ("Saved as 1 125").
  */
 export function NumberField({ label, error, hint, optional, ...input }: InputProps) {
+  const { t, i18n } = useTranslation();
+  const language: Language = i18n.language === 'tr' ? 'tr' : 'en';
+  const field = useRef<HTMLInputElement>(null);
+  const typedIn = useRef(language);
+
+  const { onChange } = input;
+  useEffect(() => {
+    const before = typedIn.current;
+    typedIn.current = language;
+    const element = field.current;
+    if (!element || before === language) return;
+    const text = retypeDecimal(element.value, before, language);
+    if (text !== element.value) retype(element, text, onChange);
+  }, [language, onChange]);
+
+  const text = typeof input.value === 'string' ? input.value : '';
+  const value = /[.,]/.test(text) ? parseDecimal(text, language) : null;
+  const savedAs =
+    value !== null && !Number.isNaN(value)
+      ? t('shared:fields.savedAs', { value: formatters(language).exact(value) })
+      : undefined;
+
   return (
-    <Field label={label} error={error} hint={hint} optional={optional}>
+    <Field
+      label={label}
+      error={error}
+      hint={
+        hint && savedAs ? (
+          <>
+            {hint} {savedAs}
+          </>
+        ) : (
+          (hint ?? savedAs)
+        )
+      }
+      optional={optional}
+    >
       {({ id, describedBy }) => (
         <input
           {...input}
+          ref={field}
           id={id}
           type="text"
           inputMode="decimal"
@@ -101,6 +151,15 @@ export function NumberField({ label, error, hint, optional, ...input }: InputPro
       )}
     </Field>
   );
+}
+
+/**
+ * Gives a controlled input new text through the form's own onChange, as typing would. Called from an effect, not as
+ * a DOM event: React would put an event's text back to the old value before the form's state caught up.
+ */
+function retype(element: HTMLInputElement, text: string, onChange: InputProps['onChange']): void {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, text);
+  onChange?.({ target: element, currentTarget: element } as ChangeEvent<HTMLInputElement>);
 }
 
 /** A day, as the API wants it: YYYY-MM-DD. */
