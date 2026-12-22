@@ -271,6 +271,8 @@ public partial class InventoryDbContext : DbContext
 
             entity.HasIndex(e => e.OutMovementId, "stock_transfer_out_movement_id_key").IsUnique();
 
+            entity.HasIndex(e => new { e.TransferId, e.ItemId }, "transfer_with_item").IsUnique();
+
             entity.Property(e => e.TransferId)
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("transfer_id");

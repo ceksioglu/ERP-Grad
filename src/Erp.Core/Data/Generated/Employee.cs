@@ -18,4 +18,6 @@ public partial class Employee
     public string? Phone { get; set; }
 
     public bool IsActive { get; set; }
+
+    public virtual ICollection<ClosedPeriod> ClosedPeriods { get; set; } = new List<ClosedPeriod>();
 }

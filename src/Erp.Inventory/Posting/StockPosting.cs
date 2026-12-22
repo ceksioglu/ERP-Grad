@@ -65,13 +65,45 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
             + $"AND EXISTS (SELECT 1 FROM {document.Table} d WHERE d.{document.Column} = m.movement_id))"))
         + ")\nORDER BY m.movement_id";
 
+    /// <summary>INV-9: where these movements left fewer units in stock than there are serial numbers.</summary>
+    private const string UnnamedUnitsSql =
+        """
+        SELECT i.item_code || ' at ' || l.location_code AS "Value"
+        FROM (SELECT DISTINCT item_id, location_id FROM inventory.stock_movement WHERE movement_id = ANY ({0})) moved
+        JOIN core.item i ON i.item_id = moved.item_id AND i.is_serialized
+        JOIN inventory.stock_location l ON l.location_id = moved.location_id
+        JOIN inventory.stock_balance b ON b.item_id = moved.item_id AND b.location_id = moved.location_id
+        WHERE b.quantity_on_hand < (SELECT count(*) FROM production.item_unit u WHERE u.item_id = moved.item_id AND u.location_id = moved.location_id)
+        ORDER BY 1
+        """;
+
+    /// <summary>
+    /// INV-9: the shipments these movements posted or reversed whose units don't match. A shipment has a unit for each one
+    /// it took; a reversed one has none left. Unlike the totals above, this also sees a forgotten call when a unit has no
+    /// location yet, and when stock comes back.
+    /// </summary>
+    private const string UnmatchedShipmentsSql =
+        """
+        SELECT x.shipment_id || ' (' || x.linked || ' linked, ' || x.expected || ' expected)' AS "Value"
+        FROM (
+            SELECT s.shipment_id,
+                   (SELECT count(*) FROM production.item_unit u WHERE u.shipment_id = s.shipment_id) AS linked,
+                   CASE WHEN EXISTS (SELECT 1 FROM inventory.stock_movement r WHERE r.reverses_movement_id = s.movement_id)
+                        THEN 0 ELSE trim_scale(s.quantity) END AS expected
+            FROM sales.shipment s
+            JOIN core.item i ON i.item_id = s.item_id AND i.is_serialized
+            WHERE s.movement_id IN (SELECT COALESCE(m.reverses_movement_id, m.movement_id) FROM inventory.stock_movement m WHERE m.movement_id = ANY ({0}))) x
+        WHERE x.linked <> x.expected
+        ORDER BY x.shipment_id
+        """;
+
     private static readonly HashSet<StockMovementType> Outgoing =
     [
         StockMovementType.PurchaseReturn, StockMovementType.SaleIssue, StockMovementType.ProdIssue,
         StockMovementType.TransferOut, StockMovementType.AdjustmentOut,
     ];
 
-    // The movements this command posted, for the INV-2 check before it commits.
+    // The movements this command posted, for the INV-2 and INV-9 checks before it commits.
     private readonly List<int> posted = [];
 
     private DateOnly Today => DateOnly.FromDateTime(time.GetLocalNow().DateTime);
@@ -154,6 +186,8 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
         if (posted.Count == 0)
         {
             unit.BeforeCommit(EnsureDocumentsAsync);
+            unit.BeforeCommit(EnsureShipmentsMatchUnitsAsync);
+            unit.BeforeCommit(EnsureUnitsNamedAsync);
         }
         posted.Add(movement.MovementId);
         return movement.MovementId;
@@ -207,6 +241,37 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
             throw new InvalidOperationException(
                 $"INV-2: stock movement {string.Join(", ", missing)} has no document. In the same command, insert the row that points at it "
                 + "(a shipment, goods receipt line, material movement, ...), or post an adjustment instead.");
+        }
+    }
+
+    /// <summary>
+    /// INV-9, just before the command commits: a shipment of a serial-numbered item is linked to a unit for each one it
+    /// took, and a reversed shipment to none. A shipment from before serial numbers were kept has no units to compare;
+    /// UndoShipmentAsync itself refuses that one.
+    /// </summary>
+    private async Task EnsureShipmentsMatchUnitsAsync(CancellationToken cancellationToken)
+    {
+        var unmatched = await inventory.Database.SqlQueryRaw<string>(UnmatchedShipmentsSql, posted.ToArray()).ToListAsync(cancellationToken);
+        if (unmatched.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"INV-9: the serial numbers of shipment {string.Join(", ", unmatched)} don't match its stock. In the same command, call "
+                + "IItemUnits.MarkShippedAsync for a shipment, or UndoShipmentAsync when you reverse one.");
+        }
+    }
+
+    /// <summary>
+    /// INV-9, just before the command commits: stock of a serial-numbered item leaves only with its serial numbers named, so
+    /// a location never has more serial numbers than stock. Stock from before serial numbers were kept may have none.
+    /// </summary>
+    private async Task EnsureUnitsNamedAsync(CancellationToken cancellationToken)
+    {
+        var unnamed = await inventory.Database.SqlQueryRaw<string>(UnnamedUnitsSql, posted.ToArray()).ToListAsync(cancellationToken);
+        if (unnamed.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"INV-9: {string.Join(", ", unnamed)} has more serial numbers than stock. In the same command, name the units that left "
+                + "through IItemUnits, such as MarkShippedAsync for a shipment.");
         }
     }
 }
