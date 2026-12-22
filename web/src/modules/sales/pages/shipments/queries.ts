@@ -67,3 +67,18 @@ export function useItemStock(itemId: number | undefined) {
     select: (rows) => new Map(rows.map((row) => [row.locationId, row.quantity])),
   });
 }
+
+/** The units of a serial-numbered item at one location, which can leave from there. Not read without an item. */
+export function useUnitsAt(itemId: number | undefined, locationId: number) {
+  return useQuery({
+    queryKey: [...stockKey, 'to-ship', itemId, 'units', locationId] as const,
+    queryFn: ({ signal }) =>
+      readAllPages((paging) =>
+        read(
+          (signal) => api.GET('/api/item-units', { params: { query: { ...paging, itemId, locationId } }, signal }),
+          signal,
+        ),
+      ),
+    enabled: itemId !== undefined,
+  });
+}

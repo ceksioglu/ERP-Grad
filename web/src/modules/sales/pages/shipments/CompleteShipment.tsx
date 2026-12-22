@@ -6,10 +6,14 @@ import { NumberField } from '@/shared/ui';
 import { useItem } from '../orders/queries';
 import { itemLabel, type OrderLine } from '../orders/values';
 import { FormDialog } from './FormDialog';
-import { useItemStock } from './queries';
+import { useItemStock, useUnitsAt } from './queries';
+import { SerialNumbersField } from './SerialNumbersField';
 import type { CompleteRequest, ShipmentDocument } from './values';
 
-/** What actually left, dated today by the API's clock (it takes no other day). This is what moves the stock. */
+/**
+ * What actually left, dated today by the API's clock (it takes no other day). This is what moves the stock. For a
+ * serial-numbered item, the units that leave are ticked instead of typing how many (SAL-16).
+ */
 export function CompleteShipment({
   document,
   line,
@@ -35,7 +39,27 @@ export function CompleteShipment({
   const pending = save.pending?.body as CompleteRequest | undefined;
   const shippedOn = pending?.shippedOn ?? line.progress?.shipmentDate;
   const [quantity, setQuantity] = useState(format.numberInput(pending?.quantity ?? document.preparedQuantity));
+  const [serials, setSerials] = useState(pending?.serialNumbers ?? []);
   const [error, setError] = useState<string>();
+  const serialized = line.progress?.isSerialized ?? false;
+  const units = useUnitsAt(serialized ? line.itemId : undefined, document.locationId);
+  // The units on offer are being read again, or couldn't be: shipping waits until they are the ones here now.
+  const unitsReloading = serialized && (units.fetchStatus !== 'idle' || !units.isSuccess);
+
+  function submitSerials() {
+    const here = new Set(units.data?.map((unit) => unit.serialNumber));
+    const gone = serials.filter((serial) => !here.has(serial));
+    const found =
+      serials.length === 0
+        ? t('sales:shipments.serialsRequired')
+        : gone.length > 0
+          ? t('sales:shipments.serialsGone', { serials: gone.join(', ') })
+          : serials.length > document.preparedQuantity
+            ? t('sales:shipments.overPrepared')
+            : undefined;
+    setError(found);
+    if (!found && shippedOn) onSubmit({ quantity: serials.length, shippedOn, serialNumbers: serials });
+  }
 
   function submit() {
     const value = parseDecimal(quantity);
@@ -56,8 +80,8 @@ export function CompleteShipment({
       title={t('sales:shipments.completeTitle', { number: document.shipmentNumber })}
       save={save}
       submitLabel={t('sales:shipments.complete')}
-      blocked={blocked}
-      onSubmit={submit}
+      blocked={blocked || unitsReloading}
+      onSubmit={serialized ? submitSerials : submit}
       onClose={onClose}
     >
       <p>
@@ -67,22 +91,37 @@ export function CompleteShipment({
           date: format.date(shippedOn),
         })}
       </p>
-      <NumberField
-        label={t('sales:shipments.quantity')}
-        hint={[
-          t('sales:shipments.completeHint', { quantity: format.quantity(document.preparedQuantity, item?.unitLabel) }),
-          stock.data &&
-            t('sales:shipments.onHand', {
-              location: from,
-              quantity: format.quantity(stock.data.get(document.locationId) ?? 0, item?.unitLabel),
+      {serialized ? (
+        <SerialNumbersField
+          units={units}
+          chosen={serials}
+          onChange={setSerials}
+          prepared={document.preparedQuantity}
+          onHand={stock.data?.get(document.locationId)}
+          unitLabel={item?.unitLabel}
+          locked={save.locked}
+          error={error ?? save.fieldErrors.serialNumbers ?? save.fieldErrors.quantity ?? save.fieldErrors.shippedOn}
+        />
+      ) : (
+        <NumberField
+          label={t('sales:shipments.quantity')}
+          hint={[
+            t('sales:shipments.completeHint', {
+              quantity: format.quantity(document.preparedQuantity, item?.unitLabel),
             }),
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        value={quantity}
-        onChange={(event) => setQuantity(event.target.value)}
-        error={error ?? save.fieldErrors.quantity ?? save.fieldErrors.shippedOn}
-      />
+            stock.data &&
+              t('sales:shipments.onHand', {
+                location: from,
+                quantity: format.quantity(stock.data.get(document.locationId) ?? 0, item?.unitLabel),
+              }),
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          value={quantity}
+          onChange={(event) => setQuantity(event.target.value)}
+          error={error ?? save.fieldErrors.quantity ?? save.fieldErrors.shippedOn}
+        />
+      )}
     </FormDialog>
   );
 }

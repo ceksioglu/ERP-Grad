@@ -137,14 +137,11 @@ describe("an order's shipments", () => {
     expect(server.to('GET', documentsPath)).toEqual([]);
   });
 
-  it('says that items with serial numbers cannot ship yet, and offers nothing when only they are left', async () => {
+  it('offers preparing one when only items with serial numbers are left', async () => {
     shippingApi(() => json(200, []), {}, order([line(71, 1, 20, 0), line(72, 2, 30, 4)]));
     open();
-    expect(
-      within(await section()).getByText(/Items with serial numbers can't be shipped here yet\./),
-    ).toBeInTheDocument();
     expect(await screen.findByText('Nothing prepared or shipped yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Prepare shipment' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Prepare shipment' })).toBeInTheDocument();
   });
 });
 
@@ -160,7 +157,7 @@ describe('what an order allows', () => {
     open([Roles.Admin]);
     expect(await screen.findByText('SHP-00000005')).toBeInTheDocument();
     expect(within(await section()).queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Prepare a shipment, then|Items with serial numbers/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prepare a shipment, then/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -466,5 +463,135 @@ describe('a prepared shipment', () => {
     expect(server.writes()).toEqual([]);
     answer(json(200, [shipped]));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});
+
+describe('shipping items with serial numbers', () => {
+  const completion = 'POST /api/sales-orders/{orderId}/shipment-documents/{documentId}/completion';
+  const tables = { ...prepared, orderLineId: 72, preparedQuantity: 2 };
+  const units = (...serials: string[]) =>
+    json(200, page(serials.map((serialNumber, index) => ({ itemUnitId: index + 1, itemId: 30, serialNumber }))));
+
+  function tablesApi(more: Parameters<typeof fakeApi>[0] = {}) {
+    return shippingApi(
+      () => json(200, [tables]),
+      {
+        'GET /api/stock/balances': () => json(200, page([{ locationId: 1, itemId: 30, quantity: 3 }])),
+        'GET /api/item-units': () => units('T-1', 'T-2', 'T-3'),
+        ...more,
+      },
+      order([line(72, 2, 30, 4)]),
+    );
+  }
+  async function openShip(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Ship' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ship SHP-00000005?' });
+    return { dialog, ship: within(dialog).getByRole('button', { name: 'Ship' }) };
+  }
+
+  it('sends the ones that were ticked, and counts them as the quantity', async () => {
+    const user = userEvent.setup();
+    const server = tablesApi({ [completion]: () => json(200, { ...tables, shipmentId: 90 }) });
+    open();
+    const { dialog, ship } = await openShip(user);
+    const group = await within(dialog).findByRole('group', { name: 'Serial numbers that leave' });
+    expect(within(dialog).queryByLabelText('Quantity')).not.toBeInTheDocument();
+    const read = server.to('GET', '/api/item-units')[0]!.query;
+    expect([read.get('itemId'), read.get('locationId')]).toEqual(['30', '1']);
+
+    await user.click(ship);
+    expect(group).toHaveAccessibleDescription(/Choose the units that leave\.$/);
+    for (const name of ['T-1', 'T-2', 'T-3']) await user.click(within(group).getByRole('checkbox', { name }));
+    await user.click(ship);
+    expect(group).toHaveAccessibleDescription(/^3 chosen, 2 pcs prepared\..*No more than was prepared\.$/);
+    expect(server.writes()).toEqual([]);
+
+    await user.click(within(group).getByRole('checkbox', { name: 'T-2' }));
+    await user.click(ship);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.to('POST', `${documentsPath}/5/completion`)[0]!.body).toEqual({
+      quantity: 2,
+      shippedOn: '2026-12-22',
+      serialNumbers: ['T-1', 'T-3'],
+    });
+  });
+
+  it('keeps one that left meanwhile in sight, and sends nothing until it is unticked', async () => {
+    const user = userEvent.setup();
+    let here = units('T-1', 'T-2');
+    const server = tablesApi({
+      'GET /api/item-units': () => here,
+      [completion]: [
+        problem(409, 'item_unit_not_in_stock', 'T-1 is not in stock.'),
+        json(200, { ...tables, shipmentId: 90 }),
+      ],
+    });
+    open();
+    const { dialog, ship } = await openShip(user);
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'T-1' }));
+    here = units('T-2');
+    await user.click(ship);
+    expect(await within(dialog).findByText('T-1 is not in stock.')).toBeInTheDocument();
+
+    const gone = await within(dialog).findByRole('checkbox', { name: 'T-1 · not here any more' });
+    await waitFor(() => expect(ship).toBeEnabled());
+    await user.click(ship);
+    expect(within(dialog).getByText('Not here any more: T-1. Untick what has left.')).toBeInTheDocument();
+    expect(server.writes()).toHaveLength(1);
+
+    await user.click(gone);
+    await user.click(within(dialog).getByRole('checkbox', { name: 'T-2' }));
+    await user.click(ship);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.writes()[1]!.body).toMatchObject({ quantity: 1, serialNumbers: ['T-2'] });
+  });
+
+  it("can't be sent while the serial numbers are being read again", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    const server = tablesApi({ 'GET /api/item-units': () => (++reads === 1 ? units('T-1') : 'never') });
+    open();
+    const { dialog, ship } = await openShip(user);
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'T-1' }));
+    expect(ship).toBeEnabled();
+
+    reconnect();
+    await waitFor(() => expect(reads).toBe(2));
+    expect(ship).toBeDisabled();
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('comes back after a reload with what was ticked, and Retry sends the same request again', async () => {
+    const user = userEvent.setup();
+    let here = units('T-1', 'T-2');
+    const server = tablesApi({
+      'GET /api/item-units': () => here,
+      [completion]: ['no answer', json(200, { ...tables, shipmentId: 90 })],
+    });
+    const { unmount } = open();
+    const { dialog, ship } = await openShip(user);
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'T-2' }));
+    await user.click(ship);
+    await within(dialog).findByRole('button', { name: 'Retry' });
+    unmount();
+
+    here = units('T-1'); // it was saved, so T-2 has left
+    open();
+    const again = await screen.findByRole('dialog', { name: 'Ship SHP-00000005?' });
+    expect(await within(again).findByRole('checkbox', { name: 'T-2' })).toBeChecked();
+    await user.click(within(again).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const [first, second] = server.to('POST', `${documentsPath}/5/completion`);
+    expect(first!.body).toEqual({ quantity: 1, shippedOn: '2026-12-22', serialNumbers: ['T-2'] });
+    expect(second!.body).toEqual(first!.body);
+    expect(second!.headers.get('Idempotency-Key')).toBe(first!.headers.get('Idempotency-Key'));
+  });
+
+  it('says when some of the stock there has no recorded serial number', async () => {
+    const user = userEvent.setup();
+    tablesApi({ 'GET /api/item-units': () => units('T-1') });
+    open();
+    const { dialog } = await openShip(user);
+    expect(await within(dialog).findByText(/Another 2 pcs can't ship yet/)).toBeInTheDocument();
   });
 });
