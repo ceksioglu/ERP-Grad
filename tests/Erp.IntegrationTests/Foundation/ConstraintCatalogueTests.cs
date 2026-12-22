@@ -94,6 +94,24 @@ public sealed class ConstraintCatalogueTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Sales_catalogue_only_defers_the_two_future_workflow_guards()
+    {
+        var mapped = Catalogue.Constraints.Where(name => name.StartsWith("sales.")).ToHashSet();
+        var internalOnly = Catalogue.Unmapped.Where(name => name.StartsWith("sales.")).ToArray();
+        Assert.Empty(mapped.Intersect(internalOnly));
+        Assert.Equal(internalOnly.Length, internalOnly.Distinct().Count());
+
+        // Complete the catalogue only as the actual public writers for these workflows land.
+        var deferred = (await ConstraintsAsync("sales"))
+            .Where(c => c.Type is 'c' or 'u' or 'x' && !mapped.Contains(c.Name) && !internalOnly.Contains(c.Name))
+            .Select(c => c.Name)
+            .Order();
+        Assert.Equal(
+            ["sales.cancelled_invoice_is_credited", "sales.credit_note_reverses_credit_note_id_key"],
+            deferred);
+    }
+
+    [Fact]
     public async Task Every_catalogue_entry_names_a_constraint_that_exists()
     {
         var all = (await ConstraintsAsync([.. FoundationSchemas, .. ModuleSchemas.Values.SelectMany(schemas => schemas)]))
