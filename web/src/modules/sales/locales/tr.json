@@ -91,7 +91,11 @@
     "serialGone": "{{serial}} · artık burada değil",
     "serialsGone": "Artık burada değil: {{serials}}. Ayrılanların işaretini kaldırın.",
     "handOver": "Devret",
-    "handOverTitle": "{{number}} devredilsin"
+    "handOverTitle": "{{number}} devredilsin",
+    "reverse": "Geri al",
+    "reverseTitle": "{{number}} geri alınsın mı?",
+    "reverseMessage": "Faturalanmadan geri gelen ya da hiç çıkmamış mallar içindir. Tamamı {{location}} konumundaki stoğa döner ve yeniden sevk edilebilir.",
+    "reason": "Neden"
   },
   "invoices": {
     "title": "Faturalar",
@@ -125,7 +129,9 @@
     "tax": "KDV",
     "total": "Toplam",
     "paid": "Ödenen",
-    "balance": "Kalan borç"
+    "balance": "Kalan borç",
+    "credited": "İade edilen tutar",
+    "refunded": "Geri ödenen"
   },
   "payments": {
     "title": "Ödemeler",
@@ -151,7 +157,45 @@
     "takeBackTitle": "{{number}} geri alınsın mı?",
     "takeBackMessage": "Yanlışlıkla kaydedilen ödemeler içindir: {{amount}} yeniden borç olur. İki kayıt da geçmişte kalır, para hareketi olmaz.",
     "takenBack": "Geri alındı",
-    "takesBack": "{{number}} ödemesini geri alır"
+    "takesBack": "{{number}} ödemesini geri alır",
+    "owed": "Müşteri borcundan fazla ödedi. Parayı geri verin, sonra geri ödemeyi buraya kaydedin.",
+    "refund": "Geri ödeme kaydet",
+    "refundTitle": "{{number}} için geri ödeme",
+    "refundMessage": "Zaten geri verdiğiniz para içindir. Buradan para aktarılmaz ve geri ödeme değiştirilemez.",
+    "refundHint": "Müşteriye borç: {{amount}}.",
+    "overOwed": "Müşteriye olan borçtan fazla olamaz."
+  },
+  "returns": {
+    "new": "Mal iadesi",
+    "title": "{{number}} için iade",
+    "description": "Mallar stoğa döner, müşteriye faturadaki fiyat ve KDV oranıyla iade yapılır.",
+    "nothing": "Bu faturada iade alınabilecek bir şey yok.",
+    "number": "İade faturası numarası",
+    "numberHint": "Daha önce kullanılmamış olmalı.",
+    "numberTaken": "Bu numara başka bir iade faturasında kullanılıyor.",
+    "returnedOn": "Geri geldiği gün",
+    "beforeInvoice": "Faturanın tarihi {{date}}.",
+    "future": "Bu gün henüz gelmedi.",
+    "to": "Stoğa gireceği konum",
+    "choose": "Konum seçin",
+    "reason": "Neden",
+    "left": "En fazla {{quantity}} iade alınabilir. Hiç gelmediyse boş bırakın.",
+    "serialsLeft": "Geri gelenleri işaretleyin: en fazla {{quantity}}.",
+    "serialsEmpty": "Müşteride bunlardan kalmadı.",
+    "serialGone": "{{serial}} · zaten geri geldi",
+    "serialsGone": "Zaten geri gelmiş: {{serials}}. Daha önce gelenlerin işaretini kaldırın.",
+    "overLeft": "{{quantity}} miktarından fazla olamaz.",
+    "noLines": "En az bir satırda geri geleni seçin.",
+    "record": "İadeyi kaydet",
+    "changed": "Bu sırada fatura değişti, iade de onunla birlikte değişti. Kontrol edip yeniden kaydedin.",
+    "confirmTitle": "{{number}} kaydedilsin mi?",
+    "confirmMessage": "Mallar stoğa girer ve tutar müşteriye iade edilir. İade kaydı değiştirilemez.",
+    "creditNotes": "İadeler ve iade faturaları",
+    "date": "Tarih",
+    "goods": "Geri gelenler",
+    "noGoods": "Yalnızca fiyat düzeltmesi",
+    "into": "→ {{location}}",
+    "returned": "İade edilen"
   },
   "shipmentDocument": {
     "title": "Numaralı sevkiyat sorgulama",

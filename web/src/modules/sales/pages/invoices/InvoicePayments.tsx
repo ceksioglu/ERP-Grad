@@ -5,14 +5,16 @@ import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { Button, DataTable, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
 import type { Order } from '../orders/values';
+import { useCreditNotes } from '../returns/queries';
+import { canRefund } from '../returns/values';
 import { usePaymentSaves } from './payment-saves';
 import { PaymentForm } from './PaymentForm';
 import { usePayments } from './queries';
 import { apiToday, canPay, canTakeBack, takenBack, type Invoice, type Payment } from './values';
 
 /**
- * The money received for an invoice, recorded after it came in. One recorded by mistake is taken back with an entry of
- * its own, so both stay in the history.
+ * The money received for an invoice, recorded after it came in, and what was given back after a credit. A payment
+ * recorded by mistake is taken back with an entry of its own, so both stay in the history.
  */
 export function InvoicePayments({
   invoice,
@@ -29,20 +31,21 @@ export function InvoicePayments({
   const payments = usePayments(invoice.orderId, invoice.invoiceId);
   const saves = usePaymentSaves(invoice.orderId, invoice.invoiceId);
   const blocked = saves.locked || reloading || payments.fetchStatus !== 'idle';
+  const refund = canRefund(invoice);
 
   return (
     <Section
       title={t('sales:payments.title')}
-      description={canWrite && canPay(invoice) && t('sales:payments.description')}
+      description={canWrite && (refund ? t('sales:payments.owed') : canPay(invoice) && t('sales:payments.description'))}
       actions={
         canWrite &&
-        canPay(invoice) && (
+        (refund || canPay(invoice)) && (
           <Button
             variant="primary"
             disabled={blocked || !payments.isSuccess}
-            onClick={() => saves.open({ kind: 'record' })}
+            onClick={() => saves.open({ kind: refund ? 'refund' : 'record' })}
           >
-            {t('sales:payments.record')}
+            {t(refund ? 'sales:payments.refund' : 'sales:payments.record')}
           </Button>
         )
       }
@@ -72,6 +75,7 @@ function Payments({
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Sales');
+  const notes = useCreditNotes(invoice.orderId, invoice.invoiceId);
   const path = { orderId: invoice.orderId, invoiceId: invoice.invoiceId };
   const reversed = takenBack(payments);
   const numberOf = (id: number) => payments.find((one) => one.paymentId === id)?.paymentNo ?? `#${id}`;
@@ -84,7 +88,16 @@ function Payments({
       ? payments.find((one) => one.paymentId === dialog.paymentId && (saves.locked || canTakeBack(one, payments)))
       : undefined;
   const recording = dialog?.kind === 'record' && (saves.locked || canPay(invoice));
-  const over = dialog !== null && !about && !recording;
+  const refunding = dialog?.kind === 'refund' && (saves.locked || canRefund(invoice));
+  // A refund can't be dated before what it comes from: the last payment and the last credit.
+  const refundFrom = [
+    invoice.issuedOn,
+    ...payments.map((one) => one.paidOn),
+    ...(notes.data ?? []).map((n) => n.issuedOn),
+  ]
+    .sort()
+    .at(-1)!;
+  const over = dialog !== null && !about && !recording && !refunding;
   useEffect(() => {
     if (over) dismiss();
   }, [over, dismiss]);
@@ -137,7 +150,8 @@ function Payments({
       : []),
   ];
 
-  const common = { today, currency: invoice.currencyCode, blocked, onClose: saves.close };
+  const money = (value: number) => format.money(value, invoice.currencyCode);
+  const common = { today, blocked, onClose: saves.close };
   return (
     <>
       {payments.length === 0 ? (
@@ -152,6 +166,7 @@ function Payments({
       )}
       {saves.record.status !== 'idle' && !recording && <SaveBar save={saves.record} />}
       {saves.takeBack.status !== 'idle' && !about && <SaveBar save={saves.takeBack} />}
+      {saves.refund.status !== 'idle' && !refunding && <SaveBar save={saves.refund} />}
       {recording && (
         <PaymentForm
           {...common}
@@ -159,11 +174,35 @@ function Payments({
           message={t('sales:payments.recordMessage')}
           submitLabel={t('sales:payments.record')}
           earliest={invoice.issuedOn}
-          balance={invoice.balanceDue}
+          most={invoice.balanceDue}
+          amountHint={t('sales:payments.amountHint', { balance: money(invoice.balanceDue) })}
+          overMost={t('sales:payments.overBalance')}
           save={saves.record}
           onSubmit={({ amount, ...body }) =>
             void saves.record.save(
               saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/payments', {
+                params: { path },
+                body: { ...body, amount: amount! },
+              }),
+            )
+          }
+        />
+      )}
+      {refunding && (
+        <PaymentForm
+          {...common}
+          title={t('sales:payments.refundTitle', { number: invoice.invoiceNo })}
+          message={t('sales:payments.refundMessage')}
+          submitLabel={t('sales:payments.refund')}
+          earliest={refundFrom}
+          blocked={blocked || notes.fetchStatus !== 'idle'}
+          most={-invoice.balanceDue}
+          amountHint={t('sales:payments.refundHint', { amount: money(-invoice.balanceDue) })}
+          overMost={t('sales:payments.overOwed')}
+          save={saves.refund}
+          onSubmit={({ amount, ...body }) =>
+            void saves.refund.save(
+              saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/refunds', {
                 params: { path },
                 body: { ...body, amount: amount! },
               }),
