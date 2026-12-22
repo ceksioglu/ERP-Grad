@@ -2,6 +2,8 @@ import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
+import { InvoicePage } from './pages/invoices/InvoicePage';
+import { NewInvoicePage } from './pages/invoices/NewInvoicePage';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
 import { OrderPage } from './pages/orders/OrderPage';
 import { OrdersPage } from './pages/orders/OrdersPage';
@@ -29,7 +31,14 @@ const sales: ModuleManifest = {
       children: [
         { index: true, element: <OrdersPage /> },
         { path: 'new', element: <NewOrderPage /> },
-        { path: ':id', element: <OrderPage /> },
+        {
+          path: ':id',
+          children: [
+            { index: true, element: <OrderPage /> },
+            { path: 'invoices/new', element: <NewInvoicePage /> },
+            { path: 'invoices/:invoiceId', element: <InvoicePage /> },
+          ],
+        },
       ],
     },
     { path: 'shipment-documents', element: <ShipmentDocumentPage /> },
