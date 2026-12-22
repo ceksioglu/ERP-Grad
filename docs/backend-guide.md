@@ -190,7 +190,7 @@ internal sealed class IssueMaterialHandler(ManufacturingDbContext db, IStockPost
 Points to keep:
 
 - **Who and when:** the employee is `ICurrentUser.EmployeeId`, never a field in the request. Today is `TimeProvider`, never `DateTime.Now` (banned at build time).
-- **Posting dates and whole quantities:** `IStockPosting` checks its own movements. For a document date or line with no stock movement (an order line, a payment), inject `IPostingRules` and call `EnsureNotInFuture(date)` (CORE-7, 400 `posting_date_in_future`) and `EnsureWholeQuantitiesAsync(lines)` (CORE-6, 400 `fractional_quantity`). It also refuses more than the 3 decimals quantities are stored with (400 `quantity_too_precise`), which the database would round without saying so. Planned and due dates may be in the future; don't check those.
+- **Posting dates and whole quantities:** `IStockPosting` checks its own movements. For a document date or line with no stock movement (an order line, a payment), inject `IPostingRules` and call `EnsureNotInFuture(date)` (CORE-7, 400 `posting_date_in_future`; just before the command commits it also refuses a date on or before the closed-period date an Admin set, 409 `posting_period_closed`) and `EnsureWholeQuantitiesAsync(lines)` (CORE-6, 400 `fractional_quantity`). It also refuses more than the 3 decimals quantities are stored with (400 `quantity_too_precise`), which the database would round without saying so. Planned and due dates may be in the future; don't check those.
 - **Every movement needs its document in the same command** (INV-2), as the material movement above. If one is missing, the command fails just before it commits (500): that's a bug to fix, not a user error. Only stock count adjustments and reversals stand alone.
 - **Correcting your own document:** `IStockPosting.ReverseAsync(movementId, reason)` posts the reversal (dated today, same location, item and quantity); undo your running totals in the same command.
 - **Throw `ErpException`** for a broken rule. Everything the command wrote is rolled back.
@@ -267,7 +267,8 @@ Modules never reference each other. Where one cycle needs another's data changed
 | `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9, CORE-10 | real |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 (Purchasing) | P2M | MFG-23 | stand-in |
-| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16 | real |
+| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)`, `UndoShipmentAsync(shipmentId)` | ceksioglu (Manufacturing) | Sales | SAL-16, INV-9 | real |
+| `IItemUnits.MoveAsync(transferId, serialNumbers)`, `UndoMoveAsync(transferId)` | ceksioglu (Manufacturing) | Inventory | INV-9 | real |
 | `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | real |
 
 Each interface's comments say what it does, what it locks and which errors it gives.

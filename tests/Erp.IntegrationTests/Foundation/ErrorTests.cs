@@ -86,6 +86,27 @@ public sealed class ErrorTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal("lineNo, 1 ile 999 arasında olmalıdır.", lineNo[0].GetString());
     }
 
+    [Theory]
+    [InlineData("en-US", "email must be an email address.", "workEmail must be an email address.", "locationType has a value that isn't allowed.", "code has a value that isn't allowed.")]
+    [InlineData("tr-TR", "email bir e-posta adresi olmalıdır.", "workEmail bir e-posta adresi olmalıdır.", "locationType izin verilmeyen bir değer içeriyor.", "code izin verilmeyen bir değer içeriyor.")]
+    public async Task Every_validation_attribute_gets_its_shared_text(string language, string email, string workEmail, string locationType, string code)
+    {
+        // Not the message key ("Validation_EmailAddress") and not .NET's English ("... specified in AllowedValuesAttribute.").
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/test/validation/texts")
+        {
+            Content = JsonContent.Create(new { email = "nobody", workEmail = "nobody", locationType = "SHED", code = "NONE" }),
+        };
+        request.Headers.Add("Accept-Language", language);
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        var errors = (await response.AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_request")).GetProperty("errors");
+        Assert.Equal(
+            (email, workEmail, locationType, code),
+            (errors.GetProperty("email")[0].GetString(), errors.GetProperty("workEmail")[0].GetString(),
+             errors.GetProperty("locationType")[0].GetString(), errors.GetProperty("code")[0].GetString()));
+    }
+
     [Fact]
     public async Task Malformed_json_is_rejected_without_revealing_internal_names()
     {
