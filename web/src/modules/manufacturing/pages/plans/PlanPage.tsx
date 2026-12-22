@@ -18,9 +18,14 @@ import { planValues, statusTone, type Plan, type PlanRequest } from './values';
 export function PlanPage() {
   const id = Number(useParams().id);
   const plan = usePlan(id);
-  return <QueryView query={plan}>{(details) => <PlanDetails plan={details} reloading={plan.isFetching} />}</QueryView>;
+  return (
+    <QueryView query={plan}>
+      {(details) => <PlanDetails plan={details} reloading={plan.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
+/** `reloading`: the plan is being read again, or waits for a connection to do so. Nothing is sent until it's current. */
 function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -130,6 +135,7 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
           initial={planValues(pendingEdit ?? plan)}
           save={edit}
           blocked={busy}
+          reloading={reloading}
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) =>
             void edit.save(saveRequest('put', '/api/production-plans/{id}', { params: { path: { id } }, body }))
@@ -140,7 +146,7 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
         plan={plan}
         editable={editable}
         canOrder={canWrite && plan.status === 'APPROVED'}
-        busy={busy}
+        busy={busy || reloading}
         saves={lines}
       />
       <PlanRequirementsSection plan={plan} />

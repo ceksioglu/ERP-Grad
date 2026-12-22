@@ -15,6 +15,7 @@ export function PlanLineForm({
   initial,
   current,
   save,
+  blocked,
   submitLabel,
   onSubmit,
   onClose,
@@ -24,6 +25,8 @@ export function PlanLineForm({
   /** The saved line, so its item and order line are listed even when the pickers no longer offer them. */
   current?: PlanLine;
   save: Save<unknown>;
+  /** Something else about the plan isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked: boolean;
   submitLabel: string;
   onSubmit: (request: PlanLineRequest) => void;
   onClose: () => void;
@@ -84,6 +87,7 @@ export function PlanLineForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const quantity = parseDecimal(values.quantity);
     const found: Partial<Record<keyof LineValues, string>> = {};
     if (!values.itemId) found.itemId = t('shared:fields.required');
@@ -112,7 +116,7 @@ export function PlanLineForm({
           <Button onClick={onClose} disabled={save.locked}>
             {t('shared:actions.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={save.locked}>
+          <Button type="submit" form={formId} variant="primary" disabled={save.locked || blocked}>
             {submitLabel}
           </Button>
         </>

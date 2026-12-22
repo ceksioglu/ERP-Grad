@@ -12,6 +12,7 @@ export function PlanForm({
   initial,
   save,
   blocked = false,
+  reloading = false,
   submitLabel,
   onSubmit,
 }: {
@@ -19,6 +20,8 @@ export function PlanForm({
   save: Save<unknown>;
   /** Another change to the same record isn't settled yet, such as its approval. */
   blocked?: boolean;
+  /** The record is being read again. Typing goes on; sending waits. */
+  reloading?: boolean;
   submitLabel: string;
   onSubmit: (request: PlanRequest) => void;
 }) {
@@ -31,6 +34,7 @@ export function PlanForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (reloading) return; // Enter in a field
     const found: Partial<Record<keyof PlanValues, string>> = {};
     if (!values.name.trim()) found.name = t('shared:fields.required');
     if (!values.periodStart) found.periodStart = t('shared:fields.required');
@@ -66,7 +70,7 @@ export function PlanForm({
         />
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked || reloading}>
           {submitLabel}
         </Button>
       </SaveBar>

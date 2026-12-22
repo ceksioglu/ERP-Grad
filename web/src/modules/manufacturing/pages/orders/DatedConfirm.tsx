@@ -4,7 +4,8 @@ import { Button, DateField, Dialog, type ButtonVariant } from '@/shared/ui';
 
 /**
  * Asks first, like ConfirmButton, and asks for the day it happened: empty means today, as the API does. For status
- * changes that a later day can refuse, such as starting an order after material was issued to it (MFG-14).
+ * changes that a later day can refuse, such as starting an order after material was issued to it (MFG-14). `disabled`
+ * and `busy` hold in the open dialog too.
  */
 export function DatedConfirm({
   children,
@@ -52,6 +53,7 @@ export function DatedConfirm({
               <Button onClick={() => setOpen(false)}>{t('shared:actions.cancel')}</Button>
               <Button
                 variant={confirmVariant}
+                disabled={disabled || busy}
                 onClick={() => {
                   setOpen(false);
                   onConfirm(date || null);
