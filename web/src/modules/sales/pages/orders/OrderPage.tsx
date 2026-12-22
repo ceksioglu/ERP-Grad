@@ -4,13 +4,14 @@ import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { OrderShipments } from '../shipments/OrderShipments';
 import { useLineSaves } from './line-saves';
 import { CustomerName } from './names';
 import { OrderLines } from './OrderLines';
 import { orderKeys, useOrder } from './queries';
 import { statusTone, type Order } from './values';
 
-/** One customer order: a draft's lines are worked on here until it's confirmed; then they show how far it is. */
+/** One customer order: a draft's lines are worked on here until it's confirmed; then they show how far it is, with its shipments. */
 export function OrderPage() {
   const id = Number(useParams().id);
   const order = useOrder(id);
@@ -69,6 +70,7 @@ function OrderDetails({ order, reloading }: { order: Order; reloading: boolean }
         <dd>{order.currencyCode}</dd>
       </dl>
       <OrderLines order={order} editable={editable} busy={confirm.locked} saves={lines} />
+      {order.status !== 'DRAFT' && <OrderShipments order={order} reloading={reloading} />}
     </div>
   );
 }

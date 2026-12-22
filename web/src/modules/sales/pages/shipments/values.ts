@@ -1,0 +1,48 @@
+import type { components } from '@/shared/api/generated/schema';
+import type { Order, OrderLine } from '../orders/values';
+
+type View = components['schemas']['ShipmentDocumentView'];
+/** The API always sends these; its description only marks them optional. */
+type Sent =
+  | 'documentId'
+  | 'shipmentNumber'
+  | 'orderLineId'
+  | 'locationId'
+  | 'preparedQuantity'
+  | 'createdBy'
+  | 'responsibleEmployeeId';
+export type ShipmentDocument = View & Required<Pick<View, Sent>>;
+export type PrepareRequest = components['schemas']['PrepareShipmentInput'];
+export type CompleteRequest = components['schemas']['CompleteShipmentInput'];
+export type HandOverRequest = components['schemas']['ReassignShipmentInput'];
+export type Employee = components['schemas']['EmployeeView'];
+export type Location = components['schemas']['LocationDetails'];
+
+/** Prepared, but not shipped yet: stock hasn't moved. */
+export const isOpen = (document: ShipmentDocument) => document.shipmentId == null;
+
+const leftToShip = (line: OrderLine) => line.progress?.remainingToShipQuantity ?? 0;
+
+/** The lines a shipment can be prepared for: some of it is left, and it has no serial numbers (SAL-16 comes later). */
+export const shippableLines = (order: Order) =>
+  order.lines.filter((line) => leftToShip(line) > 0 && !line.progress?.isSerialized);
+
+/** Whether something left to ship has serial numbers, which the API refuses to ship for now. */
+export const hasSerializedLeft = (order: Order) =>
+  order.lines.some((line) => leftToShip(line) > 0 && line.progress?.isSerialized);
+
+/** How much of a line is left to ship, and how much of that is already in prepared shipments. */
+export function lineShipping(line: OrderLine, documents: readonly ShipmentDocument[]) {
+  const prepared = documents
+    .filter((document) => document.orderLineId === line.orderLineId && isOpen(document))
+    .reduce((sum, document) => sum + document.preparedQuantity, 0);
+  // Quantities have 3 decimals; adding them as numbers can leave a tail.
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  return {
+    left: leftToShip(line),
+    prepared: round(prepared),
+    toPrepare: Math.max(round(leftToShip(line) - prepared), 0),
+  };
+}
+
+export const employeeName = (employee: Employee) => `${employee.firstName} ${employee.lastName}`;
