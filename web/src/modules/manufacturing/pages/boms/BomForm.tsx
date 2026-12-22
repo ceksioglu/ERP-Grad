@@ -14,6 +14,7 @@ export function BomForm({
   initial,
   withItem,
   save,
+  blocked = false,
   submitLabel,
   onSubmit,
 }: {
@@ -21,6 +22,8 @@ export function BomForm({
   /** A new BOM: choose the item, and an empty first day means today. */
   withItem?: boolean;
   save: Save<unknown>;
+  /** Another change to the same record isn't settled yet, such as its approval. */
+  blocked?: boolean;
   submitLabel: string;
   onSubmit: (request: NewBomRequest) => void;
 }) {
@@ -54,7 +57,7 @@ export function BomForm({
   const api = save.fieldErrors;
   return (
     <form className="ui-card ui-stack" onSubmit={submit} noValidate>
-      <fieldset disabled={save.locked} className="ui-form">
+      <fieldset disabled={save.locked || blocked} className="ui-form">
         {withItem && (
           <SelectField
             label={t('manufacturing:boms.fields.item')}
@@ -98,7 +101,7 @@ export function BomForm({
         />
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
           {submitLabel}
         </Button>
       </SaveBar>

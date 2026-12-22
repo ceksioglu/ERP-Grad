@@ -1,39 +1,42 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useFormat } from '@/shared/format';
 import { Button, ConfirmButton, DataTable, SaveBar, Section, type Column } from '@/shared/ui';
+import type { LineSaves } from '../../line-saves';
 import { useManufacturableItems } from '../plans/queries';
 import { BomLineForm } from './BomLineForm';
-import { bomKeys } from './queries';
 import { lineRequest, lineValues, perUnit, useBomNumbers, type Bom, type BomLine, type BomLineRequest } from './values';
 
-type Editing = { kind: 'new' } | { kind: 'change'; line: BomLine };
+export type EditingBomLine = { kind: 'new' } | { kind: 'change'; line: BomLine };
 
 /**
  * What goes into the item. A draft's components are added, changed and removed here. A line save without a clear
  * answer reopens its dialog after a reload, locked, with Retry.
  */
-export function BomLines({ bom, editable, busy }: { bom: Bom; editable: boolean; busy: boolean }) {
+export function BomLines({
+  bom,
+  editable,
+  busy,
+  saves,
+}: {
+  bom: Bom;
+  editable: boolean;
+  busy: boolean;
+  saves: LineSaves<EditingBomLine>;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const numbers = useBomNumbers();
   const items = useManufacturableItems();
   const id = bom.bomId;
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const lineSave = useSave({
-    id: `manufacturing.bom.${id}.line`,
-    refresh: [bomKeys.all],
-    onSaved: () => setEditing(null),
-  });
-  const removeSave = useSave({ id: `manufacturing.bom.${id}.line-remove`, refresh: [bomKeys.all] });
-  const locked = busy || lineSave.locked || removeSave.locked;
+  const { editing, setEditing, line: lineSave, remove: removeSave } = saves;
+  const locked = busy || saves.locked;
   const unit = items.data?.items.find((item) => item.itemId === bom.itemId)?.unitLabel;
 
   // A pending save from before a reload reopens its dialog, with its own request: Retry sends that one again.
   const pending = lineSave.pending;
   const pendingLine = bom.lines.find((line) => line.bomLineId === Number(pending?.params?.path?.lineId));
-  const open: Editing | null =
+  const open: EditingBomLine | null =
     editing ?? (pending ? (pendingLine ? { kind: 'change', line: pendingLine } : { kind: 'new' }) : null);
 
   // Only the latest line action's message stays: one that has finished goes when the next one starts.
@@ -41,7 +44,7 @@ export function BomLines({ bom, editable, busy }: { bom: Bom; editable: boolean;
     for (const save of [lineSave, removeSave]) if (save.status === 'saved' || save.status === 'refused') save.reset();
   }
 
-  function start(next: Editing) {
+  function start(next: EditingBomLine) {
     clearFinished();
     setEditing(next);
   }

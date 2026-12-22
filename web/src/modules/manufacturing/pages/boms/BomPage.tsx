@@ -4,10 +4,11 @@ import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useLineSaves } from '../../line-saves';
 import { EmployeeName } from '../orders/EmployeeName';
 import { useManufacturableItems } from '../plans/queries';
 import { BomForm } from './BomForm';
-import { BomLines } from './BomLines';
+import { BomLines, type EditingBomLine } from './BomLines';
 import { BomRevisions } from './BomRevisions';
 import { bomKeys, useBom } from './queries';
 import { bomValues, revisionName, revisionTone, useInEffect, type Bom, type BomRequest } from './values';
@@ -21,10 +22,14 @@ export function BomPage() {
   const id = Number(useParams().id);
   const bom = useBom(id);
   // Keyed: moving to another revision starts that page afresh, with none of this one's dialogs or messages.
-  return <QueryView query={bom}>{(details) => <BomView key={details.bomId} bom={details} />}</QueryView>;
+  return (
+    <QueryView query={bom}>
+      {(details) => <BomView key={details.bomId} bom={details} reloading={bom.isFetching} />}
+    </QueryView>
+  );
 }
 
-function BomView({ bom }: { bom: Bom }) {
+function BomView({ bom, reloading }: { bom: Bom; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const inEffect = useInEffect();
@@ -47,7 +52,13 @@ function BomView({ bom }: { bom: Bom }) {
     refresh: [bomKeys.lists()],
     onSaved: () => void navigate('..', { replace: true }),
   });
+  const lines = useLineSaves<EditingBomLine>(
+    { save: `manufacturing.bom.${id}.line`, remove: `manufacturing.bom.${id}.line-remove` },
+    refresh,
+  );
   const busy = edit.locked || status.locked || revision.locked || remove.locked;
+  // Approving makes the components final, so it waits until every change is settled and what's shown is current.
+  const unsettled = busy || lines.locked || reloading;
   const pendingEdit = edit.pending?.body as BomRequest | undefined;
   const unit = items.data?.items.find((item) => item.itemId === bom.itemId)?.unitLabel;
 
@@ -56,7 +67,7 @@ function BomView({ bom }: { bom: Bom }) {
       {isDraft && (
         <ConfirmButton
           variant="danger"
-          disabled={busy}
+          disabled={unsettled}
           busy={remove.status === 'saving'}
           title={t('manufacturing:boms.deleteTitle', { name })}
           message={t('manufacturing:boms.deleteMessage')}
@@ -69,7 +80,7 @@ function BomView({ bom }: { bom: Bom }) {
         <ConfirmButton
           variant="primary"
           confirmVariant="primary"
-          disabled={busy}
+          disabled={unsettled}
           busy={status.status === 'saving'}
           title={t('manufacturing:boms.approveTitle', { name })}
           message={t('manufacturing:boms.approveMessage')}
@@ -82,7 +93,7 @@ function BomView({ bom }: { bom: Bom }) {
       )}
       {bom.status === 'APPROVED' && (
         <ConfirmButton
-          disabled={busy}
+          disabled={unsettled}
           busy={status.status === 'saving'}
           title={t('manufacturing:boms.obsoleteTitle', { name })}
           message={t('manufacturing:boms.obsoleteMessage')}
@@ -97,7 +108,7 @@ function BomView({ bom }: { bom: Bom }) {
         <ConfirmButton
           variant="primary"
           confirmVariant="primary"
-          disabled={busy}
+          disabled={unsettled}
           busy={revision.status === 'saving'}
           title={t('manufacturing:boms.revisionTitle', { item: bom.itemCode })}
           message={t('manufacturing:boms.revisionMessage', { name })}
@@ -154,6 +165,7 @@ function BomView({ bom }: { bom: Bom }) {
         <BomForm
           initial={bomValues({ ...bom, ...pendingEdit }, format)}
           save={edit}
+          blocked={busy}
           submitLabel={t('shared:actions.save')}
           onSubmit={({ baseQuantity, effectiveFrom, effectiveTo }) =>
             void edit.save(
@@ -165,7 +177,7 @@ function BomView({ bom }: { bom: Bom }) {
           }
         />
       )}
-      <BomLines bom={bom} editable={editable} busy={busy} />
+      <BomLines bom={bom} editable={editable} busy={busy} saves={lines} />
       <BomRevisions bom={bom} />
     </div>
   );

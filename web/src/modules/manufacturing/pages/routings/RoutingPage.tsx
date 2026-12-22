@@ -3,9 +3,10 @@ import { useNavigate, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useLineSaves } from '../../line-saves';
 import { revisionName, revisionTone } from '../boms/values';
 import { routingKeys, useRouting } from './queries';
-import { RoutingOperations } from './RoutingOperations';
+import { RoutingOperations, type EditingOperation } from './RoutingOperations';
 import { RoutingRevisions } from './RoutingRevisions';
 import type { Routing } from './values';
 
@@ -19,11 +20,13 @@ export function RoutingPage() {
   const routing = useRouting(id);
   // Keyed: moving to another revision starts that page afresh, with none of this one's dialogs or messages.
   return (
-    <QueryView query={routing}>{(details) => <RoutingView key={details.routingId} routing={details} />}</QueryView>
+    <QueryView query={routing}>
+      {(details) => <RoutingView key={details.routingId} routing={details} reloading={routing.isFetching} />}
+    </QueryView>
   );
 }
 
-function RoutingView({ routing }: { routing: Routing }) {
+function RoutingView({ routing, reloading }: { routing: Routing; reloading: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const canWrite = useCan('Write.Manufacturing');
@@ -42,14 +45,20 @@ function RoutingView({ routing }: { routing: Routing }) {
     refresh: [routingKeys.lists()],
     onSaved: () => void navigate('..', { replace: true }),
   });
+  const steps = useLineSaves<EditingOperation>(
+    { save: `manufacturing.routing.${id}.operation`, remove: `manufacturing.routing.${id}.operation-remove` },
+    refresh,
+  );
   const busy = status.locked || revision.locked || remove.locked;
+  // Approving makes the steps final, so it waits until every change is settled and what's shown is current.
+  const unsettled = busy || steps.locked || reloading;
 
   const actions = canWrite && (
     <>
       {isDraft && (
         <ConfirmButton
           variant="danger"
-          disabled={busy}
+          disabled={unsettled}
           busy={remove.status === 'saving'}
           title={t('manufacturing:routings.deleteTitle', { name })}
           message={t('manufacturing:routings.deleteMessage')}
@@ -62,7 +71,7 @@ function RoutingView({ routing }: { routing: Routing }) {
         <ConfirmButton
           variant="primary"
           confirmVariant="primary"
-          disabled={busy}
+          disabled={unsettled}
           busy={status.status === 'saving'}
           title={t('manufacturing:routings.approveTitle', { name })}
           message={t('manufacturing:routings.approveMessage')}
@@ -75,7 +84,7 @@ function RoutingView({ routing }: { routing: Routing }) {
       )}
       {routing.status === 'APPROVED' && (
         <ConfirmButton
-          disabled={busy}
+          disabled={unsettled}
           busy={status.status === 'saving'}
           title={t('manufacturing:routings.obsoleteTitle', { name })}
           message={t('manufacturing:routings.obsoleteMessage')}
@@ -90,7 +99,7 @@ function RoutingView({ routing }: { routing: Routing }) {
         <ConfirmButton
           variant="primary"
           confirmVariant="primary"
-          disabled={busy}
+          disabled={unsettled}
           busy={revision.status === 'saving'}
           title={t('manufacturing:routings.revisionTitle', { item: routing.itemCode })}
           message={t('manufacturing:routings.revisionMessage', { name })}
@@ -121,7 +130,7 @@ function RoutingView({ routing }: { routing: Routing }) {
         <dt>{t('manufacturing:boms.fields.revision')}</dt>
         <dd>{routing.revision}</dd>
       </dl>
-      <RoutingOperations routing={routing} editable={canWrite && isDraft} busy={busy} />
+      <RoutingOperations routing={routing} editable={canWrite && isDraft} busy={busy} saves={steps} />
       <RoutingRevisions routing={routing} />
     </div>
   );

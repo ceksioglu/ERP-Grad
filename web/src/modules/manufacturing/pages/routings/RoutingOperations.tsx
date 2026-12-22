@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useFormat } from '@/shared/format';
 import { Button, ConfirmButton, DataTable, SaveBar, Section, type Column } from '@/shared/ui';
+import type { LineSaves } from '../../line-saves';
 import { OperationForm } from './OperationForm';
-import { routingKeys } from './queries';
 import {
   operationRequest,
   operationValues,
@@ -14,31 +13,35 @@ import {
   type Routing,
 } from './values';
 
-type Editing = { kind: 'new' } | { kind: 'change'; operation: Operation };
+export type EditingOperation = { kind: 'new' } | { kind: 'change'; operation: Operation };
 
 /**
  * The steps that make the item, in order, with their minutes added up below. A draft's steps are added, changed and
  * removed here. A step save without a clear answer reopens its dialog after a reload, locked, with Retry.
  */
-export function RoutingOperations({ routing, editable, busy }: { routing: Routing; editable: boolean; busy: boolean }) {
+export function RoutingOperations({
+  routing,
+  editable,
+  busy,
+  saves,
+}: {
+  routing: Routing;
+  editable: boolean;
+  busy: boolean;
+  saves: LineSaves<EditingOperation>;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const id = routing.routingId;
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const operationSave = useSave({
-    id: `manufacturing.routing.${id}.operation`,
-    refresh: [routingKeys.all],
-    onSaved: () => setEditing(null),
-  });
-  const removeSave = useSave({ id: `manufacturing.routing.${id}.operation-remove`, refresh: [routingKeys.all] });
-  const locked = busy || operationSave.locked || removeSave.locked;
+  const { editing, setEditing, line: operationSave, remove: removeSave } = saves;
+  const locked = busy || saves.locked;
 
   // A pending save from before a reload reopens its dialog, with its own request: Retry sends that one again.
   const pending = operationSave.pending;
   const pendingOperation = routing.operations.find(
     (operation) => operation.routingOperationId === Number(pending?.params?.path?.operationId),
   );
-  const open: Editing | null =
+  const open: EditingOperation | null =
     editing ??
     (pending ? (pendingOperation ? { kind: 'change', operation: pendingOperation } : { kind: 'new' }) : null);
 
@@ -49,7 +52,7 @@ export function RoutingOperations({ routing, editable, busy }: { routing: Routin
     }
   }
 
-  function start(next: Editing) {
+  function start(next: EditingOperation) {
     clearFinished();
     setEditing(next);
   }
