@@ -7,6 +7,9 @@ import { Button, DateField, PageHeader, SaveBar, SelectField, TextField } from '
 import { orderKeys, useCustomers, useOrders } from './queries';
 import { currencies, highestNumber, orderValues, type NewOrderRequest, type OrderValues } from './values';
 
+/** Another order has the number: the API's own code for it, and its general one, since only the number must be unique. */
+const numberTaken = new Set(['sales_order_no_taken', 'already_exists']);
+
 /** A new customer order. It starts as a draft: its lines are added on its own page, and then it's confirmed. */
 export function NewOrderPage() {
   const { t } = useTranslation();
@@ -49,8 +52,7 @@ export function NewOrderPage() {
   }
 
   const api = save.fieldErrors;
-  // The number is the only value that has to be unique, so the API's general "already exists" is about it.
-  const taken = save.problem?.code === 'already_exists' ? t('sales:orders.numberTaken') : undefined;
+  const taken = numberTaken.has(save.problem?.code ?? '') ? t('sales:orders.numberTaken') : undefined;
   return (
     <div className="ui-stack">
       <PageHeader title={t('sales:orders.newTitle')} description={t('sales:orders.newDescription')} back=".." />

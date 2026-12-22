@@ -195,11 +195,11 @@ describe('a new order', () => {
     expect(api.writes()).toHaveLength(0);
   });
 
-  it('says at the number when it is already used', async () => {
-    fakeApi({
-      ...routes,
-      'POST /api/sales-orders': () => problem(409, 'already_exists', 'A record with these values already exists.'),
-    });
+  it.each([
+    ['sales_order_no_taken', 'That sales order number is already in use.'],
+    ['already_exists', 'A record with these values already exists.'],
+  ])('says at the number when it is already used (%s)', async (code, title) => {
+    fakeApi({ ...routes, 'POST /api/sales-orders': () => problem(409, code, title) });
     renderApp(`${list}/new`, [Roles.Sales]);
     const user = userEvent.setup();
 
@@ -210,7 +210,11 @@ describe('a new order', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Create order' }));
 
-    expect(await screen.findByText('Another order already has this number.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText('Order number')).toHaveAccessibleDescription(
+        /Another order already has this number\./,
+      ),
+    );
     expect(screen.getByLabelText('Order number')).toHaveValue('SO-2026-0011');
   });
 
