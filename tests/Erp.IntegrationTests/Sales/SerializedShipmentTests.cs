@@ -83,6 +83,23 @@ public sealed class SerializedShipmentTests(ErpApi api) : IClassFixture<ErpApi>
         }
     }
 
+    [Theory]
+    [Trait("Rule", "CORE-6")]
+    [InlineData(true)]
+    [InlineData(false)] // a chair has no serial number, but there's no half chair either
+    public async Task Half_a_piece_cannot_be_prepared(bool serialized)
+    {
+        var sold = serialized
+            ? await SoldAsync(2, "T-1", "T-2")
+            : await OrderAsync(await api.QueryAsync<int>("SELECT item_id FROM core.item WHERE item_code = 'MM-0002'"), 2);
+
+        using var refused = await sales.PostWithKeyAsync(ShipmentApi.Documents(sold.OrderId),
+            new PrepareShipmentInput(sold.LineId, Main, ShipmentApi.SeededSalesEmployee, 0.5m));
+
+        await refused.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment_document WHERE order_id = $1", sold.OrderId));
+    }
+
     [Fact]
     public async Task Items_without_serial_numbers_refuse_them()
     {

@@ -157,6 +157,8 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         var line = await LineAsync(order.OrderId, input.OrderLineId, ct);
         if (input.Quantity <= 0 || decimal.Round(input.Quantity, 3) != input.Quantity)
             throw new ErpException(SalesErrors.InvalidPrecision);
+        // CORE-6: half a table can't leave, so it can't be prepared either; completing it would be refused for good.
+        await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(line.ItemId, input.Quantity)], ct);
         if (input.Quantity > line.Quantity - line.ShippedQuantity)
             throw new ErpException(SalesErrors.ShipmentOverOrder);
         if (!await shipmentEligibility.CanCompleteAsync(input.ResponsibleEmployeeId, ct))
