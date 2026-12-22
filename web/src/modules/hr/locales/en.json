@@ -21,5 +21,21 @@
     "reselectSupervisor": "The start date changed. Choose a supervisor again, or explicitly choose No supervisor.",
     "saveAssignment": "Save assignment",
     "confirmed": "Assignment #{{id}} is in this employee’s history."
+  },
+  "hire": {
+    "title": "Hire employee",
+    "description": "Create a new employee and their first employment period. Assignment is a separate step; no sign-in account is created.",
+    "details": "Employment details",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "email": "Email",
+    "phone": "Phone",
+    "hiredOn": "Hire date",
+    "dateTooEarly": "The hire date must be 1 January 1950 or later.",
+    "dateInFuture": "The hire date cannot be in the future.",
+    "save": "Save employee",
+    "confirmed": "Employee {{employeeNo}} (ID {{employeeId}}) hired. Employment ID: {{employmentId}}.",
+    "openAssignments": "Open assignment history",
+    "another": "Hire another employee"
   }
 }
