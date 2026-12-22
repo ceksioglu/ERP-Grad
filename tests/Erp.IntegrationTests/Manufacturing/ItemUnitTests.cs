@@ -206,7 +206,7 @@ public sealed class ItemUnitTests(ErpApi api) : IClassFixture<ErpApi>
         var store = await NewLocationAsync();
         var sale = await api.NewSalesOrderLineAsync(order.ItemId, 3);
 
-        // There's enough stock for both, so only the unit itself makes them take turns.
+        // There's enough stock for both. They take turns on its balance, and the second finds the unit gone.
         var responses = await Task.WhenAll(
             TransferAsync(order.ItemId, Main, store.LocationId, 1, null, "S-2"),
             ShipAsync(sale, order.ItemId, Main, "S-2"));
@@ -243,6 +243,26 @@ public sealed class ItemUnitTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(recorded, retry);
         await moved.AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_location_known");
         Assert.Equal(HttpStatusCode.Created, shipped.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Two_people_do_not_record_a_unit_at_two_locations()
+    {
+        var order = await StockedAsync("S-1", "S-2");
+        var store = await NewLocationAsync();
+        await (await TransferAsync(order.ItemId, Main, store.LocationId, 1, null, "S-2")).ReadAsync<TransferDetails>();
+        await ForgetLocationAsync(order, "S-1");
+        await ForgetLocationAsync(order, "S-2");
+        var units = await UnitsAsync($"itemId={order.ItemId}&withoutLocation=true");
+
+        // Each location has stock for one unit, and they're different balances, so only the unit's own lock is left.
+        var responses = await Task.WhenAll(RecordAsync(units[0].ItemUnitId, Main), RecordAsync(units[0].ItemUnitId, store.LocationId));
+
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        await responses.Single(response => response.StatusCode != HttpStatusCode.OK).AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_location_known");
+        var first = (await UnitsAsync($"itemId={order.ItemId}")).Single(unit => unit.LocationId is not null);
+        await (await RecordAsync(units[1].ItemUnitId, first.LocationId == Main ? store.LocationId : Main)).ReadAsync<ItemUnitDetails>();
         await api.AssertConsistentAsync();
     }
 
