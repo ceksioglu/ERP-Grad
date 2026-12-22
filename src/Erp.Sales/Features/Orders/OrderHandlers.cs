@@ -3,6 +3,7 @@ using Erp.Sales.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Core;
 using Erp.Shared.Contracts.Inventory;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
 using Erp.Shared.Users;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments)
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments, IItemUnits itemUnits)
     : ICommandHandler<CreateOrder, OrderHeader>,
       ICommandHandler<AddOrderLine, OrderLineView>,
       ICommandHandler<EditOrderLine, OrderLineView>,
@@ -121,10 +122,6 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         var line = await LineAsync(order.OrderId, document.OrderLineId, ct);
         if (input.Quantity <= 0 || decimal.Round(input.Quantity, 3) != input.Quantity)
             throw new ErpException(SalesErrors.InvalidPrecision);
-        var serialized = await db.Items.Where(item => item.ItemId == line.ItemId)
-            .Select(item => item.IsSerialized).SingleAsync(ct);
-        if (serialized)
-            throw new ErpException(SalesErrors.SerializedShipmentUnavailable);
         if (input.Quantity > line.Quantity - line.ShippedQuantity)
             throw new ErpException(SalesErrors.ShipmentOverOrder);
         var ids = await stock.PostAsync(
@@ -146,6 +143,8 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         };
         db.Shipments.Add(shipment);
         await db.SaveChangesAsync(ct);
+        // SAL-16: checks and locks the named units, and refuses serial numbers for an item that has none.
+        await itemUnits.MarkShippedAsync(shipment.ShipmentId, line.ItemId, input.SerialNumbers ?? [], ct);
         return shipment.ShipmentId;
     }
 
@@ -160,8 +159,6 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
             throw new ErpException(SalesErrors.InvalidPrecision);
         if (input.Quantity > line.Quantity - line.ShippedQuantity)
             throw new ErpException(SalesErrors.ShipmentOverOrder);
-        if (await db.Items.AnyAsync(item => item.ItemId == line.ItemId && item.IsSerialized, ct))
-            throw new ErpException(SalesErrors.SerializedShipmentUnavailable);
         if (!await shipmentEligibility.CanCompleteAsync(input.ResponsibleEmployeeId, ct))
             throw new ErpException(SalesErrors.ShipmentAssigneeIneligible);
         if (!await db.Database.SqlQuery<bool>($"""

@@ -51,7 +51,8 @@ public sealed record PrepareShipmentInput(
     [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity);
 public sealed record CompleteShipmentInput(
     [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity,
-    DateOnly ShippedOn);
+    DateOnly ShippedOn,
+    IReadOnlyList<string>? SerialNumbers = null); // SAL-16: one for each unit of a serial-numbered item; none for others
 public sealed record PrepareShipment(int OrderId, PrepareShipmentInput Input) : ICreateCommand<ShipmentDocumentView>;
 public sealed record CompleteShipment(int OrderId, int DocumentId, CompleteShipmentInput Input) : ICommand<ShipmentDocumentView>;
 
