@@ -1,3 +1,62 @@
 {
-  "title": "Stok"
+  "title": "Stok",
+  "allLocations": "Tüm lokasyonlar",
+  "allItems": "Tüm malzemeler",
+  "allCategories": "Tüm kategoriler",
+  "fields": {
+    "location": "Lokasyon",
+    "item": "Malzeme",
+    "category": "Kategori",
+    "date": "Tarih",
+    "type": "Tür",
+    "quantity": "Miktar",
+    "recordedBy": "Kaydeden"
+  },
+  "balances": {
+    "title": "Eldeki stok",
+    "description": "Her lokasyonun elindekiler, lokasyon ve malzemeye göre: şimdi ya da geçmiş bir günün sonunda.",
+    "empty": "Elde stok yok.",
+    "onHand": "Eldeki",
+    "onHandOn": "{{date}} tarihinde eldeki",
+    "onDate": "Tarih",
+    "onDateHint": "O günün sonunda. Boş bırakılırsa şimdi.",
+    "includeZero": "Hiç kalmayanları da göster",
+    "movements": "Hareketler",
+    "movementsOf": "{{location}} lokasyonunda {{item}} hareketleri"
+  },
+  "movements": {
+    "title": "Stok hareketleri",
+    "description": "Tüm girişler, çıkışlar, transferler, sayımlar ve iptaller, en yenisi önce.",
+    "empty": "Henüz stok hareketi yok.",
+    "allTypes": "Tüm türler",
+    "from": "Başlangıç",
+    "to": "Bitiş",
+    "id": "Hareket",
+    "reversal": "İptal",
+    "reversedBy": "#{{id}} ile iptal edildi",
+    "reverses": "#{{id}} hareketini iptal eder",
+    "types": {
+      "RECEIPT": "Satın alma girişi",
+      "PURCHASE_RETURN": "Tedarikçiye iade",
+      "SALE_ISSUE": "Satış çıkışı",
+      "SALE_RETURN": "Müşteri iadesi",
+      "PROD_ISSUE": "Üretime malzeme çıkışı",
+      "PROD_RETURN": "Üretimden malzeme iadesi",
+      "PROD_RECEIPT": "Üretimden giriş",
+      "TRANSFER_OUT": "Transfer çıkışı",
+      "TRANSFER_IN": "Transfer girişi",
+      "ADJUSTMENT_IN": "Sayım fazlası",
+      "ADJUSTMENT_OUT": "Sayım eksiği",
+      "REVERSAL_OUT": "Giriş iptali",
+      "REVERSAL_IN": "Çıkış iptali"
+    }
+  },
+  "movement": {
+    "title": "#{{id}} numaralı stok hareketi",
+    "recorded": "{{name}}, {{at}}",
+    "reason": "Gerekçe",
+    "reverses": "İptal ettiği",
+    "reversedBy": "İptal eden",
+    "history": "{{location}} lokasyonunda {{item}} için tüm hareketler"
+  }
 }

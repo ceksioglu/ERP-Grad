@@ -43,7 +43,10 @@ public sealed record ItemDetails(
 /// <param name="IsManufacturable">Made in production.</param>
 /// <param name="IsConsumable">Used up in production.</param>
 /// <param name="IsSellable">Sold to customers; needs a list price. At least one of the four must be true (CORE-1).</param>
-/// <param name="IsSerialized">Each unit has its own serial number.</param>
+/// <param name="IsSerialized">
+/// Each unit has its own serial number, given when production receives it. Then it isn't purchasable, and this can't
+/// change once the item is used anywhere (CORE-11).
+/// </param>
 /// <param name="StandardCost">Cost of one unit, 0 or more.</param>
 /// <param name="ListPrice">Selling price of one unit, 0 or more.</param>
 /// <param name="ReorderLevel">Buy or make more below this stock, 0 or more.</param>
@@ -85,7 +88,7 @@ public sealed record ItemRequest(
 
 public sealed record CreateItem(ItemRequest Item) : ICreateCommand<ItemDetails>;
 
-/// <summary>Changes an item. Its unit can't change once anything refers to it (CORE-5).</summary>
+/// <summary>Changes an item. Its unit (CORE-5) and whether it has serial numbers (CORE-11) can't change once anything refers to it.</summary>
 public sealed record UpdateItem(int ItemId, ItemRequest Item) : ICommand<ItemDetails>;
 
 public sealed record SetItemActive(int ItemId, bool Active) : ICommand<ItemDetails>;
@@ -108,9 +111,13 @@ internal sealed class ItemHandlers(CoreDbContext core, ItemQueries queries)
     public async Task<ItemDetails> HandleAsync(UpdateItem command, CancellationToken cancellationToken)
     {
         var item = await LockAsync(command.ItemId, blockNewReferences: true, cancellationToken);
-        if (command.Item.UnitCode != item.UnitCode && await IsUsedAsync(item.ItemId, cancellationToken))
+        var unitChanges = command.Item.UnitCode != item.UnitCode;
+        var serialChanges = command.Item.IsSerialized != item.IsSerialized;
+        if ((unitChanges || serialChanges) && await IsUsedAsync(item.ItemId, cancellationToken))
         {
-            throw new ErpException(CoreErrors.ItemUnitInUse, item.ItemCode, item.UnitCode);
+            throw unitChanges
+                ? new ErpException(CoreErrors.ItemUnitInUse, item.ItemCode, item.UnitCode)
+                : new ErpException(CoreErrors.ItemSerializedInUse, item.ItemCode);
         }
         command.Item.ApplyTo(item);
         await core.SaveChangesAsync(cancellationToken);
@@ -137,7 +144,7 @@ internal sealed class ItemHandlers(CoreDbContext core, ItemQueries queries)
         ?? throw new ErpException(CoreErrors.ItemNotFound, itemId);
 
     /// <summary>
-    /// CORE-5: whether any row anywhere refers to the item (stock, order lines, BOMs, ...). The tables come from the
+    /// CORE-5, CORE-11: whether any row anywhere refers to the item (stock, order lines, BOMs, ...). The tables come from the
     /// foreign keys to core.item, so a table added later is covered without a change here.
     /// </summary>
     private async Task<bool> IsUsedAsync(int itemId, CancellationToken cancellationToken)

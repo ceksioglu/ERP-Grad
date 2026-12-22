@@ -42,10 +42,11 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | CORE-4 | Tax numbers are unique. Amounts and quantities can't be `NaN`. | `NaN` checks on transactions only | Constraint | |
 | CORE-5 | An item's unit of measure can't change once it has stock or transactions. | Missing | Backend | |
 | CORE-6 | Items counted in pieces can't have fractional quantities. | Missing | Backend, using `core.unit_of_measure.allows_fractions` | |
-| CORE-7 | Posting dates (receipts, shipments, payments) can't be in the future. Planned and due dates can. | Missing | Backend | |
+| CORE-7 | Posting dates (receipts, shipments, payments, stock counts) can't be in the future, nor on or before the closed-period date. Only an Admin sets that date, only before today, and only forward; it's empty until first set. Planned and due dates can be anything. | Missing | Backend: `IPostingRules`, with the closed-period date in `core.closed_period` | |
 | CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
 | CORE-9 | At least one Admin can always sign in: an account with the Admin role that no Admin has locked, whose employee is active. Locking an account, changing its roles or making its employee inactive can't take the last one away. A lockout after wrong passwords ends by itself, so that account still counts. | Missing | Backend | |
 | CORE-10 | When a former employee is rehired, their old account stays locked until an Admin unlocks it, so nobody gets their earlier roles back without an Admin deciding it. Coming back from leave or suspension doesn't lock it. | Missing | Backend | |
+| CORE-11 | A serial-numbered item is made, not bought: it can't be purchasable, because only a production receipt gives each unit its serial number. Whether an item has serial numbers can't change once it has stock or transactions. Stock counts and their adjustments leave serial-numbered items alone. | Missing | Constraint `serialized_not_purchasable` for not purchasable. Backend for the rest. | |
 
 ## Inventory
 
@@ -59,6 +60,7 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | INV-6 | Posted movements can't be changed, deleted or truncated. | `sales.guard_posted_record` | DB function | Posted movement deletion |
 | INV-7 | Balances change only through movements. | `inventory.stock_balance` is a view | DB function | Direct modification of stock balance |
 | INV-8 | Transfers, adjustments, returns and reversals are posted as their own movement types. A transfer posts one movement out and one in. | Missing | Constraint for matching items and quantities, for the direction (`REVERSAL_OUT` undoes stock in, `REVERSAL_IN` undoes stock out), and for reversing a movement only once. A reversal can't itself be reversed, so post a new movement. A transfer's movements must be `TRANSFER_OUT` and `TRANSFER_IN`. | |
+| INV-9 | Each unit of a serial-numbered item in stock has one location, and its stock moves only with its serial number named: a production receipt places it, a transfer moves it, a shipment takes it away, and reversing one of those puts the same units back. A unit can't leave before the day it came. A unit whose location was never recorded can't be shipped or moved until somebody records it. A serial-numbered item can't be a material, because issues don't name units. | Missing | Constraint for the location, its day and the units of a transfer. Backend for the rest: `IItemUnits`, and two checks before every commit: a shipment has one serial number for each unit it took, and none once it's reversed; and a location never has more serial numbers than stock. | |
 
 ## Order to Cash (`sales`)
 
@@ -106,7 +108,7 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | MFG-16 | Goods are received only from in-progress or completed orders, and not before the actual start. | `production.post_production_receipt` | Backend | Receipt from a not-started order; Receipt before order start |
 | MFG-17 | Received goods can't exceed the planned quantity, and the planned quantity can't be cut below what was received. | `production.post_production_receipt`, for receipts only | Constraint + backend | Receipt above planned quantity |
 | MFG-18 | Materials must be issued before finished goods are received. | Missing | Backend | |
-| MFG-19 | There can't be more serial numbers than units received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
+| MFG-19 | A receipt of a serial-numbered item lists exactly one serial number per unit received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
 | MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | DB function | Posted material issue changed; Posted production receipt deleted |
 | MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements. Set `movement_type = 'PROD_RETURN'` on the material movement too: it defaults to `PROD_ISSUE`. | |
 | MFG-22 | Quantities are positive and can't be `NaN`. | Check constraints | Constraint | NaN planned quantity; NaN issue quantity; NaN receipt quantity |
