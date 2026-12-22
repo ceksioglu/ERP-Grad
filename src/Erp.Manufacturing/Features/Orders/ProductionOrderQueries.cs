@@ -81,6 +81,16 @@ public sealed class ProductionOrderQueries(ManufacturingDbContext db)
 /// </summary>
 internal sealed class OpenProductionOrders(ManufacturingDbContext db) : IProductionOrderQueries
 {
+    public Task<string?> FindSalesCancellationBlockAsync(int salesOrderId, CancellationToken cancellationToken) =>
+        db.ProductionPlanLines.AsNoTracking()
+            .Where(line => line.SalesOrderLine != null && line.SalesOrderLine.OrderId == salesOrderId)
+            .Where(line => line.ProductionPlan.Status != "CLOSED"
+                || line.ProductionOrders.Any(order => order.ReceivedQuantity > 0
+                    || ProductionOrderStatus.Unfinished.Contains(order.Status)))
+            .OrderBy(line => line.ProductionPlan.PlanNo)
+            .Select(line => line.ProductionPlan.PlanNo)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<IReadOnlyList<OpenProductionOrder>> OpenOrdersForAsync(int employeeId, CancellationToken cancellationToken) =>
         await db.ProductionOrders.AsNoTracking()
             .Where(order => order.ResponsibleEmployeeId == employeeId && ProductionOrderStatus.Unfinished.Contains(order.Status))

@@ -61,4 +61,11 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
     [RequiresIdempotencyKey]
     public Task<OrderHeader> Confirm(int id, CancellationToken ct) =>
         commands.ExecuteAsync(new ConfirmOrder(id), ct);
+
+    /// <summary>Cancels a confirmed, unshipped order with no blocking Production dependency.</summary>
+    [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpPost("{id:int}/cancellation")]
+    [RequiresIdempotencyKey]
+    public Task<OrderHeader> Cancel(int id, CancellationToken ct) =>
+        commands.ExecuteAsync(new CancelOrder(id), ct);
 }

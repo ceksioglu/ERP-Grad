@@ -3,6 +3,7 @@ using Erp.Sales.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Core;
 using Erp.Shared.Contracts.Inventory;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
 using Erp.Shared.Users;
@@ -10,12 +11,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments)
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments, IProductionOrderQueries productionOrders)
     : ICommandHandler<CreateOrder, OrderHeader>,
       ICommandHandler<AddOrderLine, OrderLineView>,
       ICommandHandler<EditOrderLine, OrderLineView>,
       ICommandHandler<RemoveOrderLine, OrderLineView>,
       ICommandHandler<ConfirmOrder, OrderHeader>,
+      ICommandHandler<CancelOrder, OrderHeader>,
       ICommandHandler<PrepareShipment, ShipmentDocumentView>,
       ICommandHandler<CompleteShipment, ShipmentDocumentView>,
       ICommandHandler<ReassignShipment, ShipmentDocumentView>
@@ -105,6 +107,23 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         foreach (var itemId in itemIds)
             await CheckFlagsAsync(order, order.OrderId, itemId, ct);
         order.Status = "CONFIRMED";
+        await db.SaveChangesAsync(ct);
+        return Header(order);
+    }
+
+    public async Task<OrderHeader> HandleAsync(CancelOrder command, CancellationToken ct)
+    {
+        // Shipment completion takes this same lock. Manufacturing validates new Sales links under FOR SHARE.
+        var order = await LockAsync(command.OrderId, ct);
+        if (order.Status != "CONFIRMED")
+            throw new ErpException(SalesErrors.CancellationRequiresConfirmedOrder);
+        if (await db.Shipments.AnyAsync(shipment => shipment.SalesOrderLine.OrderId == order.OrderId, ct))
+            throw new ErpException(SalesErrors.CancellationShipmentExists);
+
+        var planNo = await productionOrders.FindSalesCancellationBlockAsync(order.OrderId, ct);
+        if (planNo is not null)
+            throw new ErpException(SalesErrors.CancellationProductionPlan, planNo);
+        order.Status = "CANCELLED";
         await db.SaveChangesAsync(ct);
         return Header(order);
     }

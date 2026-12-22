@@ -43,6 +43,7 @@ public sealed record AddOrderLine(int OrderId, OrderLineInput Input) : ICreateCo
 public sealed record EditOrderLine(int OrderId, int OrderLineId, OrderLineInput Input) : ICommand<OrderLineView>;
 public sealed record RemoveOrderLine(int OrderId, int OrderLineId) : ICommand<OrderLineView>;
 public sealed record ConfirmOrder(int OrderId) : ICommand<OrderHeader>;
+public sealed record CancelOrder(int OrderId) : ICommand<OrderHeader>;
 
 public sealed record PrepareShipmentInput(
     [Range(1, int.MaxValue)] int OrderLineId,

@@ -13,6 +13,9 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentResponsibleOnly = new("sales_shipment_responsible_only", 403, typeof(Messages));
     internal static readonly ErpError ShipmentAlreadyCompleted = new("sales_shipment_already_completed", 409, typeof(Messages));
     internal static readonly ErpError ShipmentDocumentNotFound = new("sales_shipment_document_not_found", 404, typeof(Messages));
+    internal static readonly ErpError CancellationRequiresConfirmedOrder = new("sales_cancellation_requires_confirmed_order", 409, typeof(Messages));
+    internal static readonly ErpError CancellationShipmentExists = new("sales_cancellation_shipment_exists", 409, typeof(Messages));
+    internal static readonly ErpError CancellationProductionPlan = new("sales_cancellation_production_plan", 409, typeof(Messages));
     internal static readonly ErpError OrderNotFound = new("sales_order_not_found", 404, typeof(Messages));
     internal static readonly ErpError LineNotFound = new("sales_order_line_not_found", 404, typeof(Messages));
     internal static readonly ErpError CustomerNotFound = new("sales_customer_not_found", 404, typeof(Messages));
