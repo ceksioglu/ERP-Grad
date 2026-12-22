@@ -215,6 +215,7 @@
     "status": "Durum",
     "prepared": "Hazırlandı",
     "completed": "Tamamlandı",
+    "reversed": "Geri alındı",
     "responsible": "Sorumlu çalışan kimliği",
     "preparedQuantity": "Hazırlanan miktar",
     "actualQuantity": "Gerçekleşen miktar",
