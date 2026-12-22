@@ -16,3 +16,8 @@ table inventory.stock_balance
 table core.unit_of_measure
 # Read only: the day each material movement and receipt was posted, so MFG-18 can compare them by date
 table inventory.stock_movement
+# Read only: where each unit of a serial-numbered item goes: transfers, shipments, returns and location names (INV-9, SAL-16)
+table inventory.stock_transfer
+table inventory.stock_location
+table sales.shipment
+table sales.sales_return

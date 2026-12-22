@@ -19,11 +19,13 @@ internal static class ItemRoles
         return item.IsManufacturable ? item : throw new ErpException(ManufacturingErrors.ItemNotManufacturable, item.ItemCode);
     }
 
-    /// <summary>A component of a BOM. 400 unknown_item, 409 item_inactive or component_not_consumable.</summary>
+    /// <summary>A component of a BOM. 400 unknown_item, 409 item_inactive, component_not_consumable or component_has_serial_numbers.</summary>
     public static async Task<Item> ComponentAsync(this ManufacturingDbContext db, int itemId, CancellationToken cancellationToken)
     {
         var item = await db.ActiveItemAsync(itemId, cancellationToken);
-        return item.IsConsumable ? item : throw new ErpException(ManufacturingErrors.ComponentNotConsumable, item.ItemCode);
+        return !item.IsConsumable ? throw new ErpException(ManufacturingErrors.ComponentNotConsumable, item.ItemCode)
+            : item.IsSerialized ? throw new ErpException(ManufacturingErrors.ComponentHasSerialNumbers, item.ItemCode)
+            : item;
     }
 
     private static async Task<Item> ActiveItemAsync(this ManufacturingDbContext db, int itemId, CancellationToken cancellationToken)

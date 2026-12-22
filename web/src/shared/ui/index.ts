@@ -8,9 +8,12 @@ export { DataTable, Pager, type Column } from './DataTable';
 export { ConfirmButton, Dialog } from './Dialog';
 export {
   CheckboxField,
+  CheckboxGroup,
   DateField,
+  FieldGroup,
   NumberField,
   PasswordField,
+  SearchField,
   SelectField,
   TextField,
   type SelectOption,

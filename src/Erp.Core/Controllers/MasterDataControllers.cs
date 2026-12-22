@@ -31,7 +31,10 @@ public sealed class ItemsController(ICommandRunner commands, ItemQueries queries
     [HttpGet("{id:int}")]
     public Task<ItemDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
 
-    /// <summary>Adds an item. 409 item_code_taken, 400 item_needs_role, sellable_item_needs_price, unknown_item_category, unknown_unit.</summary>
+    /// <summary>
+    /// Adds an item. 409 item_code_taken, 400 item_needs_role, sellable_item_needs_price, serialized_item_not_purchasable,
+    /// unknown_item_category, unknown_unit.
+    /// </summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.Admin)]
     public async Task<ActionResult<ItemDetails>> Create(ItemRequest body, CancellationToken cancellationToken)
@@ -40,7 +43,10 @@ public sealed class ItemsController(ICommandRunner commands, ItemQueries queries
         return CreatedAtAction(nameof(Get), new { id = item.ItemId }, item);
     }
 
-    /// <summary>Changes an item. 409 item_unit_in_use: the unit can't change once anything refers to the item (CORE-5).</summary>
+    /// <summary>
+    /// Changes an item, with the same 400s as adding one. Once anything refers to the item, its unit can't change
+    /// (409 item_unit_in_use, CORE-5), nor whether it has serial numbers (409 item_serialized_in_use, CORE-11).
+    /// </summary>
     [HttpPut("{id:int}")]
     [Authorize(Policy = ErpPolicies.Admin)]
     public Task<ItemDetails> Update(int id, ItemRequest body, CancellationToken cancellationToken) =>

@@ -375,6 +375,57 @@ public sealed partial class MasterDataTests(ErpApi api) : IClassFixture<ErpApi>
         await response.AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_in_use");
     }
 
+    /// <summary>A finished good made in production, counted in pieces, with or without serial numbers.</summary>
+    private static ItemRequest MadeItem(string code, bool serialized) =>
+        new(code, "Oak table", null, "FINISHED_GOOD", "PIECE", false, true, false, false, serialized, 4200m, null, null, 21);
+
+    [Fact]
+    [Trait("Rule", "CORE-11")]
+    public async Task A_serial_numbered_item_cant_be_purchasable()
+    {
+        var code = $"T-{Random.Shared.Next(1_000_000):D6}";
+        var bought = await (await admin.PostAsJsonAsync("/api/items", Item(code), Cancel)).ReadAsync<ItemDetails>();
+
+        var added = await admin.PostAsJsonAsync("/api/items", Item($"{code}S") with { IsSerialized = true }, Cancel);
+        var changed = await admin.PutAsJsonAsync($"/api/items/{bought.ItemId}", Item(code) with { IsSerialized = true }, Cancel);
+
+        await added.AssertProblemAsync(HttpStatusCode.BadRequest, "serialized_item_not_purchasable");
+        await changed.AssertProblemAsync(HttpStatusCode.BadRequest, "serialized_item_not_purchasable");
+        Assert.False((await admin.GetFromJsonAsync<ItemDetails>($"/api/items/{bought.ItemId}", Cancel))!.IsSerialized);
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-11")]
+    public async Task Whether_an_item_has_serial_numbers_can_change_only_while_nothing_refers_to_it()
+    {
+        var code = $"T-{Random.Shared.Next(1_000_000):D6}";
+        var item = await (await admin.PostAsJsonAsync("/api/items", MadeItem(code, serialized: false), Cancel)).ReadAsync<ItemDetails>();
+
+        var unused = await admin.PutAsJsonAsync($"/api/items/{item.ItemId}", MadeItem(code, serialized: true), Cancel);
+        await api.ExecuteAsync(
+            "INSERT INTO purchasing.item_supplier (item_id, supplier_id, unit_price, currency_code, lead_time_days) VALUES ($1, 1, 10, 'TRY', 5)", item.ItemId);
+        var used = await admin.PutAsJsonAsync($"/api/items/{item.ItemId}", MadeItem(code, serialized: false), Cancel);
+        var renamed = await admin.PutAsJsonAsync($"/api/items/{item.ItemId}", MadeItem(code, serialized: true) with { ItemName = "Oak table, oiled" }, Cancel);
+
+        Assert.True((await unused.ReadAsync<ItemDetails>()).IsSerialized);
+        await used.AssertProblemAsync(HttpStatusCode.Conflict, "item_serialized_in_use");
+        Assert.Equal("Oak table, oiled", (await renamed.ReadAsync<ItemDetails>()).ItemName); // the rest can still change
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-11")]
+    public async Task An_item_with_stock_doesnt_start_having_serial_numbers()
+    {
+        var code = $"T-{Random.Shared.Next(1_000_000):D6}";
+        var item = await (await admin.PostAsJsonAsync("/api/items", MadeItem(code, serialized: false), Cancel)).ReadAsync<ItemDetails>();
+        await admin.PostWithKeyAsync("/api/stock/adjustments", new { locationId = 1, itemId = item.ItemId, countedQuantity = 3, reason = "Opening stock" });
+
+        var response = await admin.PutAsJsonAsync($"/api/items/{item.ItemId}", MadeItem(code, serialized: true), Cancel);
+
+        await response.AssertProblemAsync(HttpStatusCode.Conflict, "item_serialized_in_use");
+        await api.AssertConsistentAsync();
+    }
+
     public static TheoryData<ItemRequest, string> InvalidItems() => new()
     {
         { Item("T-X1") with { IsPurchasable = false }, "item_needs_role" },

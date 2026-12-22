@@ -2,9 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Manufacturing.Features.Plans;
-using Erp.Shared.Contracts.Fakes;
-using Erp.Shared.Contracts.Sales;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Erp.IntegrationTests.Manufacturing;
 
@@ -34,8 +31,8 @@ internal static class PlanningData
         await (await client.GetAsync($"/api/production-plans/{planId}", Cancel)).ReadAsync<PlanDetails>();
 
     /// <summary>
-    /// A customer order with one line for the item, written straight to the database: the Sales API isn't on this
-    /// branch. By default confirmed and dated 2 January 2027. Returns the order line's id.
+    /// A customer order with one line for the item, written straight to the database: the Sales API would refuse these
+    /// test items, which aren't for sale. By default confirmed and dated 2 January 2027. Returns the order line's id.
     /// </summary>
     public static Task<int> NewSalesOrderLineAsync(this ErpApi api, int itemId, decimal quantity, string status = "CONFIRMED", DateOnly? orderedOn = null) =>
         api.QueryAsync<int>(
@@ -52,12 +49,9 @@ internal static class PlanningData
             $"SO-{EngineeringData.NewCode()}", orderedOn ?? new DateOnly(2027, 1, 2), status, itemId, quantity);
 
     /// <summary>
-    /// The quantities P2M asked Sales to add to the order line's planned quantity, in order. ISalesPlanning is still the
-    /// stand-in on this branch, so it records the calls and changes nothing.
+    /// How much of the order line production plans cover, as Sales keeps it (sales_order_line.planned_quantity). P2M
+    /// changes it only through Sales' ISalesPlanning (MFG-8).
     /// </summary>
-    public static decimal[] PlannedQuantityCalls(this ErpApi api, int salesOrderLineId) =>
-        [.. api.Services.GetRequiredService<ContractCallLog>()
-            .CallsTo<ISalesPlanning>(nameof(ISalesPlanning.AddPlannedQuantityAsync))
-            .Where(call => call.Arguments[0] is int line && line == salesOrderLineId)
-            .Select(call => (decimal)call.Arguments[1]!)];
+    public static Task<decimal> PlannedForSaleAsync(this ErpApi api, int salesOrderLineId) =>
+        api.QueryAsync<decimal>("SELECT planned_quantity FROM sales.sales_order_line WHERE order_line_id = $1", salesOrderLineId);
 }

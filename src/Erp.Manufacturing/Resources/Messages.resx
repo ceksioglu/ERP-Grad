@@ -8,6 +8,7 @@
   <data name="item_inactive" xml:space="preserve"><value>Item {0} is no longer in use.</value></data>
   <data name="item_not_manufacturable" xml:space="preserve"><value>Item {0} isn't made in production, so it can't have a BOM or a routing.</value></data>
   <data name="component_not_consumable" xml:space="preserve"><value>Item {0} isn't used up in production, so it can't be a component.</value></data>
+  <data name="component_has_serial_numbers" xml:space="preserve"><value>{0} has serial numbers, so it can't be used as a material.</value></data>
   <data name="bom_not_found" xml:space="preserve"><value>There's no BOM with id {0}.</value></data>
   <data name="bom_line_not_found" xml:space="preserve"><value>BOM {0} has no line with id {1}.</value></data>
   <data name="bom_cycle" xml:space="preserve"><value>{0} can't go into the BOM of {1}: {1} would become a component of itself.</value></data>
@@ -89,11 +90,21 @@
   <data name="plan_closed" xml:space="preserve"><value>Production plan {0} is closed, so nothing more can be received from its production order {1}.</value></data>
   <data name="receipt_exceeds_planned" xml:space="preserve"><value>That would receive more than the production order's planned quantity.</value></data>
   <data name="material_not_issued" xml:space="preserve"><value>Not enough {1} had been issued to production order {0} by {2} for that many units.</value></data>
-  <data name="serial_numbers_mismatch" xml:space="preserve"><value>A receipt of a serialized item lists one serial number for each unit received: {0}.</value></data>
-  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} isn't serialized, so its receipts have no serial numbers.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>A serial-numbered item needs one serial number for each unit: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} has no serial numbers, so none can be listed.</value></data>
   <data name="duplicate_serial_number" xml:space="preserve"><value>Serial number {0} is listed twice.</value></data>
   <data name="serial_number_taken" xml:space="preserve"><value>One of these serial numbers is already used for this item.</value></data>
   <data name="item_unit_not_in_stock" xml:space="preserve"><value>Unit {0} of this item isn't in stock.</value></data>
+  <data name="item_unit_not_found" xml:space="preserve"><value>There's no unit with id {0}.</value></data>
+  <data name="unknown_location" xml:space="preserve"><value>There's no stock location with id {0}.</value></data>
+  <data name="item_unit_location_unknown" xml:space="preserve"><value>Nobody has recorded where unit {0} is. Record its location first.</value></data>
+  <data name="item_unit_elsewhere" xml:space="preserve"><value>Unit {0} isn't at this location: it's at {1}.</value></data>
+  <data name="item_unit_not_there_yet" xml:space="preserve"><value>Unit {0} has been at this location only since {1}.</value></data>
+  <data name="item_unit_not_with_customer" xml:space="preserve"><value>Unit {0} isn't with the customer from this order line: it was never shipped on it, or it has come back already.</value></data>
+  <data name="item_unit_shipped_later" xml:space="preserve"><value>Unit {0} was shipped only on {1}, so it can't come back before that.</value></data>
+  <data name="item_unit_location_known" xml:space="preserve"><value>The location of unit {0} is already recorded. Move it with a transfer.</value></data>
+  <data name="item_unit_over_stock" xml:space="preserve"><value>All stock of {0} at {1} already has its serial numbers, so this unit can't be there too.</value></data>
+  <data name="serial_numbers_not_recorded" xml:space="preserve"><value>The serial numbers this moved weren't all recorded, so it can't be taken back.</value></data>
   <data name="invalid_serial_number" xml:space="preserve"><value>Serial number &quot;{0}&quot; must have 1 to 40 characters.</value></data>
   <data name="week_start_not_monday" xml:space="preserve"><value>A week starts on a Monday, and {0} isn't one.</value></data>
 </root>

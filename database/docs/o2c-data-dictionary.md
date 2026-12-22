@@ -1,5 +1,7 @@
 # O2C Data Dictionary
 
+> **Legacy: first O2C prototype.** For the current schema, use the [physical ERD](o2c-current-erd.md) and [generated sales data dictionary](data-dictionary.md#sales).
+
 This dictionary describes the installed PostgreSQL prototype, including the baseline master records it uses. PK is a primary key, FK is a foreign key, UQ is a unique constraint, and CK is a check constraint. Constraint references below each table give the exact PostgreSQL definitions.
 
 ## `public.customer`

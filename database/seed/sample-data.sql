@@ -301,12 +301,19 @@ JOIN engineering.bom b                 ON b.item_id = ppl.item_id AND b.revision
 JOIN engineering.routing r             ON r.item_id = ppl.item_id AND r.revision = 'A'
 JOIN core.employee e                 ON e.employee_no = v.resp_no;
 
+-- Rounded up as the API rounds them (MFG-15): to whole units where the unit has no fractions (CORE-6), else to 3
+-- decimals. Half a pack of screws per table makes 1 pack for one table, not 0.5.
 INSERT INTO production.production_order_component (production_order_id, bom_id, component_item_id, required_quantity)
 SELECT po.production_order_id, po.bom_id, bl.component_item_id,
-       ROUND(po.planned_quantity / b.base_quantity * bl.quantity_per * (1 + bl.scrap_percent / 100), 3)
+       CASE WHEN u.allows_fractions
+            THEN CEIL(po.planned_quantity * bl.quantity_per * (1 + bl.scrap_percent / 100) / b.base_quantity * 1000) / 1000
+            ELSE CEIL(po.planned_quantity * bl.quantity_per * (1 + bl.scrap_percent / 100) / b.base_quantity)
+       END
 FROM production.production_order po
-JOIN engineering.bom b       ON b.bom_id = po.bom_id
-JOIN engineering.bom_line bl ON bl.bom_id = b.bom_id;
+JOIN engineering.bom b             ON b.bom_id = po.bom_id
+JOIN engineering.bom_line bl       ON bl.bom_id = b.bom_id
+JOIN core.item ci                  ON ci.item_id = bl.component_item_id
+JOIN core.unit_of_measure u        ON u.unit_code = ci.unit_code;
 
 UPDATE production.production_order o
 SET status = v.status, actual_start_date = v.started::date, actual_finish_date = v.finished::date
@@ -518,10 +525,11 @@ JOIN sales.sales_order_line ol USING (order_id)
 JOIN core.item i USING (item_id)
 JOIN inventory.stock_location l USING (location_code);
 
-INSERT INTO production.item_unit (item_id, production_order_id, serial_number, status, shipment_id)
-SELECT o.item_id, o.production_order_id, 'MM1-2026-000001', 'SHIPPED', s.shipment_id
+INSERT INTO production.item_unit (item_id, production_order_id, production_receipt_id, serial_number, status, shipment_id)
+SELECT o.item_id, o.production_order_id, r.production_receipt_id, 'MM1-2026-000001', 'SHIPPED', s.shipment_id
 FROM production.production_order o
-JOIN sales.shipment s USING (item_id)
+JOIN production.production_receipt r USING (production_order_id)
+JOIN sales.shipment s ON s.item_id = o.item_id
 WHERE o.order_no = 'UE-2026-0002';
 
 INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)

@@ -152,7 +152,7 @@ public sealed class PlanTests(ErpApi api) : IClassFixture<ErpApi>
         var response = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 4, sale);
 
         await response.AssertProblemAsync(HttpStatusCode.Conflict, "plan_line_item_mismatch");
-        Assert.Empty(PlannedQuantityCalls(sale));
+        Assert.Equal(0m, await api.PlannedForSaleAsync(sale));
         await api.AssertConsistentAsync();
     }
 
@@ -167,7 +167,7 @@ public sealed class PlanTests(ErpApi api) : IClassFixture<ErpApi>
         var response = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 4, sale);
 
         await response.AssertProblemAsync(HttpStatusCode.Conflict, "sales_order_not_confirmed");
-        Assert.Empty(PlannedQuantityCalls(sale));
+        Assert.Equal(0m, await api.PlannedForSaleAsync(sale));
         await api.AssertConsistentAsync();
     }
 
@@ -184,7 +184,7 @@ public sealed class PlanTests(ErpApi api) : IClassFixture<ErpApi>
 
         await tooEarly.AssertProblemAsync(HttpStatusCode.Conflict, "plan_line_before_order");
         await unknown.AssertProblemAsync(HttpStatusCode.BadRequest, "unknown_sales_order_line");
-        Assert.Empty(PlannedQuantityCalls(sale));
+        Assert.Equal(0m, await api.PlannedForSaleAsync(sale));
         await api.AssertConsistentAsync();
     }
 
@@ -244,8 +244,6 @@ public sealed class PlanTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
     }
-
-    private decimal[] PlannedQuantityCalls(int salesOrderLineId) => api.PlannedQuantityCalls(salesOrderLineId);
 
     private Task<int> EmployeeIdAsync() =>
         api.QueryAsync<int>("SELECT employee_id FROM core.employee WHERE employee_no = $1", Erp.Core.Accounts.DevelopmentUsers.For(ErpRoles.Production).EmployeeNo);

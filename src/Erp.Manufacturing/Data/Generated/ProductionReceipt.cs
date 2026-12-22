@@ -23,6 +23,8 @@ public partial class ProductionReceipt
 
     public string? Notes { get; set; }
 
+    public virtual ICollection<ItemUnit> ItemUnits { get; set; } = new List<ItemUnit>();
+
     public virtual ProductionOrder ProductionOrder { get; set; } = null!;
 
     public virtual StockMovement StockMovement { get; set; } = null!;

@@ -21,6 +21,10 @@ public partial class ManufacturingDbContext : DbContext
 
     public virtual DbSet<ItemUnit> ItemUnits { get; set; }
 
+    public virtual DbSet<ItemUnitReturn> ItemUnitReturns { get; set; }
+
+    public virtual DbSet<ItemUnitTransfer> ItemUnitTransfers { get; set; }
+
     public virtual DbSet<MaterialMovement> MaterialMovements { get; set; }
 
     public virtual DbSet<MaterialRequirement> MaterialRequirements { get; set; }
@@ -47,9 +51,17 @@ public partial class ManufacturingDbContext : DbContext
 
     public virtual DbSet<SalesOrderLine> SalesOrderLines { get; set; }
 
+    public virtual DbSet<SalesReturn> SalesReturns { get; set; }
+
+    public virtual DbSet<Shipment> Shipments { get; set; }
+
     public virtual DbSet<StockBalance> StockBalances { get; set; }
 
+    public virtual DbSet<StockLocation> StockLocations { get; set; }
+
     public virtual DbSet<StockMovement> StockMovements { get; set; }
+
+    public virtual DbSet<StockTransfer> StockTransfers { get; set; }
 
     public virtual DbSet<UnitOfMeasure> UnitOfMeasures { get; set; }
 
@@ -227,15 +239,24 @@ public partial class ManufacturingDbContext : DbContext
 
             entity.HasIndex(e => new { e.ItemId, e.SerialNumber }, "item_unit_item_id_serial_number_key").IsUnique();
 
+            entity.HasIndex(e => new { e.LocationId, e.ItemId }, "ix_item_unit_location");
+
             entity.HasIndex(e => e.ProductionOrderId, "ix_item_unit_order");
 
+            entity.HasIndex(e => e.ProductionReceiptId, "ix_item_unit_receipt");
+
             entity.HasIndex(e => e.ShipmentId, "ix_item_unit_shipment");
+
+            entity.HasIndex(e => new { e.ItemUnitId, e.ItemId }, "unit_with_item").IsUnique();
 
             entity.Property(e => e.ItemUnitId)
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("item_unit_id");
             entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LocatedSince).HasColumnName("located_since");
+            entity.Property(e => e.LocationId).HasColumnName("location_id");
             entity.Property(e => e.ProductionOrderId).HasColumnName("production_order_id");
+            entity.Property(e => e.ProductionReceiptId).HasColumnName("production_receipt_id");
             entity.Property(e => e.SerialNumber)
                 .HasMaxLength(40)
                 .HasColumnName("serial_number");
@@ -245,11 +266,84 @@ public partial class ManufacturingDbContext : DbContext
                 .HasDefaultValueSql("'IN_STOCK'::character varying")
                 .HasColumnName("status");
 
+            entity.HasOne(d => d.Location).WithMany(p => p.ItemUnits)
+                .HasForeignKey(d => d.LocationId)
+                .HasConstraintName("item_unit_location_id_fkey");
+
             entity.HasOne(d => d.ProductionOrder).WithMany(p => p.ItemUnits)
                 .HasPrincipalKey(p => new { p.ProductionOrderId, p.ItemId })
                 .HasForeignKey(d => new { d.ProductionOrderId, d.ItemId })
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("unit_matches_order");
+
+            entity.HasOne(d => d.Shipment).WithMany(p => p.ItemUnits)
+                .HasPrincipalKey(p => new { p.ShipmentId, p.ItemId })
+                .HasForeignKey(d => new { d.ShipmentId, d.ItemId })
+                .HasConstraintName("unit_matches_shipment");
+
+            entity.HasOne(d => d.ProductionReceipt).WithMany(p => p.ItemUnits)
+                .HasPrincipalKey(p => new { p.ProductionReceiptId, p.ProductionOrderId, p.ItemId })
+                .HasForeignKey(d => new { d.ProductionReceiptId, d.ProductionOrderId, d.ItemId })
+                .HasConstraintName("unit_matches_receipt");
+        });
+
+        modelBuilder.Entity<ItemUnitReturn>(entity =>
+        {
+            entity.HasKey(e => new { e.ReturnId, e.ItemUnitId }).HasName("item_unit_return_pkey");
+
+            entity.ToTable("item_unit_return", "production");
+
+            entity.HasIndex(e => e.ItemUnitId, "ix_item_unit_return_unit");
+
+            entity.HasIndex(e => new { e.ShipmentId, e.ItemUnitId }, "unit_returned_once_per_shipment").IsUnique();
+
+            entity.Property(e => e.ReturnId).HasColumnName("return_id");
+            entity.Property(e => e.ItemUnitId).HasColumnName("item_unit_id");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.ShipmentId).HasColumnName("shipment_id");
+
+            entity.HasOne(d => d.ItemUnit).WithMany(p => p.ItemUnitReturns)
+                .HasPrincipalKey(p => new { p.ItemUnitId, p.ItemId })
+                .HasForeignKey(d => new { d.ItemUnitId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("returned_unit_matches_unit");
+
+            entity.HasOne(d => d.SalesReturn).WithMany(p => p.ItemUnitReturns)
+                .HasPrincipalKey(p => new { p.ReturnId, p.ItemId })
+                .HasForeignKey(d => new { d.ReturnId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("returned_unit_matches_return");
+
+            entity.HasOne(d => d.Shipment).WithMany(p => p.ItemUnitReturns)
+                .HasPrincipalKey(p => new { p.ShipmentId, p.ItemId })
+                .HasForeignKey(d => new { d.ShipmentId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("returned_unit_matches_shipment");
+        });
+
+        modelBuilder.Entity<ItemUnitTransfer>(entity =>
+        {
+            entity.HasKey(e => new { e.TransferId, e.ItemUnitId }).HasName("item_unit_transfer_pkey");
+
+            entity.ToTable("item_unit_transfer", "production");
+
+            entity.HasIndex(e => e.ItemUnitId, "ix_item_unit_transfer_unit");
+
+            entity.Property(e => e.TransferId).HasColumnName("transfer_id");
+            entity.Property(e => e.ItemUnitId).HasColumnName("item_unit_id");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+
+            entity.HasOne(d => d.ItemUnit).WithMany(p => p.ItemUnitTransfers)
+                .HasPrincipalKey(p => new { p.ItemUnitId, p.ItemId })
+                .HasForeignKey(d => new { d.ItemUnitId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("moved_unit_matches_unit");
+
+            entity.HasOne(d => d.StockTransfer).WithMany(p => p.ItemUnitTransfers)
+                .HasPrincipalKey(p => new { p.TransferId, p.ItemId })
+                .HasForeignKey(d => new { d.TransferId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("moved_unit_matches_transfer");
         });
 
         modelBuilder.Entity<MaterialMovement>(entity =>
@@ -589,6 +683,8 @@ public partial class ManufacturingDbContext : DbContext
 
             entity.HasIndex(e => e.MovementId, "production_receipt_movement_id_key").IsUnique();
 
+            entity.HasIndex(e => new { e.ProductionReceiptId, e.ProductionOrderId, e.ItemId }, "receipt_with_order_and_item").IsUnique();
+
             entity.Property(e => e.ProductionReceiptId)
                 .UseIdentityAlwaysColumn()
                 .HasColumnName("production_receipt_id");
@@ -768,6 +864,90 @@ public partial class ManufacturingDbContext : DbContext
                 .HasConstraintName("sales_order_line_order_id_fkey");
         });
 
+        modelBuilder.Entity<SalesReturn>(entity =>
+        {
+            entity.HasKey(e => e.ReturnId).HasName("sales_return_pkey");
+
+            entity.ToTable("sales_return", "sales");
+
+            entity.HasIndex(e => e.CreditNoteId, "ix_sales_return_credit_note");
+
+            entity.HasIndex(e => e.OrderLineId, "ix_sales_return_order_line");
+
+            entity.HasIndex(e => new { e.ReturnId, e.ItemId }, "return_with_item").IsUnique();
+
+            entity.HasIndex(e => e.MovementId, "sales_return_movement_id_key").IsUnique();
+
+            entity.Property(e => e.ReturnId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("return_id");
+            entity.Property(e => e.CreditNoteId).HasColumnName("credit_note_id");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LocationId).HasColumnName("location_id");
+            entity.Property(e => e.MovementId).HasColumnName("movement_id");
+            entity.Property(e => e.MovementType)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'SALE_RETURN'::character varying")
+                .HasColumnName("movement_type");
+            entity.Property(e => e.OrderId).HasColumnName("order_id");
+            entity.Property(e => e.OrderLineId).HasColumnName("order_line_id");
+            entity.Property(e => e.Quantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("quantity");
+
+            entity.HasOne(d => d.SalesOrderLine).WithMany(p => p.SalesReturns)
+                .HasPrincipalKey(p => new { p.OrderLineId, p.OrderId, p.ItemId })
+                .HasForeignKey(d => new { d.OrderLineId, d.OrderId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("return_matches_order");
+
+            entity.HasOne(d => d.StockMovement).WithMany(p => p.SalesReturns)
+                .HasPrincipalKey(p => new { p.MovementId, p.MovementType, p.LocationId, p.ItemId, p.Quantity })
+                .HasForeignKey(d => new { d.MovementId, d.MovementType, d.LocationId, d.ItemId, d.Quantity })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("return_matches_movement");
+        });
+
+        modelBuilder.Entity<Shipment>(entity =>
+        {
+            entity.HasKey(e => e.ShipmentId).HasName("shipment_pkey");
+
+            entity.ToTable("shipment", "sales");
+
+            entity.HasIndex(e => e.OrderLineId, "ix_shipment_order_line");
+
+            entity.HasIndex(e => e.MovementId, "shipment_movement_id_key").IsUnique();
+
+            entity.HasIndex(e => new { e.ShipmentId, e.ItemId }, "shipment_shipment_id_item_id_key").IsUnique();
+
+            entity.Property(e => e.ShipmentId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("shipment_id");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.LocationId).HasColumnName("location_id");
+            entity.Property(e => e.MovementId).HasColumnName("movement_id");
+            entity.Property(e => e.MovementType)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'SALE_ISSUE'::character varying")
+                .HasColumnName("movement_type");
+            entity.Property(e => e.OrderLineId).HasColumnName("order_line_id");
+            entity.Property(e => e.Quantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("quantity");
+
+            entity.HasOne(d => d.SalesOrderLine).WithMany(p => p.Shipments)
+                .HasPrincipalKey(p => new { p.OrderLineId, p.ItemId })
+                .HasForeignKey(d => new { d.OrderLineId, d.ItemId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("shipment_matches_order");
+
+            entity.HasOne(d => d.StockMovement).WithMany(p => p.Shipments)
+                .HasPrincipalKey(p => new { p.MovementId, p.MovementType, p.LocationId, p.ItemId, p.Quantity })
+                .HasForeignKey(d => new { d.MovementId, d.MovementType, d.LocationId, d.ItemId, d.Quantity })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("shipment_matches_movement");
+        });
+
         modelBuilder.Entity<StockBalance>(entity =>
         {
             entity.HasKey(e => new { e.LocationId, e.ItemId }).HasName("stock_balance_pkey");
@@ -786,6 +966,36 @@ public partial class ManufacturingDbContext : DbContext
                 .HasForeignKey(d => d.ItemId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("stock_balance_item_id_fkey");
+
+            entity.HasOne(d => d.Location).WithMany(p => p.StockBalances)
+                .HasForeignKey(d => d.LocationId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_balance_location_id_fkey");
+        });
+
+        modelBuilder.Entity<StockLocation>(entity =>
+        {
+            entity.HasKey(e => e.LocationId).HasName("stock_location_pkey");
+
+            entity.ToTable("stock_location", "inventory");
+
+            entity.HasIndex(e => e.LocationCode, "stock_location_location_code_key").IsUnique();
+
+            entity.Property(e => e.LocationId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("location_id");
+            entity.Property(e => e.IsActive)
+                .HasDefaultValue(true)
+                .HasColumnName("is_active");
+            entity.Property(e => e.LocationCode)
+                .HasMaxLength(24)
+                .HasColumnName("location_code");
+            entity.Property(e => e.LocationName)
+                .HasMaxLength(100)
+                .HasColumnName("location_name");
+            entity.Property(e => e.LocationType)
+                .HasMaxLength(12)
+                .HasColumnName("location_type");
         });
 
         modelBuilder.Entity<StockMovement>(entity =>
@@ -839,10 +1049,60 @@ public partial class ManufacturingDbContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("stock_movement_item_id_fkey");
 
+            entity.HasOne(d => d.Location).WithMany(p => p.StockMovements)
+                .HasForeignKey(d => d.LocationId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("stock_movement_location_id_fkey");
+
             entity.HasOne(d => d.StockMovementNavigation).WithMany(p => p.InverseStockMovementNavigation)
                 .HasPrincipalKey(p => new { p.MovementId, p.LocationId, p.ItemId, p.Quantity, p.Direction })
                 .HasForeignKey(d => new { d.ReversesMovementId, d.LocationId, d.ItemId, d.Quantity, d.ReversesDirection })
                 .HasConstraintName("reversal_matches_original");
+        });
+
+        modelBuilder.Entity<StockTransfer>(entity =>
+        {
+            entity.HasKey(e => e.TransferId).HasName("stock_transfer_pkey");
+
+            entity.ToTable("stock_transfer", "inventory");
+
+            entity.HasIndex(e => e.InMovementId, "stock_transfer_in_movement_id_key").IsUnique();
+
+            entity.HasIndex(e => e.OutMovementId, "stock_transfer_out_movement_id_key").IsUnique();
+
+            entity.HasIndex(e => new { e.TransferId, e.ItemId }, "transfer_with_item").IsUnique();
+
+            entity.Property(e => e.TransferId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("transfer_id");
+            entity.Property(e => e.FromLocationId).HasColumnName("from_location_id");
+            entity.Property(e => e.InMovementId).HasColumnName("in_movement_id");
+            entity.Property(e => e.InType)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'TRANSFER_IN'::character varying")
+                .HasColumnName("in_type");
+            entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.OutMovementId).HasColumnName("out_movement_id");
+            entity.Property(e => e.OutType)
+                .HasMaxLength(20)
+                .HasDefaultValueSql("'TRANSFER_OUT'::character varying")
+                .HasColumnName("out_type");
+            entity.Property(e => e.Quantity)
+                .HasPrecision(12, 3)
+                .HasColumnName("quantity");
+            entity.Property(e => e.ToLocationId).HasColumnName("to_location_id");
+
+            entity.HasOne(d => d.StockMovement).WithMany(p => p.StockTransferStockMovements)
+                .HasPrincipalKey(p => new { p.MovementId, p.MovementType, p.LocationId, p.ItemId, p.Quantity })
+                .HasForeignKey(d => new { d.InMovementId, d.InType, d.ToLocationId, d.ItemId, d.Quantity })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("transfer_matches_in");
+
+            entity.HasOne(d => d.StockMovementNavigation).WithMany(p => p.StockTransferStockMovementNavigations)
+                .HasPrincipalKey(p => new { p.MovementId, p.MovementType, p.LocationId, p.ItemId, p.Quantity })
+                .HasForeignKey(d => new { d.OutMovementId, d.OutType, d.FromLocationId, d.ItemId, d.Quantity })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("transfer_matches_out");
         });
 
         modelBuilder.Entity<UnitOfMeasure>(entity =>

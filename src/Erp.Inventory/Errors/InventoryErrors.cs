@@ -25,6 +25,10 @@ public static class InventoryErrors
     public static readonly ErpError MovementNotFound = Error("movement_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError ReversalCannotBeReversed = Error("reversal_cannot_be_reversed", StatusCodes.Status409Conflict);
     public static readonly ErpError NotAnAdjustment = Error("not_an_adjustment", StatusCodes.Status409Conflict);
+
+    /// <summary>CORE-11: stock counts and their adjustments leave serial-numbered items alone. Argument: item code.</summary>
+    public static readonly ErpError ItemHasSerialNumbers = Error("item_has_serial_numbers", StatusCodes.Status409Conflict);
+
     public static readonly ErpError TransferNotFound = Error("transfer_not_found", StatusCodes.Status404NotFound);
 
     /// <summary>The error each inventory constraint turns into (backend-rules.md rule 6).</summary>
@@ -50,6 +54,7 @@ public static class InventoryErrors
             "inventory.reversal_has_original", // IStockPosting builds reversals from the original movement
             "inventory.stock_movement_movement_id_location_id_item_id_quantity_dir_key", // only a target for reversal_matches_original; movement_id is unique anyway
             "inventory.stock_movement_movement_id_movement_type_location_id_item_i_key", // only a target for transfer_matches_in/out; movement_id is unique anyway
+            "inventory.transfer_with_item", // only a target for item_unit_transfer's foreign key; the id is unique anyway
             "inventory.stock_transfer_in_type_check", // always the column default, TRANSFER_IN
             "inventory.stock_transfer_out_type_check", // always the column default, TRANSFER_OUT
             "inventory.stock_transfer_in_movement_id_key", // IStockPosting posts a new movement for each transfer

@@ -44,8 +44,8 @@ public sealed class StockController(ICommandRunner commands, StockQueries querie
     /// <summary>
     /// Records a stock count. The difference from the balance on that day is posted as ADJUSTMENT_IN (surplus) or
     /// ADJUSTMENT_OUT (shortage); nothing is posted if the count matches. 409 location_inactive,
-    /// 409 stock_negative_on_date (a backdated shortage that later movements needed), 400 posting_date_in_future,
-    /// 400 fractional_quantity.
+    /// 409 item_has_serial_numbers (CORE-11), 409 stock_negative_on_date (a backdated shortage that later movements
+    /// needed), 400 posting_date_in_future, 400 fractional_quantity.
     /// </summary>
     [HttpPost("adjustments")]
     [Authorize(Policy = ErpPolicies.WriteInventory)]
@@ -55,7 +55,8 @@ public sealed class StockController(ICommandRunner commands, StockQueries querie
 
     /// <summary>
     /// Takes back a stock count adjustment with a reversal dated today. 409 not_an_adjustment (correct a document's
-    /// movement through the document), 409 movement_already_reversed, 409 insufficient_stock.
+    /// movement through the document), 409 item_has_serial_numbers (CORE-11), 409 movement_already_reversed,
+    /// 409 insufficient_stock.
     /// </summary>
     [HttpPost("adjustments/{id:int}/reverse")]
     [Authorize(Policy = ErpPolicies.WriteInventory)]

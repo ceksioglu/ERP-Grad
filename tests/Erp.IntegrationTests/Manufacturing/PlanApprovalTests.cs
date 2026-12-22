@@ -174,8 +174,6 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         var first = await PlanForTablesAsync(table.ItemId, 2); // 8.24 legs, from the 15 in stock
         var customer = await api.NewSalesOrderLineAsync(legs.ItemId, 8);
         await (await production.AddPlanLineAsync(first.PlanId, legs.ItemId, 8, customer)).ReadAsync<PlanDetails>();
-        // Sales keeps the planned quantity; its stand-in on this branch doesn't, so set it here.
-        await api.ExecuteAsync("UPDATE sales.sales_order_line SET planned_quantity = 8 WHERE order_line_id = $1", customer);
         var approved = await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>();
         var customerLine = Assert.Single(approved.Lines, line => line.SalesOrderLineId == customer);
         if (ordered)

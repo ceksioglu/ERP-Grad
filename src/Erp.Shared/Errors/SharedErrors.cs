@@ -21,6 +21,9 @@ public static class SharedErrors
     /// <summary>CORE-7: a posting date after today. Argument: the date.</summary>
     public static readonly ErpError PostingDateInFuture = Error("posting_date_in_future", StatusCodes.Status400BadRequest);
 
+    /// <summary>CORE-7 (P-9): a posting date in a closed period. Arguments: the date, the closed-period date.</summary>
+    public static readonly ErpError PostingPeriodClosed = Error("posting_period_closed", StatusCodes.Status409Conflict);
+
     /// <summary>CORE-6: a fraction of an item counted in whole units. Arguments: item code, unit code, quantity.</summary>
     public static readonly ErpError FractionalQuantity = Error("fractional_quantity", StatusCodes.Status400BadRequest);
 

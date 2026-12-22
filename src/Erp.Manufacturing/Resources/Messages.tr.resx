@@ -8,6 +8,7 @@
   <data name="item_inactive" xml:space="preserve"><value>{0} malzemesi artık kullanılmıyor.</value></data>
   <data name="item_not_manufacturable" xml:space="preserve"><value>{0} malzemesi üretimde yapılmıyor; ürün ağacı veya rota tanımlanamaz.</value></data>
   <data name="component_not_consumable" xml:space="preserve"><value>{0} malzemesi üretimde tüketilmiyor; bileşen olamaz.</value></data>
+  <data name="component_has_serial_numbers" xml:space="preserve"><value>{0} seri numaralıdır, bu yüzden malzeme olarak kullanılamaz.</value></data>
   <data name="bom_not_found" xml:space="preserve"><value>{0} numaralı ürün ağacı yok.</value></data>
   <data name="bom_line_not_found" xml:space="preserve"><value>{0} numaralı ürün ağacında {1} numaralı satır yok.</value></data>
   <data name="bom_cycle" xml:space="preserve"><value>{0}, {1} ürün ağacına eklenemez: {1} kendi bileşeni olur.</value></data>
@@ -89,11 +90,21 @@
   <data name="plan_closed" xml:space="preserve"><value>{0} üretim planı kapandı; planın {1} üretim emrinden artık ürün alınamaz.</value></data>
   <data name="receipt_exceeds_planned" xml:space="preserve"><value>Bu, üretim emrinin planlanan miktarından fazla ürün alınması olur.</value></data>
   <data name="material_not_issued" xml:space="preserve"><value>{0} üretim emrine {2} tarihine kadar o kadar birim için yeterli {1} çıkılmamıştı.</value></data>
-  <data name="serial_numbers_mismatch" xml:space="preserve"><value>Seri numaralı bir ürünün girişinde alınan her birim için bir seri numarası verilir: {0}.</value></data>
-  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} seri numaralı değil; girişlerinde seri numarası olmaz.</value></data>
+  <data name="serial_numbers_mismatch" xml:space="preserve"><value>Seri numaralı bir malzemede her birim için bir seri numarası verilir: {0}.</value></data>
+  <data name="serial_numbers_not_allowed" xml:space="preserve"><value>{0} seri numaralı değil; seri numarası verilemez.</value></data>
   <data name="duplicate_serial_number" xml:space="preserve"><value>{0} seri numarası iki kez yazılmış.</value></data>
   <data name="serial_number_taken" xml:space="preserve"><value>Bu seri numaralarından biri bu malzeme için zaten kullanılıyor.</value></data>
   <data name="item_unit_not_in_stock" xml:space="preserve"><value>Bu malzemenin {0} numaralı birimi stokta değil.</value></data>
+  <data name="item_unit_not_found" xml:space="preserve"><value>Kimliği {0} olan birim yok.</value></data>
+  <data name="unknown_location" xml:space="preserve"><value>{0} numaralı stok lokasyonu yok.</value></data>
+  <data name="item_unit_location_unknown" xml:space="preserve"><value>{0} seri numaralı birimin nerede olduğu kayıtlı değil. Önce lokasyonunu kaydedin.</value></data>
+  <data name="item_unit_elsewhere" xml:space="preserve"><value>{0} seri numaralı birim bu lokasyonda değil: {1} lokasyonunda.</value></data>
+  <data name="item_unit_not_there_yet" xml:space="preserve"><value>{0} seri numaralı birim bu lokasyonda ancak {1} tarihinden beri bulunuyor.</value></data>
+  <data name="item_unit_not_with_customer" xml:space="preserve"><value>{0} seri numaralı birim bu sipariş satırıyla müşteride değil: bu satırla hiç sevk edilmedi ya da zaten geri geldi.</value></data>
+  <data name="item_unit_shipped_later" xml:space="preserve"><value>{0} seri numaralı birim ancak {1} tarihinde sevk edildi; daha önce geri gelmiş olamaz.</value></data>
+  <data name="item_unit_location_known" xml:space="preserve"><value>{0} seri numaralı birimin lokasyonu zaten kayıtlı. Birimi transferle taşıyın.</value></data>
+  <data name="item_unit_over_stock" xml:space="preserve"><value>{1} lokasyonundaki tüm {0} stokunun seri numaraları kayıtlı, bu birim de orada olamaz.</value></data>
+  <data name="serial_numbers_not_recorded" xml:space="preserve"><value>Taşınan seri numaralarının tamamı kayıtlı değil, bu yüzden işlem geri alınamaz.</value></data>
   <data name="invalid_serial_number" xml:space="preserve"><value>&quot;{0}&quot; seri numarası 1 ile 40 karakter arasında olmalıdır.</value></data>
   <data name="week_start_not_monday" xml:space="preserve"><value>Hafta pazartesi başlar; {0} pazartesi değil.</value></data>
 </root>

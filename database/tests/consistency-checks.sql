@@ -61,6 +61,15 @@ SELECT 'Reversal in the wrong direction, or of another reversal', r.movement_id,
 FROM inventory.stock_movement r JOIN inventory.movement_type rt USING (movement_type)
 JOIN inventory.stock_movement m ON m.movement_id = r.reverses_movement_id JOIN inventory.movement_type mt ON mt.movement_type = m.movement_type
 WHERE rt.direction = mt.direction OR m.reverses_movement_id IS NOT NULL
+UNION ALL
+-- Items counted in whole units move and are required in whole units (CORE-6, MFG-15). A BOM may still use part of one.
+SELECT 'Part of a whole unit moved, movement', m.movement_id, m.quantity, TRUNC(m.quantity)
+FROM inventory.stock_movement m JOIN core.item i USING (item_id) JOIN core.unit_of_measure u USING (unit_code)
+WHERE NOT u.allows_fractions AND m.quantity <> TRUNC(m.quantity)
+UNION ALL
+SELECT 'Part of a whole unit required, production component', c.production_order_component_id, c.required_quantity, CEIL(c.required_quantity)
+FROM production.production_order_component c JOIN core.item i ON i.item_id = c.component_item_id JOIN core.unit_of_measure u USING (unit_code)
+WHERE NOT u.allows_fractions AND c.required_quantity <> TRUNC(c.required_quantity)
 
 -- Employees
 UNION ALL
@@ -137,6 +146,17 @@ UNION ALL
 SELECT 'More serial numbers than units shipped, shipment', shipment_id, s.quantity, COUNT(*)
 FROM production.item_unit JOIN sales.shipment s USING (shipment_id)
 GROUP BY shipment_id, s.quantity HAVING COUNT(*) > s.quantity
+UNION ALL
+SELECT 'Serial numbers of a customer return (INV-9), return', return_id, quantity, units FROM (
+    SELECT r.return_id, r.quantity, (SELECT COUNT(*) FROM production.item_unit_return u WHERE u.return_id = r.return_id) AS units
+    FROM sales.sales_return r JOIN core.item i ON i.item_id = r.item_id AND i.is_serialized) x WHERE quantity <> units
+UNION ALL
+SELECT 'Serial numbers at a location (INV-9), item', item_id, on_hand, units FROM (
+    SELECT i.item_id, COALESCE(b.quantity_on_hand, 0) AS on_hand,
+           (SELECT COUNT(*) FROM production.item_unit u WHERE u.item_id = i.item_id AND u.location_id = l.location_id) AS units
+    FROM core.item i CROSS JOIN inventory.stock_location l
+    LEFT JOIN inventory.stock_balance b ON b.item_id = i.item_id AND b.location_id = l.location_id
+    WHERE i.is_serialized) x WHERE on_hand <> units
 
 -- Purchasing. A return that will be replaced lowers the received quantity.
 UNION ALL
