@@ -38,13 +38,24 @@ export function CompleteShipment({
   const stock = useItemStock(line.itemId);
   const pending = save.pending?.body as CompleteRequest | undefined;
   const shippedOn = pending?.shippedOn ?? line.progress?.shipmentDate;
-  const [quantity, setQuantity] = useState(format.numberInput(pending?.quantity ?? document.preparedQuantity));
+  // Another shipment of this line may have left since this one was prepared, so less may be left on the order.
+  const left = line.progress?.remainingToShipQuantity ?? document.preparedQuantity;
+  const most = Math.min(document.preparedQuantity, left);
+  const [quantity, setQuantity] = useState(format.numberInput(pending?.quantity ?? most));
   const [serials, setSerials] = useState(pending?.serialNumbers ?? []);
   const [error, setError] = useState<string>();
   const serialized = line.progress?.isSerialized ?? false;
   const units = useUnitsAt(serialized ? line.itemId : undefined, document.locationId);
   // The units on offer are being read again, or couldn't be: shipping waits until they are the ones here now.
   const unitsReloading = serialized && (units.fetchStatus !== 'idle' || !units.isSuccess);
+
+  /** Why this many can't leave, if they can't. */
+  const tooMany = (count: number) =>
+    count > document.preparedQuantity
+      ? t('sales:shipments.overPrepared')
+      : count > left
+        ? t('sales:shipments.overLeft', { quantity: format.quantity(left, item?.unitLabel) })
+        : undefined;
 
   function submitSerials() {
     const here = new Set(units.data?.map((unit) => unit.serialNumber));
@@ -54,9 +65,7 @@ export function CompleteShipment({
         ? t('sales:shipments.serialsRequired')
         : gone.length > 0
           ? t('sales:shipments.serialsGone', { serials: gone.join(', ') })
-          : serials.length > document.preparedQuantity
-            ? t('sales:shipments.overPrepared')
-            : undefined;
+          : tooMany(serials.length);
     setError(found);
     if (!found && shippedOn) onSubmit({ quantity: serials.length, shippedOn, serialNumbers: serials });
   }
@@ -64,13 +73,7 @@ export function CompleteShipment({
   function submit() {
     const value = parseDecimal(quantity);
     const found =
-      value === null
-        ? t('shared:fields.required')
-        : Number.isNaN(value)
-          ? t('shared:fields.number')
-          : value > document.preparedQuantity
-            ? t('sales:shipments.overPrepared')
-            : undefined;
+      value === null ? t('shared:fields.required') : Number.isNaN(value) ? t('shared:fields.number') : tooMany(value);
     setError(found);
     if (!found && shippedOn) onSubmit({ quantity: value!, shippedOn });
   }

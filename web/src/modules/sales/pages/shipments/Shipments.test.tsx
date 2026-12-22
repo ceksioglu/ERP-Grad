@@ -517,6 +517,42 @@ describe('shipping items with serial numbers', () => {
     });
   });
 
+  it.each([
+    ['units with serial numbers', 72, 30],
+    ['other items', 71, 20],
+  ])('lets no more %s leave than the order still needs, though more were prepared', async (_, orderLineId, itemId) => {
+    const user = userEvent.setup();
+    let left = 2;
+    const server = tablesApi({
+      'GET /api/sales-orders/{orderId}/shipment-documents': () => json(200, [{ ...tables, orderLineId }]),
+      'GET /api/sales-orders/{id}': () => json(200, order([line(orderLineId, 1, itemId, left)])),
+      [completion]: () => json(200, { ...tables, orderLineId, shipmentId: 90 }),
+    });
+    open();
+    const { dialog, ship } = await openShip(user);
+    const pick = async (name: string) => {
+      if (itemId === 30) await user.click(await within(dialog).findByRole('checkbox', { name }));
+    };
+    await pick('T-1');
+    await pick('T-2');
+    left = 1; // another shipment of the line left meanwhile
+    reconnect();
+    await waitFor(() => expect(server.to('GET', '/api/sales-orders/12').length).toBeGreaterThan(1));
+    await waitFor(() => expect(ship).toBeEnabled());
+    await user.click(ship);
+    expect(within(dialog).getByText(/only 1 pcs is left to ship on this line\.$/)).toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+
+    if (itemId === 30) await pick('T-2');
+    else {
+      await user.clear(within(dialog).getByLabelText('Quantity'));
+      await user.type(within(dialog).getByLabelText('Quantity'), '1');
+    }
+    await user.click(ship);
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(server.writes()[0]!.body).toMatchObject({ quantity: 1 });
+  });
+
   it('keeps one that left meanwhile in sight, and sends nothing until it is unticked', async () => {
     const user = userEvent.setup();
     let here = units('T-1', 'T-2');
