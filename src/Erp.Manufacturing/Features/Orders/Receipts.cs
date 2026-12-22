@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
 using Erp.Manufacturing.Features.Engineering;
@@ -107,6 +108,22 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
             throw new ErpException(ManufacturingErrors.MaterialNotIssued, order.OrderNo, uncovered.ItemCode, Quantities.Day(uncovered.LeastSpareOn));
         }
 
+        // MFG-10: a completed order takes up its plan line at what it received, so a receipt recorded late takes room again,
+        // and what it didn't make may have been ordered again since.
+        if (order.Status == OrderStatus.Completed)
+        {
+            var line = (await db.ProductionPlanLines
+                    .FromSql($"SELECT * FROM planning.production_plan_line WHERE production_plan_line_id = {order.ProductionPlanLineId} FOR NO KEY UPDATE")
+                    .AsNoTracking()
+                    .ToListAsync(cancellationToken)).Single();
+            var room = line.PlannedQuantity - line.AssignedQuantity;
+            if (request.Quantity > room)
+            {
+                throw new ErpException(ManufacturingErrors.ReceiptExceedsPlanLine, order.OrderNo, room.ToString("0.###", CultureInfo.InvariantCulture));
+            }
+            await db.ProductionPlanLines.Where(row => row.ProductionPlanLineId == line.ProductionPlanLineId)
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.AssignedQuantity, row => row.AssignedQuantity + request.Quantity), cancellationToken);
+        }
         await db.ProductionOrders.Where(row => row.ProductionOrderId == order.ProductionOrderId)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.ReceivedQuantity, row => row.ReceivedQuantity + request.Quantity), cancellationToken);
         var movementId = (await stock.PostAsync(
@@ -148,7 +165,7 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
         }
         if (serials.Count != quantity)
         {
-            throw new ErpException(ManufacturingErrors.SerialNumbersMismatch, quantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            throw new ErpException(ManufacturingErrors.SerialNumbersMismatch, quantity.ToString("0.###", CultureInfo.InvariantCulture));
         }
         SerialNumbers.EnsureValid(serials);
     }

@@ -330,6 +330,9 @@ public partial class ManufacturingDbContext : DbContext
 
             entity.Property(e => e.ProductionPlanId).HasColumnName("production_plan_id");
             entity.Property(e => e.ItemId).HasColumnName("item_id");
+            entity.Property(e => e.ClaimedQuantity)
+                .HasPrecision(15, 4)
+                .HasColumnName("claimed_quantity");
             entity.Property(e => e.OnHandQuantity)
                 .HasPrecision(15, 3)
                 .HasColumnName("on_hand_quantity");

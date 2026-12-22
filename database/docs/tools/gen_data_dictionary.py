@@ -231,6 +231,7 @@ COLUMNS = {
     "planning.material_requirement.gross_requirement": "Quantity needed, including waste",
     "planning.material_requirement.needed_by_date": "Date it is needed",
     "planning.plan_stock_snapshot.on_hand_quantity": "Total stock at that moment",
+    "planning.plan_stock_snapshot.claimed_quantity": "What other approved plans and unfinished production orders still needed of it and hadn't been issued; the plan had the rest (P-4)",
     "planning.production_plan.plan_no": "Plan number",
     "planning.production_plan.plan_name": "Plan name",
     "planning.production_plan.period_start": "First day of the plan",

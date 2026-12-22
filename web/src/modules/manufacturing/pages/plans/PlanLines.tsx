@@ -1,13 +1,12 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useFormat } from '@/shared/format';
 import { Button, ConfirmButton, DataTable, LinkButton, SaveBar, Section, type Column } from '@/shared/ui';
+import type { LineSaves } from '../../line-saves';
 import { PlanLineForm } from './PlanLineForm';
-import { planKeys } from './queries';
 import { lineRequest, lineValues, type Plan, type PlanLine, type PlanLineRequest } from './values';
 
-type Editing = { kind: 'new' } | { kind: 'change'; line: PlanLine };
+export type EditingPlanLine = { kind: 'new' } | { kind: 'change'; line: PlanLine };
 
 /**
  * What the plan makes. A draft's lines are added, changed and removed here; each change reloads the plan and its
@@ -18,29 +17,26 @@ export function PlanLines({
   editable,
   canOrder,
   busy,
+  saves,
 }: {
   plan: Plan;
   editable: boolean;
   /** An approved plan, and someone who can write: each line with quantity left offers a new production order. */
   canOrder: boolean;
+  /** Something else about the plan isn't settled, or it is being read again: nothing starts or is sent. */
   busy: boolean;
+  saves: LineSaves<EditingPlanLine>;
 }) {
   const { t } = useTranslation();
   const format = useFormat();
   const id = plan.planId;
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const lineSave = useSave({
-    id: `manufacturing.plan.${id}.line`,
-    refresh: [planKeys.all],
-    onSaved: () => setEditing(null),
-  });
-  const removeSave = useSave({ id: `manufacturing.plan.${id}.line-remove`, refresh: [planKeys.all] });
-  const locked = busy || lineSave.locked || removeSave.locked;
+  const { editing, setEditing, line: lineSave, remove: removeSave } = saves;
+  const locked = busy || saves.locked;
 
   // A pending save from before a reload reopens its dialog, with its own request: Retry sends that one again.
   const pending = lineSave.pending;
   const pendingLine = plan.lines.find((line) => line.planLineId === Number(pending?.params?.path?.lineId));
-  const open: Editing | null =
+  const open: EditingPlanLine | null =
     editing ?? (pending ? (pendingLine ? { kind: 'change', line: pendingLine } : { kind: 'new' }) : null);
 
   // Only the latest line action's message stays: one that has finished goes when the next one starts.
@@ -48,7 +44,7 @@ export function PlanLines({
     for (const save of [lineSave, removeSave]) if (save.status === 'saved' || save.status === 'refused') save.reset();
   }
 
-  function start(next: Editing) {
+  function start(next: EditingPlanLine) {
     clearFinished();
     setEditing(next);
   }
@@ -191,6 +187,7 @@ export function PlanLines({
           )}
           current={open.kind === 'change' ? open.line : undefined}
           save={lineSave}
+          blocked={busy}
           submitLabel={open.kind === 'change' ? t('shared:actions.save') : t('manufacturing:plans.lines.add')}
           onClose={() => {
             if (lineSave.status === 'refused') lineSave.reset(); // a refusal belongs to the dialog that was closed

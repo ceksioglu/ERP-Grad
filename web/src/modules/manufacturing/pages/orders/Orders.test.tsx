@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { pendingSaves } from '@/shared/api/pending';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, page, problem } from '@/test/fake-api';
+import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
 // The production order screens, with the API's answers faked. The API's rules (MFG-9 to MFG-21) have their own tests
@@ -447,6 +448,33 @@ describe("an order's page", () => {
     expect(server.writes()[0]!.path).toBe('/api/production-orders/5/start');
     expect(server.writes()[0]!.body).toEqual({ date: '2026-12-14' });
     expect(server.writes()[0]!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it.each([
+    { name: 'Release', now: planned, then: released },
+    { name: 'Start', now: released, then: inProgress },
+    { name: 'Hand over', now: planned, then: released },
+    { name: 'Issue', now: released, then: released },
+    { name: 'Receive goods', now: inProgress, then: inProgress },
+  ])('an open "$name" dialog sends nothing while the order is being read again', async ({ name, now, then }) => {
+    const user = userEvent.setup();
+    let reload = (_: Response) => {};
+    let reads = 0;
+    const server = fakeApi({
+      ...orderRoutes(now),
+      'GET /api/production-orders/{id}': () =>
+        reads++ === 0 ? json(200, now) : new Promise<Response>((resolve) => (reload = resolve)),
+    });
+    renderApp(`${list}/5`, [Roles.Production]);
+    await user.click((await screen.findAllByRole('button', { name }))[0]!);
+    const yes = within(screen.getByRole('dialog')).getByRole('button', { name });
+
+    reconnect();
+    await waitFor(() => expect(yes).toBeDisabled());
+    reload(json(200, then));
+    // The dialog goes with its action; one that is still possible can be sent again.
+    await waitFor(() => expect(yes.isConnected && (yes as HTMLButtonElement).disabled).toBe(false));
+    expect(server.writes()).toEqual([]);
   });
 
   it('takes a late receipt on a completed order that made fewer than planned, dated the day it completed', async () => {
