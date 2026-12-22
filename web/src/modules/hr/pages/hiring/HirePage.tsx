@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import { useCan } from '@/shared/api/session';
+import { useFormat } from '@/shared/format';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import type { components } from '@/shared/api/generated/schema';
 import {
@@ -29,10 +30,19 @@ export function HirePage() {
 
 function HireForm() {
   const { t } = useTranslation('hr');
+  const format = useFormat();
   const [draft, setDraft] = useState(empty);
   const [saved, setSaved] = useState<Saved>();
   const options = useAssignmentOptions();
-  const save = useSave<Saved>({ id: 'hr.employment.hire', refresh, onSaved: setSaved });
+  const [savedName, setSavedName] = useState('');
+  const save = useSave<Saved>({
+    id: 'hr.employment.hire',
+    refresh,
+    onSaved: (result) => {
+      setSaved(result);
+      setSavedName(`${form.firstName.trim()} ${form.lastName.trim()}`);
+    },
+  });
   const pending = save.pending?.body as Request | undefined;
   const form = pending ?? draft;
   const date = form.hiredOn ?? '';
@@ -153,8 +163,8 @@ function HireForm() {
             <Message tone="success">
               {t('hire.confirmed', {
                 employeeNo: saved.employeeNo,
-                employeeId: saved.employeeId,
-                employmentId: saved.employmentId,
+                name: savedName,
+                day: format.date(saved.hiredOn),
               })}
             </Message>
             <div className="ui-row">
@@ -167,6 +177,7 @@ function HireForm() {
                 onClick={() => {
                   setDraft(empty);
                   setSaved(undefined);
+                  setSavedName('');
                   save.reset();
                 }}
               >

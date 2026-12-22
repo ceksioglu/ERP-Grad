@@ -17,7 +17,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/HR/`. Don't change files 
 |---|---|---|
 | You call | `IEmployees` | `core.employee` belongs to Core. Create employees (they get the next E- number), change their details, and deactivate or reactivate them, inside your own hire and leave commands. Deactivating refuses to remove the last Admin who can sign in (409 `last_admin`). |
 | You call | `IAdminAccounts` | Before a command changes only an `hr.employment` status (on leave, suspended, …), call `EnsureEmployeeCanLeaveAsync`: such a status also stops the employee signing in (CORE-2, HR-9). |
-| You call | `IProductionOrderQueries` | HR-7: production orders an employee must hand over before leaving. A stand-in until P2M builds it. |
+| You call | `IProductionOrderQueries` | HR-7: production orders an employee must hand over before leaving. The shared application uses the real Production implementation. |
 
 The foundation already treats an employee as active only when `core.employee.is_active` is true and they have an ACTIVE employment that has started. The command runner refuses everyone else's writes, so you don't check that yourself.
 
@@ -70,7 +70,7 @@ erDiagram
     HR_EMPLOYMENT ||--o{ HR_SALARY : records
 ```
 
-This assignment slice covers HR-2, HR-3, and assignment supervision under HR-10. The workspace also includes hire, rehire and temporary status actions described below. Permanent separation and salary screens are not included.
+This assignment slice covers HR-2, HR-3, and assignment supervision under HR-10. The workspace also includes hire, rehire and temporary status actions described below. The departure API below is a separate slice. Salary screens are outside scope.
 
 The English preview translates the seven known sample department names and nine known sample position titles in selectors and assignment history. Unrecognized names are shown as stored; employee names, codes, dates, API payloads and PostgreSQL values are unchanged. To check the English display locally, open Employee records on the synthetic rehearsal database and select İbrahim Aydın: the two example assignment rows should show **Warehouse & Dispatch / Warehouse Supervisor** and **Quality Control / Quality Control Specialist**, with the same dates as the stored records. This read-only display check does not verify assignment writes or a merged release.
 
@@ -112,3 +112,12 @@ psql -v ON_ERROR_STOP=1 -v employee_id=7 -v assignment_id=10 -f database/reports
 ```
 
 Replace both example IDs with the employee ID and newly saved assignment ID from the rehearsal. The query returns that one assignment only if both IDs match, and no rows for a mismatched pair. It does not add a web page or endpoint.
+
+
+## Permanent departure (same-day scope)
+
+For HR or Admin, post to `/api/hr/employments/{employeeId}/separation` with the usual `Idempotency-Key`. Send the server's current day from assignment options as `leftOn`, a reason (`RESIGNED`, `RETIRED`, `TERMINATED` or `OTHER`), and `expectedEmploymentId`, `expectedStatus` and `expectedStatusEventId` from employment history. Same-day hire or assignment and no open assignment are supported. Dates in the past or future are refused; backdating needs an authoritative cross-cycle last-recorded-transaction policy (HR-5) that this API does not implement.
+
+HR sees an actionable refusal with unfinished Production order numbers. Production uses its existing handover action before HR retries with refreshed records. A successful command closes the period and any open assignment on the same inclusive day and deactivates the employee in one transaction, keeping prior records available and honoring the last usable Admin rule. The temporary leave/suspension event log is unchanged; the departure's date, status and reason are stored on the closed employment period. New sign-ins and protected writes are blocked for inactive employees; this is not a promise to revoke every prior read session.
+
+Rehire is a separate action on a later date and keeps the same employee; an existing account remains locked until an Admin unlocks it. Use synthetic data for rehearsals.

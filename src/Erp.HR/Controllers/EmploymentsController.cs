@@ -26,6 +26,20 @@ public sealed class EmploymentsController(ICommandRunner commands, EmploymentQue
         return CreatedAtAction(nameof(History), new { employeeId = saved.EmployeeId }, WithStatusLabel(saved));
     }
 
+    /// <summary>Current open employment periods that may be selected for a departure.</summary>
+    [HttpGet("separation-options")]
+    public Task<SeparationOptions> SeparationOptions(CancellationToken cancellationToken) =>
+        queries.SeparationOptionsAsync(cancellationToken);
+
+    /// <summary>Records the employee's permanent departure on the current server date.</summary>
+    [HttpPost("{employeeId:int}/separation")]
+    [RequiresIdempotencyKey]
+    public async Task<SeparationSaved> Separate(int employeeId, SeparationRequest input, CancellationToken cancellationToken)
+    {
+        var saved = await commands.ExecuteAsync(new SeparateEmployee(employeeId, input), cancellationToken);
+        return saved with { StatusLabel = localizers.Create(typeof(Messages))["hr_employment_status_" + saved.Status].Value };
+    }
+
     /// <summary>Starts a new active period for a separated employee, preserving their identity and history.</summary>
     [HttpPost("{employeeId:int}/rehire")]
     [RequiresIdempotencyKey]

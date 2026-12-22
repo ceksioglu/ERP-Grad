@@ -21,4 +21,8 @@
   <data name="hr_employment_status_RETIRED" xml:space="preserve"><value>Emekli</value></data>
   <data name="hr_employment_invalid_transition" xml:space="preserve"><value>Yalnızca aktif çalışma dönemi duraklatılabilir; yalnızca izin veya askı durumundan aktif çalışmaya dönülebilir.</value></data>
   <data name="employment_status_stale" xml:space="preserve"><value>Çalışma dönemi veya durumu değişti. Çalışan kayıtlarını yenileyip işlemi yeniden seçin.</value></data>
+  <data name="hr_employment_separation_today" xml:space="preserve"><value>Son çalışma günü bugün ({0}) olmalı. Geçmiş tarihli ayrılış işlemleri yapılamaz.</value></data>
+  <data name="hr_employment_separation_reason" xml:space="preserve"><value>Geçerli bir ayrılış nedeni seçin.</value></data>
+  <data name="hr_employment_separation_state" xml:space="preserve"><value>Bu istihdam kaydı veya atamalarından biri bu tarihte kapatılamaz.</value></data>
+  <data name="hr_employment_open_production" xml:space="preserve"><value>Ayrılışı kaydetmeden önce tamamlanmamış üretim emirlerini devredin: {0}.</value></data>
 </root>
