@@ -20,5 +20,6 @@
   <data name="movement_not_found" xml:space="preserve"><value>{0} numaralı stok hareketi yok.</value></data>
   <data name="reversal_cannot_be_reversed" xml:space="preserve"><value>{0} numaralı hareket zaten bir ters kayıt; geri alınamaz. Bunun yerine yeni bir hareket girin.</value></data>
   <data name="not_an_adjustment" xml:space="preserve"><value>{0} numaralı hareket bir sayım düzeltmesi değil. Kendi belgesi üzerinden düzeltin.</value></data>
+  <data name="item_has_serial_numbers" xml:space="preserve"><value>{0} seri numaralıdır: stoku yalnızca üretim girişleri ve sevkiyatlarla değişir, sayım ve sayım düzeltmeleriyle değişmez.</value></data>
   <data name="transfer_not_found" xml:space="preserve"><value>{0} numaralı stok transferi yok.</value></data>
 </root>

@@ -7,6 +7,7 @@
     "submit": "Sign in",
     "expired": "Your session ended. Sign in again; a save that was waiting for an answer is still there, with Retry.",
     "passwordChanged": "Your password was changed. Sign in with the new one.",
+    "rolesChanged": "Your roles were changed. Sign in again to work with them.",
     "signedOut": "You're signed out."
   },
   "session": {

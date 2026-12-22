@@ -1,3 +1,194 @@
 {
-  "title": "Ana veriler"
+  "title": "Ana veriler",
+  "status": "Durum",
+  "addedOn": "Eklenme: {{date}}",
+  "days_one": "{{count}} gün",
+  "days_other": "{{count}} gün",
+  "errors": {
+    "days": "Gün sayısını tam sayı olarak girin."
+  },
+  "taxNumber": {
+    "label": "Vergi no",
+    "vknHint": "Şirketin VKN'si: 10 hane.",
+    "tcknHint": "Kişinin TC kimlik no'su: 11 hane.",
+    "eitherHint": "Şirketin VKN'si (10 hane) veya kişinin TC kimlik no'su (11 hane).",
+    "vknShape": "VKN 10 haneden oluşur.",
+    "tcknShape": "TC kimlik no 11 haneden oluşur ve 0 ile başlamaz.",
+    "checkDigits": "Kontrol haneleri tutmuyor: bir yazım hatası olabilir."
+  },
+  "contact": {
+    "taxOffice": "Vergi dairesi",
+    "contactPerson": "İlgili kişi",
+    "email": "E-posta",
+    "phone": "Telefon",
+    "city": "Şehir",
+    "address": "Adres"
+  },
+  "items": {
+    "title": "Malzemeler",
+    "description": "Hammadde, parça ve ürünler: satın alınan, üretilen, üretimde tüketilen veya satılan her şey.",
+    "new": "Yeni malzeme",
+    "newTitle": "Yeni malzeme",
+    "create": "Malzemeyi ekle",
+    "empty": "Henüz malzeme yok.",
+    "search": "Kod veya ad",
+    "allCategories": "Tüm kategoriler",
+    "showRetired": "Kullanım dışı malzemeleri göster",
+    "days_one": "{{count}} gün",
+    "days_other": "{{count}} gün",
+    "yesNo": {
+      "true": "Evet",
+      "false": "Hayır"
+    },
+    "fields": {
+      "code": "Kod",
+      "codeHint": "Benzersiz, örneğin HM-0001.",
+      "name": "Ad",
+      "description": "Açıklama",
+      "category": "Kategori",
+      "chooseCategory": "Bir kategori seçin",
+      "unit": "Birim",
+      "chooseUnit": "Bir birim seçin",
+      "unitHint": "Malzemenin stoğu, siparişi veya başka bir kaydı olduktan sonra değiştirilemez.",
+      "roles": "Kullanım",
+      "rolesHint": "En az birini işaretleyin.",
+      "tracking": "İzleme",
+      "isSerialized": "Her birimin kendi seri numarası var",
+      "serializedHint": "Malzemenin stoğu, siparişi veya başka bir kaydı olduktan sonra değiştirilemez.",
+      "listPrice": "Liste fiyatı (TRY)",
+      "listPriceHint": "Satılan malzemede gerekli.",
+      "standardCost": "Standart maliyet (TRY)",
+      "reorderLevel": "Yeniden sipariş seviyesi",
+      "reorderLevelHint": "Stok bunun altına düşünce yenisi satın alınır veya üretilir.",
+      "leadTimeDays": "Temin süresi (gün)",
+      "status": "Durum"
+    },
+    "roles": {
+      "isPurchasable": "Tedarikçiden satın alınır",
+      "isManufacturable": "Üretimde yapılır",
+      "isConsumable": "Üretimde tüketilir",
+      "isSellable": "Müşteriye satılır"
+    },
+    "rolesShort": {
+      "isPurchasable": "Satın alınır",
+      "isManufacturable": "Üretilir",
+      "isConsumable": "Tüketilir",
+      "isSellable": "Satılır"
+    },
+    "errors": {
+      "noRole": "En az birini işaretleyin: satın alınır, üretilir, üretimde tüketilir veya satılır.",
+      "priceWhenSellable": "Satılan bir malzemenin liste fiyatı olmalı.",
+      "serializedBought": "Seri numaralı bir malzeme satın alınmaz, üretilir: Tedarikçiden satın alınır'ı veya bunu kaldırın.",
+      "negative": "0 veya daha büyük bir sayı girin.",
+      "decimals_one": "En fazla {{count}} ondalık basamak kullanın.",
+      "decimals_other": "En fazla {{count}} ondalık basamak kullanın.",
+      "days": "Gün sayısını tam sayı olarak girin."
+    },
+    "deactivate": "Kullanımdan kaldır",
+    "deactivateTitle": "{{code}} kullanımdan kaldırılsın mı?",
+    "deactivateMessage": "Onu kullanan kayıtlarda kalır, ancak yeni kayıtlarda seçilemez. Daha sonra yeniden kullanıma alabilirsiniz.",
+    "activate": "Yeniden kullanıma al",
+    "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
+    "activateMessage": "Yeni kayıtlarda yeniden seçilebilir."
+  },
+  "customers": {
+    "title": "Müşteriler",
+    "description": "Şirketin satış yaptığı şirketler ve kişiler; vergi numaraları ve iletişim bilgileriyle.",
+    "new": "Yeni müşteri",
+    "newTitle": "Yeni müşteri",
+    "numbered": "Sıradaki müşteri numarasını alır, örneğin M-0012.",
+    "create": "Müşteriyi ekle",
+    "empty": "Henüz müşteri yok.",
+    "search": "Numara veya ad",
+    "showRetired": "Kullanım dışı müşterileri göster",
+    "fields": {
+      "code": "Numara",
+      "name": "Ad",
+      "type": "Tür",
+      "chooseType": "Bir tür seçin"
+    },
+    "types": {
+      "CORPORATE": "Kurumsal",
+      "INDIVIDUAL": "Bireysel"
+    },
+    "deactivate": "Kullanımdan kaldır",
+    "deactivateTitle": "{{code}} kullanımdan kaldırılsın mı?",
+    "deactivateMessage": "Kullanım dışı bir müşteri yeni satış siparişlerinde kullanılamaz; mevcut siparişleri olduğu gibi kalır. Daha sonra yeniden kullanıma alabilirsiniz.",
+    "activate": "Yeniden kullanıma al",
+    "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
+    "activateMessage": "Yeni satış siparişlerinde yeniden kullanılabilir."
+  },
+  "suppliers": {
+    "title": "Tedarikçiler",
+    "description": "Şirketin satın alma yaptığı firmalar; vergi numaraları, iletişim bilgileri ve ödeme vadeleriyle.",
+    "new": "Yeni tedarikçi",
+    "newTitle": "Yeni tedarikçi",
+    "numbered": "Sıradaki tedarikçi numarasını alır, örneğin T-0012.",
+    "create": "Tedarikçiyi ekle",
+    "empty": "Henüz tedarikçi yok.",
+    "search": "Numara veya ad",
+    "showRetired": "Kullanım dışı tedarikçileri göster",
+    "fields": {
+      "code": "Numara",
+      "name": "Ad",
+      "paymentTermsDays": "Ödeme vadesi (gün)"
+    },
+    "deactivate": "Kullanımdan kaldır",
+    "deactivateTitle": "{{code}} kullanımdan kaldırılsın mı?",
+    "deactivateMessage": "Kullanım dışı bir tedarikçi yeni satın alma siparişlerinde kullanılamaz; mevcut siparişleri olduğu gibi kalır. Daha sonra yeniden kullanıma alabilirsiniz.",
+    "activate": "Yeniden kullanıma al",
+    "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
+    "activateMessage": "Yeni satın alma siparişlerinde yeniden kullanılabilir."
+  },
+  "departments": {
+    "title": "Departmanlar",
+    "description": "Şirketin departmanları; her biri bağlı olduğu departmanın altında.",
+    "new": "Yeni departman",
+    "newTitle": "Yeni departman",
+    "create": "Departmanı ekle",
+    "empty": "Henüz departman yok.",
+    "showRetired": "Kapatılmış departmanları göster",
+    "fields": {
+      "code": "Kod",
+      "codeHint": "Kısa ve benzersiz, örneğin SAT.",
+      "name": "Ad",
+      "parent": "Bağlı olduğu",
+      "noParent": "Yok: en üst düzey departman",
+      "location": "Yer",
+      "locationHint": "Bulunduğu yer, örneğin bina.",
+      "description": "Açıklama"
+    },
+    "deactivate": "Kapat",
+    "deactivateTitle": "{{code}} kapatılsın mı?",
+    "deactivateMessage": "Kapatılmış bir departman yeni atamalarda ve iş merkezlerinde kullanılamaz; hâlâ çalışanı varken de kapatılamaz. Daha sonra yeniden açabilirsiniz.",
+    "activate": "Yeniden aç",
+    "activateTitle": "{{code}} yeniden açılsın mı?",
+    "activateMessage": "Yeni atamalarda ve iş merkezlerinde yeniden kullanılabilir."
+  },
+  "locations": {
+    "title": "Stok yerleri",
+    "description": "Stok tutan depolar ve mağazalar.",
+    "new": "Yeni stok yeri",
+    "newTitle": "Yeni stok yeri",
+    "create": "Stok yerini ekle",
+    "empty": "Henüz stok yeri yok.",
+    "showRetired": "Kullanım dışı stok yerlerini göster",
+    "fields": {
+      "code": "Kod",
+      "codeHint": "Kısa ve benzersiz, örneğin DEPO-ANA.",
+      "name": "Ad",
+      "type": "Tür",
+      "chooseType": "Bir tür seçin"
+    },
+    "types": {
+      "WAREHOUSE": "Depo",
+      "STORE": "Mağaza"
+    },
+    "deactivate": "Kullanımdan kaldır",
+    "deactivateTitle": "{{code}} kullanımdan kaldırılsın mı?",
+    "deactivateMessage": "Kullanım dışı bir stok yerine stok hareket edemez; stok varken de kullanımdan kaldırılamaz. Daha sonra yeniden kullanıma alabilirsiniz.",
+    "activate": "Yeniden kullanıma al",
+    "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
+    "activateMessage": "Stok yeniden oraya hareket edebilir."
+  }
 }

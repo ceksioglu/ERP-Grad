@@ -19,6 +19,7 @@
   <data name="item_code_taken" xml:space="preserve"><value>Another item already has this code.</value></data>
   <data name="item_needs_role" xml:space="preserve"><value>An item must be purchasable, manufacturable, consumable or sellable.</value></data>
   <data name="sellable_item_needs_price" xml:space="preserve"><value>A sellable item needs a list price.</value></data>
+  <data name="serialized_item_not_purchasable" xml:space="preserve"><value>A serial-numbered item is made, not bought: it can't also be purchasable.</value></data>
   <data name="invalid_list_price" xml:space="preserve"><value>The list price must be a number of zero or more.</value></data>
   <data name="invalid_standard_cost" xml:space="preserve"><value>The standard cost must be a number of zero or more.</value></data>
   <data name="invalid_reorder_level" xml:space="preserve"><value>The reorder level must be a number of zero or more.</value></data>
@@ -46,5 +47,8 @@
   <data name="department_has_staff" xml:space="preserve"><value>Department {0} still has staff ({1}). Before closing it, move them to another department or record that they left.</value></data>
   <data name="item_not_found" xml:space="preserve"><value>There is no item with id {0}.</value></data>
   <data name="item_unit_in_use" xml:space="preserve"><value>The unit of {0} can't change: it already has stock, orders or other records in {1}.</value></data>
+  <data name="item_serialized_in_use" xml:space="preserve"><value>Whether {0} has serial numbers can't change: it already has stock, orders or other records.</value></data>
   <data name="employee_not_found" xml:space="preserve"><value>There is no employee with id {0}.</value></data>
+  <data name="closed_period_not_past" xml:space="preserve"><value>The closed period has to end before today, so {0} can't close it: today's records stay open.</value></data>
+  <data name="closed_period_backwards" xml:space="preserve"><value>Every day up to {1} is already closed, and a closed period can't be reopened, so it can't end on {0}.</value></data>
 </root>

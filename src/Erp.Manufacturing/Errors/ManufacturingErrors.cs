@@ -15,6 +15,9 @@ public static class ManufacturingErrors
     public static readonly ErpError ItemNotManufacturable = Error("item_not_manufacturable", StatusCodes.Status409Conflict);
     public static readonly ErpError ComponentNotConsumable = Error("component_not_consumable", StatusCodes.Status409Conflict);
 
+    /// <summary>INV-9: material issues don't name units, so a serial-numbered item can't be a material. Argument: item code.</summary>
+    public static readonly ErpError ComponentHasSerialNumbers = Error("component_has_serial_numbers", StatusCodes.Status409Conflict);
+
     /// <summary>A BOM or plan dated before 2000. Arguments: the date, the earliest one.</summary>
     public static readonly ErpError DateTooEarly = Error("date_too_early", StatusCodes.Status400BadRequest);
 
@@ -49,7 +52,6 @@ public static class ManufacturingErrors
     public static readonly ErpError RoutingNotDraft = Error("routing_not_draft", StatusCodes.Status409Conflict);
     public static readonly ErpError RoutingNotApproved = Error("routing_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError RoutingHasNoOperations = Error("routing_has_no_operations", StatusCodes.Status409Conflict);
-    public static readonly ErpError RoutingInUse = Error("routing_in_use", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNoTaken = Error("operation_no_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError InvalidOperationNo = Error("invalid_operation_no", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidMinutes = Error("invalid_minutes", StatusCodes.Status400BadRequest);
@@ -79,6 +81,15 @@ public static class ManufacturingErrors
     public static readonly ErpError ProductionOrderNotFound = Error("production_order_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError UnknownPlanLine = Error("unknown_plan_line", StatusCodes.Status400BadRequest);
     public static readonly ErpError OrderExceedsPlanLine = Error("order_exceeds_plan_line", StatusCodes.Status409Conflict);
+
+    /// <summary>A production order dated outside its plan's period. Arguments: start, finish, plan number, period start, period end.</summary>
+    public static readonly ErpError OrderOutsidePlanPeriod = Error("order_outside_plan_period", StatusCodes.Status409Conflict);
+
+    /// <summary>
+    /// A production order that would use another BOM revision than its plan line was planned with. Arguments: item code,
+    /// the order's revision, the order's start, the plan line's revision, the plan line's start.
+    /// </summary>
+    public static readonly ErpError OrderBomDiffersFromPlan = Error("order_bom_differs_from_plan", StatusCodes.Status409Conflict);
     public static readonly ErpError InvalidOrderDates = Error("invalid_order_dates", StatusCodes.Status400BadRequest);
     public static readonly ErpError ResponsibleNotActive = Error("responsible_not_active", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderNotPlanned = Error("order_not_planned", StatusCodes.Status409Conflict);
@@ -88,6 +99,9 @@ public static class ManufacturingErrors
     public static readonly ErpError OrderFinished = Error("order_finished", StatusCodes.Status409Conflict);
     public static readonly ErpError NothingReceived = Error("nothing_received", StatusCodes.Status409Conflict);
     public static readonly ErpError FinishBeforeStart = Error("finish_before_start", StatusCodes.Status400BadRequest);
+
+    /// <summary>Completing an order on a day before goods were received from it. Arguments: order number, the latest receipt's day.</summary>
+    public static readonly ErpError FinishBeforeReceipt = Error("finish_before_receipt", StatusCodes.Status409Conflict);
     public static readonly ErpError OrderOperationNotFound = Error("order_operation_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError OperationNotWaiting = Error("operation_not_waiting", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNotStarted = Error("operation_not_started", StatusCodes.Status409Conflict);
@@ -106,7 +120,19 @@ public static class ManufacturingErrors
     // Receipts and serial numbers (MFG-16 to MFG-19, SAL-16)
     public static readonly ErpError OrderNotStartedForReceipt = Error("order_not_started_for_receipt", StatusCodes.Status409Conflict);
     public static readonly ErpError ReceiptBeforeStart = Error("receipt_before_start", StatusCodes.Status409Conflict);
+
+    /// <summary>A receipt on a completed order dated after it finished. Arguments: order number, its finish day.</summary>
+    public static readonly ErpError ReceiptAfterFinish = Error("receipt_after_finish", StatusCodes.Status409Conflict);
+
+    /// <summary>A receipt on an order whose plan is closed. Arguments: plan number, order number.</summary>
+    public static readonly ErpError PlanClosed = Error("plan_closed", StatusCodes.Status409Conflict);
     public static readonly ErpError ReceiptExceedsPlanned = Error("receipt_exceeds_planned", StatusCodes.Status409Conflict);
+
+    /// <summary>
+    /// A late receipt on a completed order whose plan line has no room left: what it didn't make was ordered again (MFG-10).
+    /// Arguments: order number, how much more its plan line can take.
+    /// </summary>
+    public static readonly ErpError ReceiptExceedsPlanLine = Error("receipt_exceeds_plan_line", StatusCodes.Status409Conflict);
     public static readonly ErpError MaterialNotIssued = Error("material_not_issued", StatusCodes.Status409Conflict);
     public static readonly ErpError SerialNumbersMismatch = Error("serial_numbers_mismatch", StatusCodes.Status400BadRequest);
     public static readonly ErpError SerialNumbersNotAllowed = Error("serial_numbers_not_allowed", StatusCodes.Status400BadRequest);
@@ -114,6 +140,18 @@ public static class ManufacturingErrors
     public static readonly ErpError InvalidSerialNumber = Error("invalid_serial_number", StatusCodes.Status400BadRequest);
     public static readonly ErpError SerialNumberTaken = Error("serial_number_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitNotInStock = Error("item_unit_not_in_stock", StatusCodes.Status409Conflict);
+
+    // Where units are (INV-9)
+    public static readonly ErpError ItemUnitNotFound = Error("item_unit_not_found", StatusCodes.Status404NotFound);
+    public static readonly ErpError UnknownLocation = Error("unknown_location", StatusCodes.Status400BadRequest);
+    public static readonly ErpError ItemUnitLocationUnknown = Error("item_unit_location_unknown", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitElsewhere = Error("item_unit_elsewhere", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitNotThereYet = Error("item_unit_not_there_yet", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitNotWithCustomer = Error("item_unit_not_with_customer", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitShippedLater = Error("item_unit_shipped_later", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitLocationKnown = Error("item_unit_location_known", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitOverStock = Error("item_unit_over_stock", StatusCodes.Status409Conflict);
+    public static readonly ErpError SerialNumbersNotRecorded = Error("serial_numbers_not_recorded", StatusCodes.Status409Conflict);
 
     // Reports
     public static readonly ErpError WeekStartNotMonday = Error("week_start_not_monday", StatusCodes.Status400BadRequest);
@@ -170,6 +208,7 @@ public static class ManufacturingErrors
             "planning.material_requirement_gross_requirement_check", // requirements are worked out by approval, never sent
             "planning.material_requirement_production_plan_line_id_component_item_key", // one requirement per BOM line, and a BOM lists a component once
             "planning.plan_stock_snapshot_on_hand_quantity_check", // copied from stock balances, which can't be negative
+            "planning.plan_stock_snapshot_claimed_quantity_check", // worked out by approval from quantities that can't be negative
             "production.production_order_order_no_key", // order numbers are given out under a lock
             "production.production_order_status_check", // statuses change only through the order's actions
             "production.started_order_has_start", // starting always sets the start date
@@ -189,5 +228,10 @@ public static class ManufacturingErrors
             "production.production_receipt_movement_id_key", // IStockPosting posts a new movement for each receipt
             "production.item_unit_status_check", // units are IN_STOCK when received and SHIPPED through IItemUnits
             "production.shipped_unit_has_shipment", // IItemUnits sets the status and the shipment together
+            "production.only_stock_has_location", // IItemUnits clears the location when it marks a unit shipped
+            "production.location_has_day", // a location and its day are always set and cleared together
+            "production.unit_with_item", // only a target for the foreign keys of transferred and returned units; the id is unique anyway
+            "production.unit_returned_once_per_shipment", // IItemUnits locks the unit, and a returned one no longer has a shipment
+            "production.receipt_with_order_and_item", // only a target for units' foreign key; the id is unique anyway
         ]);
 }

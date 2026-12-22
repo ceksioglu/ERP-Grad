@@ -18,4 +18,14 @@ public sealed class ManufacturingTestController(IProductionOrderQueries orders, 
     [HttpPost("shipments")]
     public async Task<ActionResult<int>> Ship(ShipUnits body, CancellationToken cancellationToken) =>
         Created("/test/manufacturing/shipments", await commands.ExecuteAsync(body, cancellationToken));
+
+    /// <summary>Takes a shipment back, as Sales' reversal will: its stock movement, then its units (INV-9).</summary>
+    [HttpPost("shipments/{shipmentId:int}/reverse")]
+    public Task<int> Reverse(int shipmentId, [FromQuery] bool forgetUnits, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ReverseShippedUnits(shipmentId, forgetUnits), cancellationToken);
+
+    /// <summary>Units a customer sends back, as Sales' return does, through IItemUnits (SAL-16, SAL-17).</summary>
+    [HttpPost("returns")]
+    public async Task<ActionResult<int>> Return(ReturnUnits body, CancellationToken cancellationToken) =>
+        Created("/test/manufacturing/returns", await commands.ExecuteAsync(body, cancellationToken));
 }

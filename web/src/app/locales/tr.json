@@ -7,6 +7,7 @@
     "submit": "Giriş yap",
     "expired": "Oturumunuz sona erdi. Yeniden giriş yapın; yanıt bekleyen bir kayıt varsa Tekrar dene ile hâlâ orada.",
     "passwordChanged": "Parolanız değiştirildi. Yeni parolanızla giriş yapın.",
+    "rolesChanged": "Rolleriniz değiştirildi. Yeni rollerinizle çalışmak için yeniden giriş yapın.",
     "signedOut": "Çıkış yaptınız."
   },
   "session": {

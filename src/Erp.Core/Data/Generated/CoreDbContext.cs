@@ -11,6 +11,8 @@ public partial class CoreDbContext : DbContext
     {
     }
 
+    public virtual DbSet<ClosedPeriod> ClosedPeriods { get; set; }
+
     public virtual DbSet<Customer> Customers { get; set; }
 
     public virtual DbSet<Department> Departments { get; set; }
@@ -28,6 +30,31 @@ public partial class CoreDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("btree_gist");
+
+        modelBuilder.Entity<ClosedPeriod>(entity =>
+        {
+            entity.HasKey(e => e.ClosedPeriodId).HasName("closed_period_pkey");
+
+            entity.ToTable("closed_period", "core");
+
+            entity.HasIndex(e => e.ClosedThrough, "closed_period_closed_through_key").IsUnique();
+
+            entity.HasIndex(e => e.ClosedBy, "ix_closed_period_closer");
+
+            entity.Property(e => e.ClosedPeriodId)
+                .UseIdentityAlwaysColumn()
+                .HasColumnName("closed_period_id");
+            entity.Property(e => e.ClosedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("closed_at");
+            entity.Property(e => e.ClosedBy).HasColumnName("closed_by");
+            entity.Property(e => e.ClosedThrough).HasColumnName("closed_through");
+
+            entity.HasOne(d => d.ClosedByNavigation).WithMany(p => p.ClosedPeriods)
+                .HasForeignKey(d => d.ClosedBy)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("closed_period_closed_by_fkey");
+        });
 
         modelBuilder.Entity<Customer>(entity =>
         {

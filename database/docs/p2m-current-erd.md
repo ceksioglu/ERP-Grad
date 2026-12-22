@@ -53,6 +53,17 @@ erDiagram
         integer item_unit_id PK
         integer production_order_id FK
         integer shipment_id FK
+        integer production_receipt_id FK
+        integer location_id FK
+    }
+    item_unit_return {
+        integer return_id PK, FK
+        integer item_unit_id PK, FK
+        integer shipment_id FK
+    }
+    item_unit_transfer {
+        integer transfer_id PK, FK
+        integer item_unit_id PK, FK
     }
     material_movement {
         integer material_movement_id PK
@@ -98,8 +109,15 @@ erDiagram
     item ||--o{ production_plan_line : ""
     production_plan ||--o{ production_plan_line : ""
     sales_order_line |o--o{ production_plan_line : ""
+    stock_location |o--o{ item_unit : ""
     production_order ||--o{ item_unit : ""
+    production_receipt |o--o{ item_unit : ""
     shipment |o--o{ item_unit : ""
+    item_unit ||--o{ item_unit_return : ""
+    sales_return ||--o{ item_unit_return : ""
+    shipment ||--o{ item_unit_return : ""
+    stock_transfer ||--o{ item_unit_transfer : ""
+    item_unit ||--o{ item_unit_transfer : ""
     stock_movement ||--o| material_movement : ""
     production_order_component ||--o{ material_movement : ""
     item ||--o{ production_order : ""
@@ -129,6 +147,8 @@ erDiagram
 | [`planning.production_plan`](data-dictionary.md#planningproduction_plan) | A production plan for a period. |
 | [`planning.production_plan_line`](data-dictionary.md#planningproduction_plan_line) | An item to make in a plan. |
 | [`production.item_unit`](data-dictionary.md#productionitem_unit) | One physical unit of a serialized item. |
+| [`production.item_unit_return`](data-dictionary.md#productionitem_unit_return) | The units each customer return brought back. |
+| [`production.item_unit_transfer`](data-dictionary.md#productionitem_unit_transfer) | The units each stock transfer moved. Reversing the transfer moves them back. |
 | [`production.material_movement`](data-dictionary.md#productionmaterial_movement) | Material issued to a production order or returned from it. |
 | [`production.production_order`](data-dictionary.md#productionproduction_order) | An order to make a quantity of one item. |
 | [`production.production_order_component`](data-dictionary.md#productionproduction_order_component) | Material a production order needs. |
@@ -144,7 +164,10 @@ erDiagram
 | [`core.department`](data-dictionary.md#coredepartment) | A department of the company. |
 | [`core.employee`](data-dictionary.md#coreemployee) | Who a person is. Job, department and salary are in `hr`. |
 | [`core.item`](data-dictionary.md#coreitem) | A type of product or material, not one physical piece. |
+| [`inventory.stock_location`](data-dictionary.md#inventorystock_location) | A store or warehouse. |
 | [`inventory.stock_movement`](data-dictionary.md#inventorystock_movement) | The stock ledger. Every change in stock is one row, and rows never change. |
+| [`inventory.stock_transfer`](data-dictionary.md#inventorystock_transfer) | Stock moved between two locations. |
 | [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | An internal request to buy something, raised by a department or created by Manufacturing for a material shortage. It has to be approved before it can be ordered. |
 | [`sales.sales_order_line`](data-dictionary.md#salessales_order_line) | One item on a sales order. |
+| [`sales.sales_return`](data-dictionary.md#salessales_return) | Goods a customer sent back. |
 | [`sales.shipment`](data-dictionary.md#salesshipment) | One order line shipped from one location. |

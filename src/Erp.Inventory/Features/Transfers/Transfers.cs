@@ -3,6 +3,7 @@ using Erp.Inventory.Data;
 using Erp.Inventory.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Inventory;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Errors;
 using Erp.Shared.Queries;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +16,15 @@ namespace Erp.Inventory.Features.Transfers;
 /// <param name="Quantity">How much, in the item's unit.</param>
 /// <param name="MovedOn">The day it moved; today if empty. Not in the future.</param>
 /// <param name="Note">Anything worth knowing, kept on both movements.</param>
+/// <param name="SerialNumbers">For a serial-numbered item, the serial number of each unit that moves (INV-9); none otherwise.</param>
 public sealed record TransferRequest(
     [Required] int? ItemId,
     [Required] int? FromLocationId,
     [Required] int? ToLocationId,
     [Required, Range(0.001, 999_999_999)] decimal? Quantity,
     DateOnly? MovedOn,
-    [StringLength(500)] string? Note);
+    [StringLength(500)] string? Note,
+    IReadOnlyList<string>? SerialNumbers = null);
 
 /// <summary>A transfer of stock between two locations: one TRANSFER_OUT and one TRANSFER_IN movement (INV-8).</summary>
 /// <param name="TransferId">The transfer's id.</param>
@@ -42,13 +45,13 @@ public sealed record TransferDetails(
     int FromLocationId, string FromLocationCode, int ToLocationId, string ToLocationCode,
     DateOnly MovedOn, int OutMovementId, int InMovementId, bool Reversed);
 
-public sealed record TransferStock(int ItemId, int FromLocationId, int ToLocationId, decimal Quantity, DateOnly? MovedOn, string? Note)
+public sealed record TransferStock(int ItemId, int FromLocationId, int ToLocationId, decimal Quantity, DateOnly? MovedOn, string? Note, IReadOnlyList<string> SerialNumbers)
     : ICreateCommand<TransferDetails>;
 
 /// <summary>Takes a whole transfer back: both of its movements, each with a reversal dated today.</summary>
 public sealed record ReverseTransfer(int TransferId, string Reason) : ICommand<TransferDetails>;
 
-internal sealed class TransferStockHandler(InventoryDbContext inventory, IStockPosting stock, TransferQueries queries, TimeProvider time)
+internal sealed class TransferStockHandler(InventoryDbContext inventory, IStockPosting stock, IItemUnits units, TransferQueries queries, TimeProvider time)
     : ICommandHandler<TransferStock, TransferDetails>
 {
     public async Task<TransferDetails> HandleAsync(TransferStock command, CancellationToken cancellationToken)
@@ -75,11 +78,12 @@ internal sealed class TransferStockHandler(InventoryDbContext inventory, IStockP
         };
         inventory.StockTransfers.Add(transfer);
         await inventory.SaveChangesAsync(cancellationToken);
+        await units.MoveAsync(transfer.TransferId, command.SerialNumbers, cancellationToken); // INV-9
         return await queries.GetAsync(transfer.TransferId, cancellationToken);
     }
 }
 
-internal sealed class ReverseTransferHandler(InventoryDbContext inventory, IStockPosting stock, TransferQueries queries)
+internal sealed class ReverseTransferHandler(InventoryDbContext inventory, IStockPosting stock, IItemUnits units, TransferQueries queries)
     : ICommandHandler<ReverseTransfer, TransferDetails>
 {
     public async Task<TransferDetails> HandleAsync(ReverseTransfer command, CancellationToken cancellationToken)
@@ -97,6 +101,7 @@ internal sealed class ReverseTransferHandler(InventoryDbContext inventory, IStoc
         {
             await stock.ReverseAsync(movementId, command.Reason, cancellationToken);
         }
+        await units.UndoMoveAsync(transfer.TransferId, cancellationToken); // INV-9: the same units go back
         return await queries.GetAsync(transfer.TransferId, cancellationToken);
     }
 }

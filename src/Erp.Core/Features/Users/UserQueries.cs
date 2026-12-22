@@ -14,6 +14,7 @@ namespace Erp.Core.Features.Users;
 /// <param name="EmployeeId">The employee the account records documents under.</param>
 /// <param name="EmployeeNo">The employee's number, for example E-0003.</param>
 /// <param name="EmployeeName">The employee's first and last name.</param>
+/// <param name="EmployeeActive">False while the employee is on leave or suspended, or after they left: the account can't sign in then, and an Admin's doesn't count as one that can (CORE-2, CORE-9).</param>
 /// <param name="Roles">Admin, Sales, Purchasing, Production and/or HR.</param>
 /// <param name="Locked">True while the account can't sign in.</param>
 /// <param name="LockedUntil">When a lockout after wrong passwords ends. Empty if the account isn't locked, or stays locked until an Admin unlocks it.</param>
@@ -23,12 +24,13 @@ public sealed record UserDetails(
     int EmployeeId,
     string EmployeeNo,
     string EmployeeName,
+    bool EmployeeActive,
     IReadOnlyList<string> Roles,
     bool Locked,
     DateTimeOffset? LockedUntil);
 
 /// <summary>Reads accounts. Inside a command it reads that command's own changes.</summary>
-public sealed class UserQueries(AuthDbContext auth, CoreDbContext core, TimeProvider time)
+public sealed class UserQueries(AuthDbContext auth, CoreDbContext core, IEmployeeStatus employeeStatus, TimeProvider time)
 {
     private sealed record Row(int UserId, string UserName, int EmployeeId, DateTimeOffset? LockoutEnd);
 
@@ -64,6 +66,7 @@ public sealed class UserQueries(AuthDbContext auth, CoreDbContext core, TimeProv
         var employees = await core.Employees.AsNoTracking()
             .Where(employee => employeeIds.Contains(employee.EmployeeId))
             .ToDictionaryAsync(employee => employee.EmployeeId, cancellationToken);
+        var active = await employeeStatus.ActiveAmongAsync(employeeIds, cancellationToken);
 
         var now = time.GetUtcNow();
         return
@@ -78,6 +81,7 @@ public sealed class UserQueries(AuthDbContext auth, CoreDbContext core, TimeProv
                     row.EmployeeId,
                     employee.EmployeeNo,
                     $"{employee.FirstName} {employee.LastName}",
+                    active.Contains(row.EmployeeId),
                     [.. roles.Where(role => role.UserId == row.UserId).Select(role => role.Name!).OrderBy(Rank)],
                     locked,
                     locked && row.LockoutEnd < AccountLock.Indefinite ? row.LockoutEnd : null);

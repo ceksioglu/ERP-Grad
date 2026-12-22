@@ -135,8 +135,8 @@ internal sealed class RoutingHandlers(ManufacturingDbContext db, RoutingQueries 
             throw new ErpException(ManufacturingErrors.RoutingHasNoOperations, item.ItemCode, routing.Revision);
         }
 
-        // One approved routing per item: the earlier one becomes obsolete, unless an unfinished production order still
-        // uses it (MFG-9). Routing rows are locked before work centres.
+        // One approved routing per item: the earlier one becomes obsolete. Unfinished production orders that use it keep
+        // the operations they copied (MFG-9). Routing rows are locked before work centres.
         var earlier = await db.Routings
             .FromSql($"SELECT * FROM engineering.routing WHERE item_id = {item.ItemId} AND status = 'APPROVED' ORDER BY routing_id FOR NO KEY UPDATE")
             .ToListAsync(cancellationToken);
@@ -146,7 +146,6 @@ internal sealed class RoutingHandlers(ManufacturingDbContext db, RoutingQueries 
         }
         foreach (var previous in earlier)
         {
-            await EnsureNotNeededAsync(previous, item.ItemCode, cancellationToken);
             previous.Status = EngineeringStatus.Obsolete;
         }
         routing.Status = EngineeringStatus.Approved;
@@ -162,8 +161,7 @@ internal sealed class RoutingHandlers(ManufacturingDbContext db, RoutingQueries 
         {
             throw new ErpException(ManufacturingErrors.RoutingNotApproved, itemCode, routing.Revision);
         }
-        await EnsureNotNeededAsync(routing, itemCode, cancellationToken);
-        routing.Status = EngineeringStatus.Obsolete;
+        routing.Status = EngineeringStatus.Obsolete; // orders that use it keep the operations they copied (MFG-9)
         await db.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(routing.RoutingId, cancellationToken);
     }
@@ -174,20 +172,6 @@ internal sealed class RoutingHandlers(ManufacturingDbContext db, RoutingQueries 
         operation.WorkCenterId = workCenter.WorkCenterId;
         operation.SetupMinutes = request.SetupMinutes;
         operation.RunMinutesPerUnit = request.RunMinutesPerUnit!.Value;
-    }
-
-    /// <summary>MFG-9, checked again when a routing is retired: an unfinished production order still needs it. 409 routing_in_use.</summary>
-    private async Task EnsureNotNeededAsync(Routing routing, string itemCode, CancellationToken cancellationToken)
-    {
-        var order = await db.ProductionOrders
-            .Where(order => order.RoutingId == routing.RoutingId && ProductionOrderStatus.Unfinished.Contains(order.Status))
-            .OrderBy(order => order.PlannedStartDate)
-            .Select(order => order.OrderNo)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (order is not null)
-        {
-            throw new ErpException(ManufacturingErrors.RoutingInUse, itemCode, routing.Revision, order);
-        }
     }
 
     /// <summary>Only drafts change.</summary>
