@@ -58,6 +58,7 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Items, customers, suppliers, departments, stock locations | Then | `/api/items`, `/api/customers`, … |
 | Stock counts and transfers, items to reorder | Then | `/api/stock/adjustments`, `/api/stock/transfers`, `/api/stock/below-reorder` |
 | User accounts | Then | `/api/users` |
+| Closed period | Then | `/api/closed-period` |
 | Reports: late production orders, weekly production, production receipts | Then | `/api/production-orders/late`, `/api/weekly-production`, `/api/production-receipts` |
 
 Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors.
@@ -87,7 +88,7 @@ web/
       purchasing/        ziyad-21
       manufacturing/     ceksioglu
       core/              ceksioglu (master data)
-      admin/             ceksioglu (user accounts)
+      admin/             ceksioglu (user accounts, closed period)
       inventory/         ceksioglu (stock)
 ```
 

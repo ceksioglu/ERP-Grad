@@ -76,5 +76,26 @@
       "none": "Etkin çalışan yok.",
       "more": "{{total}} çalışandan ilk {{shown}} tanesi; daraltmak için arayın."
     }
+  },
+  "closedPeriod": {
+    "title": "Kapalı dönem",
+    "description": "Kayıtları kesinleşen son gün; böylece raporladığınız rakamlar sonradan değişmez.",
+    "inForce": "{{date}} dahil kapalı. Kayıtlar {{next}} ve sonrasına girilebilir.",
+    "none": "Henüz kapalı dönem yok; kayıtlar geçmişteki herhangi bir güne girilebilir.",
+    "close": "Dönemi kapat",
+    "closeDescription": "Örneğin raporları tamamlanan geçen ayı kapatın. Kapanan gün yeniden açılamaz.",
+    "lastDay": "Kapanan son gün",
+    "lastDayHint": "Bugünden önce ve kapalı olan son günden sonra.",
+    "firstDayHint": "Bugünden önce.",
+    "confirmTitle": "{{date}} dahil tüm günler kapatılsın mı?",
+    "confirmMessage": "Bundan sonra {{date}} ve öncesine hiçbir kayıt girilemez: mal kabul, sevkiyat, fatura, ödeme, stok sayımı. Bu işlem geri alınamaz.",
+    "closedBy": "Kapatan",
+    "closedAt": "Kapatılma zamanı",
+    "history": "Geçmiş",
+    "noHistory": "Henüz hiçbir dönem kapatılmadı.",
+    "errors": {
+      "notPast": "Bugünden önceki bir günü seçin: bugünün kayıtları açık kalır.",
+      "alreadyClosed": "{{date}} dahil tüm günler zaten kapalı. Daha sonraki bir günü seçin."
+    }
   }
 }
