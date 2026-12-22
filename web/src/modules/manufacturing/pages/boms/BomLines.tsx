@@ -21,6 +21,7 @@ export function BomLines({
 }: {
   bom: Bom;
   editable: boolean;
+  /** Something else about the BOM isn't settled, or it is being read again: nothing starts or is sent. */
   busy: boolean;
   saves: LineSaves<EditingBomLine>;
 }) {
@@ -157,6 +158,7 @@ export function BomLines({
           bom={bom}
           current={open.kind === 'change' ? open.line : undefined}
           save={lineSave}
+          blocked={busy}
           submitLabel={open.kind === 'change' ? t('shared:actions.save') : t('manufacturing:boms.lines.add')}
           onClose={() => {
             if (lineSave.status === 'refused') lineSave.reset(); // a refusal belongs to the dialog that was closed

@@ -24,11 +24,12 @@ export function BomPage() {
   // Keyed: moving to another revision starts that page afresh, with none of this one's dialogs or messages.
   return (
     <QueryView query={bom}>
-      {(details) => <BomView key={details.bomId} bom={details} reloading={bom.isFetching} />}
+      {(details) => <BomView key={details.bomId} bom={details} reloading={bom.fetchStatus !== 'idle'} />}
     </QueryView>
   );
 }
 
+/** `reloading`: the BOM is being read again, or waits for a connection to do so. Nothing is sent until it's current. */
 function BomView({ bom, reloading }: { bom: Bom; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -166,6 +167,7 @@ function BomView({ bom, reloading }: { bom: Bom; reloading: boolean }) {
           initial={bomValues({ ...bom, ...pendingEdit }, format)}
           save={edit}
           blocked={busy}
+          reloading={reloading}
           submitLabel={t('shared:actions.save')}
           onSubmit={({ baseQuantity, effectiveFrom, effectiveTo }) =>
             void edit.save(
@@ -177,7 +179,7 @@ function BomView({ bom, reloading }: { bom: Bom; reloading: boolean }) {
           }
         />
       )}
-      <BomLines bom={bom} editable={editable} busy={busy} saves={lines} />
+      <BomLines bom={bom} editable={editable} busy={busy || reloading} saves={lines} />
       <BomRevisions bom={bom} />
     </div>
   );

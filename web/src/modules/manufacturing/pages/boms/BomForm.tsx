@@ -15,6 +15,7 @@ export function BomForm({
   withItem,
   save,
   blocked = false,
+  reloading = false,
   submitLabel,
   onSubmit,
 }: {
@@ -24,6 +25,8 @@ export function BomForm({
   save: Save<unknown>;
   /** Another change to the same record isn't settled yet, such as its approval. */
   blocked?: boolean;
+  /** The record is being read again. Typing goes on; sending waits. */
+  reloading?: boolean;
   submitLabel: string;
   onSubmit: (request: NewBomRequest) => void;
 }) {
@@ -38,6 +41,7 @@ export function BomForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (reloading) return; // Enter in a field
     const baseQuantity = parseDecimal(values.baseQuantity);
     const found: Partial<Record<keyof BomValues, string>> = {};
     if (withItem && !values.itemId) found.itemId = t('shared:fields.required');
@@ -101,7 +105,7 @@ export function BomForm({
         />
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked || reloading}>
           {submitLabel}
         </Button>
       </SaveBar>

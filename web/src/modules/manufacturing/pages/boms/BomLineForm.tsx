@@ -17,6 +17,7 @@ export function BomLineForm({
   bom,
   current,
   save,
+  blocked,
   submitLabel,
   onSubmit,
   onClose,
@@ -27,6 +28,8 @@ export function BomLineForm({
   /** The saved line, so its component is listed even when the picker no longer offers it. */
   current?: BomLine;
   save: Save<unknown>;
+  /** Something else about the BOM isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked: boolean;
   submitLabel: string;
   onSubmit: (request: BomLineRequest) => void;
   onClose: () => void;
@@ -78,6 +81,7 @@ export function BomLineForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const quantityPer = parseDecimal(values.quantityPer);
     const scrapPercent = parseDecimal(values.scrapPercent);
     const found: Partial<Record<keyof LineValues, string>> = {};
@@ -100,7 +104,7 @@ export function BomLineForm({
           <Button onClick={onClose} disabled={save.locked}>
             {t('shared:actions.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={save.locked}>
+          <Button type="submit" form={formId} variant="primary" disabled={save.locked || blocked}>
             {submitLabel}
           </Button>
         </>

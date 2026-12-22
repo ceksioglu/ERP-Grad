@@ -15,6 +15,7 @@ export function OperationForm({
   initial,
   current,
   save,
+  blocked,
   submitLabel,
   onSubmit,
   onClose,
@@ -24,6 +25,8 @@ export function OperationForm({
   /** The saved step, so its work centre is listed even once retired. */
   current?: Operation;
   save: Save<unknown>;
+  /** Something else about the routing isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked: boolean;
   submitLabel: string;
   onSubmit: (request: OperationRequest) => void;
   onClose: () => void;
@@ -50,6 +53,7 @@ export function OperationForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const operationNo = values.operationNo.trim();
     const setup = parseDecimal(values.setupMinutes);
     const run = parseDecimal(values.runMinutes);
@@ -81,7 +85,7 @@ export function OperationForm({
           <Button onClick={onClose} disabled={save.locked}>
             {t('shared:actions.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={save.locked}>
+          <Button type="submit" form={formId} variant="primary" disabled={save.locked || blocked}>
             {submitLabel}
           </Button>
         </>

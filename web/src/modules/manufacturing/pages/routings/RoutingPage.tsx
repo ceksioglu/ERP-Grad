@@ -21,11 +21,14 @@ export function RoutingPage() {
   // Keyed: moving to another revision starts that page afresh, with none of this one's dialogs or messages.
   return (
     <QueryView query={routing}>
-      {(details) => <RoutingView key={details.routingId} routing={details} reloading={routing.isFetching} />}
+      {(details) => (
+        <RoutingView key={details.routingId} routing={details} reloading={routing.fetchStatus !== 'idle'} />
+      )}
     </QueryView>
   );
 }
 
+/** `reloading`: the routing is being read again, or waits for a connection to do so. Nothing is sent until it's current. */
 function RoutingView({ routing, reloading }: { routing: Routing; reloading: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -130,7 +133,7 @@ function RoutingView({ routing, reloading }: { routing: Routing; reloading: bool
         <dt>{t('manufacturing:boms.fields.revision')}</dt>
         <dd>{routing.revision}</dd>
       </dl>
-      <RoutingOperations routing={routing} editable={canWrite && isDraft} busy={busy} saves={steps} />
+      <RoutingOperations routing={routing} editable={canWrite && isDraft} busy={busy || reloading} saves={steps} />
       <RoutingRevisions routing={routing} />
     </div>
   );

@@ -27,6 +27,7 @@ export function RoutingOperations({
 }: {
   routing: Routing;
   editable: boolean;
+  /** Something else about the routing isn't settled, or it is being read again: nothing starts or is sent. */
   busy: boolean;
   saves: LineSaves<EditingOperation>;
 }) {
@@ -168,6 +169,7 @@ export function RoutingOperations({
           )}
           current={open.kind === 'change' ? open.operation : undefined}
           save={operationSave}
+          blocked={busy}
           submitLabel={open.kind === 'change' ? t('shared:actions.save') : t('manufacturing:routings.operations.add')}
           onClose={() => {
             if (operationSave.status === 'refused') operationSave.reset(); // a refusal belongs to the closed dialog

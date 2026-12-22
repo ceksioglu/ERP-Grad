@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, page, problem, type Call, type Reply } from '@/test/fake-api';
+import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
 // The routing screens, with the API's answers faked. The API's rules (MFG-1, MFG-9, one approved routing per item)
@@ -354,4 +355,68 @@ describe('approving a routing and changing it wait for each other', () => {
       await waitFor(() => expect(approve()).toBeEnabled());
     },
   );
+
+  /** The first read answers at once; the next one waits for `reload`. */
+  function heldReload(more: Parameters<typeof fakeApi>[0] = {}) {
+    let reload = (_: Response) => {};
+    let reads = 0;
+    const server = fakeApi({
+      ...routingRoutes(),
+      'GET /api/routings/{id}': () =>
+        reads++ === 0 ? json(200, draft) : new Promise<Response>((resolve) => (reload = resolve)),
+      ...more,
+    });
+    return { server, reload: (answer: Response) => reload(answer) };
+  }
+
+  it.each(['Approve', 'Delete'])(
+    'an open "%s" dialog sends nothing while the routing is being read again',
+    async (name) => {
+      const user = userEvent.setup();
+      const { server, reload } = heldReload();
+      renderApp(`${list}/5`, [Roles.Production]);
+      await user.click(await screen.findByRole('button', { name }));
+      const yes = within(screen.getByRole('dialog')).getByRole('button', { name });
+
+      reconnect();
+      await waitFor(() => expect(yes).toBeDisabled());
+      await user.click(yes);
+      reload(json(200, approvedB)); // someone else approved it meanwhile
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(server.writes()).toEqual([]);
+    },
+  );
+
+  it('nothing of the draft can be sent between its approval and reading it again', async () => {
+    const user = userEvent.setup();
+    const { server, reload } = heldReload({ 'POST /api/routings/{id}/approve': () => json(200, approvedB) });
+    renderApp(`${list}/5`, [Roles.Production]);
+    await user.click(await screen.findByRole('button', { name: 'Approve' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' }));
+
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+    for (const button of screen.getAllByRole('button', { name: /^(Save|Add .*|Change|Remove|Approve|Delete)$/ }))
+      expect(button).toBeDisabled();
+    expect(server.writes()).toHaveLength(1); // the approval
+    reload(json(200, approvedB));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument());
+  });
+
+  it('an open step dialog waits too, and keeps what was typed', async () => {
+    const user = userEvent.setup();
+    const { server, reload } = heldReload();
+    renderApp(`${list}/5`, [Roles.Production]);
+    await user.click((await screen.findAllByRole('button', { name: 'Change' }))[0]!);
+    const dialog = within(screen.getByRole('dialog'));
+    const field = dialog.getByLabelText('Run per unit');
+
+    reconnect();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled());
+    await user.clear(field);
+    await user.type(field, '6{Enter}');
+    expect(server.writes()).toEqual([]);
+    reload(json(200, draft));
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled());
+    expect(field).toHaveValue('6');
+  });
 });
