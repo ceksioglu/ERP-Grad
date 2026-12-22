@@ -2,6 +2,7 @@ using Erp.Sales.Features.Orders;
 using Erp.Shared.Commands;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Erp.Sales.Controllers;
@@ -10,6 +11,16 @@ namespace Erp.Sales.Controllers;
 [Route("api/sales-orders/{orderId:int}/shipment-documents")]
 public sealed class ShipmentDocumentsController(ICommandRunner commands, ShipmentDocumentQueries queries, ICurrentUser user) : ControllerBase
 {
+    /// <summary>Prepared and completed shipment documents for an order, in document ID order.</summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(IReadOnlyList<ShipmentDocumentView>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public Task<IReadOnlyList<ShipmentDocumentView>> List(int orderId, CancellationToken ct)
+    {
+        _ = user.EmployeeId;
+        return queries.ListAsync(orderId, ct);
+    }
+
     [HttpGet("{documentId:int}")]
     public Task<ShipmentDocumentView> Get(int orderId, int documentId, CancellationToken ct)
     {
