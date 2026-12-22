@@ -19,6 +19,7 @@ export function OrderLines({
 }: {
   order: Order;
   editable: boolean;
+  /** The order is being confirmed or read again: no line change starts or is sent. */
   busy: boolean;
   saves: LineSaves;
 }) {
@@ -149,6 +150,7 @@ export function OrderLines({
           initial={lineValues(pendingBody ?? (open.kind === 'change' ? open.line : undefined), format)}
           currencyCode={order.currencyCode}
           save={lineSave}
+          blocked={busy}
           submitLabel={open.kind === 'change' ? t('shared:actions.save') : t('sales:orders.lines.add')}
           onClose={() => {
             if (lineSave.status === 'refused') lineSave.reset(); // a refusal belongs to the dialog that was closed

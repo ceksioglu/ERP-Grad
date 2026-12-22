@@ -15,6 +15,7 @@ export function OrderLineForm({
   initial,
   currencyCode,
   save,
+  blocked,
   submitLabel,
   onSubmit,
   onClose,
@@ -23,6 +24,8 @@ export function OrderLineForm({
   initial: LineValues;
   currencyCode: string;
   save: Save<unknown>;
+  /** The order is being confirmed or read again. Typing goes on; sending waits. */
+  blocked: boolean;
   submitLabel: string;
   onSubmit: (request: OrderLineRequest) => void;
   onClose: () => void;
@@ -47,6 +50,7 @@ export function OrderLineForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const found: typeof errors = {};
     const number = (field: 'quantity' | 'unitPrice' | 'taxRate') => {
       const value = parseDecimal(values[field]);
@@ -75,7 +79,7 @@ export function OrderLineForm({
           <Button onClick={onClose} disabled={save.locked}>
             {t('shared:actions.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={save.locked}>
+          <Button type="submit" form={formId} variant="primary" disabled={save.locked || blocked}>
             {submitLabel}
           </Button>
         </>

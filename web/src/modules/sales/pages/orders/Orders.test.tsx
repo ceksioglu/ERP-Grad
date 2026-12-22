@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, page, problem, type Reply } from '@/test/fake-api';
+import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 import { today } from './values';
 
@@ -406,6 +407,83 @@ describe('a draft order', () => {
       expect(screen.queryByRole('button', { name: 'Confirm order' })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Retry' }));
       await waitFor(() => expect(confirmButton()).toBeEnabled());
+    });
+  });
+
+  describe('sends nothing from an open dialog while the order is being read again', () => {
+    /** The first read answers at once; the next one waits for `reload`. */
+    function heldReload() {
+      let reload = (_: Response) => {};
+      let reads = 0;
+      const api = fakeApi({
+        ...names,
+        'GET /api/sales-orders/{id}': () =>
+          reads++ === 0 ? json(200, draft) : new Promise<Response>((resolve) => (reload = resolve)),
+        'POST /api/sales-orders/{id}/confirmation': () => json(200, confirmed),
+      });
+      return { api, reload: (answer: Response) => reload(answer) };
+    }
+
+    it('confirming it', async () => {
+      const { api, reload } = heldReload();
+      renderApp(one, [Roles.Sales]);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Confirm order' }));
+      const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm order' });
+
+      reconnect();
+      await waitFor(() => expect(yes).toBeDisabled());
+      await user.click(yes);
+      expect(api.writes()).toEqual([]);
+      reload(json(200, confirmed)); // someone else confirmed it meanwhile
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(api.writes()).toEqual([]);
+    });
+
+    it('removing a line', async () => {
+      const { api, reload } = heldReload();
+      renderApp(one, [Roles.Sales]);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Remove' }));
+      const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' });
+
+      reconnect();
+      await waitFor(() => expect(yes).toBeDisabled());
+      reload(json(200, draft));
+      await waitFor(() => expect(yes).toBeEnabled());
+      expect(api.writes()).toEqual([]);
+    });
+
+    it('changing a line, with the button or with Enter; what was typed stays', async () => {
+      const { api, reload } = heldReload();
+      renderApp(one, [Roles.Sales]);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Change' }));
+      const dialog = within(screen.getByRole('dialog'));
+      const quantity = dialog.getByLabelText('Quantity');
+
+      reconnect();
+      await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled());
+      await user.clear(quantity);
+      await user.type(quantity, '35{Enter}');
+      expect(api.writes()).toEqual([]);
+      reload(json(200, draft));
+      await waitFor(() => expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled());
+      expect(quantity).toHaveValue('35');
+    });
+
+    it('nor starts a line change right after it was confirmed', async () => {
+      const { reload } = heldReload();
+      renderApp(one, [Roles.Sales]);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Confirm order' }));
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm order' }));
+
+      expect(await screen.findByText('Saved.')).toBeInTheDocument();
+      for (const name of ['Add line', 'Change', 'Remove', 'Confirm order'])
+        expect(screen.getByRole('button', { name })).toBeDisabled();
+      reload(json(200, confirmed));
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Add line' })).not.toBeInTheDocument());
     });
   });
 
