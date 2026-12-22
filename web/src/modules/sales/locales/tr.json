@@ -52,6 +52,7 @@
   "shipments": {
     "title": "Sevkiyatlar",
     "description": "Önce sevkiyatı hazırlayın, sonra sorumlusu tamamlar. Stok ancak o zaman düşer.",
+    "notBefore": "Siparişin tarihi {{date}}: sevkiyatlar şimdi hazırlanabilir, o günden itibaren tamamlanabilir.",
     "serialized": "Seri numaralı ürünler henüz buradan sevk edilemiyor.",
     "empty": "Henüz hazırlanan veya sevk edilen bir şey yok.",
     "number": "Numara",

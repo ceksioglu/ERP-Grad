@@ -131,6 +131,62 @@ describe("an order's shipments", () => {
   });
 });
 
+describe('what an order allows', () => {
+  const cancelled = {
+    ...order([line(71, 1, 20, 40, { canShip: false }), line(72, 2, 30, 4)]),
+    status: 'CANCELLED',
+    statusLabel: 'Cancelled',
+  };
+
+  it('only shows the shipments of a cancelled order, to an Admin too', async () => {
+    shippingApi(() => json(200, [prepared]), {}, cancelled);
+    open([Roles.Admin]);
+    expect(await screen.findByText('SHP-00000005')).toBeInTheDocument();
+    expect(within(await section()).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Prepare a shipment, then|Items with serial numbers/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Prepare shipment', 'Prepare a shipment'],
+    ['Ship', 'Ship SHP-00000005?'],
+    ['Hand over', 'Hand over SHP-00000005'],
+  ])('closes the open "%s" dialog when the order is cancelled meanwhile', async (button, title) => {
+    const user = userEvent.setup();
+    let details: unknown = order();
+    const server = shippingApi(() => json(200, [prepared]), {
+      'GET /api/sales-orders/{id}': () => json(200, details),
+    });
+    open();
+    await screen.findByText('SHP-00000005');
+    await user.click(screen.getByRole('button', { name: button }));
+    expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument();
+
+    details = cancelled;
+    reconnect();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(await section()).queryByRole('button')).not.toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('lets an order dated later be prepared, but not shipped before its day', async () => {
+    shippingApi(
+      () => json(200, [prepared]),
+      {},
+      {
+        ...order([line(71, 1, 20, 40, { canShip: false })]),
+        orderedOn: '2027-01-05',
+      },
+    );
+    open();
+    expect(await screen.findByRole('button', { name: 'Prepare shipment' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Hand over' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ship' })).not.toBeInTheDocument();
+    expect(
+      within(await section()).getByText(/The order is dated Jan 5, 2027: shipments can be prepared now/),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('preparing a shipment', () => {
   const prepare = async (user: ReturnType<typeof userEvent.setup>) => {
     const button = await screen.findByRole('button', { name: 'Prepare shipment' });
@@ -191,6 +247,26 @@ describe('preparing a shipment', () => {
     expect(within(dialog).getByLabelText('Responsible')).toHaveValue('8');
     await waitFor(() => expect(server.to('GET', '/api/sales-orders/12').length).toBeGreaterThan(before));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Prepare shipment' })).toBeEnabled());
+  });
+
+  it('asks for the line again when the chosen one has shipped meanwhile', async () => {
+    const user = userEvent.setup();
+    let details = order([line(71, 1, 20, 40), line(73, 3, 20, 5)]);
+    const server = shippingApi(() => json(200, []), {
+      'GET /api/sales-orders/{id}': () => json(200, details),
+    });
+    open();
+    const dialog = await prepare(user);
+    await user.selectOptions(within(dialog).getByLabelText('Order line'), '71');
+    await user.selectOptions(within(dialog).getByLabelText('From'), '1');
+
+    details = order([line(71, 1, 20, 0), line(73, 3, 20, 5)]);
+    reconnect();
+    await waitFor(() => expect(within(dialog).getByLabelText('Order line')).toHaveValue(''));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Prepare shipment' })).toBeEnabled());
+    await user.click(within(dialog).getByRole('button', { name: 'Prepare shipment' }));
+    expect(within(dialog).getByLabelText('Order line')).toHaveAccessibleDescription('Fill this in.');
+    expect(server.writes()).toEqual([]);
   });
 
   it('comes back after a reload when no answer arrived, and sends the same request again', async () => {
@@ -302,6 +378,58 @@ describe('a prepared shipment', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByText('This shipment document is already completed.')).toBeInTheDocument();
     expect(screen.getByText('Shipped Dec 22, 2026')).toBeInTheDocument();
+  });
+
+  it('closes its dialog when it is handed to someone else meanwhile, and keeps it closed when it comes back', async () => {
+    const user = userEvent.setup();
+    let responsibleEmployeeId = 7;
+    const server = shippingApi(() => json(200, [{ ...prepared, responsibleEmployeeId }]));
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ship' }));
+    expect(screen.getByRole('dialog', { name: 'Ship SHP-00000005?' })).toBeInTheDocument();
+
+    responsibleEmployeeId = 8;
+    reconnect();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Ship' })).not.toBeInTheDocument();
+
+    responsibleEmployeeId = 7;
+    reconnect();
+    expect(await screen.findByRole('button', { name: 'Ship' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('sends the same request again on Retry, though it is someone else’s by then', async () => {
+    const user = userEvent.setup();
+    let responsibleEmployeeId = 7;
+    const server = shippingApi(() => json(200, [{ ...prepared, responsibleEmployeeId }]), {
+      'POST /api/sales-orders/{orderId}/shipment-documents/{documentId}/completion': [
+        'no answer',
+        problem(403, 'sales_shipment_responsible_only', 'Only the assigned employee can complete this shipment.'),
+      ],
+    });
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ship' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ship SHP-00000005?' });
+    await user.clear(within(dialog).getByLabelText('Quantity'));
+    await user.type(within(dialog).getByLabelText('Quantity'), '8');
+    await user.click(within(dialog).getByRole('button', { name: 'Ship' }));
+    await within(dialog).findByRole('button', { name: 'Retry' });
+
+    responsibleEmployeeId = 8;
+    reconnect();
+    expect(await screen.findByText('Can Kaya')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Ship' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
+
+    // Refused for good: the dialog goes, and the reason stays on the page.
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('Only the assigned employee can complete this shipment.')).toBeInTheDocument();
+    const [first, second] = server.to('POST', `${documentsPath}/5/completion`);
+    expect(first!.body).toEqual({ quantity: 8, shippedOn: '2026-12-22' });
+    expect(second!.body).toEqual(first!.body);
+    expect(second!.headers.get('Idempotency-Key')).toBe(first!.headers.get('Idempotency-Key'));
   });
 
   it("can't be sent from an open dialog while the shipments are being read again", async () => {

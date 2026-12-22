@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { saveRequest } from '@/shared/api/saves';
 import { useCan, useSession } from '@/shared/api/session';
@@ -11,28 +12,43 @@ import { HandOverShipment } from './HandOverShipment';
 import { PrepareShipment } from './PrepareShipment';
 import { useEmployees, useLocations, useShipments } from './queries';
 import { useShipmentSaves } from './saves';
-import { employeeName, hasSerializedLeft, isOpen, shippableLines, type ShipmentDocument } from './values';
+import {
+  canComplete,
+  canHandOver,
+  employeeName,
+  hasSerializedLeft,
+  isOpen,
+  shippableLines,
+  shipsFrom,
+  type ShipmentDocument,
+} from './values';
 
 /**
  * A confirmed order's shipments. Each is prepared first, with someone responsible for it; stock moves only when that
  * person completes it with what actually left. Its preparer or an Admin can make someone else responsible until then.
+ * A cancelled order only shows what it has.
  */
 export function OrderShipments({ order, reloading }: { order: Order; reloading: boolean }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const canWrite = useCan('Write.Sales');
   const documents = useShipments(order.orderId);
   const saves = useShipmentSaves(order.orderId);
   // What can ship is worked out from the order and its shipments, so nothing starts while they are being read again.
   const blocked = saves.locked || reloading || documents.fetchStatus !== 'idle';
+  const from = shipsFrom(order);
 
   return (
     <Section
       title={t('sales:shipments.title')}
       description={
-        <>
-          {t('sales:shipments.description')}
-          {hasSerializedLeft(order) && ` ${t('sales:shipments.serialized')}`}
-        </>
+        order.status === 'CONFIRMED' && (
+          <>
+            {t('sales:shipments.description')}
+            {from && ` ${t('sales:shipments.notBefore', { date: format.date(from) })}`}
+            {hasSerializedLeft(order) && ` ${t('sales:shipments.serialized')}`}
+          </>
+        )
       }
       actions={
         canWrite &&
@@ -87,14 +103,26 @@ function Shipments({
     return employee ? employeeName(employee) : `#${id}`;
   };
 
-  const { dialog } = saves;
-  // A dialog about a shipment closes once that shipment is done, except while its own save waits for an answer.
+  const actor = { employeeId, isAdmin };
+  const allowed = {
+    complete: (row: ShipmentDocument) => canWrite && canComplete(order, row, actor),
+    handOver: (row: ShipmentDocument) => canWrite && canHandOver(order, row, actor),
+  };
+
+  const { dialog, dismiss } = saves;
+  // What an open dialog does can stop being possible: the shipment is done or someone else's, the order is cancelled.
+  // It closes then, as its button goes. While its save waits for an answer it stays, for Retry.
   const about =
     dialog && dialog.kind !== 'prepare'
-      ? documents.find((row) => row.documentId === dialog.documentId && (isOpen(row) || saves.locked))
+      ? documents.find((row) => row.documentId === dialog.documentId && (saves.locked || allowed[dialog.kind](row)))
       : undefined;
   const send = { path: { orderId: order.orderId, documentId: about?.documentId ?? 0 } };
-  const shown = dialog?.kind === 'prepare' || about ? dialog : null;
+  const preparing = dialog?.kind === 'prepare' && (saves.locked || shippableLines(order).length > 0);
+  const shown = preparing || about ? dialog : null;
+  const over = dialog !== null && shown === null;
+  useEffect(() => {
+    if (over) dismiss(); // or it would open again by itself when the shipment is handed back
+  }, [over, dismiss]);
 
   const columns: Column<ShipmentDocument>[] = [
     { key: 'number', header: t('sales:shipments.number'), nowrap: true, cell: (row) => row.shipmentNumber },
@@ -126,35 +154,34 @@ function Shipments({
           <StatusBadge label={t('sales:shipments.shippedOn', { date: format.date(row.completedOn) })} tone="success" />
         ),
     },
-    ...(canWrite && documents.some(isOpen)
+    ...(documents.some((row) => allowed.complete(row) || allowed.handOver(row))
       ? [
           {
             key: 'actions',
             header: <span className="visually-hidden">{t('sales:shipments.actions')}</span>,
             align: 'end' as const,
             // Inline, not in a ui-row: the cell doesn't wrap, so both buttons stay on the shipment's one row.
-            cell: (row: ShipmentDocument) =>
-              isOpen(row) && (
-                <>
-                  {(row.createdBy === employeeId || isAdmin) && (
-                    <Button
-                      variant="ghost"
-                      disabled={blocked}
-                      onClick={() => saves.open({ kind: 'handOver', documentId: row.documentId })}
-                    >
-                      {t('sales:shipments.handOver')}
-                    </Button>
-                  )}{' '}
-                  {row.responsibleEmployeeId === employeeId && (
-                    <Button
-                      disabled={blocked}
-                      onClick={() => saves.open({ kind: 'complete', documentId: row.documentId })}
-                    >
-                      {t('sales:shipments.complete')}
-                    </Button>
-                  )}
-                </>
-              ),
+            cell: (row: ShipmentDocument) => (
+              <>
+                {allowed.handOver(row) && (
+                  <Button
+                    variant="ghost"
+                    disabled={blocked}
+                    onClick={() => saves.open({ kind: 'handOver', documentId: row.documentId })}
+                  >
+                    {t('sales:shipments.handOver')}
+                  </Button>
+                )}{' '}
+                {allowed.complete(row) && (
+                  <Button
+                    disabled={blocked}
+                    onClick={() => saves.open({ kind: 'complete', documentId: row.documentId })}
+                  >
+                    {t('sales:shipments.complete')}
+                  </Button>
+                )}
+              </>
+            ),
           },
         ]
       : []),

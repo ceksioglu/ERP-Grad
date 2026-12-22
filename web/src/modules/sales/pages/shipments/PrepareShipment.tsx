@@ -71,8 +71,9 @@ export function PrepareShipment({
 
   function submit() {
     const found: typeof errors = {};
-    for (const field of ['orderLineId', 'locationId', 'responsibleEmployeeId'] as const)
+    for (const field of ['locationId', 'responsibleEmployeeId'] as const)
       if (!values[field]) found[field] = t('shared:fields.required');
+    if (!line) found.orderLineId = t('shared:fields.required'); // or it was chosen, and has shipped since
     const quantity = parseDecimal(values.quantity);
     if (quantity === null) found.quantity = t('shared:fields.required');
     else if (Number.isNaN(quantity)) found.quantity = t('shared:fields.number');
@@ -98,7 +99,7 @@ export function PrepareShipment({
     >
       <SelectField
         label={t('sales:shipments.line')}
-        value={values.orderLineId}
+        value={line ? values.orderLineId : ''}
         onChange={(event) => {
           const orderLineId = event.target.value;
           setValues((previous) => ({ ...previous, orderLineId, quantity: suggested(orderLineId) }));

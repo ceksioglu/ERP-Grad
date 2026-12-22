@@ -23,13 +23,39 @@ export const isOpen = (document: ShipmentDocument) => document.shipmentId == nul
 
 const leftToShip = (line: OrderLine) => line.progress?.remainingToShipQuantity ?? 0;
 
-/** The lines a shipment can be prepared for: some of it is left, and it has no serial numbers (SAL-16 comes later). */
+/** Only a confirmed order ships; a cancelled one keeps its shipments to look at. */
+const isShippable = (order: Order) => order.status === 'CONFIRMED';
+
+/**
+ * The lines a shipment can be prepared for: some of it is left, and it has no serial numbers (SAL-16 comes later).
+ * An order dated later can be prepared already.
+ */
 export const shippableLines = (order: Order) =>
-  order.lines.filter((line) => leftToShip(line) > 0 && !line.progress?.isSerialized);
+  isShippable(order) ? order.lines.filter((line) => leftToShip(line) > 0 && !line.progress?.isSerialized) : [];
 
 /** Whether something left to ship has serial numbers, which the API refuses to ship for now. */
 export const hasSerializedLeft = (order: Order) =>
-  order.lines.some((line) => leftToShip(line) > 0 && line.progress?.isSerialized);
+  isShippable(order) && order.lines.some((line) => leftToShip(line) > 0 && line.progress?.isSerialized);
+
+/** The order's date when it's still to come, by the API's clock: nothing leaves before it. */
+export const shipsFrom = (order: Order) =>
+  shippableLines(order).some((line) => line.progress!.shipmentDate < order.orderedOn) ? order.orderedOn : undefined;
+
+/** Who is signed in, for what they may do with a prepared shipment. */
+export interface Actor {
+  employeeId: number;
+  isAdmin: boolean;
+}
+
+/** Only the responsible person completes a shipment, and only while the API says its line can ship today. */
+export const canComplete = (order: Order, document: ShipmentDocument, actor: Actor) =>
+  isOpen(document) &&
+  document.responsibleEmployeeId === actor.employeeId &&
+  order.lines.some((line) => line.orderLineId === document.orderLineId && line.progress?.canShip === true);
+
+/** Its preparer or an Admin can make someone else responsible, until it's shipped. */
+export const canHandOver = (order: Order, document: ShipmentDocument, actor: Actor) =>
+  isShippable(order) && isOpen(document) && (document.createdBy === actor.employeeId || actor.isAdmin);
 
 /** How much of a line is left to ship, and how much of that is already in prepared shipments. */
 export function lineShipping(line: OrderLine, documents: readonly ShipmentDocument[]) {

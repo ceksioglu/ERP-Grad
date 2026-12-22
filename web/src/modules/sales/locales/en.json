@@ -52,6 +52,7 @@
   "shipments": {
     "title": "Shipments",
     "description": "Prepare a shipment, then whoever is responsible completes it. Stock moves only then.",
+    "notBefore": "The order is dated {{date}}: shipments can be prepared now, and completed from that day.",
     "serialized": "Items with serial numbers can't be shipped here yet.",
     "empty": "Nothing prepared or shipped yet.",
     "number": "Number",

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSave, type Save } from '@/shared/api/saves';
 import { orderKeys } from '../orders/queries';
 import { stockKey } from './queries';
@@ -54,6 +54,8 @@ export function useShipmentSaves(orderId: number) {
       clearFinished(['refused']); // a refusal belongs to the dialog that was closed
       setDialog(null);
     },
+    /** Closes a dialog that no longer applies, and keeps a refusal: it may say why. */
+    dismiss: useCallback(() => setDialog(null), []),
     locked: prepare.locked || complete.locked || handOver.locked,
   };
 }
