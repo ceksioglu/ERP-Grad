@@ -37,5 +37,29 @@
     "confirmed": "{{employeeNo}} numaralı çalışan (ID {{employeeId}}) işe alındı. İstihdam ID: {{employmentId}}.",
     "openAssignments": "Atama geçmişini aç",
     "another": "Başka çalışan işe al"
+  },
+  "separation": {
+    "title": "İşten ayrılış",
+    "description": "İstihdamı kalıcı olarak kapatın. Geçici izin veya askıya alma için istihdam durumu ekranını kullanın.",
+    "details": "Ayrılış bilgileri",
+    "employee": "Ayrılan çalışan",
+    "employeeId": "Çalışan #{{id}}",
+    "choose": "Seçin…",
+    "noCandidates": "Açık istihdam kaydı yok.",
+    "candidateUnavailable": "Bu çalışanın artık ayrılışa uygun açık bir istihdam kaydı yok.",
+    "currentStatus": "İstihdam durumu: {{status}}",
+    "leftOn": "Son çalışma günü",
+    "todayOnly": "Yalnızca sunucunun gösterdiği bugünün tarihi kaydedilebilir. Geçmiş veya gelecek tarihler seçilemez.",
+    "reason": "Ayrılış nedeni",
+    "reasons": {
+      "RESIGNED": "İstifa",
+      "RETIRED": "Emeklilik",
+      "TERMINATED": "İş ilişkisinin sona ermesi",
+      "OTHER": "Diğer"
+    },
+    "confirm": "Çalışanın kalıcı olarak ayrıldığını onaylıyorum.",
+    "save": "Ayrılışı kaydet",
+    "refresh": "Çalışan kayıtlarını yenile",
+    "completed": "#{{employeeId}} numaralı çalışanın #{{employmentId}} istihdam kaydı için ayrılış {{day}} tarihinde kaydedildi."
   }
 }

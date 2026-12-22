@@ -22,6 +22,10 @@ public sealed record RehireRequest([Required] DateOnly? HiredOn);
 
 public sealed record EmploymentSaved(int EmployeeId, int EmploymentId, string EmployeeNo, DateOnly HiredOn, string Status, string StatusLabel = "");
 
+public sealed record SeparationChoice(int EmployeeId, string EmployeeNo, string EmployeeName,
+    int EmploymentId, string Status, string StatusLabel, int StatusEventId);
+public sealed record SeparationOptions(DateOnly Today, IReadOnlyList<SeparationChoice> Employees);
+
 public sealed record RehireChoice(int EmployeeId, string EmployeeNo, string FirstName, string LastName, DateOnly LeftOn);
 
 public sealed record EmploymentStatusEventView(int StatusEventId, int EmploymentId, string PreviousStatus,
@@ -101,6 +105,23 @@ internal static class EmploymentEntry
 
 public sealed class EmploymentQueries(HRDbContext db, IStringLocalizerFactory localizers, TimeProvider time)
 {
+    public async Task<SeparationOptions> SeparationOptionsAsync(CancellationToken cancellationToken)
+    {
+        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
+        var periods = await (from period in db.Employments.AsNoTracking()
+            join person in db.Employees.AsNoTracking() on period.EmployeeId equals person.EmployeeId
+            where period.LeftOn == null && period.HiredOn <= today &&
+                (period.Status == "ACTIVE" || period.Status == "ON_LEAVE" || period.Status == "SUSPENDED")
+            orderby person.LastName, person.FirstName, person.EmployeeId
+            select new { person.EmployeeId, person.EmployeeNo, Name = person.FirstName + " " + person.LastName,
+                period.EmploymentId, period.Status,
+                EventId = period.EmploymentStatusEvents.Max(ev => (int?)ev.StatusEventId) ?? 0 })
+            .ToListAsync(cancellationToken);
+        var labels = localizers.Create(typeof(Messages));
+        return new SeparationOptions(today, periods.Select(row => new SeparationChoice(row.EmployeeId, row.EmployeeNo,
+            row.Name, row.EmploymentId, row.Status, labels["hr_employment_status_" + row.Status].Value, row.EventId)).ToArray());
+    }
+
     public async Task<IReadOnlyList<RehireChoice>> RehireOptionsAsync(CancellationToken cancellationToken)
     {
         var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);

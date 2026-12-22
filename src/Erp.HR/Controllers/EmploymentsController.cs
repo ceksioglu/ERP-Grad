@@ -26,6 +26,11 @@ public sealed class EmploymentsController(ICommandRunner commands, EmploymentQue
         return CreatedAtAction(nameof(History), new { employeeId = saved.EmployeeId }, WithStatusLabel(saved));
     }
 
+    /// <summary>Current open employment periods that may be selected for a departure.</summary>
+    [HttpGet("separation-options")]
+    public Task<SeparationOptions> SeparationOptions(CancellationToken cancellationToken) =>
+        queries.SeparationOptionsAsync(cancellationToken);
+
     /// <summary>Records the employee's permanent departure on the current server date.</summary>
     [HttpPost("{employeeId:int}/separation")]
     [RequiresIdempotencyKey]

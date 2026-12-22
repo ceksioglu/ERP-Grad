@@ -37,5 +37,29 @@
     "confirmed": "Employee {{employeeNo}} (ID {{employeeId}}) hired. Employment ID: {{employmentId}}.",
     "openAssignments": "Open assignment history",
     "another": "Hire another employee"
+  },
+  "separation": {
+    "title": "Leaving the company",
+    "description": "Close employment permanently. Use the employment status page for temporary leave or suspension.",
+    "details": "Departure details",
+    "employee": "Employee leaving",
+    "employeeId": "Employee #{{id}}",
+    "choose": "Choose…",
+    "noCandidates": "No open employment periods are available.",
+    "candidateUnavailable": "This employee no longer has an eligible open employment period.",
+    "currentStatus": "Employment status: {{status}}",
+    "leftOn": "Last working day",
+    "todayOnly": "Only today, as shown by the server, can be recorded. Future and historical dates are unavailable.",
+    "reason": "Reason for leaving",
+    "reasons": {
+      "RESIGNED": "Resigned",
+      "RETIRED": "Retired",
+      "TERMINATED": "Employment terminated",
+      "OTHER": "Other"
+    },
+    "confirm": "I confirm the employee is leaving permanently.",
+    "save": "Record departure",
+    "refresh": "Refresh employee records",
+    "completed": "Departure recorded for employee #{{employeeId}}, employment #{{employmentId}}, on {{day}}."
   }
 }
