@@ -220,5 +220,27 @@ public sealed class UserAdminTests(ErpApi api) : IClassFixture<ErpApi>
         await tooBig.AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_request");
     }
 
+    [Fact]
+    [Trait("Rule", "CORE-2")]
+    public async Task Accounts_say_whether_their_employee_is_active()
+    {
+        var (active, _) = await api.CreateUserAsync(ErpRoles.Sales);
+        var (onLeave, _) = await api.CreateUserAsync(await api.CreateEmployeeAsync(isActive: false, employmentStatus: "ON_LEAVE"), ErpRoles.Sales);
+        var (left, _) = await api.CreateUserAsync(ErpRoles.Sales);
+        await api.ExecuteAsync("UPDATE core.employee SET is_active = false WHERE employee_id = $1", left.EmployeeId);
+        await api.ExecuteAsync("UPDATE hr.employment SET status = 'TERMINATED', left_on = current_date, leaving_reason = 'RESIGNED' WHERE employee_id = $1", left.EmployeeId);
+        var (notStarted, _) = await api.CreateUserAsync(await api.CreateEmployeeAsync(hiredOn: DateOnly.FromDateTime(DateTime.Today).AddDays(7)), ErpRoles.Sales);
+
+        var all = await admin.GetFromJsonAsync<Paged<UserDetails>>("/api/users?pageSize=200", Cancel);
+        var one = await admin.GetFromJsonAsync<UserDetails>($"/api/users/{left.UserId}", Cancel);
+
+        var listed = all!.Items.ToDictionary(user => user.UserId, user => user.EmployeeActive);
+        Assert.Equal(
+            (true, false, false, false),
+            (listed[active.UserId], listed[onLeave.UserId], listed[left.UserId], listed[notStarted.UserId]));
+        Assert.False(one!.EmployeeActive);
+        Assert.True(active.EmployeeActive); // what create answers
+    }
+
     private static int DevelopmentUsersCount => Erp.Core.Accounts.DevelopmentUsers.All.Count;
 }
