@@ -102,6 +102,8 @@
     "nothingPosted": "Hiçbir şey: sayım kayıtla aynı.",
     "postedAs": "#{{id}}, {{type}}",
     "serialized": "{{item}} seri numaralı olduğu için burada sayılmaz: stoku yalnızca üretim girişleri, transferler ve sevkiyatlarla değişir.",
+    "unknownLink": "Bu bağlantıdaki malzeme ya da stok konumu bulunamadı.",
+    "retiredLocation": "{{location}} kullanımdan kaldırıldı; orada kayıt yapılamaz.",
     "another": "Başka bir malzeme say"
   },
   "transfers": {

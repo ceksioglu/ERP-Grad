@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem, type Reply } from '@/test/fake-api';
+import { fakeApi, json, page, pageOf, problem, type Reply } from '@/test/fake-api';
 import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
@@ -70,6 +70,36 @@ describe('transfers', () => {
 });
 
 describe('a new transfer', () => {
+  it('offers every location with what it really holds, past the first 200 too', async () => {
+    const user = userEvent.setup();
+    const places = Array.from({ length: 202 }, (_, index) => index + 1);
+    fakeApi({
+      ...lists,
+      'GET /api/stock-locations': (call) =>
+        json(
+          200,
+          pageOf(
+            places.map((id) => ({ locationId: id, locationCode: `L-${id}`, locationName: 'Hall', isActive: true })),
+            call,
+          ),
+        ),
+      'GET /api/stock/balances': (call) =>
+        json(
+          200,
+          pageOf(
+            places.slice(0, 201).map((locationId) => ({ locationId, itemId: 50, quantity: locationId })),
+            call,
+          ),
+        ),
+    });
+    renderApp('/inventory/transfers/new', [Roles.Production]);
+
+    await user.selectOptions(await screen.findByLabelText('Item'), 'OAK-BOARD – Oak board');
+    const from = within(screen.getByLabelText('From'));
+    expect(await from.findByRole('option', { name: 'L-201 – Hall · 201 m² on hand' })).toBeInTheDocument();
+    expect(from.getByRole('option', { name: 'L-202 – Hall · 0 m² on hand' })).toBeInTheDocument(); // it really has none
+  });
+
   it('shows what each location holds, checks the form, and opens the transfer it made', async () => {
     const user = userEvent.setup();
     const server = fakeApi({

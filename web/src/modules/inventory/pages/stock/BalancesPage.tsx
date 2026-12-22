@@ -28,10 +28,11 @@ export function BalancesPage() {
   const list = useListParams({ locationId: '', itemId: '', categoryCode: '', onDate: '', includeZero: 'false' });
   const categories = useCategories();
   const canCount = useCan('Write.Inventory');
-  // Count links wait for both lists: until they arrive, a serial-numbered item or a retired location can't be told.
+  // A Count link shows only for an item and a location that are in these lists and can be counted: a serial-numbered
+  // item or a retired location can't.
   const items = useAllItems().data?.items;
   const locations = useAllLocations().data?.items;
-  const serialized = new Set((items ?? []).filter((item) => item.isSerialized).map((item) => item.itemId));
+  const countable = new Set((items ?? []).filter((item) => !item.isSerialized).map((item) => item.itemId));
   const open = new Set(
     (locations ?? []).filter((location) => location.isActive).map((location) => location.locationId),
   );
@@ -81,9 +82,8 @@ export function BalancesPage() {
             align: 'end' as const,
             nowrap: true,
             cell: (row: Balance) =>
-              items !== undefined &&
               open.has(row.locationId) &&
-              !serialized.has(row.itemId) && (
+              countable.has(row.itemId) && (
                 <Link
                   to={`/inventory/count?locationId=${row.locationId}&itemId=${row.itemId}`}
                   aria-label={t('inventory:balances.countOf', { item: row.itemCode, location: row.locationCode })}

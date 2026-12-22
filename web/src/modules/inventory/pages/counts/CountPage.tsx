@@ -78,16 +78,17 @@ function Count({ items, locations }: { items: Item[]; locations: Location[] }) {
     },
   });
   const pendingBody = save.pending?.body as CountRequest | undefined;
-  const fromAddress = {
-    locationId: open.find((location) => location.locationId === idFilter(search.get('locationId') ?? ''))?.locationId,
-    itemId: countable.find((item) => item.itemId === idFilter(search.get('itemId') ?? ''))?.itemId,
+  // The item and location a Count link names, whether or not they can be counted.
+  const linked = {
+    item: items.find((one) => one.itemId === idFilter(search.get('itemId') ?? '')),
+    location: locations.find((one) => one.locationId === idFilter(search.get('locationId') ?? '')),
   };
+  const fromAddress = { locationId: linked.location?.locationId, itemId: linked.item?.itemId };
   const [values, setValues] = useState(() => countValues(pendingBody ?? fromAddress, format));
   const [errors, setErrors] = useState<Errors>({});
   // The request behind the result: the one sent last, or the one a reload found waiting for Retry.
   const [sent, setSent] = useState<CountRequest | undefined>(pendingBody);
 
-  const serialized = items.find((item) => item.itemId === idFilter(search.get('itemId') ?? ''))?.isSerialized;
   const item = countable.find((one) => String(one.itemId) === values.itemId);
   const location = open.find((one) => String(one.locationId) === values.locationId);
 
@@ -120,11 +121,19 @@ function Count({ items, locations }: { items: Item[]; locations: Location[] }) {
     void save.save(saveRequest('post', '/api/stock/adjustments', { params: {}, body }));
   }
 
-  if (serialized && !pendingBody) {
-    const code = items.find((one) => one.itemId === idFilter(search.get('itemId') ?? ''))!.itemCode;
+  // A link to something that can't be counted says so, instead of opening a form with that field empty.
+  const refusal =
+    (search.get('itemId') && !linked.item) || (search.get('locationId') && !linked.location)
+      ? t('inventory:count.unknownLink')
+      : linked.item?.isSerialized
+        ? t('inventory:count.serialized', { item: linked.item.itemCode })
+        : linked.location && !linked.location.isActive
+          ? t('inventory:count.retiredLocation', { location: linked.location.locationCode })
+          : null;
+  if (refusal && !pendingBody) {
     return (
       <div className="ui-stack">
-        <Message tone="info">{t('inventory:count.serialized', { item: code })}</Message>
+        <Message tone="info">{refusal}</Message>
         <p>
           <Link to="/inventory/count">{t('inventory:count.another')}</Link>
         </p>

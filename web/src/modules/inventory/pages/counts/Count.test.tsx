@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem } from '@/test/fake-api';
+import { fakeApi, json, page, pageOf, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
 
 // The stock count screen, with the API's answers faked. The API's own checks (INV-5, CORE-6, CORE-7, CORE-11) have
@@ -128,6 +128,64 @@ describe('counting stock', () => {
     expect(within(item).queryByRole('option', { name: /TBL-OAK/ })).not.toBeInTheDocument();
     expect(within(item).getByRole('option', { name: 'GLUE-OLD – Old glue (retired)' })).toBeInTheDocument();
     expect(within(screen.getByLabelText('Location')).queryByRole('option', { name: /WH-02/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['locationId=2&itemId=50', 'WH-02 is retired, so nothing can be recorded there.'],
+    ['locationId=1&itemId=999', "This link names an item or a stock location that isn't there."],
+    ['locationId=999&itemId=50', "This link names an item or a stock location that isn't there."],
+    ['locationId=1&itemId=boards', "This link names an item or a stock location that isn't there."],
+  ])('opens no empty form for a link to something that cannot be counted: %s', async (address, message) => {
+    const user = userEvent.setup();
+    fakeApi({ ...lists, 'GET /api/stock/balances': () => json(200, page([])) });
+    renderApp(`/inventory/count?${address}`, [Roles.Production]);
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Counted quantity')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Count another item' }));
+    expect(await screen.findByLabelText('Counted quantity')).toBeInTheDocument();
+  });
+
+  it('opens from a stock row with its item and location, though both are past the first 200', async () => {
+    const user = userEvent.setup();
+    const many = <T,>(row: (id: number) => T) => Array.from({ length: 203 }, (_, index) => row(index + 1));
+    const row = (itemId: number, locationId: number) => ({
+      locationId,
+      locationCode: `L-${locationId}`,
+      itemId,
+      itemCode: `I-${itemId}`,
+      itemName: 'Part',
+      unitLabel: 'pcs',
+      quantity: 7,
+    });
+    fakeApi({
+      'GET /api/items': (call) =>
+        json(
+          200,
+          pageOf(
+            many((itemId) => ({ ...row(itemId, 1), isSerialized: itemId === 202, isActive: true })),
+            call,
+          ),
+        ),
+      'GET /api/stock-locations': (call) =>
+        json(
+          200,
+          pageOf(
+            many((id) => ({ locationId: id, locationCode: `L-${id}`, locationName: 'Hall', isActive: id !== 202 })),
+            call,
+          ),
+        ),
+      'GET /api/item-categories': () => json(200, []),
+      'GET /api/stock/balances': () => json(200, page([row(201, 201), row(202, 201), row(201, 202)])),
+    });
+    renderApp('/inventory/stock', [Roles.Production]);
+
+    const link = await screen.findByRole('link', { name: 'Count I-201 at L-201' });
+    // I-202 has serial numbers and L-202 is retired, which only the second page says.
+    expect(screen.getAllByRole('link', { name: /^Count .* at / })).toEqual([link]);
+    await user.click(link);
+    expect(await screen.findByLabelText('Item')).toHaveDisplayValue('I-201 – Part');
+    expect(screen.getByLabelText('Location')).toHaveDisplayValue('L-201 – Hall');
   });
 
   it('checks the form before sending, and shows the API refusal', async () => {

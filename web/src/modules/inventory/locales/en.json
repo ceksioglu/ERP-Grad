@@ -102,6 +102,8 @@
     "nothingPosted": "Nothing: the count matched.",
     "postedAs": "#{{id}}, {{type}}",
     "serialized": "{{item}} has serial numbers, so it isn't counted here: its stock changes only through production receipts, transfers and shipments.",
+    "unknownLink": "This link names an item or a stock location that isn't there.",
+    "retiredLocation": "{{location}} is retired, so nothing can be recorded there.",
     "another": "Count another item"
   },
   "transfers": {

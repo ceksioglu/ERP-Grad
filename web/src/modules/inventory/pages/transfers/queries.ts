@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 import { keepPreviousPage } from '@/shared/list-params';
 import { stockKeys } from '../stock/queries';
-import type { Unit } from './values';
 
 /** Under stockKeys.all: a transfer is a posting, and every posting refreshes stockKeys.all. */
 export const transferKeys = {
@@ -45,27 +45,22 @@ export function useReloadTransferForm() {
 
 /** What each location holds of one item now, for the "from" picker. Waits until the item is chosen. */
 export function useItemStock(itemId: number | undefined) {
-  const query = { itemId, page: 1, pageSize: 200 };
   return useQuery({
-    queryKey: [...formKey, 'item-stock', query] as const,
-    queryFn: ({ signal }) => read((signal) => api.GET('/api/stock/balances', { params: { query }, signal }), signal),
+    queryKey: [...formKey, 'item-stock', itemId] as const,
+    queryFn: ({ signal }) =>
+      readAllPages((paging) =>
+        read((signal) => api.GET('/api/stock/balances', { params: { query: { itemId, ...paging } }, signal }), signal),
+      ),
     enabled: itemId !== undefined,
-    select: (page) => new Map(page.items.map((row) => [row.locationId, row.quantity])),
+    select: (rows) => new Map(rows.map((row) => [row.locationId, row.quantity])),
   });
 }
 
 /** Every unit the filter finds, page after page: a choice between units has to offer them all. */
-async function allUnits(
-  filter: { itemId?: number; locationId?: number; transferId?: number },
-  signal: AbortSignal,
-): Promise<Unit[]> {
-  const units: Unit[] = [];
-  for (let page = 1; ; page++) {
-    const query = { ...filter, page, pageSize: 200 };
-    const answer = await read((signal) => api.GET('/api/item-units', { params: { query }, signal }), signal);
-    units.push(...answer.items);
-    if (answer.items.length === 0 || units.length >= answer.total) return units;
-  }
+function allUnits(filter: { itemId?: number; locationId?: number; transferId?: number }, signal: AbortSignal) {
+  return readAllPages((paging) =>
+    read((signal) => api.GET('/api/item-units', { params: { query: { ...filter, ...paging } }, signal }), signal),
+  );
 }
 
 /** The units of a serial-numbered item at one location, which can be moved from there. Waits until both are known. */
