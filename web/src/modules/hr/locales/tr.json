@@ -58,6 +58,7 @@
       "OTHER": "Diğer"
     },
     "confirm": "Çalışanın kalıcı olarak ayrıldığını onaylıyorum.",
+    "reconfirm": "Çalışanın kaydı değişti. Kaydı gözden geçirip ayrılışı tekrar onaylayın.",
     "save": "Ayrılışı kaydet",
     "refresh": "Çalışan kayıtlarını yenile",
     "completed": "#{{employeeId}} numaralı çalışanın #{{employmentId}} istihdam kaydı için ayrılış {{day}} tarihinde kaydedildi."

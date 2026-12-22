@@ -1,9 +1,11 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
-import { renderApp } from '@/test/render';
+import { providers, renderApp, signedIn, testQueryClient, testUser } from '@/test/render';
+import { SeparationPage } from './SeparationPage';
 
 const path = '/hr/separation';
 const options = 'GET /api/hr/employments/separation-options';
@@ -107,4 +109,42 @@ it('does not load the departure options for a Sales-only session', async () => {
   const { router } = renderApp(path, [Roles.Sales]);
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   expect(api.calls.some((call) => call.path.startsWith('/api/hr/'))).toBe(false);
+});
+
+it('clears confirmation when the same employee returns with a newer status event in a background read', async () => {
+  let revision = 7;
+  const api = fakeApi({
+    [options]: () => json(200, { today, employees: [{ ...employee, statusEventId: revision }] }),
+    [endpoint]: () => json(200, saved),
+  });
+  const queryClient = testQueryClient();
+  const Providers = providers(signedIn(testUser([Roles.HR])), queryClient);
+  render(
+    <Providers>
+      <MemoryRouter initialEntries={[path]}>
+        <SeparationPage />
+      </MemoryRouter>
+    </Providers>,
+  );
+  const user = await prepare();
+  revision = 8;
+  await act(async () => queryClient.invalidateQueries({ queryKey: ['hr', 'employment', 'separation-options'] }));
+  expect(await screen.findByText(/employee’s record changed/)).toBeInTheDocument();
+  expect(confirm()).not.toBeChecked();
+  expect(save()).toBeDisabled();
+  expect(api.writes()).toHaveLength(0);
+  await user.click(confirm());
+  await user.click(save());
+  await waitFor(() => expect(api.writes()).toHaveLength(1));
+  expect(api.writes()[0]?.body).toMatchObject({ expectedStatusEventId: 8 });
+});
+
+it('requires confirmation again after the departure reason changes', async () => {
+  const api = fakeApi({ [options]: () => json(200, { today, employees: [employee] }) });
+  renderApp(path, [Roles.HR]);
+  const user = await prepare();
+  await user.selectOptions(screen.getByLabelText('Reason for leaving'), 'RETIRED');
+  expect(confirm()).not.toBeChecked();
+  expect(save()).toBeDisabled();
+  expect(api.writes()).toHaveLength(0);
 });

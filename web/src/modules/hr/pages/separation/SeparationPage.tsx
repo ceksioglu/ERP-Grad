@@ -71,7 +71,7 @@ function SeparationScreen() {
             employeeId={employeeId}
             candidate={selected}
             today={options.data?.today}
-            current={options.isSuccess && !options.isFetching}
+            current={options.isSuccess && options.fetchStatus === 'idle'}
             reload={() => void options.refetch()}
           />
         )}
@@ -95,13 +95,21 @@ function SeparationForm({
 }) {
   const { t } = useTranslation('hr');
   const [reason, setReason] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
+  const [ack, setAck] = useState<{ key: string | null; changed: boolean }>({ key: null, changed: false });
   const [saved, setSaved] = useState<Saved>();
   const save = useSave<Saved>({ id: `hr.employment.${employeeId}.separation`, refresh, onSaved: setSaved });
   const pending = save.pending?.body as Request | undefined;
   const stale = save.problem?.code === 'employment_status_stale';
   const shownReason = pending?.reason ?? reason;
   const day = pending?.leftOn ?? today ?? '';
+  // A refresh can change the eligibility snapshot while the form is still open.
+  // Consent applies to the exact employee, period, status revision, date and reason reviewed.
+  const ackKey =
+    candidate && today && reason
+      ? JSON.stringify([employeeId, candidate.employmentId, candidate.status, candidate.statusEventId, today, reason])
+      : null;
+  if (ack.key !== null && ack.key !== ackKey) setAck({ key: null, changed: true });
+  const confirmed = ackKey !== null && ack.key === ackKey;
   const editable = Boolean(candidate && !saved && !save.locked);
   const canSave =
     current && editable && Boolean(day) && reasons.some((choice) => choice === reason) && confirmed && !stale;
@@ -153,21 +161,25 @@ function SeparationForm({
           error={save.fieldErrors.reason}
           disabled={!editable}
           required
-          onChange={(event) => setReason(event.currentTarget.value)}
+          onChange={(event) => {
+            setReason(event.currentTarget.value);
+            setAck({ key: null, changed: false });
+          }}
         />
       </div>
       <CheckboxField
         label={t('separation.confirm')}
         checked={confirmed || Boolean(pending)}
         disabled={!editable}
-        onChange={(event) => setConfirmed(event.currentTarget.checked)}
+        onChange={(event) => setAck({ key: event.currentTarget.checked ? ackKey : null, changed: false })}
       />
+      {ack.changed && candidate && !pending && <Message tone="warning">{t('separation.reconfirm')}</Message>}
       <SaveBar save={save}>
         {stale ? (
           <Button
             disabled={!current}
             onClick={() => {
-              setConfirmed(false);
+              setAck({ key: null, changed: false });
               save.reset();
               reload();
             }}
