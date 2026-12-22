@@ -21,5 +21,19 @@
     "reselectSupervisor": "Başlangıç tarihi değişti. Yöneticiyi yeniden seçin veya Yönetici yok seçeneğini işaretleyin.",
     "saveAssignment": "Atamayı kaydet",
     "confirmed": "#{{id}} numaralı atama bu çalışanın geçmişinde görünüyor."
+  },
+  "hire": {
+    "title": "İşe al",
+    "description": "Yeni çalışanı ve ilk istihdam kaydını oluşturun. Atama ayrı bir adımdır; giriş hesabı oluşturulmaz.",
+    "details": "İstihdam bilgileri",
+    "firstName": "Ad",
+    "lastName": "Soyad",
+    "email": "E-posta",
+    "phone": "Telefon",
+    "hiredOn": "İşe giriş tarihi",
+    "save": "Çalışanı kaydet",
+    "confirmed": "{{employeeNo}} numaralı çalışan (ID {{employeeId}}) işe alındı. İstihdam ID: {{employmentId}}.",
+    "openAssignments": "Atama geçmişini aç",
+    "another": "Başka çalışan işe al"
   }
 }
