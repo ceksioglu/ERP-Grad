@@ -18,9 +18,9 @@
     "cancelCheck": "Check cancellation",
     "cancelOrder": "Cancel order",
     "cancelTitle": "Cancel {{number}}?",
-    "cancelMessage": "Cancellation is final. The server checks again that no shipment has ever been posted and no production plan still depends on this order.",
+    "cancelMessage": "Cancellation is final. The server checks again that no unreversed shipment or billing history exists and no production plan still blocks this order.",
     "cancelPlan": "Cancellation is blocked by production plan {{plan}}. Close or remove the blocking plan line only under the Production rules, then check again.",
-    "cancelShipment": "A shipment has already been posted for this order. It cannot be cancelled.",
+    "cancelShipment": "This order has an unreversed shipment or billing history. It cannot be cancelled.",
     "cancelStatus": "Only a confirmed order can be cancelled. Refresh the order and check again.",
     "cancelUnknown": "Cancellation eligibility could not be checked. Try checking again; nothing was sent.",
     "fields": {

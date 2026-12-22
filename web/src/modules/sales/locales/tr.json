@@ -18,9 +18,9 @@
     "cancelCheck": "İptal uygunluğunu kontrol et",
     "cancelOrder": "Siparişi iptal et",
     "cancelTitle": "{{number}} iptal edilsin mi?",
-    "cancelMessage": "İptal geri alınamaz. Sunucu, daha önce sevkiyat kaydedilmediğini ve hiçbir üretim planının siparişe bağlı kalmadığını tekrar denetler.",
+    "cancelMessage": "İptal geri alınamaz. Sunucu, ters kaydı yapılmamış sevkiyat veya fatura geçmişi olmadığını ve hiçbir üretim planının iptali engellemediğini tekrar denetler.",
     "cancelPlan": "{{plan}} üretim planı iptali engelliyor. Üretim kuralları uyarınca engeli kaldırdıktan sonra yeniden kontrol edin.",
-    "cancelShipment": "Bu sipariş için daha önce sevkiyat kaydedilmiş. Sipariş iptal edilemez.",
+    "cancelShipment": "Bu siparişte ters kaydı yapılmamış sevkiyat veya fatura geçmişi var. Sipariş iptal edilemez.",
     "cancelStatus": "Yalnızca onaylanmış sipariş iptal edilebilir. Siparişi yenileyip tekrar kontrol edin.",
     "cancelUnknown": "İptal uygunluğu doğrulanamadı. Yeniden kontrol edin; hiçbir işlem gönderilmedi.",
     "fields": {

@@ -90,7 +90,10 @@ public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvi
         SalesDbContext db, IProductionOrderQueries productionOrders, int id, string status, CancellationToken ct)
     {
         if (status != "CONFIRMED") return (SalesErrors.CancellationRequiresConfirmedOrder, null);
-        if (await db.Shipments.AnyAsync(shipment => shipment.SalesOrderLine.OrderId == id, ct))
+        // A fully reversed unbilled shipment retains its audit row but no longer counts as shipped.
+        // Billing history stays a blocker; reversal already refuses invoiced/returned lines.
+        if (await db.SalesOrderLines.AnyAsync(line => line.OrderId == id && line.ShippedQuantity > 0, ct)
+            || await db.CustomerInvoices.AnyAsync(invoice => invoice.OrderId == id, ct))
             return (SalesErrors.CancellationShipmentExists, null);
         var planNo = await productionOrders.FindSalesCancellationBlockAsync(id, ct);
         return planNo is null ? (null, null) : (SalesErrors.CancellationProductionPlan, planNo);
