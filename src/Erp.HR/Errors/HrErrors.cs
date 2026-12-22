@@ -21,6 +21,11 @@ internal static class HrErrors
     internal static readonly ErpError InvalidEmploymentTransition = new("hr_employment_invalid_transition", StatusCodes.Status409Conflict, typeof(Messages));
     internal static readonly ErpError StaleEmploymentStatus = new("employment_status_stale", StatusCodes.Status409Conflict, typeof(Messages));
 
+    internal static readonly ErpError SeparationToday = new("hr_employment_separation_today", StatusCodes.Status409Conflict, typeof(Messages));
+    internal static readonly ErpError InvalidSeparationReason = new("hr_employment_separation_reason", StatusCodes.Status409Conflict, typeof(Messages));
+    internal static readonly ErpError InvalidSeparationState = new("hr_employment_separation_state", StatusCodes.Status409Conflict, typeof(Messages));
+    internal static readonly ErpError SeparationOpenProduction = new("hr_employment_open_production", StatusCodes.Status409Conflict, typeof(Messages));
+
     internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
         ["hr.assignment_no_overlap"] = DateOrder,
