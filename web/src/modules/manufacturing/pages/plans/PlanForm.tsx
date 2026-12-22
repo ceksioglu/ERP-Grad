@@ -11,11 +11,14 @@ import type { PlanRequest, PlanValues } from './values';
 export function PlanForm({
   initial,
   save,
+  blocked = false,
   submitLabel,
   onSubmit,
 }: {
   initial: PlanValues;
   save: Save<unknown>;
+  /** Another change to the same record isn't settled yet, such as its approval. */
+  blocked?: boolean;
   submitLabel: string;
   onSubmit: (request: PlanRequest) => void;
 }) {
@@ -40,7 +43,7 @@ export function PlanForm({
   const api = save.fieldErrors;
   return (
     <form className="ui-card ui-stack" onSubmit={submit} noValidate>
-      <fieldset disabled={save.locked} className="ui-form">
+      <fieldset disabled={save.locked || blocked} className="ui-form">
         <TextField
           label={t('manufacturing:plans.fields.name')}
           hint={t('manufacturing:plans.fields.nameHint')}
@@ -63,7 +66,7 @@ export function PlanForm({
         />
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
           {submitLabel}
         </Button>
       </SaveBar>

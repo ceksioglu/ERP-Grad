@@ -4,8 +4,9 @@ import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { ConfirmButton, LinkButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useLineSaves } from '../../line-saves';
 import { PlanForm } from './PlanForm';
-import { PlanLines } from './PlanLines';
+import { PlanLines, type EditingPlanLine } from './PlanLines';
 import { PlanRequirementsSection } from './PlanRequirements';
 import { planKeys, useEmployee, usePlan } from './queries';
 import { planValues, statusTone, type Plan, type PlanRequest } from './values';
@@ -17,10 +18,10 @@ import { planValues, statusTone, type Plan, type PlanRequest } from './values';
 export function PlanPage() {
   const id = Number(useParams().id);
   const plan = usePlan(id);
-  return <QueryView query={plan}>{(details) => <PlanDetails plan={details} />}</QueryView>;
+  return <QueryView query={plan}>{(details) => <PlanDetails plan={details} reloading={plan.isFetching} />}</QueryView>;
 }
 
-function PlanDetails({ plan }: { plan: Plan }) {
+function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const navigate = useNavigate();
@@ -35,7 +36,13 @@ function PlanDetails({ plan }: { plan: Plan }) {
     refresh: [planKeys.lists()],
     onSaved: () => void navigate('..', { replace: true }),
   });
+  const lines = useLineSaves<EditingPlanLine>(
+    { save: `manufacturing.plan.${id}.line`, remove: `manufacturing.plan.${id}.line-remove` },
+    refresh,
+  );
   const busy = edit.locked || status.locked || remove.locked;
+  // Approving makes the lines final, so it waits until every change is settled and what's shown is current.
+  const unsettled = busy || lines.locked || reloading;
   const pendingEdit = edit.pending?.body as PlanRequest | undefined;
 
   const actions = (
@@ -44,7 +51,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
       {canWrite && isDraft && (
         <ConfirmButton
           variant="danger"
-          disabled={busy}
+          disabled={unsettled}
           busy={remove.status === 'saving'}
           title={t('manufacturing:plans.deleteTitle', { number: plan.planNo })}
           message={t('manufacturing:plans.deleteMessage')}
@@ -59,7 +66,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
         <ConfirmButton
           variant="primary"
           confirmVariant="primary"
-          disabled={busy}
+          disabled={unsettled}
           busy={status.status === 'saving'}
           title={t('manufacturing:plans.approveTitle', { number: plan.planNo })}
           message={t('manufacturing:plans.approveMessage')}
@@ -73,7 +80,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
       {canWrite && plan.status === 'APPROVED' && (
         <ConfirmButton
           confirmVariant="primary"
-          disabled={busy}
+          disabled={unsettled}
           busy={status.status === 'saving'}
           title={t('manufacturing:plans.closeTitle', { number: plan.planNo })}
           message={t('manufacturing:plans.closeMessage')}
@@ -122,13 +129,20 @@ function PlanDetails({ plan }: { plan: Plan }) {
         <PlanForm
           initial={planValues(pendingEdit ?? plan)}
           save={edit}
+          blocked={busy}
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) =>
             void edit.save(saveRequest('put', '/api/production-plans/{id}', { params: { path: { id } }, body }))
           }
         />
       )}
-      <PlanLines plan={plan} editable={editable} canOrder={canWrite && plan.status === 'APPROVED'} busy={busy} />
+      <PlanLines
+        plan={plan}
+        editable={editable}
+        canOrder={canWrite && plan.status === 'APPROVED'}
+        busy={busy}
+        saves={lines}
+      />
       <PlanRequirementsSection plan={plan} />
     </div>
   );
