@@ -34,7 +34,6 @@
   <data name="routing_not_draft" xml:space="preserve"><value>{0} rotasının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
   <data name="routing_not_approved" xml:space="preserve"><value>{0} rotasının {1} revizyonu onaylı değil.</value></data>
   <data name="routing_has_no_operations" xml:space="preserve"><value>{0} rotasının {1} revizyonunda operasyon yok; onaylanamaz.</value></data>
-  <data name="routing_in_use" xml:space="preserve"><value>{0} rotasının {1} revizyonu kullanımdan kaldırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
   <data name="operation_no_taken" xml:space="preserve"><value>Rotada bu numaralı bir operasyon zaten var.</value></data>
   <data name="invalid_operation_no" xml:space="preserve"><value>Operasyon numaraları sıfırdan büyük olmalıdır.</value></data>
   <data name="invalid_minutes" xml:space="preserve"><value>Hazırlık ve işlem süreleri negatif olamaz.</value></data>
@@ -86,6 +85,7 @@
   <data name="order_not_started_for_receipt" xml:space="preserve"><value>Ürün yalnızca devam eden veya tamamlanmış üretim emirlerinden alınır; {0} üretim emri bunlardan değil.</value></data>
   <data name="receipt_before_start" xml:space="preserve"><value>{0} üretim emri {1} tarihinde başladı; bu tarihten önce ürün alınamaz.</value></data>
   <data name="receipt_after_finish" xml:space="preserve"><value>{0} üretim emri {1} tarihinde bitti; bu tarihten sonra ürün alınamaz.</value></data>
+  <data name="receipt_exceeds_plan_line" xml:space="preserve"><value>{0} üretim emri tamamlandı ve üretilmeyen miktar plan satırına geri verildi; satır o zamandan beri yeniden emre bağlandı. Bu emirden en fazla {1} daha alınabilir.</value></data>
   <data name="plan_closed" xml:space="preserve"><value>{0} üretim planı kapandı; planın {1} üretim emrinden artık ürün alınamaz.</value></data>
   <data name="receipt_exceeds_planned" xml:space="preserve"><value>Bu, üretim emrinin planlanan miktarından fazla ürün alınması olur.</value></data>
   <data name="material_not_issued" xml:space="preserve"><value>{0} üretim emrine {2} tarihine kadar o kadar birim için yeterli {1} çıkılmamıştı.</value></data>

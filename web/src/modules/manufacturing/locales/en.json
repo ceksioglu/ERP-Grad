@@ -64,14 +64,15 @@
     },
     "requirements": {
       "title": "Requirements",
-      "previewNote": "What approving the plan now would need and buy. It changes with every line, and with stock.",
-      "savedNote": "What approval saved, with the stock on hand at the time.",
+      "previewNote": "What approving the plan now would need and buy. It changes with every line, with stock, and with other plans. Stock that other approved plans still need isn't counted.",
+      "savedNote": "What approval saved, with the stock on hand at the time and what other plans claimed of it.",
       "refused": "Approval would be refused: {{reason}}",
       "empty": "No materials needed.",
       "item": "Material",
       "neededBy": "Needed by",
       "gross": "Needed",
       "onHand": "On hand",
+      "claimed": "Claimed by other plans",
       "planned": "Made by the plan",
       "toBuy": "To buy",
       "linesToAdd": "Lines approval adds for short sub-assemblies"

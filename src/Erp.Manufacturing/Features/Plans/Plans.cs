@@ -29,7 +29,7 @@ public sealed record PlanDetails(
 /// <param name="SalesOrderLineId">The customer order line it's made for; empty when it's for stock.</param>
 /// <param name="SalesOrderNo">That order's number.</param>
 /// <param name="PlannedQuantity">How much to make.</param>
-/// <param name="AssignedQuantity">How much production orders have taken on so far.</param>
+/// <param name="AssignedQuantity">How much of it production orders have taken: a completed order counts at what it received, a cancelled one not at all (MFG-10).</param>
 /// <param name="PlannedStartDate">When production starts.</param>
 /// <param name="PlannedFinishDate">When it's done.</param>
 public sealed record PlanLineDetails(

@@ -572,11 +572,14 @@ UPDATE sales.customer_invoice i SET
     credited_amount = (SELECT COALESCE(SUM(subtotal_amount + tax_amount), 0) FROM sales.credit_note WHERE invoice_id = i.invoice_id),
     refunded_amount = (SELECT COALESCE(SUM(amount), 0) FROM sales.customer_payment WHERE invoice_id = i.invoice_id AND payment_type = 'REFUND');
 
-UPDATE planning.production_plan_line l SET
-    assigned_quantity = (SELECT COALESCE(SUM(planned_quantity), 0) FROM production.production_order WHERE production_plan_line_id = l.production_plan_line_id);
-
 UPDATE production.production_order o SET
     received_quantity = (SELECT COALESCE(SUM(quantity), 0) FROM production.production_receipt WHERE production_order_id = o.production_order_id);
+
+-- MFG-10: a completed order takes up its plan line at what it received, a cancelled one not at all.
+UPDATE planning.production_plan_line l SET
+    assigned_quantity = (SELECT COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN received_quantity ELSE planned_quantity END), 0)
+                         FROM production.production_order
+                         WHERE production_plan_line_id = l.production_plan_line_id AND status <> 'CANCELLED');
 
 UPDATE production.production_order_component c SET
     issued_quantity = (SELECT COALESCE(SUM(quantity), 0) FROM production.material_movement

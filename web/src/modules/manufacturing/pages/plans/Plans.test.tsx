@@ -70,7 +70,8 @@ const preview = {
       unitCode: 'M2',
       unitLabel: 'm²',
       grossRequirement: 12.5,
-      onHand: 4,
+      onHand: 6,
+      claimedByOtherPlans: 2,
       plannedProduction: 0,
       toBuy: 8.5,
       neededBy: '2027-01-11',
@@ -83,6 +84,7 @@ const preview = {
       unitLabel: 'pcs',
       grossRequirement: 5,
       onHand: 0,
+      claimedByOtherPlans: 0,
       plannedProduction: 5,
       toBuy: 0,
       neededBy: '2027-01-11',
@@ -203,6 +205,10 @@ describe("a draft plan's page", () => {
     const requirements = screen.getByRole('region', { name: 'Requirements' });
     const board = (await within(requirements).findByText('OAK-BOARD – Oak board')).closest('tr')!;
     expect(within(board).getByText('12.5 m²')).toBeInTheDocument();
+    // 6 on hand, 2 of them claimed by other plans: 4 to plan with, so 8.5 to buy.
+    expect(within(requirements).getByRole('columnheader', { name: 'Claimed by other plans' })).toBeInTheDocument();
+    expect(within(board).getByText('6 m²')).toBeInTheDocument();
+    expect(within(board).getByText('2 m²')).toBeInTheDocument();
     expect(within(board).getByText('8.5 m²')).toBeInTheDocument();
     const toAdd = within(requirements).getByRole('table', { name: 'Lines approval adds for short sub-assemblies' });
     const top = within(toAdd).getByText('TOP-OAK – Oak top').closest('tr')!;

@@ -49,7 +49,6 @@ public static class ManufacturingErrors
     public static readonly ErpError RoutingNotDraft = Error("routing_not_draft", StatusCodes.Status409Conflict);
     public static readonly ErpError RoutingNotApproved = Error("routing_not_approved", StatusCodes.Status409Conflict);
     public static readonly ErpError RoutingHasNoOperations = Error("routing_has_no_operations", StatusCodes.Status409Conflict);
-    public static readonly ErpError RoutingInUse = Error("routing_in_use", StatusCodes.Status409Conflict);
     public static readonly ErpError OperationNoTaken = Error("operation_no_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError InvalidOperationNo = Error("invalid_operation_no", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidMinutes = Error("invalid_minutes", StatusCodes.Status400BadRequest);
@@ -125,6 +124,12 @@ public static class ManufacturingErrors
     /// <summary>A receipt on an order whose plan is closed. Arguments: plan number, order number.</summary>
     public static readonly ErpError PlanClosed = Error("plan_closed", StatusCodes.Status409Conflict);
     public static readonly ErpError ReceiptExceedsPlanned = Error("receipt_exceeds_planned", StatusCodes.Status409Conflict);
+
+    /// <summary>
+    /// A late receipt on a completed order whose plan line has no room left: what it didn't make was ordered again (MFG-10).
+    /// Arguments: order number, how much more its plan line can take.
+    /// </summary>
+    public static readonly ErpError ReceiptExceedsPlanLine = Error("receipt_exceeds_plan_line", StatusCodes.Status409Conflict);
     public static readonly ErpError MaterialNotIssued = Error("material_not_issued", StatusCodes.Status409Conflict);
     public static readonly ErpError SerialNumbersMismatch = Error("serial_numbers_mismatch", StatusCodes.Status400BadRequest);
     public static readonly ErpError SerialNumbersNotAllowed = Error("serial_numbers_not_allowed", StatusCodes.Status400BadRequest);
@@ -188,6 +193,7 @@ public static class ManufacturingErrors
             "planning.material_requirement_gross_requirement_check", // requirements are worked out by approval, never sent
             "planning.material_requirement_production_plan_line_id_component_item_key", // one requirement per BOM line, and a BOM lists a component once
             "planning.plan_stock_snapshot_on_hand_quantity_check", // copied from stock balances, which can't be negative
+            "planning.plan_stock_snapshot_claimed_quantity_check", // worked out by approval from quantities that can't be negative
             "production.production_order_order_no_key", // order numbers are given out under a lock
             "production.production_order_status_check", // statuses change only through the order's actions
             "production.started_order_has_start", // starting always sets the start date
