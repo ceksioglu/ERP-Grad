@@ -21,7 +21,7 @@ public sealed class ManufacturingModule : IModule
     {
         services.AddModuleDbContext<ManufacturingDbContext>(new ModuleTables(
             OwnedSchemas: ["engineering", "planning", "production"],
-            InsertOnly: ["production.material_movement", "production.production_receipt", "production.item_unit_transfer"])); // MFG-20: posted rows are final
+            InsertOnly: ["production.material_movement", "production.production_receipt", "production.item_unit_transfer", "production.item_unit_return"])); // MFG-20: posted rows are final
         services.AddConstraintErrors(ManufacturingErrors.Constraints);
         services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
         services.AddQueries(typeof(ManufacturingModule).Assembly);

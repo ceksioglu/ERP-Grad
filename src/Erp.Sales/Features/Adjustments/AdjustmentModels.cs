@@ -1,9 +1,13 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Erp.Shared.Commands;
 
 namespace Erp.Sales.Features.Adjustments;
 
-public sealed record ReturnLineInput(int OrderLineId, int LocationId, decimal Quantity);
+public sealed record ReturnLineInput(int OrderLineId, int LocationId, decimal Quantity,
+    // SAL-16: one for each unit of a serial-numbered item; none for others. Left out of the JSON when it's missing, so a
+    // return sent before this field existed can still be retried: its request keeps the same hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? SerialNumbers = null);
 public sealed record CustomerReturnInput(
     [Required, StringLength(24)] string CreditNoteNo, [Required] DateOnly? ReturnedOn,
     [Required, StringLength(500)] string Reason, [Required] ReturnLineInput[] Lines);

@@ -140,6 +140,10 @@ SELECT 'More serial numbers than units shipped, shipment', shipment_id, s.quanti
 FROM production.item_unit JOIN sales.shipment s USING (shipment_id)
 GROUP BY shipment_id, s.quantity HAVING COUNT(*) > s.quantity
 UNION ALL
+SELECT 'Serial numbers of a customer return (INV-9), return', return_id, quantity, units FROM (
+    SELECT r.return_id, r.quantity, (SELECT COUNT(*) FROM production.item_unit_return u WHERE u.return_id = r.return_id) AS units
+    FROM sales.sales_return r JOIN core.item i ON i.item_id = r.item_id AND i.is_serialized) x WHERE quantity <> units
+UNION ALL
 SELECT 'Serial numbers at a location (INV-9), item', item_id, on_hand, units FROM (
     SELECT i.item_id, COALESCE(b.quantity_on_hand, 0) AS on_hand,
            (SELECT COUNT(*) FROM production.item_unit u WHERE u.item_id = i.item_id AND u.location_id = l.location_id) AS units

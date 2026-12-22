@@ -33,7 +33,8 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Customer invoices and payments | First | `/api/sales-orders/{id}/invoices`, `.../payments` |
 | Hire an employee, assign a department, position and supervisor, and their assignment history: a saved assignment shows in it | First | `/api/hr/employments`, `/api/hr/assignments`, `/api/hr/assignments/history/{employeeId}` |
 | Rehire, leave, suspension and status history | Then | `/api/hr/employments/{employeeId}/…` |
-| Returns and credit notes, leaving the company, salaries | Then | Not built yet |
+| Customer returns, credit notes and refunds | Then | `/api/sales-orders/{id}/invoices/{invoiceId}/returns`, `.../credit-notes`, `.../refunds` |
+| Leaving the company, salaries | Then | Not built yet |
 
 ### ziyad-21: Purchasing
 
