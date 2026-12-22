@@ -80,6 +80,8 @@ TABLES = {
     "sales.sales_order_line": "One item on a sales order.",
     "sales.sales_return": "Goods a customer sent back.",
     "sales.shipment": "One order line shipped from one location.",
+    "sales.shipment_document": "A numbered shipment preparation record. Completion links it to the actual shipment and stock posting.",
+    "sales.shipment_document_reassignment": "An immutable history entry for a change of the employee responsible for a shipment document.",
 }
 
 # Used for a column in any table, unless COLUMNS has a more specific description.
@@ -275,6 +277,17 @@ COLUMNS = {
     "production.production_receipt.movement_type": "Always `PROD_RECEIPT`. Makes sure the movement has that type.",
     "sales.sales_return.movement_type": "Always `SALE_RETURN`. Makes sure the movement has that type.",
     "sales.shipment.movement_type": "Always `SALE_ISSUE`. Makes sure the movement has that type.",
+    "sales.shipment_document.prepared_quantity": "Quantity prepared for shipping in the item's unit; no stock movement is posted at preparation.",
+    "sales.shipment_document.responsible_employee_id": "Current employee responsible for completing the shipment document.",
+    "sales.shipment_document.shipment_id": "Actual shipment posted at completion; empty before completion.",
+    "sales.shipment_document.actual_quantity": "Quantity actually shipped; cannot exceed the prepared quantity and is empty before completion.",
+    "sales.shipment_document.completed_by": "Employee who completed the document; must match the responsible employee.",
+    "sales.shipment_document.completed_on": "Business date when the shipment was completed.",
+    "sales.shipment_document_reassignment.document_id": "Shipment document whose responsibility changed.",
+    "sales.shipment_document_reassignment.previous_employee_id": "Employee responsible before the change.",
+    "sales.shipment_document_reassignment.new_employee_id": "Employee responsible after the change.",
+    "sales.shipment_document_reassignment.changed_by": "Employee who recorded the reassignment.",
+    "sales.shipment_document_reassignment.changed_at": "When the reassignment was recorded.",
     "purchasing.goods_receipt_line.billed_quantity": "Quantity invoiced so far",
     "purchasing.goods_receipt_line.returned_quantity": "Quantity sent back so far",
     "purchasing.item_supplier.supplier_item_code": "Supplier's own code for the item",
