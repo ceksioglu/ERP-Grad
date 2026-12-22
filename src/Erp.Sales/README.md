@@ -15,13 +15,102 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 | | Contract | What for |
 |---|---|---|
-| You build | `ISalesPlanning` | MFG-8: P2M adds and takes back planned quantities on order lines. Register `services.AddScoped<ISalesPlanning, SalesPlanning>()`; until then P2M uses the stand-in. |
+| You build | `ISalesPlanning` | MFG-8: P2M adds or takes back a planned quantity on an order line within its command. Sales updates the running total atomically and rejects totals outside zero to ordered quantity. |
 | You call | `IStockPosting` | Shipments (`SaleIssue`) and returns (`SaleReturn`). The shipment or return row goes in the same command (INV-2), with the movement's date (INV-3). |
-| You call | `IItemUnits` | SAL-16: the serial numbers a shipment of a serialized item sends. A stand-in until P2M builds it. |
+| You call | `IItemUnits` | SAL-16: marks the units a shipment names as shipped, puts them back when the shipment is reversed, and takes back the ones a return names. Called for every shipment and return, with or without serial numbers. |
 | You call | `IPostingRules` | CORE-7 (no posting dates in the future) and CORE-6 (whole quantities) on lines and payments that post no stock |
 
 Customers are master data: Sales and Admin manage them through `/api/customers`, so you don't write `core.customer` yourself.
 
+## Read endpoints
+
+Signed-in users can list sales orders with `GET /api/sales-orders`. Results contain order headers, newest
+ID first. Use `page` (default 1) and `pageSize` (default 50, maximum 200). The response contains
+`items`, `page`, `pageSize`, and `total`; a page beyond the last result has empty `items`.
+Order headers and details include both the `status` code and the localized `statusLabel`.
+
+`GET /api/sales-orders/{id}` returns the same order header fields plus `lines`, sorted by line number.
+An order without lines returns an empty array; an unknown order returns 404.
+
 ## Rules you test
 
 Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
+
+### Customer invoices (normal sales shipments)
+
+`POST /api/sales-orders/{orderId}/invoices` requires Sales or Admin and a UUID
+`Idempotency-Key`. Supply `invoiceNo`, `issuedOn`, `dueOn` and distinct
+`lines` (`orderLineId`, `quantity`). Use the returned Location for
+`GET /api/sales-orders/{orderId}/invoices/{invoiceId}`.
+
+The confirmed order supplies currency, prices and tax rates. Each line
+subtotal is rounded first; its tax is rounded separately. Only net live
+shipment quantities posted on or before the issue date and not already
+billed can be used. Partial shipments can be invoiced in stages, consuming
+the earliest eligible quantities first. A repeated request uses the saved
+receipt; other requests re-check remaining quantity under the order lock.
+Returned billed units remain consumed by the original invoice; credit does not make them billable again.
+
+Signed-in users can list an order's invoices with
+`GET /api/sales-orders/{orderId}/invoices` (newest ID first, with the same pagination as orders)
+and read a single invoice at the Location above. The list and detail return the status code and
+its localized `statusLabel`, along with the total, amount paid and balance due. The detail also has the amounts credited
+and refunded, and how much of each line came back.
+
+### Customer payments
+
+Use `POST /api/sales-orders/{orderId}/invoices/{invoiceId}/payments` to record money already
+received, not to transfer funds. This requires Sales or Admin and a UUID `Idempotency-Key`.
+Supply `paymentNo`, `paidOn` and `amount`. Partial payments are allowed; payments above the
+remaining balance are refused, and retrying the same request returns its original receipt.
+
+Signed-in users can use `GET` on the same collection to read paginated payment history,
+newest ID first, with `paymentType` and its localized `paymentTypeLabel`. The Location returned
+by a successful POST opens the individual receipt at `GET .../payments/{paymentId}`.
+Payment reversals for mistaken receipts are separate from refunds on credits.
+
+### Returns, credit notes and recorded refunds (SAL-17–19)
+
+All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base path
+`/api/sales-orders/{orderId}/invoices/{invoiceId}`:
+
+- `POST /returns` takes `creditNoteNo`, `returnedOn`, `reason`, and distinct return
+  `lines` (`orderLineId`, `locationId`, `quantity`). It creates the stock returns
+  and their same-invoice credit together. The invoice's original unit price and VAT
+  determine the credit; cumulative rounding prevents a series of partial returns
+  crediting more than was billed. Quantities must fit both the invoice line and the
+  order line's available shipped quantity. A serial-numbered item needs `serialNumbers`:
+  one for each unit, each shipped on that order line and still with the customer
+  (`GET /api/item-units?orderLineId=…` lists them). A prior
+  standalone credit is not allocated to particular items: if it leaves insufficient
+  subtotal or tax for the new return credit, the entire return is refused.
+- `POST /credit-notes` takes `creditNoteNo`, `issuedOn`, `reason`, `subtotalAmount`
+  and `taxAmount`. This is an independent price/amount correction with no inventory posting.
+  Remaining subtotal, tax and invoice total limit the credit. Read either kind of
+  credit and its linked stock rows at the returned Location, or all of the invoice's
+  with `GET /credit-notes` (newest first).
+- `POST /refunds` takes `paymentNo`, `paidOn`, and `amount`. Record only money
+  already given back; the ERP never transfers funds. The maximum is the positive
+  remainder of paid plus credited minus total minus already refunded. The date
+  cannot precede ledger entries supporting the refund. Signed-in users can read
+  its Location or see the REFUND line in the payment history.
+
+Before billing, `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`
+takes `reason` and reverses the entire original movement (not merely part of it).
+The original shipment remains in the audit trail and its quantity stops counting
+as shipped. This endpoint does not guess shipment-to-invoice allocation: if the
+sales line has any billing or return history, use the applicable post-invoice flow
+or leave the ambiguous partial reversal for a separate workflow.
+
+Invoice cancellation/replacement and credit reversals are not added by these endpoints.
+
+### Prepared shipment documents
+
+- Prepare with `POST /api/sales-orders/{orderId}/shipment-documents`: choose the order line, stock location, planned quantity and an active employee with an unlocked Sales or Admin account. The response supplies the stable shipment number for the physical document/label. Preparation does not reserve or reduce stock.
+- List an order’s prepared and completed documents with `GET /api/sales-orders/{orderId}/shipment-documents`, in document ID order. An existing order with no documents returns an empty array; an unknown order returns 404. In the response, `shipmentId` is null for prepared documents and populated for completed documents.
+- Read the same document with `GET /api/sales-orders/{orderId}/shipment-documents/{documentId}`. The creator or an administrator may reassign a pending document through `POST .../{documentId}/responsibility`; the original shipment number, creator and reassignment audit history are preserved. Reassignment does not change stock.
+- Only the assigned employee, using a Sales or Admin account, can complete it with `POST .../{documentId}/completion`. Supply today's shipment date, the actual quantity, no greater than the prepared quantity, and for a serial-numbered item `serialNumbers`, one for each unit (SAL-16). `GET /api/item-units?itemId=&locationId=&status=IN_STOCK` lists the ones that can go. Completion updates the existing document and records one stock issue and shipment in the same transaction. A partial actual shipment leaves the remainder on the order, not on the completed document.
+- All writes require an idempotency key. A repeating key returns the original result; a second completion with a new key is refused. Completed documents cannot be reassigned.
+- Assignee eligibility is rechecked at preparation, reassignment and completion. Account role and lockout are a point-in-time check, not serialized with concurrent administrative account edits.
+- The retired direct `POST /api/sales-orders/{orderId}/shipments` returns `409 sales_shipment_document_required` without posting or accepting a write key. This applies to new writes only: existing shipments, read paths and reports retain their original records. Backdated shipments remain disabled.
+- Use numbered shipment documents for all new shipments. To reverse a posted shipment, continue to use `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`. Its serial-numbered units go back in stock where they left from.

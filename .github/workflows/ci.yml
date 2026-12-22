@@ -107,6 +107,10 @@ jobs:
           psql -X -q -v ON_ERROR_STOP=1 -v from= -v to= -v order_id= -v item_id= -v location_id= -f database/reports/p2m/production-receipts.sql
           psql -X -q -v ON_ERROR_STOP=1 -v today= -v kind= -v item_id= -v responsible_id= -v from= -v to= -f database/reports/p2m/late-orders.sql
           psql -X -q -v ON_ERROR_STOP=1 -v week_start=2026-11-02 -f database/reports/p2m/weekly-production.sql
+      - name: The weekly sales report runs in psql (the API runs the same query)
+        run: python3 database/reports/o2c/test_weekly_sales_sql.py
+        env:
+          PGHOST: 127.0.0.1 # the script only accepts a local address, so it never reads a real database
       - name: Concurrency test (installs its own database with install.sql)
         run: bash database/tests/concurrency-test.sh
       - name: Generated entities match the database

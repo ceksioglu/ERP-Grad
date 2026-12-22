@@ -32,4 +32,8 @@ public partial class SalesOrderLine
     public virtual SalesOrder Order { get; set; } = null!;
 
     public virtual ICollection<ProductionPlanLine> ProductionPlanLines { get; set; } = new List<ProductionPlanLine>();
+
+    public virtual ICollection<SalesReturn> SalesReturns { get; set; } = new List<SalesReturn>();
+
+    public virtual ICollection<Shipment> Shipments { get; set; } = new List<Shipment>();
 }

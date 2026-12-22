@@ -8,6 +8,8 @@ namespace Erp.Manufacturing.Features.Orders;
 /// <param name="OrderNo">Its number, such as UE-2027-0001.</param>
 /// <param name="PlanId">The production plan it comes from.</param>
 /// <param name="PlanNo">That plan's number.</param>
+/// <param name="PlanStatus">That plan's status: DRAFT, APPROVED or CLOSED. Once it's CLOSED, the order takes no more receipts (MFG-16).</param>
+/// <param name="PlanStatusLabel">That status, in the caller's language.</param>
 /// <param name="PlanLineId">The plan line it makes part of.</param>
 /// <param name="ItemId">The item it makes.</param>
 /// <param name="ItemCode">That item's code.</param>
@@ -30,8 +32,8 @@ namespace Erp.Manufacturing.Features.Orders;
 /// <param name="Components">The materials it needs, from its BOM (MFG-11).</param>
 /// <param name="Operations">Its steps, from its routing (MFG-11).</param>
 public sealed record ProductionOrderDetails(
-    int ProductionOrderId, string OrderNo, int PlanId, string PlanNo, int PlanLineId, int ItemId, string ItemCode, string ItemName,
-    string UnitCode, string UnitLabel, int BomId, string BomRevision, int RoutingId, string RoutingRevision,
+    int ProductionOrderId, string OrderNo, int PlanId, string PlanNo, string PlanStatus, string PlanStatusLabel, int PlanLineId, int ItemId,
+    string ItemCode, string ItemName, string UnitCode, string UnitLabel, int BomId, string BomRevision, int RoutingId, string RoutingRevision,
     decimal PlannedQuantity, decimal ReceivedQuantity, string Status, string StatusLabel,
     DateOnly PlannedStartDate, DateOnly PlannedFinishDate, DateOnly? ActualStartDate, DateOnly? ActualFinishDate, int ResponsibleEmployeeId,
     IReadOnlyList<OrderComponentDetails> Components, IReadOnlyList<OrderOperationDetails> Operations);
@@ -80,8 +82,11 @@ public sealed record ProductionOrderSummary(
 
 /// <param name="ProductionPlanLineId">The line of an approved plan to make part of (MFG-12).</param>
 /// <param name="PlannedQuantity">How much to make: no more than what's left of the line (MFG-10); whole for items counted in pieces (CORE-6).</param>
-/// <param name="PlannedStartDate">When it's planned to start. The plan line's start if left out.</param>
-/// <param name="PlannedFinishDate">When it's planned to finish. The plan line's finish if left out.</param>
+/// <param name="PlannedStartDate">
+/// When it's planned to start. The plan line's start if left out. Inside the plan's period, on a day the BOM the plan
+/// line was planned with is in effect (MFG-12).
+/// </param>
+/// <param name="PlannedFinishDate">When it's planned to finish, inside the plan's period. The plan line's finish if left out.</param>
 /// <param name="ResponsibleEmployeeId">The active employee responsible for it. The signed-in employee if left out.</param>
 public sealed record NewOrderRequest(
     [Required] int? ProductionPlanLineId,
@@ -105,7 +110,7 @@ public sealed record ReleaseOrder(int ProductionOrderId) : ICommand<ProductionOr
 /// <summary>RELEASED to IN_PROGRESS, on the day it started (MFG-13).</summary>
 public sealed record StartOrder(int ProductionOrderId, DateOnly? StartedOn) : ICommand<ProductionOrderDetails>;
 
-/// <summary>IN_PROGRESS to COMPLETED, on the day it finished, once something has been received (MFG-13).</summary>
+/// <summary>IN_PROGRESS to COMPLETED, on the day it finished, once something has been received, and not before the last receipt (MFG-13).</summary>
 public sealed record CompleteOrder(int ProductionOrderId, DateOnly? FinishedOn) : ICommand<ProductionOrderDetails>;
 
 /// <summary>Hands an unfinished order to another active employee (HR-7).</summary>
