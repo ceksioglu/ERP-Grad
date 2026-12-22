@@ -43,9 +43,17 @@ internal sealed class CountStockHandler(InventoryDbContext inventory, IStockPost
         var counted = decimal.Round(command.CountedQuantity, 3, MidpointRounding.AwayFromZero); // quantities keep 3 decimals
         rules.EnsureNotInFuture(countedOn); // CORE-7
         await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(command.ItemId, counted)], cancellationToken); // CORE-6
-        if (!await inventory.Items.AnyAsync(item => item.ItemId == command.ItemId, cancellationToken))
+
+        // CORE-11. FOR KEY SHARE holds off a change to the item's serial flag (it locks the item FOR UPDATE) until the
+        // adjustment below is saved, and from then on the item counts as used, so the flag stays as checked here.
+        var item = (await inventory.Items
+                       .FromSql($"SELECT * FROM core.item WHERE item_id = {command.ItemId} FOR KEY SHARE")
+                       .AsNoTracking()
+                       .ToListAsync(cancellationToken)).SingleOrDefault()
+                   ?? throw new ErpException(InventoryErrors.UnknownItem);
+        if (item.IsSerialized)
         {
-            throw new ErpException(InventoryErrors.UnknownItem);
+            throw new ErpException(InventoryErrors.ItemHasSerialNumbers, item.ItemCode);
         }
 
         // Lock the location: every posting holds it shared (IStockPosting), so the balance read below stays true
@@ -92,13 +100,18 @@ internal sealed class ReverseAdjustmentHandler(InventoryDbContext inventory, ISt
 {
     public async Task<MovementDetails> HandleAsync(ReverseAdjustment command, CancellationToken cancellationToken)
     {
-        var type = await inventory.StockMovements.Where(movement => movement.MovementId == command.MovementId)
-                       .Select(movement => movement.MovementType)
-                       .SingleOrDefaultAsync(cancellationToken)
-                   ?? throw new ErpException(InventoryErrors.MovementNotFound, command.MovementId);
-        if (type is not ("ADJUSTMENT_IN" or "ADJUSTMENT_OUT"))
+        var movement = await inventory.StockMovements.Where(movement => movement.MovementId == command.MovementId)
+                           .Select(movement => new { movement.MovementType, movement.Item.ItemCode, movement.Item.IsSerialized })
+                           .SingleOrDefaultAsync(cancellationToken)
+                       ?? throw new ErpException(InventoryErrors.MovementNotFound, command.MovementId);
+        if (movement.MovementType is not ("ADJUSTMENT_IN" or "ADJUSTMENT_OUT"))
         {
             throw new ErpException(InventoryErrors.NotAnAdjustment, command.MovementId);
+        }
+        // CORE-11. The item has this movement, so its serial flag can't change any more.
+        if (movement.IsSerialized)
+        {
+            throw new ErpException(InventoryErrors.ItemHasSerialNumbers, movement.ItemCode);
         }
         var reversal = await stock.ReverseAsync(command.MovementId, command.Reason, cancellationToken);
         return await queries.MovementAsync(reversal, cancellationToken);
