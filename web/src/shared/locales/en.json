@@ -22,7 +22,8 @@
   "fields": {
     "optional": "optional",
     "required": "Fill this in.",
-    "number": "Enter a number."
+    "number": "Enter a number.",
+    "savedAs": "Saved as {{value}}"
   },
   "save": {
     "saving": "Saving…",
