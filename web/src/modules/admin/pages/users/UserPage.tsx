@@ -49,7 +49,12 @@ function UserDetails({ details }: { details: User }) {
       title={t('admin:users.unlockTitle', { userName: details.userName })}
       message={
         <>
-          {t('admin:users.unlockMessage', { roles: roleList(details.roles, t) })}{' '}
+          {details.employeeActive
+            ? t('admin:users.unlockMessage', { roles: roleList(details.roles, t) })
+            : t('admin:users.unlockInactive', {
+                employee: details.employeeNo,
+                roles: roleList(details.roles, t),
+              })}{' '}
           {details.roles.length > 0 && t('admin:users.unlockCheck')}
         </>
       }
@@ -90,7 +95,9 @@ function UserDetails({ details }: { details: User }) {
       {lock.status !== 'idle' && <SaveBar save={lock} />}
       {details.locked && details.lockedUntil && (
         <Message tone="info">
-          {t('admin:users.lockedByPasswords', { time: format.dateTime(details.lockedUntil) })}
+          {t(details.employeeActive ? 'admin:users.lockedByPasswords' : 'admin:users.lockedByPasswordsInactive', {
+            time: format.dateTime(details.lockedUntil),
+          })}
         </Message>
       )}
       {!details.employeeActive && (

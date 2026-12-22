@@ -30,11 +30,13 @@
     },
     "status": {
       "open": "Open",
+      "cannotSignIn": "Can't sign in",
       "locked": "Locked",
       "lockedUntil": "Locked until {{time}}",
       "employeeInactive": "Employee not active"
     },
     "lockedByPasswords": "Locked after too many wrong passwords, until {{time}}. Unlock lets them try again now.",
+    "lockedByPasswordsInactive": "Locked after too many wrong passwords, until {{time}}.",
     "employeeInactive": "{{employee}} isn't an active employee now (on leave, suspended, left, or not started yet), so this account can't sign in until HR makes them active again.",
     "lock": "Lock",
     "lockTitle": "Lock {{userName}}?",
@@ -42,6 +44,7 @@
     "unlock": "Unlock",
     "unlockTitle": "Unlock {{userName}}?",
     "unlockMessage": "It will sign in with these roles: {{roles}}.",
+    "unlockInactive": "This only takes the lock off. {{employee}} isn't an active employee, so the account still can't sign in until HR makes them active again. It will then have these roles: {{roles}}.",
     "unlockCheck": "If its employee was rehired, check them first, and change them below if they're out of date.",
     "rolesDescription": "A change ends the account's sign-ins: it signs in again with the new roles.",
     "ownRolesHint": "Your own account: the Admin role stays, and saving a change signs you out.",
