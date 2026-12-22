@@ -1,6 +1,7 @@
 import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import { HirePage } from './pages/hiring/HirePage';
+import { SeparationPage } from './pages/separation/SeparationPage';
 import { AssignmentHistoryPage } from './pages/assignment-history/AssignmentHistoryPage';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -19,10 +20,12 @@ const hr: ModuleManifest = {
   menu: [
     { path: 'hire', label: 'hire.title' },
     { path: 'assignment-history', label: 'assignmentHistory.title' },
+    { path: 'separation', label: 'separation.title' },
   ],
   routes: [
     { path: 'hire', element: <HirePage /> },
     { path: 'assignment-history', element: <AssignmentHistoryPage /> },
+    { path: 'separation', element: <SeparationPage /> },
   ],
   texts: { en, tr },
 };
