@@ -8,6 +8,7 @@ import { NewReturnPage } from './pages/returns/NewReturnPage';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
 import { OrderPage } from './pages/orders/OrderPage';
 import { OrdersPage } from './pages/orders/OrdersPage';
+import { WeeklySalesPage } from './pages/weekly-report/WeeklySalesPage';
 import { ShipmentDocumentPage } from './pages/shipment-documents/ShipmentDocumentPage';
 
 /**
@@ -24,6 +25,7 @@ const sales: ModuleManifest = {
   menu: [
     { path: 'orders', label: 'orders.title' },
     { path: 'shipment-documents', label: 'shipmentDocument.title' },
+    { path: 'weekly-report', label: 'weeklyReport.title' },
   ],
   // Nested, so ".." in a page goes back to the list.
   routes: [
@@ -49,6 +51,7 @@ const sales: ModuleManifest = {
       ],
     },
     { path: 'shipment-documents', element: <ShipmentDocumentPage /> },
+    { path: 'weekly-report', element: <WeeklySalesPage /> },
   ],
   texts: { en, tr },
 };

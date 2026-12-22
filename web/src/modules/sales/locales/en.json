@@ -221,5 +221,24 @@
     "actualQuantity": "Actual quantity",
     "completedOn": "Completion date",
     "pending": "Not yet posted"
+  },
+  "weeklyReport": {
+    "title": "Weekly sales report",
+    "description": "See confirmed order value before VAT. These are order values, not invoice revenue or payments received.",
+    "period": "Reporting week",
+    "date": "Choose any day in the week",
+    "current": "This week (Istanbul)",
+    "orderDate": "Order date",
+    "orderNumber": "Order number",
+    "currency": "Currency",
+    "lines": "Lines",
+    "net": "Net order value",
+    "orderCount": "Confirmed orders",
+    "bounds": "Istanbul week: {{start}} (included) to {{end}} (excluded).",
+    "empty": "No confirmed orders this week.",
+    "confirmed": "Net confirmed orders (before VAT)",
+    "totals": "Totals by currency",
+    "previous": "Previous week",
+    "next": "Next week"
   }
 }
