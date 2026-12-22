@@ -101,6 +101,22 @@ function StatusForm() {
     if (periods.isSuccess && options.isSuccess) setNeedsReview(false);
   };
   const labels = (status: string) => t('employmentStatus.' + status);
+  const periodColumns: Column<Period>[] = [
+    { key: 'employmentId', header: t('employmentStatus.period'), cell: (period) => String(period.employmentId) },
+    { key: 'status', header: t('employmentStatus.status'), cell: (period) => labels(period.status) },
+    {
+      key: 'hiredOn',
+      header: t('employmentStatus.hiredOn'),
+      cell: (period) => format.date(period.hiredOn),
+      nowrap: true,
+    },
+    {
+      key: 'leftOn',
+      header: t('employmentStatus.leftOn'),
+      cell: (period) => (period.leftOn ? format.date(period.leftOn) : t('employmentStatus.openPeriod')),
+      nowrap: true,
+    },
+  ];
   const columns: Column<Event>[] = [
     { key: 'statusEventId', header: t('employmentStatus.event'), cell: (event) => String(event.statusEventId) },
     { key: 'employmentId', header: t('employmentStatus.period'), cell: (event) => String(event.employmentId) },
@@ -234,6 +250,20 @@ function StatusForm() {
           </SaveBar>
         </form>
       </Section>
+      {employeeId > 0 && (
+        <Section title={t('employmentStatus.periods')}>
+          <QueryView query={history} isEmpty={(data) => !data.length} empty={t('employmentStatus.noPeriods')}>
+            {(data) => (
+              <DataTable
+                caption={t('employmentStatus.periods')}
+                columns={periodColumns}
+                rows={data}
+                rowKey={(period) => period.employmentId}
+              />
+            )}
+          </QueryView>
+        </Section>
+      )}
       {employeeId > 0 && (
         <Section title={t('employmentStatus.history')}>
           <QueryView query={events} isEmpty={(data) => !data.items.length} empty={t('employmentStatus.noEvents')}>
