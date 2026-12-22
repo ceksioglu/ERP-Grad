@@ -124,6 +124,8 @@ public static class ManufacturingErrors
     public static readonly ErpError ItemUnitLocationUnknown = Error("item_unit_location_unknown", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitElsewhere = Error("item_unit_elsewhere", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitNotThereYet = Error("item_unit_not_there_yet", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitNotWithCustomer = Error("item_unit_not_with_customer", StatusCodes.Status409Conflict);
+    public static readonly ErpError ItemUnitShippedLater = Error("item_unit_shipped_later", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitLocationKnown = Error("item_unit_location_known", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemUnitOverStock = Error("item_unit_over_stock", StatusCodes.Status409Conflict);
     public static readonly ErpError SerialNumbersNotRecorded = Error("serial_numbers_not_recorded", StatusCodes.Status409Conflict);
@@ -204,7 +206,8 @@ public static class ManufacturingErrors
             "production.shipped_unit_has_shipment", // IItemUnits sets the status and the shipment together
             "production.only_stock_has_location", // IItemUnits clears the location when it marks a unit shipped
             "production.location_has_day", // a location and its day are always set and cleared together
-            "production.unit_with_item", // only a target for item_unit_transfer's foreign key; the id is unique anyway
+            "production.unit_with_item", // only a target for the foreign keys of transferred and returned units; the id is unique anyway
+            "production.unit_returned_once_per_shipment", // IItemUnits locks the unit, and a returned one no longer has a shipment
             "production.receipt_with_order_and_item", // only a target for units' foreign key; the id is unique anyway
         ]);
 }

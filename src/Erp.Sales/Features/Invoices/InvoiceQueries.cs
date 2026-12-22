@@ -42,21 +42,26 @@ public sealed class InvoiceQueries(SalesDbContext db, ICurrentUser user)
             .Include(row => row.Order).Include(row => row.CustomerInvoiceLines)
             .SingleOrDefaultAsync(row => row.OrderId == orderId && row.InvoiceId == invoiceId, ct)
             ?? throw new ErpException(SalesErrors.InvoiceNotFound);
-        return ToView(invoice, invoice.Order.CurrencyCode);
+        var returned = await db.SalesReturns.AsNoTracking().Where(row => row.CreditNote.InvoiceId == invoiceId)
+            .GroupBy(row => row.OrderLineId).Select(rows => new { rows.Key, Quantity = rows.Sum(row => row.Quantity) })
+            .ToDictionaryAsync(row => row.Key, row => row.Quantity, ct);
+        return ToView(invoice, invoice.Order.CurrencyCode, returned);
     }
 
-    internal static InvoiceView ToView(CustomerInvoice invoice, string currency) =>
+    // returned: what came back of each order line on this invoice; nothing on a new one.
+    internal static InvoiceView ToView(CustomerInvoice invoice, string currency, IReadOnlyDictionary<int, decimal>? returned = null) =>
         new(invoice.InvoiceId, invoice.InvoiceNo, invoice.OrderId, invoice.IssuedOn, invoice.DueOn, currency,
             invoice.SubtotalAmount, invoice.TaxAmount, invoice.SubtotalAmount + invoice.TaxAmount, invoice.Status,
             Labels.Get("customer_invoice_status", invoice.Status),
-            [.. invoice.CustomerInvoiceLines.OrderBy(row => row.LineNo).Select(ToLineView)], invoice.PaidAmount,
-            invoice.SubtotalAmount + invoice.TaxAmount - invoice.CreditedAmount - invoice.PaidAmount + invoice.RefundedAmount);
+            [.. invoice.CustomerInvoiceLines.OrderBy(row => row.LineNo).Select(row => ToLineView(row, returned?.GetValueOrDefault(row.OrderLineId) ?? 0))], invoice.PaidAmount,
+            invoice.SubtotalAmount + invoice.TaxAmount - invoice.CreditedAmount - invoice.PaidAmount + invoice.RefundedAmount,
+            invoice.CreditedAmount, invoice.RefundedAmount);
 
-    internal static InvoiceLineView ToLineView(CustomerInvoiceLine row)
+    internal static InvoiceLineView ToLineView(CustomerInvoiceLine row, decimal returned = 0)
     {
         // PostgreSQL ROUND(numeric, 2) rounds a midpoint away from zero, not to even.
         var subtotal = decimal.Round(row.Quantity * row.UnitPrice, 2, MidpointRounding.AwayFromZero);
         var tax = decimal.Round(subtotal * row.TaxRate / 100, 2, MidpointRounding.AwayFromZero);
-        return new(row.LineNo, row.OrderLineId, row.ItemId, row.Quantity, row.UnitPrice, row.TaxRate, subtotal, tax);
+        return new(row.LineNo, row.OrderLineId, row.ItemId, row.Quantity, row.UnitPrice, row.TaxRate, subtotal, tax, returned);
     }
 }

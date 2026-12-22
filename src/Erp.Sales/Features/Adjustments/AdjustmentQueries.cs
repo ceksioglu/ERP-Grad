@@ -1,6 +1,7 @@
 using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Errors;
+using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,19 @@ namespace Erp.Sales.Features.Adjustments;
 
 public sealed class AdjustmentQueries(SalesDbContext db, ICurrentUser user)
 {
+    public async Task<Paged<CreditNoteView>> ListCreditsAsync(int orderId, int invoiceId, PageRequest paging, CancellationToken ct)
+    {
+        _ = user.EmployeeId;
+        var currency = await db.CustomerInvoices.Where(row => row.OrderId == orderId && row.InvoiceId == invoiceId)
+            .Select(row => row.Order.CurrencyCode).SingleOrDefaultAsync(ct)
+            ?? throw new ErpException(SalesErrors.InvoiceNotFound);
+        var page = await db.CreditNotes.AsNoTracking().Include(row => row.SalesReturns)
+            .Where(row => row.InvoiceId == invoiceId)
+            .OrderByDescending(row => row.CreditNoteId)
+            .ToPageAsync(paging, ct);
+        return new([.. page.Items.Select(note => AdjustmentHandlers.ToCredit(note, currency))], page.Page, page.PageSize, page.Total);
+    }
+
     public async Task<CreditNoteView> GetCreditAsync(int orderId, int invoiceId, int creditNoteId, CancellationToken ct)
     {
         _ = user.EmployeeId;

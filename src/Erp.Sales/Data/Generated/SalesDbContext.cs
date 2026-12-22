@@ -427,6 +427,8 @@ public partial class SalesDbContext : DbContext
 
             entity.HasIndex(e => e.OrderLineId, "ix_sales_return_order_line");
 
+            entity.HasIndex(e => new { e.ReturnId, e.ItemId }, "return_with_item").IsUnique();
+
             entity.HasIndex(e => e.MovementId, "sales_return_movement_id_key").IsUnique();
 
             entity.Property(e => e.ReturnId)
