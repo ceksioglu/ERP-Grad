@@ -18,8 +18,23 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | DB function | One of the two functions that stay: the stock balance update, and the block on changing posted records. |
 | Backend | The backend must enforce it. Nothing in the database will. |
 | Constraint + backend | The database enforces a limit on a stored total. The backend must update that total in the same transaction as the document. |
+| Not in this release | Left out on purpose. See [Left out of this release](#left-out-of-this-release). |
 
 **Must be rejected** lists the existing test cases by name, from `o2c-business-cases.sql` and `p2m-business-cases.sql` unless stated otherwise. Use them as acceptance tests.
+
+## Left out of this release
+
+Decided on 22 December 2026, to finish by the deadline. The database already has the tables for all three.
+
+| What | Rule | Now | Before it can be built |
+| --- | --- | --- | --- |
+| Salaries | CORE-8 | `hr.salary` has sample rows only. No API or screen reads or writes it, so nobody can see a salary through the app. | An API that allows only the roles in `ErpPolicies.ReadSalaries`, HR and Admin, with a test tagged CORE-8. Then CORE-8 goes back to "Backend". |
+| Cancelling a customer invoice | SAL-15 | A wrong invoice can be credited in full, but not cancelled and replaced. The database already refuses to cancel one that isn't fully credited (`cancelled_invoice_is_credited`). | The cancel step, which also lowers the order lines' invoiced quantity, and an error message for that constraint. |
+| Reversing a customer credit note | SAL-15 | A credit note can't be taken back. The database already allows only one reversal per note (`credit_note_reverses_credit_note_id_key`). | The reversal, and an error message for that constraint. |
+
+The rest of SAL-15 is in force: an issued invoice can't be changed or deleted.
+
+`Sales` stays out of `tests/complete-modules.txt` until the last two are built, because a listed module needs an error message for every constraint.
 
 ## Rules for Every Backend Write
 
@@ -43,7 +58,7 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | CORE-5 | An item's unit of measure can't change once it has stock or transactions. | Missing | Backend | |
 | CORE-6 | Items counted in pieces can't have fractional quantities, and neither can items with serial numbers, whatever their unit. | Missing | Backend, using `core.unit_of_measure.allows_fractions` and `core.item.is_serialized` | |
 | CORE-7 | Posting dates (receipts, shipments, payments, stock counts) can't be in the future, nor on or before the closed-period date. Only an Admin sets that date, only before today, and only forward; it's empty until first set. Planned and due dates can be anything. | Missing | Backend: `IPostingRules`, with the closed-period date in `core.closed_period` | |
-| CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
+| CORE-8 | Only authorized roles can read salaries. | Not needed yet: no part of the app reads or writes salaries | Not in this release | |
 | CORE-9 | At least one Admin can always sign in: an account with the Admin role that no Admin has locked, whose employee is active. Locking an account, changing its roles or making its employee inactive can't take the last one away. A lockout after wrong passwords ends by itself, so that account still counts. | Missing | Backend | |
 | CORE-10 | When a former employee is rehired, their old account stays locked until an Admin unlocks it, so nobody gets their earlier roles back without an Admin deciding it. Coming back from leave or suspension doesn't lock it. | Missing | Backend | |
 | CORE-11 | A serial-numbered item is made, not bought: it can't be purchasable, because only a production receipt gives each unit its serial number. Whether an item has serial numbers can't change once it has stock or transactions. Stock counts and their adjustments leave serial-numbered items alone. | Missing | Constraint `serialized_not_purchasable` for not purchasable. Backend for the rest. | |
