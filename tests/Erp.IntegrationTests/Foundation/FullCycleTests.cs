@@ -18,12 +18,15 @@ using Erp.Shared.Users;
 namespace Erp.IntegrationTests.Foundation;
 
 /// <summary>
-/// The whole business in one run, through the API and with each department's own account: a customer orders chairs, we
-/// plan them, buy the wood and everything else that's missing, make the seats and the chairs, ship them, invoice them and get paid, and pay our
-/// suppliers. database/tests/full-cycle-test.sql tells the same story in SQL. Each cycle has its own tests for its rules;
-/// this one checks that the cycles fit together, on the sample data the rehearsal uses.
+/// Sales, Production and Purchasing in one run, through the API and with each department's own account: a customer orders
+/// chairs, we plan them, buy the wood and everything else that's missing, make the seats and the chairs, ship them,
+/// invoice them and get paid, and pay our suppliers. database/tests/full-cycle-test.sql tells the same story in SQL. Each
+/// module has its own tests for its rules; this one checks that the three fit together and leave consistent records.
 ///
-/// It sells the chair (MM-0002). The tables are serial-numbered, and Sales can't ship those yet (SAL-16).
+/// It needs the sample data as it is: the MDF boards in stock are whole ones, and 18 of the seats are in Bursa, so they
+/// are transferred to the main warehouse before the chairs are made.
+///
+/// Not covered: HR, the screens, and shipping serial-numbered tables (SAL-16). It sells the chair (MM-0002).
 /// </summary>
 public sealed class FullCycleTests(ErpApi api) : IClassFixture<ErpApi>
 {
