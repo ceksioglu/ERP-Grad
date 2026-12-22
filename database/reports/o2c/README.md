@@ -2,6 +2,10 @@
 
 A read-only PostgreSQL query for order intake. It reports the **order date**, not the date the status changed. Only currently confirmed orders count; draft and cancelled orders are excluded. The week starts Monday (inclusive) and ends the following Monday (exclusive). The report requires an explicit date to be a Monday from 2000 through 2099, written as `YYYY-MM-DD`. The SQL report rejects other explicit dates rather than shifting the window; if omitted, it uses the current Istanbul week. The query rounds the tax-exclusive amount per line to two decimals, aggregates lines to one row per order and shows totals separately for each currency. This is not revenue, an invoice report or a cash report.
 
+## API
+
+`GET /api/weekly-sales?weekStart=2026-10-26` runs the same embedded SQL for signed-in readers. Omit `weekStart` for the current Istanbul week. Invalid values return `400 sales_invalid_report_week`. The response contains the week boundaries, rows keyed by `orderNo`, and separate totals for each currency. It does not return invoice or payment amounts.
+
 ## Run on a local test database
 
 Use a disposable database initialized with the repository schema and optional sample data. No migration is required for the report. Set local PostgreSQL connection variables first; do not put passwords in commands, repository files or screenshots.
