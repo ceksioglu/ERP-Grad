@@ -37,21 +37,21 @@ flowchart LR
 
 ## Progress
 
-As of 19 December 2026. The final deadline is 27 December 2026.
+As of 22 December 2026. The final deadline is 27 December 2026.
 
 | Part | Status | Where |
 | --- | --- | --- |
 | Database | Done | `main` |
 | Shared foundation | Done | `main` |
-| Plan to Manufacture | API and reports done. Fixes from an audit in review | `main`, [#83](https://github.com/ceksioglu/ERP-Grad/pull/83) |
-| Purchase to Pay | API built, every step from requisition to payment. Three fixes from an audit are needed before it moves to `main` | `cycle/p2p`, [#63](https://github.com/ceksioglu/ERP-Grad/pull/63) |
-| Order to Cash | Orders, shipments, invoices, payments and payment reversals, returns, credit notes and refunds done, with a weekly sales report. Shipments can now be prepared as numbered documents and completed by the person assigned. In review: requiring a document for every new shipment. Still to build: shipping serialized items | `cycle/o2c`, [#71](https://github.com/ceksioglu/ERP-Grad/pull/71) |
-| Hire to Retire | Hiring, rehiring, assignments, leave and suspension done, with their history and an assignment history report. Still to build: leaving the company, salaries | `cycle/h2r` |
-| Frontend | One React app for all cycles. The shell is done: sign-in, menu, English and Turkish, light and dark themes, the shared client and components, and work centres as the example screen. In review: production plans, HR assignments and shipment lookup. The other screens follow | `main`, [#77](https://github.com/ceksioglu/ERP-Grad/pull/77), [#78](https://github.com/ceksioglu/ERP-Grad/pull/78), [#79](https://github.com/ceksioglu/ERP-Grad/pull/79) |
+| Plan to Manufacture | API and reports done, with the fixes from an audit on the cycle branch. All its screens are built: plans, production orders, bills of materials, routings, work centres and reports. Bills of materials, routings and reports are in review | `main`, `cycle/p2m`, [#96](https://github.com/ceksioglu/ERP-Grad/pull/96), [#98](https://github.com/ceksioglu/ERP-Grad/pull/98), [#99](https://github.com/ceksioglu/ERP-Grad/pull/99) |
+| Purchase to Pay | API done, every step from requisition to payment. All its screens are built and approved. Still to build: accepting small price differences on supplier invoices | `main`, `cycle/p2p`, [#88](https://github.com/ceksioglu/ERP-Grad/pull/88) |
+| Order to Cash | API built for orders, numbered shipment documents, invoices, payments, returns, credit notes and refunds, with a weekly sales report. Approved, not on `main` yet. Still to build: shipping serial-numbered items, cancelling an order, and the screens, apart from a shipment lookup | `cycle/o2c`, [#27](https://github.com/ceksioglu/ERP-Grad/pull/27), [#79](https://github.com/ceksioglu/ERP-Grad/pull/79) |
+| Hire to Retire | API built for hiring, rehiring, assignments, leave and suspension, with their history and an assignment history report. The assignments screen is approved. Still to build: leaving the company, salaries, and the hiring screen | `cycle/h2r`, [#78](https://github.com/ceksioglu/ERP-Grad/pull/78) |
+| Frontend | One React app for all cycles. The shell is done: sign-in, menu, English and Turkish, light and dark themes, and the shared client and components. In review: stock, items and the other master data, and user accounts. Each cycle's screens are in its row above | `main`, [#92](https://github.com/ceksioglu/ERP-Grad/pull/92), [#100](https://github.com/ceksioglu/ERP-Grad/pull/100), [#102](https://github.com/ceksioglu/ERP-Grad/pull/102), [#104](https://github.com/ceksioglu/ERP-Grad/pull/104), [#106](https://github.com/ceksioglu/ERP-Grad/pull/106) |
 
-Each cycle is built on its own branch and moves to `main` when it's ready. Plan to Manufacture is there; the other cycles' endpoints are still on their branches. Until Sales and Purchasing arrive, a production plan's calls to them are only logged.
+Each cycle is built on its own branch and moves to `main` when it's ready. The APIs of Plan to Manufacture and Purchase to Pay are there; those of Order to Cash and Hire to Retire are still on their branches. Approving a production plan creates its purchase requisition. Until Sales arrives, a plan's calls to it are only logged.
 
-**Next:** the other cycles' APIs move to `main`, and everyone builds their screens until 23 December. From 24 to 26 December we run the whole business through the screens together, fix what we find and remove the demo pages. [docs/frontend-guide.md](docs/frontend-guide.md) has the schedule.
+**Next:** the other cycles' APIs and the finished screens move to `main` by 23 December. From 24 to 26 December we run the whole business through the screens together, fix what we find and remove the demo pages. [docs/frontend-guide.md](docs/frontend-guide.md) has the schedule.
 
 **What works so far**
 
@@ -60,6 +60,7 @@ Each cycle is built on its own branch and moves to `main` when it's ready. Plan 
 - **Stock:** counts, transfers, reversals, stock on a past date and items to reorder. Stock can't go below zero, even when many people post at the same time.
 - **Safe retries:** sending the same posting twice, for example after a lost connection, saves it only once.
 - **Manufacturing from plan to finished goods:** approving a plan works through every level of the bill of materials and decides what to make and what to buy. Production orders then track materials, operations, receipts and serial numbers.
+- **Purchasing from request to payment:** requisitions, orders, deliveries, returns, supplier invoices checked against the order and the delivery, credit notes and payments.
 - **Reports in SQL:** late production orders, weekly production and finished goods received. Each is a SQL file that the API runs as it is, so you can run the same file in psql and compare.
 - **One app for every department:** each person sees the screens their role allows, in light or dark.
 - **English and Turkish** throughout the API and the app.
