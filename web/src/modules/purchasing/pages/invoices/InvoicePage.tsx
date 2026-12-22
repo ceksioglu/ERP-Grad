@@ -10,6 +10,7 @@ import {
   DataTable,
   DateField,
   LinkButton,
+  Message,
   NumberField,
   PageHeader,
   QueryView,
@@ -22,6 +23,7 @@ import {
 import { Action } from '../../common/Action';
 import {
   purchasingKeys,
+  settled,
   useCreditNotes,
   useInvoice,
   useNames,
@@ -39,10 +41,14 @@ type Line = Invoice['lines'][number];
 export function InvoicePage() {
   const id = Number(useParams().id);
   const invoice = useInvoice(id);
-  return <QueryView query={invoice}>{(details) => <InvoiceDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={invoice}>
+      {(details) => <InvoiceDetails details={details} blocked={!settled(invoice)} />}
+    </QueryView>
+  );
 }
 
-function InvoiceDetails({ details }: { details: Invoice }) {
+function InvoiceDetails({ details, blocked }: { details: Invoice; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const names = useNames();
@@ -89,6 +95,7 @@ function InvoiceDetails({ details }: { details: Invoice }) {
       {status === 'RECEIVED' && (
         <Action
           save={action}
+          blocked={blocked}
           variant="primary"
           title={t('purchasing:invoices.approveTitle', { no })}
           message={t('purchasing:invoices.approveMessage')}
@@ -100,6 +107,7 @@ function InvoiceDetails({ details }: { details: Invoice }) {
       {(status === 'RECEIVED' || status === 'APPROVED') && (
         <Action
           save={action}
+          blocked={blocked}
           title={t('purchasing:invoices.disputeTitle', { no })}
           message={t('purchasing:invoices.disputeMessage')}
           request={() => saveRequest('post', '/api/supplier-invoices/{id}/dispute', path)}
@@ -110,6 +118,7 @@ function InvoiceDetails({ details }: { details: Invoice }) {
       {status === 'DISPUTED' && (
         <Action
           save={action}
+          blocked={blocked}
           title={t('purchasing:invoices.resolveTitle', { no })}
           message={t('purchasing:invoices.resolveMessage')}
           request={() => saveRequest('post', '/api/supplier-invoices/{id}/resolve', path)}
@@ -123,6 +132,7 @@ function InvoiceDetails({ details }: { details: Invoice }) {
         details.refundedAmount === 0 && (
           <Action
             save={action}
+            blocked={blocked}
             variant="danger"
             title={t('purchasing:invoices.cancelTitle', { no })}
             message={t('purchasing:invoices.cancelMessage')}
@@ -180,7 +190,7 @@ function InvoiceDetails({ details }: { details: Invoice }) {
         />
       </Section>
       <Match invoiceId={id} currency={details.currencyCode} />
-      <CreditNotes invoice={details} canWrite={canWrite} />
+      <CreditNotes invoice={details} canWrite={canWrite} blocked={blocked} />
     </div>
   );
 }
@@ -267,7 +277,7 @@ function Match({ invoiceId, currency }: { invoiceId: number; currency: string })
 }
 
 /** The supplier's credit notes on this invoice, reversing one, and recording a new one, optionally for returns. */
-function CreditNotes({ invoice, canWrite }: { invoice: Invoice; canWrite: boolean }) {
+function CreditNotes({ invoice, canWrite, blocked }: { invoice: Invoice; canWrite: boolean; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const notes = useCreditNotes(invoice.invoiceId);
@@ -306,6 +316,7 @@ function CreditNotes({ invoice, canWrite }: { invoice: Invoice; canWrite: boolea
         row.reversedByCreditNoteId === null && (
           <Action
             save={reverse}
+            blocked={blocked || !settled(notes)}
             variant="danger"
             title={t('purchasing:creditNotes.reverseTitle', { no: row.creditNoteNo })}
             message={t('purchasing:creditNotes.reverseMessage')}
@@ -335,13 +346,13 @@ function CreditNotes({ invoice, canWrite }: { invoice: Invoice; canWrite: boolea
             />
           )}
         </QueryView>
-        {canWrite && <NewCreditNote invoice={invoice} open={invoice.status !== 'CANCELLED'} />}
+        {canWrite && <NewCreditNote invoice={invoice} open={invoice.status !== 'CANCELLED'} blocked={blocked} />}
       </div>
     </Section>
   );
 }
 
-function NewCreditNote({ invoice, open: invoiceOpen }: { invoice: Invoice; open: boolean }) {
+function NewCreditNote({ invoice, open: invoiceOpen, blocked }: { invoice: Invoice; open: boolean; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const returns = useReturns({ orderId: invoice.orderId, page: 1, pageSize: 200 });
@@ -375,10 +386,13 @@ function NewCreditNote({ invoice, open: invoiceOpen }: { invoice: Invoice; open:
   const [returnIds, setReturnIds] = useState<number[]>(pending?.returnIds ?? []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const open = (returns.data?.items ?? []).filter((found) => found.creditNoteId === null);
+  const staleReturns = settled(returns) && returnIds.some((id) => !open.some((row) => row.returnId === id));
+  const ready = !blocked && (returnIds.length === 0 || (settled(returns) && !staleReturns));
   if (!invoiceOpen) return save.status === 'idle' ? null : <SaveBar save={save} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!ready || save.locked) return;
     const found: Record<string, string> = {};
     const subtotalAmount = parseDecimal(subtotal);
     const taxAmount = parseDecimal(tax);
@@ -458,8 +472,24 @@ function NewCreditNote({ invoice, open: invoiceOpen }: { invoice: Invoice; open:
           />
         ))}
       </fieldset>
+      {staleReturns && !save.locked && (
+        <Message
+          tone="warning"
+          action={
+            <Button
+              onClick={() =>
+                setReturnIds((previous) => previous.filter((id) => open.some((row) => row.returnId === id)))
+              }
+            >
+              {t('purchasing:reviewReturns')}
+            </Button>
+          }
+        >
+          {t('purchasing:returnsChanged')}
+        </Message>
+      )}
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || !ready}>
           {t('purchasing:creditNotes.create')}
         </Button>
       </SaveBar>

@@ -62,7 +62,10 @@ export function NewPaymentPage() {
       : null,
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [confirming, setConfirming] = useState<TypedSaveRequest<{ paymentId: number }> | null>(null);
+  const [confirming, setConfirming] = useState<{
+    request: TypedSaveRequest<{ paymentId: number }>;
+    invoices: ReturnType<typeof useInvoices>['data'];
+  } | null>(null);
   const invoices = useInvoices(
     // A payment goes to approved invoices; a refund to any overpaid one, even if it was disputed since.
     {
@@ -91,7 +94,7 @@ export function NewPaymentPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!ready) return;
+    if (!ready || save.locked) return;
     const found: Record<string, string> = {};
     const total = parseDecimal(amount);
     if (!supplierId) found.supplierId = t('shared:fields.required');
@@ -112,8 +115,9 @@ export function NewPaymentPage() {
       found.allocations = t('purchasing:payments.noAllocations');
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    setConfirming(
-      saveRequest('post', '/api/supplier-payments', {
+    setConfirming({
+      invoices: invoices.data,
+      request: saveRequest('post', '/api/supplier-payments', {
         params: {},
         body: {
           supplierId: Number(supplierId),
@@ -126,7 +130,7 @@ export function NewPaymentPage() {
           allocations: sending,
         },
       }),
-    );
+    });
   }
 
   const api = save.fieldErrors;
@@ -246,9 +250,10 @@ export function NewPaymentPage() {
               <Button onClick={() => setConfirming(null)}>{t('shared:actions.cancel')}</Button>
               <Button
                 variant="primary"
-                disabled={!ready}
+                disabled={!ready || save.locked || confirming.invoices !== invoices.data}
                 onClick={() => {
-                  const request = confirming;
+                  if (!ready || save.locked || confirming.invoices !== invoices.data) return;
+                  const request = confirming.request;
                   setConfirming(null);
                   void save.save(request);
                 }}
@@ -260,6 +265,9 @@ export function NewPaymentPage() {
         >
           {t('purchasing:payments.confirmMessage')}
           {invoices.isError && failed}
+          {ready && confirming.invoices !== invoices.data && (
+            <Message tone="warning">{t('purchasing:reviewChanged')}</Message>
+          )}
         </Dialog>
       )}
     </div>

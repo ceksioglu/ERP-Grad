@@ -13,6 +13,7 @@ export function Action<Data>({
   message,
   variant = 'secondary',
   children,
+  blocked = false,
 }: {
   save: Save<Data>;
   request: () => TypedSaveRequest<Data>;
@@ -20,15 +21,18 @@ export function Action<Data>({
   message: ReactNode;
   variant?: ButtonVariant;
   children: ReactNode;
+  blocked?: boolean;
 }) {
   return (
     <ConfirmButton
       variant={variant}
       confirmVariant={variant === 'danger' ? 'danger' : 'primary'}
-      disabled={save.locked}
+      disabled={save.locked || blocked}
       title={title}
       message={message}
-      onConfirm={() => void save.save(request())}
+      onConfirm={() => {
+        if (!save.locked && !blocked) void save.save(request());
+      }}
     >
       {children}
     </ConfirmButton>

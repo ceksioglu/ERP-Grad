@@ -1,4 +1,7 @@
 {
+  "reviewReturns": "İade seçimini gözden geçir",
+  "returnsChanged": "Seçilen bir iade artık bu alacak notu için kullanılamıyor. Kaydetmeden önce kalan seçimi gözden geçirin.",
+  "reviewChanged": "Kayıtlar değişti. Tekrar göndermeden önce bu onayı kapatıp güncel değerleri kontrol edin.",
   "title": "Satın Alma",
   "actions": {
     "approve": "Onayla",
