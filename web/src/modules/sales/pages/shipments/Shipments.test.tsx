@@ -502,6 +502,7 @@ describe('shipping items with serial numbers', () => {
     await user.click(ship);
     expect(group).toHaveAccessibleDescription(/Choose the units that leave\.$/);
     for (const name of ['T-1', 'T-2', 'T-3']) await user.click(within(group).getByRole('checkbox', { name }));
+    expect(within(dialog).queryByText('Choose the units that leave.')).not.toBeInTheDocument();
     await user.click(ship);
     expect(group).toHaveAccessibleDescription(/^3 chosen, 2 pcs prepared\..*No more than was prepared\.$/);
     expect(server.writes()).toEqual([]);

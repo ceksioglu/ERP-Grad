@@ -95,7 +95,10 @@ export function CompleteShipment({
         <SerialNumbersField
           units={units}
           chosen={serials}
-          onChange={setSerials}
+          onChange={(next) => {
+            setSerials(next);
+            setError(undefined); // it was about the choice before this one
+          }}
           prepared={document.preparedQuantity}
           onHand={stock.data?.get(document.locationId)}
           unitLabel={item?.unitLabel}
