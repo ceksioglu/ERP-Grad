@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { i18n } from '@/shared/i18n';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, page, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
@@ -41,6 +42,8 @@ const rehired = {
 };
 const wrongPasswords = { ...ayse, locked: true, lockedUntil: '2026-12-20T14:35:00Z' };
 const onLeave = { ...ayse, userId: 14, userName: 'can.yilmaz', employeeActive: false, roles: [] };
+
+const leftAndLocked = { ...rehired, userId: 15, userName: 'mehmet.eski', employeeActive: false };
 
 const employees = [
   { employeeId: 3, employeeNo: 'E-0003', firstName: 'Ayşe', lastName: 'Demir', isActive: true },
@@ -183,7 +186,92 @@ describe('a new account', () => {
   });
 });
 
+// CORE-2: an employee who isn't active can't sign in, whatever the lock says.
+describe.each([
+  {
+    language: 'en',
+    cannot: "Can't sign in",
+    inactive: 'Employee not active',
+    open: 'Open',
+    locked: 'Locked',
+    lock: 'Lock',
+    unlock: 'Unlock',
+    promise: 'It will sign in with these roles',
+    still: "This only takes the lock off. E-0004 isn't an active employee, so the account still can't sign in",
+  },
+  {
+    language: 'tr',
+    cannot: 'Giriş yapamaz',
+    inactive: 'Çalışan etkin değil',
+    open: 'Açık',
+    locked: 'Kilitli',
+    lock: 'Kilitle',
+    unlock: 'Kilidi aç',
+    promise: 'Hesap şu rollerle giriş yapacak',
+    still: 'Bu işlem yalnızca kilidi açar. E-0004 etkin bir çalışan olmadığı için',
+  },
+])('an account whose employee is not active, in $language', (text) => {
+  const badges = (place: Element) => [...place.querySelectorAll('.ui-badge')].map((badge) => badge.textContent);
+
+  it("says first that it can't sign in, in the list", async () => {
+    await i18n.changeLanguage(text.language);
+    fakeApi({ 'GET /api/users': () => json(200, page([ayse, rehired, onLeave, leftAndLocked])) });
+    renderApp(list, [Roles.Admin]);
+
+    const row = async (name: string) => badges((await screen.findByRole('link', { name })).closest('tr')!);
+    expect(await row('can.yilmaz')).toEqual([text.cannot, text.inactive]);
+    expect(await row('mehmet.eski')).toEqual([text.cannot, text.inactive, text.locked]);
+    expect(await row('ayse.demir')).toEqual([text.open]);
+    expect(await row('mehmet.kaya')).toEqual([text.locked]);
+  });
+
+  it("says so on its page, and that unlocking doesn't change it", async () => {
+    await i18n.changeLanguage(text.language);
+    const user = userEvent.setup();
+    fakeApi({ 'GET /api/users/{id}': (call) => json(200, call.path.endsWith('/14') ? onLeave : leftAndLocked) });
+    const first = renderApp(`${list}/14`, [Roles.Admin]);
+    expect(await screen.findByRole('button', { name: text.lock })).toBeInTheDocument();
+    expect(badges(first.container)).toEqual([text.cannot, text.inactive]);
+    first.unmount();
+
+    const second = renderApp(`${list}/15`, [Roles.Admin]);
+    await user.click(await screen.findByRole('button', { name: text.unlock }));
+    expect(badges(second.container)).toEqual([text.cannot, text.inactive, text.locked]);
+    expect(screen.getByRole('dialog')).toHaveTextContent(text.still);
+    expect(screen.getByRole('dialog')).toHaveTextContent('Admin, Production');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(text.promise);
+  });
+});
+
 describe('one account', () => {
+  it('stays locked after its employee is rehired, until an Admin unlocks it (CORE-10)', async () => {
+    const user = userEvent.setup();
+    let account = leftAndLocked;
+    const server = fakeApi({
+      'GET /api/users/{id}': () => json(200, account),
+      'POST /api/users/{id}/unlock': () => {
+        account = { ...account, locked: false };
+        return json(200, account);
+      },
+    });
+    const left = renderApp(`${list}/15`, [Roles.Admin]);
+    expect(await screen.findByText("Can't sign in")).toBeInTheDocument();
+    left.unmount();
+
+    account = { ...account, employeeActive: true }; // HR rehires them
+    renderApp(`${list}/15`, [Roles.Admin]);
+    expect(await screen.findByText('Locked')).toBeInTheDocument();
+    expect(screen.queryByText("Can't sign in")).not.toBeInTheDocument();
+    expect(screen.queryByText('Open')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Unlock' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('It will sign in with these roles: Admin, Production.');
+    await user.click(within(dialog).getByRole('button', { name: 'Unlock' }));
+
+    expect(await screen.findByText('Open')).toBeInTheDocument();
+    expect(server.writes()).toHaveLength(1);
+  });
+
   it('asks before locking, then locks it with a key', async () => {
     const user = userEvent.setup();
     const server = fakeApi({

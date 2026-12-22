@@ -11,17 +11,24 @@ export type Employee = components['schemas']['EmployeeView'];
 /** Every role, in the order the API lists an account's roles (ErpRoles.All). */
 export const allRoles: readonly Role[] = [Roles.Admin, Roles.Sales, Roles.Purchasing, Roles.Production, Roles.HR];
 
-/** What the account's state badges say: locked or not, and whether its employee can sign in at all. */
+/**
+ * What the account's state badges say. Whether it can sign in comes first: never "Open" for an employee who isn't
+ * active, who can't sign in whatever the lock says (CORE-2). The employee and the lock follow, each with its own badge.
+ */
 export function statusBadges(user: User, t: TFunction, format: Formatters): { label: string; tone: BadgeTone }[] {
   const badges: { label: string; tone: BadgeTone }[] = [];
-  if (!user.locked) badges.push({ label: t('admin:users.status.open'), tone: 'success' });
-  else if (user.lockedUntil)
+  if (!user.employeeActive)
+    badges.push(
+      { label: t('admin:users.status.cannotSignIn'), tone: 'danger' },
+      { label: t('admin:users.status.employeeInactive'), tone: 'neutral' },
+    );
+  else if (!user.locked) badges.push({ label: t('admin:users.status.open'), tone: 'success' });
+  if (user.locked && user.lockedUntil)
     badges.push({
       label: t('admin:users.status.lockedUntil', { time: format.dateTime(user.lockedUntil) }),
       tone: 'warning',
     });
-  else badges.push({ label: t('admin:users.status.locked'), tone: 'danger' });
-  if (!user.employeeActive) badges.push({ label: t('admin:users.status.employeeInactive'), tone: 'neutral' });
+  else if (user.locked) badges.push({ label: t('admin:users.status.locked'), tone: 'danger' });
   return badges;
 }
 

@@ -30,11 +30,13 @@
     },
     "status": {
       "open": "Açık",
+      "cannotSignIn": "Giriş yapamaz",
       "locked": "Kilitli",
       "lockedUntil": "Kilitli (bitiş: {{time}})",
       "employeeInactive": "Çalışan etkin değil"
     },
     "lockedByPasswords": "Çok fazla yanlış parola girildiği için kilitli (bitiş: {{time}}). Kilidi açarsanız hemen yeniden deneyebilir.",
+    "lockedByPasswordsInactive": "Çok fazla yanlış parola girildiği için kilitli (bitiş: {{time}}).",
     "employeeInactive": "{{employee}} şu anda etkin bir çalışan değil (izinde, uzaklaştırılmış, ayrılmış ya da henüz başlamamış); İK onu yeniden etkin yapana kadar bu hesap giriş yapamaz.",
     "lock": "Kilitle",
     "lockTitle": "{{userName}} kilitlensin mi?",
@@ -42,6 +44,7 @@
     "unlock": "Kilidi aç",
     "unlockTitle": "{{userName}} hesabının kilidi açılsın mı?",
     "unlockMessage": "Hesap şu rollerle giriş yapacak: {{roles}}.",
+    "unlockInactive": "Bu işlem yalnızca kilidi açar. {{employee}} etkin bir çalışan olmadığı için İK onu yeniden etkin yapana kadar hesap yine giriş yapamaz. Sonrasında şu rollere sahip olacak: {{roles}}.",
     "unlockCheck": "Çalışan yeniden işe alındıysa önce bunları kontrol edin; güncel değilse aşağıdan değiştirin.",
     "rolesDescription": "Değişiklik hesabın oturumlarını sona erdirir: yeni rollerle yeniden giriş yapar.",
     "ownRolesHint": "Kendi hesabınız: Admin rolü kalır ve bir değişikliği kaydettiğinizde oturumunuz kapanır.",
