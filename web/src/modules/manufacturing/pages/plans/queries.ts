@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 import { ApiError, type Problem } from '@/shared/api/problems';
 import type { PlanRequirements } from './values';
@@ -59,15 +60,18 @@ export function usePlanRequirements(id: number) {
   });
 }
 
-/** Active items the company makes: what a plan line can make (200 is more than the company has). */
+/** Active items the company makes: what a plan line can make. */
 export function useManufacturableItems() {
   return useQuery({
     queryKey: ['core', 'items', 'manufacturable'],
-    queryFn: ({ signal }) =>
-      read(
-        (signal) => api.GET('/api/items', { params: { query: { manufacturable: true, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) => api.GET('/api/items', { params: { query: { manufacturable: true, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     staleTime: 5 * 60_000,
   });
 }
@@ -76,15 +80,15 @@ export function useManufacturableItems() {
 export function useOrderLinesToPlan(itemId: number | null) {
   return useQuery({
     queryKey: planKeys.orderLines(itemId ?? 0),
-    queryFn: ({ signal }) =>
-      read(
-        (signal) =>
-          api.GET('/api/production-plans/order-lines', {
-            params: { query: { itemId: itemId!, pageSize: 200 } },
-            signal,
-          }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) =>
+            api.GET('/api/production-plans/order-lines', { params: { query: { itemId: itemId!, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     enabled: itemId !== null,
   });
 }

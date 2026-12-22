@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { saveRequest, useSave, type Save } from '@/shared/api/saves';
 import { useFormat } from '@/shared/format';
 import {
@@ -152,7 +153,11 @@ export function OrderReceipts({
         )
       }
     >
-      <QueryView query={receipts} isEmpty={(page) => page.total === 0} empty={t('manufacturing:orders.receipts.empty')}>
+      <QueryView
+        query={receipts}
+        isEmpty={({ items }) => items.length === 0}
+        empty={t('manufacturing:orders.receipts.empty')}
+      >
         {(page) => (
           <DataTable
             caption={t('manufacturing:orders.receipts.title')}
@@ -171,12 +176,15 @@ export function OrderReceipts({
         {t('manufacturing:orders.receipts.report')}{' '}
         <code
           style={{ overflowWrap: 'anywhere' }}
-        >{`psql -v from= -v to= -v order_id=${id} -v item_id= -v location_id= -f database/reports/p2m/production-receipts.sql`}</code>
+        >{`psql -v from= -v to= -v order_id=${id} -v item_id= -v location_id= -f database/reports/p2m/production-receipts.sql`}</code>{' '}
+        <Link to={`/manufacturing/reports/production-receipts?productionOrderId=${id}`}>
+          {t('manufacturing:orders.receipts.openReport')}
+        </Link>
       </p>
       {serialized && (
         <QueryView
           query={units}
-          isEmpty={(page) => page.total === 0}
+          isEmpty={({ items }) => items.length === 0}
           empty={t('manufacturing:orders.receipts.noUnits')}
         >
           {(page) => (

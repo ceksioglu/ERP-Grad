@@ -8,6 +8,10 @@ import { OrdersPage } from './pages/orders/OrdersPage';
 import { NewPlanPage } from './pages/plans/NewPlanPage';
 import { PlanPage } from './pages/plans/PlanPage';
 import { PlansPage } from './pages/plans/PlansPage';
+import { LateOrdersPage } from './pages/reports/LateOrdersPage';
+import { ProductionReceiptsPage } from './pages/reports/ProductionReceiptsPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
+import { WeeklyProductionPage } from './pages/reports/WeeklyProductionPage';
 import { NewWorkCenterPage } from './pages/work-centers/NewWorkCenterPage';
 import { WorkCenterPage } from './pages/work-centers/WorkCenterPage';
 import { WorkCentersPage } from './pages/work-centers/WorkCentersPage';
@@ -27,6 +31,7 @@ const manufacturing: ModuleManifest = {
     { path: 'plans', label: 'plans.title' },
     { path: 'orders', label: 'orders.title' },
     { path: 'work-centers', label: 'workCenters.title' },
+    { path: 'reports', label: 'reports.title' },
   ],
   // Nested, so ".." in a page goes back to the list: links are relative to the route, not the address.
   routes: [
@@ -52,6 +57,15 @@ const manufacturing: ModuleManifest = {
         { index: true, element: <WorkCentersPage /> },
         { path: 'new', element: <NewWorkCenterPage /> },
         { path: ':id', element: <WorkCenterPage /> },
+      ],
+    },
+    {
+      path: 'reports',
+      children: [
+        { index: true, element: <ReportsPage /> },
+        { path: 'late-orders', element: <LateOrdersPage /> },
+        { path: 'weekly-production', element: <WeeklyProductionPage /> },
+        { path: 'production-receipts', element: <ProductionReceiptsPage /> },
       ],
     },
   ],

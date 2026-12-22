@@ -203,6 +203,7 @@
       "standing": "Şimdiye kadar teslim alınan: {{received}} / {{planned}}.",
       "saved": "#{{id}} numaralı giriş olarak kaydedildi.",
       "report": "Üretim girişleri raporunda aynı satırlar:",
+      "openReport": "Raporu aç",
       "serialNumbers": "Seri numaraları",
       "serialHint": "Her birim için bir tane, virgül ya da boşlukla ayırın. {{count}} yazıldı.",
       "serialCount": "{{quantity}} birim için {{count}} seri numarası: her birim için bir tane yazın.",
@@ -234,5 +235,64 @@
     "activate": "Yeniden kullanıma al",
     "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
     "activateMessage": "Yeni operasyonlar onu yeniden kullanabilir."
+  },
+  "reports": {
+    "title": "Raporlar",
+    "description": "Üretim raporları. Her biri psql'in çalıştırdığı SQL dosyasını çalıştırır (database/reports/p2m).",
+    "allItems": "Tüm malzemeler",
+    "lateOrders": {
+      "title": "Geciken üretim emirleri",
+      "description": "Planlanan bitişi geçmiş ve hâlâ açık olan emirler ile planlanandan sonra biten emirler. En çok geciken önce.",
+      "kind": "Tür",
+      "allKinds": "İki tür de",
+      "kinds": {
+        "OVERDUE": "Gecikmiş",
+        "FINISHED_LATE": "Geç tamamlandı"
+      },
+      "daysLate": "Gecikme",
+      "days_one": "{{count}} gün",
+      "days_other": "{{count}} gün",
+      "plannedFinish": "Planlanan bitiş",
+      "actualFinish": "Bitiş",
+      "open": "Henüz bitmedi",
+      "responsible": "Sorumlu",
+      "everyone": "Herkes",
+      "finishFrom": "Planlanan bitiş başlangıcı",
+      "finishTo": "Planlanan bitiş sonu",
+      "empty": "Geciken üretim emri yok."
+    },
+    "weeklyProduction": {
+      "title": "Haftalık üretim",
+      "description": "Bir hafta için, malzeme başına: üretim emirlerinin bitirmeyi planladığı miktar ve üretimden teslim alınan miktar.",
+      "week": "Hafta",
+      "weekHint": "Seçilen gün, içinde bulunduğu haftayı açar (pazartesiden pazara).",
+      "previous": "Önceki hafta",
+      "next": "Sonraki hafta",
+      "range": "{{from}} – {{to}}",
+      "ordersDue": "Biten emir",
+      "planned": "Planlanan",
+      "receipts": "Teslim",
+      "receiptsOf": "{{item}} için o haftaki teslimler",
+      "received": "Teslim alınan",
+      "difference": "Fark",
+      "empty": "Bu hafta bitmesi planlanan veya teslim alınan bir şey yok."
+    },
+    "productionReceipts": {
+      "title": "Üretimden teslimler",
+      "description": "Üretimden teslim alınan mamuller, en yeni gün önce; her teslimin kimliği psql'deki gibi.",
+      "id": "Teslim kimliği",
+      "receivedOn": "Teslim tarihi",
+      "quantity": "Miktar",
+      "soFar": "Emirden alınan",
+      "location": "Konum",
+      "allLocations": "Tüm konumlar",
+      "inspectedBy": "Kontrol eden",
+      "notes": "Notlar",
+      "from": "Başlangıç",
+      "to": "Bitiş",
+      "onlyOrder": "Yalnızca {{order}} emri",
+      "allOrders": "Tüm emirleri göster",
+      "empty": "Üretimden henüz teslim alınan bir şey yok."
+    }
   }
 }

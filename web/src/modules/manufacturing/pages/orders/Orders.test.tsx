@@ -614,6 +614,10 @@ describe("an order's page", () => {
     const row = (await within(receipts).findByText('#12')).closest('tr')!;
     expect(within(row).getByText('FG-01')).toBeInTheDocument();
     expect(within(row).getByText('Ayşe Yılmaz')).toBeInTheDocument();
+    expect(within(receipts).getByRole('link', { name: 'Open the report' })).toHaveAttribute(
+      'href',
+      '/manufacturing/reports/production-receipts?productionOrderId=5',
+    );
   });
 
   it('offers Complete once something is received, and no Cancel', async () => {
