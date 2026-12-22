@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { saveRequest } from '@/shared/api/saves';
 import { useCan, useSession } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { Button, DataTable, LinkButton, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
+import { Button, DataTable, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
 import { ItemQuantity } from '../orders/names';
 import { useItems } from '../orders/queries';
 import type { Order, OrderLine } from '../orders/values';
@@ -135,16 +136,18 @@ function Shipments({
       key: 'number',
       header: t('sales:shipments.number'),
       nowrap: true,
-      cell: (row) => (
-        <>
-          {row.shipmentNumber}{' '}
-          {canWrite && !blocked && order.status === 'CONFIRMED' && isOpen(row) && row.orderId === order.orderId && (
-            <LinkButton variant="ghost" to={shipmentLabelPath(order.orderId, row.documentId)}>
-              {t('sales:shipmentLabel.open')}
-            </LinkButton>
-          )}
-        </>
-      ),
+      cell: (row) =>
+        canWrite && !blocked && order.status === 'CONFIRMED' && isOpen(row) && row.orderId === order.orderId ? (
+          <Link
+            to={shipmentLabelPath(order.orderId, row.documentId)}
+            aria-label={`${row.shipmentNumber}: ${t('sales:shipmentLabel.open')}`}
+            title={t('sales:shipmentLabel.open')}
+          >
+            {row.shipmentNumber}
+          </Link>
+        ) : (
+          row.shipmentNumber
+        ),
     },
     // The lines above have the full names.
     { key: 'line', header: t('sales:shipments.line'), nowrap: true, cell: (row) => lineLabel(lineOf(row)) },
