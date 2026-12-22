@@ -16,7 +16,6 @@ import {
   canComplete,
   canHandOver,
   employeeName,
-  hasSerializedLeft,
   isOpen,
   shippableLines,
   shipsFrom,
@@ -46,7 +45,6 @@ export function OrderShipments({ order, reloading }: { order: Order; reloading: 
           <>
             {t('sales:shipments.description')}
             {from && ` ${t('sales:shipments.notBefore', { date: format.date(from) })}`}
-            {hasSerializedLeft(order) && ` ${t('sales:shipments.serialized')}`}
           </>
         )
       }

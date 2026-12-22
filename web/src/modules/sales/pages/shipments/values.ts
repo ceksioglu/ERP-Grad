@@ -17,6 +17,7 @@ export type CompleteRequest = components['schemas']['CompleteShipmentInput'];
 export type HandOverRequest = components['schemas']['ReassignShipmentInput'];
 export type Employee = components['schemas']['EmployeeView'];
 export type Location = components['schemas']['LocationDetails'];
+export type Unit = components['schemas']['ItemUnitDetails'];
 
 /** Prepared, but not shipped yet: stock hasn't moved. */
 export const isOpen = (document: ShipmentDocument) => document.shipmentId == null;
@@ -26,16 +27,9 @@ const leftToShip = (line: OrderLine) => line.progress?.remainingToShipQuantity ?
 /** Only a confirmed order ships; a cancelled one keeps its shipments to look at. */
 const isShippable = (order: Order) => order.status === 'CONFIRMED';
 
-/**
- * The lines a shipment can be prepared for: some of it is left, and it has no serial numbers (SAL-16 comes later).
- * An order dated later can be prepared already.
- */
+/** The lines a shipment can be prepared for: some of it is left. An order dated later can be prepared already. */
 export const shippableLines = (order: Order) =>
-  isShippable(order) ? order.lines.filter((line) => leftToShip(line) > 0 && !line.progress?.isSerialized) : [];
-
-/** Whether something left to ship has serial numbers, which the API refuses to ship for now. */
-export const hasSerializedLeft = (order: Order) =>
-  isShippable(order) && order.lines.some((line) => leftToShip(line) > 0 && line.progress?.isSerialized);
+  isShippable(order) ? order.lines.filter((line) => leftToShip(line) > 0) : [];
 
 /** The order's date when it's still to come, by the API's clock: nothing leaves before it. */
 export const shipsFrom = (order: Order) =>
