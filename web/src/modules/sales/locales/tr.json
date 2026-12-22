@@ -64,6 +64,7 @@
     "actions": "İşlemler",
     "prepared": "Hazırlandı",
     "shippedOn": "Sevk edildi: {{date}}",
+    "reversed": "Geri alındı",
     "prepare": "Sevkiyat hazırla",
     "prepareTitle": "Sevkiyat hazırla",
     "line": "Sipariş satırı",

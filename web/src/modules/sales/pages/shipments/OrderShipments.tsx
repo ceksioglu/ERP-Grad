@@ -150,6 +150,12 @@ function Shipments({
       cell: (row) =>
         isOpen(row) ? (
           <StatusBadge label={t('sales:shipments.prepared')} tone="info" />
+        ) : row.isReversed ? (
+          // What left came back, so it no longer counts as shipped. When it left stays readable next to that.
+          <>
+            <StatusBadge label={t('sales:shipments.reversed')} tone="neutral" />{' '}
+            {t('sales:shipments.shippedOn', { date: format.date(row.completedOn) })}
+          </>
         ) : (
           <StatusBadge label={t('sales:shipments.shippedOn', { date: format.date(row.completedOn) })} tone="success" />
         ),

@@ -64,6 +64,7 @@
     "actions": "Actions",
     "prepared": "Prepared",
     "shippedOn": "Shipped {{date}}",
+    "reversed": "Reversed",
     "prepare": "Prepare shipment",
     "prepareTitle": "Prepare a shipment",
     "line": "Order line",

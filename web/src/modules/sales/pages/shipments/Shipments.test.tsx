@@ -112,6 +112,23 @@ describe("an order's shipments", () => {
     expect(within(await section()).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['Reversed', { isReversed: true }],
+    ['Shipped Dec 22, 2026', { isReversed: false }],
+    ['Shipped Dec 22, 2026', {}], // an API without the field
+  ])('shows a completed one as %s with %o, and offers nothing more to do with it', async (badge, more) => {
+    shippingApi(() => json(200, [{ ...shipped, ...more }]));
+    open([Roles.Sales, Roles.Admin]);
+
+    const row = (await screen.findByText('SHP-00000005')).closest('tr')!;
+    const status = within(row).getByText(badge);
+    expect(status).toHaveClass('ui-badge', badge === 'Reversed' ? 'ui-badge--neutral' : 'ui-badge--success');
+    // The number, what left and when stay, whatever happened to it later.
+    expect(await within(row).findByText('8 pcs')).toBeInTheDocument();
+    expect(row).toHaveTextContent('Shipped Dec 22, 2026');
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('is not there for a draft', async () => {
     const server = shippingApi(() => json(200, []), {}, { ...order(), status: 'DRAFT', statusLabel: 'Draft' });
     open();
