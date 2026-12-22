@@ -192,7 +192,8 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
 
         using var attempt = await sales.PostWithKeyAsync(ShipmentApi.Documents(order.OrderId),
             new PrepareShipmentInput(line.OrderLineId, 1, ShipmentApi.SeededSalesEmployee, 1m));
-        await attempt.AssertProblemAsync(HttpStatusCode.Conflict, "serialized_shipment_unavailable");
+        Assert.Equal(HttpStatusCode.Created, attempt.StatusCode);
+        Assert.Null((await attempt.ReadAsync<ShipmentDocumentView>()).ShipmentId);
         Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment WHERE order_line_id=$1", line.OrderLineId));
         await api.AssertConsistentAsync();
     }

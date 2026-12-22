@@ -17,7 +17,7 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 |---|---|---|
 | You build | `ISalesPlanning` | MFG-8: P2M adds or takes back a planned quantity on an order line within its command. Sales updates the running total atomically and rejects totals outside zero to ordered quantity. |
 | You call | `IStockPosting` | Shipments (`SaleIssue`) and returns (`SaleReturn`). The shipment or return row goes in the same command (INV-2), with the movement's date (INV-3). |
-| You call | `IItemUnits` | SAL-16: the serial numbers a shipment of a serialized item sends. A stand-in until P2M builds it. |
+| You call | `IItemUnits` | SAL-16: links eligible dispatch-location serials to a saved shipment and restores the exact units on an unbilled shipment reversal. |
 | You call | `IPostingRules` | CORE-7 (no posting dates in the future) and CORE-6 (whole quantities) on lines and payments that post no stock |
 
 Customers are master data: Sales and Admin manage them through `/api/customers`, so you don't write `core.customer` yourself.
@@ -109,5 +109,5 @@ added by these endpoints.
 - Only the assigned employee, using a Sales or Admin account, can complete it with `POST .../{documentId}/completion`. Supply today's shipment date and the actual quantity, no greater than the prepared quantity. Completion updates the existing document and records one stock issue and shipment in the same transaction. A partial actual shipment leaves the remainder on the order, not on the completed document.
 - All writes require an idempotency key. A repeating key returns the original result; a second completion with a new key is refused. Completed documents cannot be reassigned.
 - Assignee eligibility is rechecked at preparation, reassignment and completion. Account role and lockout are a point-in-time check, not serialized with concurrent administrative account edits.
-- The retired direct `POST /api/sales-orders/{orderId}/shipments` returns `409 sales_shipment_document_required` without posting or accepting a write key. This applies to new writes only: existing shipments, read paths and reports retain their original records. Serial-numbered and backdated shipments remain disabled.
+- The retired direct `POST /api/sales-orders/{orderId}/shipments` returns `409 sales_shipment_document_required` without posting or accepting a write key. This applies to new writes only: existing shipments, read paths and reports retain their original records. Backdated shipments remain disabled. The numbered completion API accepts optional `serialNumbers`; a serialized item requires one eligible serial per whole unit. Ordinary shipments omit the list or send an empty list. This is an API capability, not a serial picker in the older Sales preview. Serialized invoicing and customer returns remain unsupported.
 - Use numbered shipment documents for all new shipments. To reverse a posted shipment, continue to use `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`.

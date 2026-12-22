@@ -35,6 +35,7 @@ public sealed class ShipmentDocumentsController(ICommandRunner commands, Shipmen
         return CreatedAtAction(nameof(Get), new { orderId, documentId = document.DocumentId }, document);
     }
 
+    /// <summary>Posts the numbered shipment. Serialized items need one dispatch-location serial per shipped unit.</summary>
     [HttpPost("{documentId:int}/completion"), Authorize(Policy = ErpPolicies.WriteSales), RequiresIdempotencyKey]
     public Task<ShipmentDocumentView> Complete(int orderId, int documentId, CompleteShipmentInput input, CancellationToken ct) =>
         commands.ExecuteAsync(new CompleteShipment(orderId, documentId, input), ct);
