@@ -200,6 +200,41 @@ public sealed class ItemUnitTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Shipping_without_naming_the_units_fails_even_when_a_unit_has_no_location()
+    {
+        var order = await StockedAsync("S-1", "S-2");
+        await ForgetLocationAsync(order, "S-1");
+        var unit = (await UnitsAsync($"itemId={order.ItemId}&withoutLocation=true")).Single();
+        var sale = await api.NewSalesOrderLineAsync(order.ItemId, 1);
+
+        // One of the two would leave, and only S-2 is known to be here, so the totals alone would pass.
+        var response = await production.PostAsJsonAsync("/test/manufacturing/shipments", new ShipUnits(sale, order.ItemId, Main, ["S-2"], ForgetUnits: true), Cancel);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal(2m, await api.StockAsync(Main, order.ItemId));
+        Assert.Equal(HttpStatusCode.Created, (await ShipAsync(sale, order.ItemId, Main, "S-2")).StatusCode); // named, it ships
+        await (await RecordAsync(unit.ItemUnitId, Main)).ReadAsync<ItemUnitDetails>();
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Reversing_a_shipment_without_its_units_fails_and_saves_nothing()
+    {
+        var order = await StockedAsync("S-1");
+        var sale = await api.NewSalesOrderLineAsync(order.ItemId, 1);
+        var shipment = await (await ShipAsync(sale, order.ItemId, Main, "S-1")).ReadAsync<int>();
+
+        var forgotten = await production.PostAsync($"/test/manufacturing/shipments/{shipment}/reverse?forgetUnits=true", null, Cancel);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, forgotten.StatusCode);
+        Assert.Equal(0m, await api.StockAsync(Main, order.ItemId));
+        Assert.Equal("SHIPPED", (await UnitsAsync($"shipmentId={shipment}")).Single().Status);
+        await (await production.PostAsync($"/test/manufacturing/shipments/{shipment}/reverse", null, Cancel)).ReadAsync<int>();
+        Assert.Equal([("S-1", MainCode)], await WhereAsync(order));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     public async Task Only_one_of_two_people_gets_a_unit()
     {
         var order = await StockedAsync("S-1", "S-2", "S-3");

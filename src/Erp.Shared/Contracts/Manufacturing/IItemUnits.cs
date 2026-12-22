@@ -7,7 +7,8 @@ namespace Erp.Shared.Contracts.Manufacturing;
 /// Call it for every item, serial-numbered or not: an item without serial numbers takes an empty list and nothing
 /// changes. Call it in the command that posts the stock, after the stock is posted and the document row (shipment or
 /// transfer) is saved: the units are checked against that document and locked until the command ends. After an error,
-/// nothing in the command is saved.
+/// nothing in the command is saved. A command that posts or reverses a shipment without its call here fails before it
+/// commits.
 /// </para>
 /// </summary>
 public interface IItemUnits

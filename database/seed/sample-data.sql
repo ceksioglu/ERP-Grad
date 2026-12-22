@@ -518,10 +518,11 @@ JOIN sales.sales_order_line ol USING (order_id)
 JOIN core.item i USING (item_id)
 JOIN inventory.stock_location l USING (location_code);
 
-INSERT INTO production.item_unit (item_id, production_order_id, serial_number, status, shipment_id)
-SELECT o.item_id, o.production_order_id, 'MM1-2026-000001', 'SHIPPED', s.shipment_id
+INSERT INTO production.item_unit (item_id, production_order_id, production_receipt_id, serial_number, status, shipment_id)
+SELECT o.item_id, o.production_order_id, r.production_receipt_id, 'MM1-2026-000001', 'SHIPPED', s.shipment_id
 FROM production.production_order o
-JOIN sales.shipment s USING (item_id)
+JOIN production.production_receipt r USING (production_order_id)
+JOIN sales.shipment s ON s.item_id = o.item_id
 WHERE o.order_no = 'UE-2026-0002';
 
 INSERT INTO sales.customer_invoice (invoice_no, order_id, issued_on, due_on, subtotal_amount, tax_amount, issued_by)

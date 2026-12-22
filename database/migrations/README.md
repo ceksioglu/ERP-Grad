@@ -9,7 +9,7 @@ Every schema change is a new file here: `NNNN-<what>.sql`, starting at `0001`. D
 
 ## Upgrading a database with serial-numbered items (0008 and 0009)
 
-A new database needs nothing. For one that already has data, run `psql -d erp -f database/checks/serial-numbers.sql` first. It only reads, and lists four things:
+A new database needs nothing. For one that already has data, run `psql -d erp -f database/checks/serial-numbers.sql` first. It only reads, and lists five things:
 
 1. **Serial-numbered and purchasable.** Migration 0008 stops on these. Decide which one the item really is and switch the other off: *purchasable* on the item itself, or *serial-numbered*, which the API refuses once the item has been used (CORE-11).
 2. **Serial-numbered materials.** They can't be issued to production any more. Make a new BOM revision without them.
@@ -17,5 +17,6 @@ A new database needs nothing. For one that already has data, run `psql -d erp -f
    - *More stock than units:* some of it has no serial number, and can't be shipped or moved. Write that stock off with a stock count **before** upgrading, because the new version refuses to count these items, then receive it from a production order, which gives each unit its serial number.
    - *More units than stock:* some left without being marked. Find each one's shipment and set both on the unit: `status = 'SHIPPED'` and `shipment_id`.
 4. **Units at more than one location.** Migration 0009 doesn't guess which is where. Until somebody records a unit's location with `PUT /api/item-units/{id}/location`, it can't be shipped or moved; `GET /api/item-units?withoutLocation=true` lists them.
+5. **Units whose production receipt isn't known.** Migration 0009 links a unit to its receipt only when its order has exactly one, and doesn't guess otherwise. It stops nothing: these units ship and move like the others, and only where they came from stays empty. If the papers show it, set `production_receipt_id` on the unit.
 
 Transfers from before 0009 have no list of the units they moved, so they can't be reversed. Make a new transfer the other way.

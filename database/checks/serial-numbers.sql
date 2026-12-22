@@ -37,4 +37,16 @@ WHERE i.is_serialized
   AND (SELECT COUNT(*) FROM inventory.stock_balance o WHERE o.item_id = i.item_id AND o.quantity_on_hand > 0) > 1
 ORDER BY 1, 2;
 
+-- Migration 0009 adds the column, so it's read through to_jsonb: this also runs before the upgrade, and then lists the
+-- units 0009 won't link.
+\echo '5. Units whose production receipt is not known. Before migration 0009: those it leaves empty, because their order does not have exactly one receipt.'
+SELECT i.item_code, u.serial_number, u.status, o.order_no, r.receipts
+FROM production.item_unit u
+JOIN core.item i ON i.item_id = u.item_id
+JOIN production.production_order o ON o.production_order_id = u.production_order_id
+CROSS JOIN LATERAL (SELECT COUNT(*) AS receipts FROM production.production_receipt p WHERE p.production_order_id = u.production_order_id) r
+WHERE to_jsonb(u) ->> 'production_receipt_id' IS NULL
+  AND (to_jsonb(u) ? 'production_receipt_id' OR r.receipts <> 1)
+ORDER BY 1, 2;
+
 COMMIT;
