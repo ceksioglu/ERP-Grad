@@ -5,7 +5,7 @@ import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { DataTable, PageHeader, QueryView, SaveBar, Section, type Column } from '@/shared/ui';
 import { Action } from '../../common/Action';
-import { purchasingKeys, useNames, usePayment, type Payment } from '../../common/queries';
+import { purchasingKeys, settled, useNames, usePayment, type Payment } from '../../common/queries';
 
 type Allocation = Payment['allocations'][number];
 
@@ -13,10 +13,14 @@ type Allocation = Payment['allocations'][number];
 export function PaymentPage() {
   const id = Number(useParams().id);
   const payment = usePayment(id);
-  return <QueryView query={payment}>{(details) => <PaymentDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={payment}>
+      {(details) => <PaymentDetails details={details} blocked={!settled(payment)} />}
+    </QueryView>
+  );
 }
 
-function PaymentDetails({ details }: { details: Payment }) {
+function PaymentDetails({ details, blocked }: { details: Payment; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const names = useNames();
@@ -46,6 +50,7 @@ function PaymentDetails({ details }: { details: Payment }) {
           details.reversedByPaymentId === null && (
             <Action
               save={reverse}
+              blocked={blocked}
               variant="danger"
               title={t('purchasing:payments.reverseTitle', { no: details.paymentNo })}
               message={t('purchasing:payments.reverseMessage')}

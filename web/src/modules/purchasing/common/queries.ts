@@ -46,10 +46,10 @@ interface ListQuery {
 
 /**
  * Whether a list proves what it shows: read for the record now chosen (not kept from the one before it), without an
- * error, and with no newer read under way. A form that sends lines from a list waits for this.
+ * error, and with no newer read under way or paused offline. A form that sends lines from a list waits for this.
  */
-export function settled(query: { isSuccess: boolean; isPlaceholderData: boolean; isFetching: boolean }): boolean {
-  return query.isSuccess && !query.isPlaceholderData && !query.isFetching;
+export function settled(query: { isSuccess: boolean; isPlaceholderData: boolean; fetchStatus: string }): boolean {
+  return query.isSuccess && !query.isPlaceholderData && query.fetchStatus === 'idle';
 }
 
 export function useRequisitions(query: ListQuery & { status?: string }) {
@@ -134,7 +134,7 @@ export function useOrderReceipts(orderId: number | undefined) {
     isPending: receipts.isPending || receipts.isPlaceholderData || details.some((query) => query.isPending),
     isError: failed.length > 0,
     /** Every receipt of this order was read: a new invoice can be sent. */
-    isSettled: settled(receipts) && details.every((query) => query.isSuccess && !query.isFetching),
+    isSettled: settled(receipts) && details.every(settled),
     isFetching: receipts.isFetching || details.some((query) => query.isFetching),
     receipts: details.flatMap((query) => (query.data ? [query.data] : [])),
     /** Reads what failed again. */

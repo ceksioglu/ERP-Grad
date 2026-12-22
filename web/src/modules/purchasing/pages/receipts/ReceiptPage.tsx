@@ -10,6 +10,7 @@ import {
   DataTable,
   DateField,
   Dialog,
+  Message,
   NumberField,
   PageHeader,
   QueryView,
@@ -22,6 +23,7 @@ import {
 import {
   purchasingKeys,
   stockKey,
+  settled,
   useNames,
   useReceipt,
   useReceiptReport,
@@ -38,10 +40,14 @@ import { psqlCommand, today } from '../../common/status';
 export function ReceiptPage() {
   const id = Number(useParams().id);
   const receipt = useReceipt(id);
-  return <QueryView query={receipt}>{(details) => <ReceiptDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={receipt}>
+      {(details) => <ReceiptDetails details={details} blocked={!settled(receipt)} />}
+    </QueryView>
+  );
 }
 
-function ReceiptDetails({ details }: { details: Receipt }) {
+function ReceiptDetails({ details, blocked }: { details: Receipt; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const names = useNames();
@@ -119,6 +125,7 @@ function ReceiptDetails({ details }: { details: Receipt }) {
       {canWrite && (
         <ReturnForm
           receipt={details}
+          blocked={blocked}
           open={details.lines.some((line) => line.acceptedQuantity > line.returnedQuantity)}
         />
       )}
@@ -186,7 +193,7 @@ function SqlReport({ receiptId }: { receiptId: number }) {
 }
 
 /** Sends accepted goods of one receipt line back to the supplier; they leave stock. */
-function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
+function ReturnForm({ receipt, open, blocked }: { receipt: Receipt; open: boolean; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const navigate = useNavigate();
@@ -204,13 +211,17 @@ function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
   const [returnedOn, setReturnedOn] = useState(pending?.returnedOn ?? today());
   const [replacement, setReplacement] = useState(pending?.replacementExpected ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [confirming, setConfirming] = useState<TypedSaveRequest<{ returnId: number }> | null>(null);
+  const [confirming, setConfirming] = useState<{
+    request: TypedSaveRequest<{ returnId: number }>;
+    receipt: Receipt;
+  } | null>(null);
 
   // Nothing left to return: only a save still waiting for its answer (Retry) is left to show.
   if (!open) return save.status === 'idle' ? null : <SaveBar save={save} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked || save.locked) return;
     const found: Record<string, string> = {};
     const amount = parseDecimal(quantity);
     if (!lineId) found.lineId = t('shared:fields.required');
@@ -219,12 +230,13 @@ function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
     if (!reason.trim()) found.reason = t('shared:fields.required');
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    setConfirming(
-      saveRequest('post', '/api/goods-receipts/{receiptId}/lines/{lineId}/returns', {
+    setConfirming({
+      receipt,
+      request: saveRequest('post', '/api/goods-receipts/{receiptId}/lines/{lineId}/returns', {
         params: { path: { receiptId: receipt.receiptId, lineId: Number(lineId) } },
         body: { quantity: amount!, reason: reason.trim(), replacementExpected: replacement, returnedOn },
       }),
-    );
+    });
   }
 
   return (
@@ -274,7 +286,7 @@ function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
           />
         </fieldset>
         <SaveBar save={save}>
-          <Button type="submit" variant="danger" disabled={save.locked}>
+          <Button type="submit" variant="danger" disabled={save.locked || blocked}>
             {t('purchasing:returns.create')}
           </Button>
         </SaveBar>
@@ -288,8 +300,10 @@ function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
               <Button onClick={() => setConfirming(null)}>{t('shared:actions.cancel')}</Button>
               <Button
                 variant="danger"
+                disabled={blocked || save.locked || confirming.receipt !== receipt}
                 onClick={() => {
-                  const request = confirming;
+                  if (blocked || save.locked || confirming.receipt !== receipt) return;
+                  const request = confirming.request;
                   setConfirming(null);
                   void save.save(request);
                 }}
@@ -300,6 +314,9 @@ function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
           }
         >
           {t('purchasing:returns.confirmMessage')}
+          {!blocked && confirming.receipt !== receipt && (
+            <Message tone="warning">{t('purchasing:reviewChanged')}</Message>
+          )}
         </Dialog>
       )}
     </Section>

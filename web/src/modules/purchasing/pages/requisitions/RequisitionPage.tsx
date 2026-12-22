@@ -17,7 +17,14 @@ import {
   type Column,
 } from '@/shared/ui';
 import { Action } from '../../common/Action';
-import { purchasingKeys, useNames, useRequisition, useSuppliers, type Requisition } from '../../common/queries';
+import {
+  purchasingKeys,
+  settled,
+  useNames,
+  useRequisition,
+  useSuppliers,
+  type Requisition,
+} from '../../common/queries';
 import { statusTone } from '../../common/status';
 
 type Line = Requisition['lines'][number];
@@ -26,10 +33,14 @@ type Line = Requisition['lines'][number];
 export function RequisitionPage() {
   const id = Number(useParams().id);
   const requisition = useRequisition(id);
-  return <QueryView query={requisition}>{(details) => <RequisitionDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={requisition}>
+      {(details) => <RequisitionDetails details={details} blocked={!settled(requisition)} />}
+    </QueryView>
+  );
 }
 
-function RequisitionDetails({ details }: { details: Requisition }) {
+function RequisitionDetails({ details, blocked }: { details: Requisition; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const names = useNames();
@@ -61,6 +72,7 @@ function RequisitionDetails({ details }: { details: Requisition }) {
       {details.status === 'DRAFT' && (
         <Action
           save={action}
+          blocked={blocked}
           variant="primary"
           title={t('purchasing:requisitions.submitTitle', { no })}
           message={t('purchasing:requisitions.submitMessage')}
@@ -73,6 +85,7 @@ function RequisitionDetails({ details }: { details: Requisition }) {
         <>
           <Action
             save={action}
+            blocked={blocked}
             variant="primary"
             title={t('purchasing:requisitions.approveTitle', { no })}
             message={t('purchasing:requisitions.approveMessage')}
@@ -82,6 +95,7 @@ function RequisitionDetails({ details }: { details: Requisition }) {
           </Action>
           <Action
             save={action}
+            blocked={blocked}
             variant="danger"
             title={t('purchasing:requisitions.rejectTitle', { no })}
             message={t('purchasing:requisitions.rejectMessage')}
@@ -94,6 +108,7 @@ function RequisitionDetails({ details }: { details: Requisition }) {
       {(details.status === 'DRAFT' || details.status === 'SUBMITTED') && (
         <Action
           save={action}
+          blocked={blocked}
           variant="danger"
           title={t('purchasing:requisitions.cancelTitle', { no })}
           message={t('purchasing:requisitions.cancelMessage')}
@@ -138,13 +153,23 @@ function RequisitionDetails({ details }: { details: Requisition }) {
           rowKey={(row) => row.requisitionLineId}
         />
       </Section>
-      {canWrite && <OrderFromRequisition requisitionId={id} approved={details.status === 'APPROVED'} />}
+      {canWrite && (
+        <OrderFromRequisition requisitionId={id} approved={details.status === 'APPROVED'} blocked={blocked} />
+      )}
     </div>
   );
 }
 
 /** Orders every line of an approved requisition from one supplier, at its prices; the requisition closes. */
-function OrderFromRequisition({ requisitionId, approved }: { requisitionId: number; approved: boolean }) {
+function OrderFromRequisition({
+  requisitionId,
+  approved,
+  blocked,
+}: {
+  requisitionId: number;
+  approved: boolean;
+  blocked: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const suppliers = useSuppliers();
@@ -163,6 +188,7 @@ function OrderFromRequisition({ requisitionId, approved }: { requisitionId: numb
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked || save.locked) return;
     if (!supplierId) return setError(t('shared:fields.required'));
     setError(undefined);
     void save.save(
@@ -199,7 +225,7 @@ function OrderFromRequisition({ requisitionId, approved }: { requisitionId: numb
           />
         </fieldset>
         <SaveBar save={save}>
-          <Button type="submit" variant="primary" disabled={save.locked}>
+          <Button type="submit" variant="primary" disabled={save.locked || blocked}>
             {t('purchasing:requisitions.order')}
           </Button>
         </SaveBar>

@@ -39,10 +39,12 @@ function canCancel(receipts: ReturnType<typeof useReceipts>, invoices: ReturnTyp
 export function OrderPage() {
   const id = Number(useParams().id);
   const order = useOrder(id);
-  return <QueryView query={order}>{(details) => <OrderDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={order}>{(details) => <OrderDetails details={details} blocked={!settled(order)} />}</QueryView>
+  );
 }
 
-function OrderDetails({ details }: { details: Order }) {
+function OrderDetails({ details, blocked }: { details: Order; blocked: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Purchasing');
@@ -97,6 +99,7 @@ function OrderDetails({ details }: { details: Order }) {
       {details.status === 'DRAFT' && (
         <Action
           save={action}
+          blocked={blocked}
           variant="primary"
           title={t('purchasing:orders.approveTitle', { no })}
           message={t('purchasing:orders.approveMessage')}
@@ -108,6 +111,7 @@ function OrderDetails({ details }: { details: Order }) {
       {details.status === 'APPROVED' && (
         <Action
           save={action}
+          blocked={blocked}
           title={t('purchasing:orders.sendTitle', { no })}
           message={t('purchasing:orders.sendMessage')}
           request={() => saveRequest('post', '/api/purchase-orders/{id}/send', path)}
@@ -118,6 +122,7 @@ function OrderDetails({ details }: { details: Order }) {
       {open && (
         <Action
           save={action}
+          blocked={blocked}
           title={t('purchasing:orders.closeTitle', { no })}
           message={t('purchasing:orders.closeMessage')}
           request={() => saveRequest('post', '/api/purchase-orders/{id}/close', path)}
@@ -128,6 +133,7 @@ function OrderDetails({ details }: { details: Order }) {
       {(details.status === 'DRAFT' || open) && cancellable && (
         <Action
           save={action}
+          blocked={blocked}
           variant="danger"
           title={t('purchasing:orders.cancelTitle', { no })}
           message={t('purchasing:orders.cancelMessage')}
