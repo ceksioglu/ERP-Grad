@@ -42,7 +42,7 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | CORE-4 | Tax numbers are unique. Amounts and quantities can't be `NaN`. | `NaN` checks on transactions only | Constraint | |
 | CORE-5 | An item's unit of measure can't change once it has stock or transactions. | Missing | Backend | |
 | CORE-6 | Items counted in pieces can't have fractional quantities. | Missing | Backend, using `core.unit_of_measure.allows_fractions` | |
-| CORE-7 | Posting dates (receipts, shipments, payments) can't be in the future. Planned and due dates can. | Missing | Backend | |
+| CORE-7 | Posting dates (receipts, shipments, payments, stock counts) can't be in the future, nor on or before the closed-period date. Only an Admin sets that date, only before today, and only forward; it's empty until first set. Planned and due dates can be anything. | Missing | Backend: `IPostingRules`, with the closed-period date in `core.closed_period` | |
 | CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
 | CORE-9 | At least one Admin can always sign in: an account with the Admin role that no Admin has locked, whose employee is active. Locking an account, changing its roles or making its employee inactive can't take the last one away. A lockout after wrong passwords ends by itself, so that account still counts. | Missing | Backend | |
 | CORE-10 | When a former employee is rehired, their old account stays locked until an Admin unlocks it, so nobody gets their earlier roles back without an Admin deciding it. Coming back from leave or suspension doesn't lock it. | Missing | Backend | |

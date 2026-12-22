@@ -30,6 +30,7 @@ SCHEMAS = {
 TABLES = {
     "core.customer": "A person or company that buys from us.",
     "core.department": "A department of the company.",
+    "core.closed_period": "Each time an Admin closed a period. The latest `closed_through` is in force: nothing is posted on or before it (CORE-7).",
     "core.employee": "Who a person is. Job, department and salary are in `hr`.",
     "core.item": "A type of product or material, not one physical piece.",
     "core.item_category": "Item categories.",
@@ -156,6 +157,9 @@ COLUMNS = {
     "core.department.department_name": "Department name",
     "core.department.location": "Building",
     "core.department.parent_department_id": "Department it belongs to",
+    "core.closed_period.closed_through": "The last closed day",
+    "core.closed_period.closed_by": "Admin who closed it",
+    "core.closed_period.closed_at": "When it was closed",
     "core.employee.employee_no": "Employee number",
     "core.employee.first_name": "First name",
     "core.employee.last_name": "Last name",
