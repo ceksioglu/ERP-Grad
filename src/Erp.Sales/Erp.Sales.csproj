@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\database\reports\o2c\weekly_sales.sql" LogicalName="Erp.Sales.Reports.weekly_sales.sql" />
+  </ItemGroup>
 </Project>
