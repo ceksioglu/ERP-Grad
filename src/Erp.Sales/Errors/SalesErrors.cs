@@ -59,6 +59,11 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentNotFound = new("sales_shipment_not_found", 404, typeof(Messages));
     internal static readonly ErpError ShipmentAlreadyBilled = new("sales_shipment_already_billed", 409, typeof(Messages));
 
+    internal static readonly ErpError InvalidCurrency = new("sales_order_currency_invalid", 400, typeof(Messages));
+    internal static readonly ErpError OrderNoTaken = new("sales_order_no_taken", 409, typeof(Messages));
+    internal static readonly ErpError InvalidOrderLineRange = new("sales_order_line_invalid_range", 400, typeof(Messages));
+    internal static readonly ErpError ShipmentPreparedQuantityInvalid = new("sales_shipment_prepared_quantity_invalid", 400, typeof(Messages));
+
     internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
         ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
@@ -75,6 +80,18 @@ internal static class SalesErrors
         ["sales.refunded_within_overpaid"] = RefundOverpaid,
         ["sales.due_after_issue"] = InvoiceDate,
         ["sales.customer_payment_reverses_payment_id_key"] = PaymentReversalUnavailable,
+
+        // Request-owned input checks.
+        ["sales.credit_note_subtotal_amount_check"] = AdjustmentInvalid,
+        ["sales.credit_note_tax_amount_check"] = AdjustmentInvalid,
+        ["sales.customer_invoice_line_quantity_check"] = InvoiceInvalidLines,
+        ["sales.customer_payment_amount_check"] = PaymentInvalid,
+        ["sales.sales_order_currency_code_check"] = InvalidCurrency,
+        ["sales.sales_order_order_no_key"] = OrderNoTaken,
+        ["sales.sales_order_line_quantity_check"] = InvalidOrderLineRange,
+        ["sales.sales_order_line_tax_rate_check"] = InvalidOrderLineRange,
+        ["sales.sales_order_line_unit_price_check"] = InvalidOrderLineRange,
+        ["sales.shipment_document_prepared_quantity_check"] = ShipmentPreparedQuantityInvalid,
     });
 
     internal static void Ensure(SalesOrderRules.Rejection? rejection)

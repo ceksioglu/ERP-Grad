@@ -70,9 +70,19 @@ public sealed class ConstraintCatalogueTests(ErpApi api) : IClassFixture<ErpApi>
     [InlineData("refunded_within_overpaid", "sales_refund_overpaid", 409)]
     [InlineData("due_after_issue", "sales_invoice_date", 400)]
     [InlineData("customer_payment_reverses_payment_id_key", "sales_payment_reversal_unavailable", 409)]
+    [InlineData("credit_note_subtotal_amount_check", "sales_adjustment_invalid", 400)]
+    [InlineData("credit_note_tax_amount_check", "sales_adjustment_invalid", 400)]
+    [InlineData("customer_invoice_line_quantity_check", "sales_invoice_invalid_lines", 400)]
+    [InlineData("customer_payment_amount_check", "sales_payment_invalid", 400)]
+    [InlineData("sales_order_currency_code_check", "sales_order_currency_invalid", 400)]
+    [InlineData("sales_order_order_no_key", "sales_order_no_taken", 409)]
+    [InlineData("sales_order_line_quantity_check", "sales_order_line_invalid_range", 400)]
+    [InlineData("sales_order_line_tax_rate_check", "sales_order_line_invalid_range", 400)]
+    [InlineData("sales_order_line_unit_price_check", "sales_order_line_invalid_range", 400)]
+    [InlineData("shipment_document_prepared_quantity_check", "sales_shipment_prepared_quantity_invalid", 400)]
     public void Sales_constraints_find_the_registered_domain_error(string constraint, string code, int status)
     {
-        var sqlState = constraint == "customer_payment_reverses_payment_id_key"
+        var sqlState = constraint is "customer_payment_reverses_payment_id_key" or "sales_order_order_no_key"
             ? PostgresErrorCodes.UniqueViolation
             : PostgresErrorCodes.CheckViolation;
         var violation = new PostgresException("constraint failed", "ERROR", "ERROR", sqlState,

@@ -12,6 +12,10 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="sales_order_currency_invalid" xml:space="preserve"><value>Üç büyük harften oluşan bir para birimi kodu girin.</value></data>
+  <data name="sales_order_no_taken" xml:space="preserve"><value>Bu satış siparişi numarası zaten kullanılıyor.</value></data>
+  <data name="sales_order_line_invalid_range" xml:space="preserve"><value>Pozitif bir miktar, negatif olmayan birim fiyat ve 0 ile 100 arasında bir vergi oranı girin.</value></data>
+  <data name="sales_shipment_prepared_quantity_invalid" xml:space="preserve"><value>Hazırlanan sevkiyat miktarı pozitif olmalıdır.</value></data>
   <data name="sales_order_not_found" xml:space="preserve">
     <value>Satış siparişi bulunamadı.</value>
   </data>
