@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { ConfirmButton, LinkButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
 import { PlanForm } from './PlanForm';
 import { PlanLines } from './PlanLines';
 import { PlanRequirementsSection } from './PlanRequirements';
@@ -38,9 +38,10 @@ function PlanDetails({ plan }: { plan: Plan }) {
   const busy = edit.locked || status.locked || remove.locked;
   const pendingEdit = edit.pending?.body as PlanRequest | undefined;
 
-  const actions = canWrite && (
+  const actions = (
     <>
-      {isDraft && (
+      {!isDraft && <LinkButton to={`/manufacturing/orders?planId=${id}`}>{t('manufacturing:plans.orders')}</LinkButton>}
+      {canWrite && isDraft && (
         <ConfirmButton
           variant="danger"
           disabled={busy}
@@ -54,7 +55,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
           {t('manufacturing:plans.delete')}
         </ConfirmButton>
       )}
-      {isDraft && (
+      {canWrite && isDraft && (
         <ConfirmButton
           variant="primary"
           confirmVariant="primary"
@@ -69,7 +70,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
           {t('manufacturing:plans.approve')}
         </ConfirmButton>
       )}
-      {plan.status === 'APPROVED' && (
+      {canWrite && plan.status === 'APPROVED' && (
         <ConfirmButton
           confirmVariant="primary"
           disabled={busy}
@@ -127,7 +128,7 @@ function PlanDetails({ plan }: { plan: Plan }) {
           }
         />
       )}
-      <PlanLines plan={plan} editable={editable} busy={busy} />
+      <PlanLines plan={plan} editable={editable} canOrder={canWrite && plan.status === 'APPROVED'} busy={busy} />
       <PlanRequirementsSection plan={plan} />
     </div>
   );

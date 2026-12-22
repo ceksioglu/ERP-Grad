@@ -8,6 +8,8 @@ namespace Erp.Manufacturing.Features.Orders;
 /// <param name="OrderNo">Its number, such as UE-2027-0001.</param>
 /// <param name="PlanId">The production plan it comes from.</param>
 /// <param name="PlanNo">That plan's number.</param>
+/// <param name="PlanStatus">That plan's status: DRAFT, APPROVED or CLOSED. Once it's CLOSED, the order takes no more receipts (MFG-16).</param>
+/// <param name="PlanStatusLabel">That status, in the caller's language.</param>
 /// <param name="PlanLineId">The plan line it makes part of.</param>
 /// <param name="ItemId">The item it makes.</param>
 /// <param name="ItemCode">That item's code.</param>
@@ -30,8 +32,8 @@ namespace Erp.Manufacturing.Features.Orders;
 /// <param name="Components">The materials it needs, from its BOM (MFG-11).</param>
 /// <param name="Operations">Its steps, from its routing (MFG-11).</param>
 public sealed record ProductionOrderDetails(
-    int ProductionOrderId, string OrderNo, int PlanId, string PlanNo, int PlanLineId, int ItemId, string ItemCode, string ItemName,
-    string UnitCode, string UnitLabel, int BomId, string BomRevision, int RoutingId, string RoutingRevision,
+    int ProductionOrderId, string OrderNo, int PlanId, string PlanNo, string PlanStatus, string PlanStatusLabel, int PlanLineId, int ItemId,
+    string ItemCode, string ItemName, string UnitCode, string UnitLabel, int BomId, string BomRevision, int RoutingId, string RoutingRevision,
     decimal PlannedQuantity, decimal ReceivedQuantity, string Status, string StatusLabel,
     DateOnly PlannedStartDate, DateOnly PlannedFinishDate, DateOnly? ActualStartDate, DateOnly? ActualFinishDate, int ResponsibleEmployeeId,
     IReadOnlyList<OrderComponentDetails> Components, IReadOnlyList<OrderOperationDetails> Operations);
