@@ -504,6 +504,72 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact, Trait("Rule", "SAL-17")]
+    public async Task Shipment_documents_only_flag_the_reversed_movement_and_preserve_completed_history()
+    {
+        var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        using var confirmed = await ConfirmAsync(order.OrderId);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+
+        var pending = await ShipmentApi.PrepareAsync(client, order.OrderId, input.OrderLineId, input.LocationId, 1m);
+        var shipmentA = await ShipmentApi.PrepareAsync(client, order.OrderId, input.OrderLineId, input.LocationId, 1m);
+        var shipmentB = await ShipmentApi.PrepareAsync(client, order.OrderId, input.OrderLineId, input.LocationId, 2m);
+        Assert.False(pending.IsReversed);
+        using var completeA = await ShipmentApi.CompleteAsync(client, shipmentA, 1m, input.ShippedOn);
+        using var completeB = await ShipmentApi.CompleteAsync(client, shipmentB, 2m, input.ShippedOn);
+        Assert.Equal(HttpStatusCode.OK, completeA.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, completeB.StatusCode);
+        var completedA = await completeA.ReadAsync<ShipmentDocumentView>();
+        var completedB = await completeB.ReadAsync<ShipmentDocumentView>();
+        Assert.False(completedA.IsReversed);
+        Assert.False(completedB.IsReversed);
+        Assert.NotNull(completedA.ShipmentId);
+        Assert.NotNull(completedB.ShipmentId);
+        Assert.Equal(7m, await OnHandAsync());
+
+        var docsRoute = ShipmentApi.Documents(order.OrderId);
+        using (var before = await client.GetAsync(docsRoute, Ct))
+        {
+            Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+            Assert.All(await before.ReadAsync<ShipmentDocumentView[]>(), doc => Assert.False(doc.IsReversed));
+        }
+        var route = $"{Orders}/{order.OrderId}/shipments/{completedA.ShipmentId}/reversal";
+        var key = Guid.NewGuid();
+        var inputReverse = new { Reason = "Incorrect outbound document" };
+        using var reverse = await client.PostWithKeyAsync(route, inputReverse, key);
+        Assert.Equal(HttpStatusCode.OK, reverse.StatusCode);
+        using var replay = await client.PostWithKeyAsync(route, inputReverse, key);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(await reverse.Content.ReadAsStringAsync(Ct), await replay.Content.ReadAsStringAsync(Ct));
+
+        using var after = await client.GetAsync(docsRoute, Ct);
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
+        using var wire = System.Text.Json.JsonDocument.Parse(await after.Content.ReadAsStringAsync(Ct));
+        var rows = wire.RootElement.EnumerateArray().ToArray();
+        Assert.Equal(new[] { pending.DocumentId, shipmentA.DocumentId, shipmentB.DocumentId },
+            rows.Select(row => row.GetProperty("documentId").GetInt32()));
+        Assert.Equal(new[] { false, true, false }, rows.Select(row => row.GetProperty("isReversed").GetBoolean()));
+
+        using var detail = await client.GetAsync($"{docsRoute}/{shipmentA.DocumentId}", Ct);
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var reversed = await detail.ReadAsync<ShipmentDocumentView>();
+        Assert.True(reversed.IsReversed);
+        Assert.Equal(completedA.ShipmentId, reversed.ShipmentId);
+        Assert.Equal(completedA.ShipmentNumber, reversed.ShipmentNumber);
+        Assert.Equal(completedA.ActualQuantity, reversed.ActualQuantity);
+        Assert.Equal(completedA.CompletedOn, reversed.CompletedOn);
+        Assert.Equal(completedA.CompletedBy, reversed.CompletedBy);
+        Assert.Equal(8m, await OnHandAsync());
+        Assert.Equal(1L, await api.QueryAsync<long>("""
+            SELECT count(*) FROM inventory.stock_movement r
+            JOIN sales.shipment s ON s.movement_id=r.reverses_movement_id WHERE s.shipment_id=$1
+            """, completedA.ShipmentId!.Value));
+        await api.AssertConsistentAsync();
+
+        Task<decimal> OnHandAsync() => api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", input.LocationId, item);
+    }
+
     [Fact]
     public async Task Pending_shipment_reassignment_keeps_number_and_audits_actor()
     {
