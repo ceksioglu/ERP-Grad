@@ -64,14 +64,15 @@
     },
     "requirements": {
       "title": "İhtiyaçlar",
-      "previewNote": "Plan şimdi onaylansa nelere ihtiyaç duyar ve neler satın alınır. Her satırla ve stokla değişir.",
-      "savedNote": "Onayın kaydettikleri, o anki eldeki stokla birlikte.",
+      "previewNote": "Plan şimdi onaylansa nelere ihtiyaç duyar ve neler satın alınır. Her satırla, stokla ve diğer planlarla değişir. Onaylı diğer planların hâlâ ihtiyaç duyduğu stok sayılmaz.",
+      "savedNote": "Onayın kaydettikleri, o anki eldeki stok ve diğer planların ondan ayırdığı miktarla birlikte.",
       "refused": "Onay reddedilirdi: {{reason}}",
       "empty": "Malzeme ihtiyacı yok.",
       "item": "Malzeme",
       "neededBy": "Gerektiği tarih",
       "gross": "İhtiyaç",
       "onHand": "Eldeki",
+      "claimed": "Diğer planların ayırdığı",
       "planned": "Planın ürettiği",
       "toBuy": "Satın alınacak",
       "linesToAdd": "Eksik yarı mamuller için onayın ekleyeceği satırlar"

@@ -2,6 +2,7 @@ using System.Net;
 using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Inventory.Features.Stock;
+using Erp.Manufacturing.Features.Orders;
 using Erp.Manufacturing.Features.Plans;
 using Erp.Shared.Contracts.Purchasing;
 using Erp.Shared.Users;
@@ -109,6 +110,127 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Single(approved.Lines); // 15 legs in stock: none to make
         Assert.Empty(await RequisitionsAsync(plan.PlanId));
         await api.AssertConsistentAsync();
+    }
+
+    // P-4, "Stock used for planning": stock on hand less what other approved plans and their unfinished orders still need.
+
+    [Fact]
+    [Trait("Rule", "MFG-23")]
+    public async Task Two_approved_plans_share_the_stock_instead_of_each_counting_all_of_it()
+    {
+        var (table, legs, wood, screws) = await FactoryAsync(); // 15 legs, 0.5 m3 of wood, 1 pack of screws
+        var first = await PlanForTablesAsync(table.ItemId, 2); // 8.24 legs and 1 pack: stock covers it
+        await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>();
+        var second = await PlanForTablesAsync(table.ItemId, 2);
+
+        var preview = await RequirementsAsync(second.PlanId);
+        var approved = await (await ApproveAsync(second.PlanId)).ReadAsync<PlanDetails>();
+        var saved = await RequirementsAsync(second.PlanId);
+
+        // Legs: 15 on hand, 8.24 claimed by the first plan: 6.76 left for 8.24 needed, so make 2. Screws: the first plan
+        // claims the only pack, so buy 1. Wood: the first plan makes no legs, so the 0.5 m3 covers the 0.1296 for 2 legs.
+        var expected = new Dictionary<int, (decimal, decimal, decimal)>
+        {
+            [legs.ItemId] = (15m, 8.24m, 0m),
+            [screws.ItemId] = (1m, 1m, 1m),
+            [wood.ItemId] = (0.5m, 0m, 0m),
+        };
+        Assert.Equal(expected, Stock(preview));
+        Assert.Equal(expected, Stock(saved));
+        Assert.Equal([(table.ItemId, 2m), (legs.ItemId, 2m)], approved.Lines.Select(line => (line.ItemId, line.PlannedQuantity)));
+        Assert.Equal(
+            new Dictionary<int, decimal> { [screws.ItemId] = 1m },
+            Assert.Single(await RequisitionsAsync(second.PlanId)).Lines.ToDictionary(line => line.ItemId, line => line.Quantity));
+        Assert.Equal(1L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM planning.plan_stock_snapshot WHERE production_plan_id = $1 AND item_id = $2 AND claimed_quantity = 8.24", second.PlanId, legs.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-23")]
+    public async Task A_plan_that_makes_some_of_what_it_needs_claims_only_the_rest()
+    {
+        var (table, legs, wood, _) = await FactoryAsync();
+        var first = await PlanForTablesAsync(table.ItemId, 10); // 41.2 legs: 15 from stock, 27 made
+        await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>();
+        var second = await PlanForTablesAsync(table.ItemId, 2);
+
+        var preview = await RequirementsAsync(second.PlanId);
+
+        // The first plan claims 41.2 - 27 = 14.2 legs, leaving 0.8 for the 8.24 needed: make 8. It claims all the wood
+        // its 27 legs need (1.7496), so the 8 legs' 0.5184 is bought, rounded up.
+        Assert.Equal([(legs.ItemId, 8m)], preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity)));
+        Assert.Equal((15m, 14.2m, 0m), Stock(preview)[legs.ItemId]);
+        Assert.Equal((0.5m, 1.7496m, 0.519m), Stock(preview)[wood.ItemId]);
+    }
+
+    [Theory]
+    [InlineData(false)] // the customer's legs are only planned
+    [InlineData(true)] // or already on an unfinished production order
+    [Trait("Rule", "MFG-23")]
+    public async Task What_a_plan_makes_for_a_customer_does_not_lower_its_claim(bool ordered)
+    {
+        var (table, legs, _, _) = await FactoryAsync();
+        var first = await PlanForTablesAsync(table.ItemId, 2); // 8.24 legs, from the 15 in stock
+        var customer = await api.NewSalesOrderLineAsync(legs.ItemId, 8);
+        await (await production.AddPlanLineAsync(first.PlanId, legs.ItemId, 8, customer)).ReadAsync<PlanDetails>();
+        // Sales keeps the planned quantity; its stand-in on this branch doesn't, so set it here.
+        await api.ExecuteAsync("UPDATE sales.sales_order_line SET planned_quantity = 8 WHERE order_line_id = $1", customer);
+        var approved = await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>();
+        var customerLine = Assert.Single(approved.Lines, line => line.SalesOrderLineId == customer);
+        if (ordered)
+        {
+            await (await production.CreateOrderAsync(customerLine.PlanLineId, 8)).ReadAsync<ProductionOrderDetails>();
+        }
+        var second = await PlanForTablesAsync(table.ItemId, 2);
+
+        var preview = await RequirementsAsync(second.PlanId);
+
+        // The 8 legs being made go to the customer, so the first plan still claims all 8.24 it needs: 6.76 are left, make 2.
+        Assert.Equal((15m, 8.24m, 0m), Stock(preview)[legs.ItemId]);
+        Assert.Equal([(legs.ItemId, 2m)], preview.LinesToAdd.Select(line => (line.ItemId, line.PlannedQuantity)));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-23")]
+    public async Task An_order_takes_over_its_lines_claim_until_its_material_is_issued()
+    {
+        var (table, legs, _, screws) = await FactoryAsync();
+        var first = await PlanForTablesAsync(table.ItemId, 2);
+        var line = (await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>()).Lines.Single();
+        var second = await PlanForTablesAsync(table.ItemId, 2);
+
+        var order = await (await production.CreateOrderAsync(line.PlanLineId, 2)).ReadAsync<ProductionOrderDetails>();
+        var ordered = Stock(await RequirementsAsync(second.PlanId));
+        await (await production.OrderActionAsync(order.ProductionOrderId, "release")).ReadAsync<object>();
+        await (await production.OrderActionAsync(order.ProductionOrderId, "start")).ReadAsync<object>();
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        await production.IssueAsync(order.ProductionOrderId, legs.ItemId, 9, today);
+        await production.IssueAsync(order.ProductionOrderId, screws.ItemId, 1, today);
+        var issued = Stock(await RequirementsAsync(second.PlanId));
+
+        // The order needs 9 whole legs (8.24 rounded up) and 1 pack: claimed until issued, then gone from stock instead.
+        Assert.Equal(((15m, 9m, 0m), (1m, 1m, 1m)), (ordered[legs.ItemId], ordered[screws.ItemId]));
+        Assert.Equal(((6m, 0m, 0m), (0m, 0m, 1m)), (issued[legs.ItemId], issued[screws.ItemId]));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-23")]
+    public async Task A_closed_plan_claims_nothing()
+    {
+        var (table, legs, _, _) = await FactoryAsync();
+        var first = await PlanForTablesAsync(table.ItemId, 2);
+        await (await ApproveAsync(first.PlanId)).ReadAsync<PlanDetails>();
+        var second = await PlanForTablesAsync(table.ItemId, 2);
+        var before = Stock(await RequirementsAsync(second.PlanId));
+
+        await (await CloseAsync(first.PlanId)).ReadAsync<PlanDetails>();
+        var after = Stock(await RequirementsAsync(second.PlanId));
+
+        Assert.Equal((15m, 8.24m, 0m), before[legs.ItemId]);
+        Assert.Equal((15m, 0m, 0m), after[legs.ItemId]);
     }
 
     [Fact]
@@ -438,6 +560,19 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         requirements.Components.ToDictionary(
             component => component.ItemId,
             component => (component.GrossRequirement, component.OnHand, component.PlannedProduction, component.ToBuy, component.NeededBy));
+
+    /// <summary>Each component's stock on hand, what other plans claim of it, and what the plan buys of it.</summary>
+    private static Dictionary<int, (decimal, decimal, decimal)> Stock(PlanRequirements requirements) =>
+        requirements.Components.ToDictionary(
+            component => component.ItemId,
+            component => (component.OnHand, component.ClaimedByOtherPlans, component.ToBuy));
+
+    /// <summary>A draft plan with one line for that many tables, made from 1 to 10 February 2027.</summary>
+    private async Task<PlanDetails> PlanForTablesAsync(int tableId, decimal tables)
+    {
+        var plan = await production.NewPlanAsync();
+        return await (await production.AddPlanLineAsync(plan.PlanId, tableId, tables)).ReadAsync<PlanDetails>();
+    }
 
     private async Task<PlanRequirements> RequirementsAsync(int planId) =>
         await (await production.GetAsync($"/api/production-plans/{planId}/requirements", Cancel)).ReadAsync<PlanRequirements>();

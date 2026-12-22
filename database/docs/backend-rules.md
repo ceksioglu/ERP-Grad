@@ -94,8 +94,8 @@ The original code and its test files are in git at commit `0e92969`.
 | MFG-6 | A plan line for a customer order has the same item as the order line. | Composite foreign key | Constraint | Plan line item differs from sales order line item |
 | MFG-7 | That customer order is confirmed and dated on or before the planned start. | `planning.guard_plan_line` | Backend | Plan line for a draft sales order; Plan line starts before the order date |
 | MFG-8 | The quantity planned for an order line can't exceed the quantity ordered. Closing a plan gives back to each order line what its plan lines planned but their production orders didn't receive. | `planning.guard_plan_line` | Constraint + backend | Plan line above ordered quantity |
-| MFG-9 | A production order uses an approved routing and a BOM that is approved and in effect on the planned start. Check again if any of these change. | `production.guard_production_order` | Backend | Production order with a draft BOM |
-| MFG-10 | Production orders that aren't cancelled can't exceed the plan line quantity, and the line can't be cut below them. | `production.guard_production_order`, for orders only | Constraint + backend | Production orders above plan line quantity |
+| MFG-9 | A production order is created with the item's approved routing and a BOM that is approved and in effect on the planned start. Check the BOM again if it changes. The routing can be replaced or retired, because the order keeps the operations it copied. | `production.guard_production_order` | Backend | Production order with a draft BOM |
+| MFG-10 | Production orders that aren't cancelled can't exceed the plan line quantity, counting a completed order at what it received, and the line can't be cut below them. Completing an order short gives the rest back to its plan line. | `production.guard_production_order`, for orders only | Constraint + backend | Production orders above plan line quantity |
 | MFG-11 | Components and operations come from the order's own BOM and routing. | Composite foreign keys | Constraint | Operation from another item routing; Component not in the order BOM; Switch BOM of an order that has components |
 | MFG-12 | Production starts only from an approved plan. A production order's dates are inside the plan's period, and the BOM in effect on its start is the one in effect on its plan line's start, so it uses the material the plan was planned with. | Missing | Backend | |
 | MFG-13 | Status changes follow a fixed order, and completed orders can't be reopened. Starting needs a start date and completing needs a finish date, which isn't before the order's last receipt. | Check constraints for dates. The order is missing. | Constraint for dates. Backend for the order. | |
@@ -160,7 +160,7 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | Material needed per plan line | `planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)`, rounded to 4 decimals. Uses the approved BOM in effect on the planned start, which is also the needed-by date. |
 | Material required per production order | The same formula, rounded to 3 decimals, using the order's own BOM. |
 | Operation minutes | Setup minutes are copied from the routing. Run minutes are `run_minutes_per_unit * planned_quantity`. |
-| Stock used for planning | Total across all locations, saved once per plan and item. |
+| Stock used for planning | The total on hand across all locations, less what other approved plans and their unfinished production orders still need of it and haven't been issued. A plan that makes some of what it needs for stock claims only the rest; what it makes for a customer order doesn't lower its claim. Saved once per plan and item, with the claim. Open purchase orders aren't counted. |
 
 ### Reporting views being removed
 
