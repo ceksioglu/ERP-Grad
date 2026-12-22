@@ -1,4 +1,7 @@
 {
+  "reviewReturns": "Review return selection",
+  "returnsChanged": "A selected return is no longer available for this credit note. Review the remaining selection before saving.",
+  "reviewChanged": "The records changed. Close this confirmation and review the current values before sending again.",
   "title": "Purchasing",
   "actions": {
     "approve": "Approve",

@@ -20,6 +20,7 @@ import {
 import {
   purchasingKeys,
   stockKey,
+  settled,
   useLocations,
   useOrder,
   useOrders,
@@ -87,6 +88,7 @@ export function NewReceiptPage() {
             <ReceiptForm
               key={found.orderId}
               order={found}
+              blocked={!settled(order)}
               initial={pending?.body as GoodsReceiptRequest | undefined}
               save={save}
             />
@@ -103,8 +105,10 @@ function ReceiptForm({
   order,
   initial,
   save,
+  blocked,
 }: {
   order: Order;
+  blocked: boolean;
   initial: GoodsReceiptRequest | undefined;
   save: ReturnType<typeof useSave<{ receiptId: number }>>;
 }) {
@@ -134,13 +138,17 @@ function ReceiptForm({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Posting can't be undone: the checked request waits here until it is confirmed.
-  const [confirming, setConfirming] = useState<TypedSaveRequest<{ receiptId: number }> | null>(null);
+  const [confirming, setConfirming] = useState<{
+    request: TypedSaveRequest<{ receiptId: number }>;
+    order: Order;
+  } | null>(null);
 
   const change = (lineId: number, field: keyof LineValues) => (event: { target: { value: string } }) =>
     setLines((previous) => ({ ...previous, [lineId]: { ...previous[lineId]!, [field]: event.target.value } }));
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked || save.locked) return;
     const found: Record<string, string> = {};
     if (!locationId) found.locationId = t('shared:fields.required');
     if (!deliveryNoteNo.trim()) found.deliveryNoteNo = t('shared:fields.required');
@@ -166,8 +174,9 @@ function ReceiptForm({
     if (sending.length === 0 && Object.keys(found).length === 0) found.lines = t('purchasing:receipts.noLines');
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    setConfirming(
-      saveRequest('post', '/api/purchase-orders/{orderId}/receipts', {
+    setConfirming({
+      order,
+      request: saveRequest('post', '/api/purchase-orders/{orderId}/receipts', {
         params: { path: { orderId: order.orderId } },
         body: {
           locationId: Number(locationId),
@@ -177,7 +186,7 @@ function ReceiptForm({
           lines: sending,
         },
       }),
-    );
+    });
   }
 
   const api = save.fieldErrors;
@@ -261,8 +270,10 @@ function ReceiptForm({
               <Button onClick={() => setConfirming(null)}>{t('shared:actions.cancel')}</Button>
               <Button
                 variant="primary"
+                disabled={blocked || save.locked || confirming.order !== order}
                 onClick={() => {
-                  const request = confirming;
+                  if (blocked || save.locked || confirming.order !== order) return;
+                  const request = confirming.request;
                   setConfirming(null);
                   void save.save(request);
                 }}
@@ -273,10 +284,11 @@ function ReceiptForm({
           }
         >
           {t('purchasing:receipts.confirmMessage')}
+          {!blocked && confirming.order !== order && <Message tone="warning">{t('purchasing:reviewChanged')}</Message>}
         </Dialog>
       )}
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
           {t('purchasing:receipts.post')}
         </Button>
       </SaveBar>
