@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useRecordSaves } from '../record-saves';
 import { ItemForm } from './ItemForm';
 import { itemKeys, useItem } from './queries';
 import { formValues, itemRoles, type Item, type ItemRequest } from './values';
@@ -12,17 +13,19 @@ import { formValues, itemRoles, type Item, type ItemRequest } from './values';
 export function ItemPage() {
   const id = Number(useParams().id);
   const item = useItem(id);
-  return <QueryView query={item}>{(details) => <ItemDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={item}>
+      {(details) => <ItemDetails details={details} reloading={item.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function ItemDetails({ details }: { details: Item }) {
+function ItemDetails({ details, reloading }: { details: Item; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Admin');
   const id = details.itemId;
-  const refresh = [itemKeys.all];
-  const edit = useSave({ id: `core.item.${id}.edit`, refresh });
-  const active = useSave({ id: `core.item.${id}.active`, refresh });
+  const { edit, active, busy } = useRecordSaves(`item.${id}`, [itemKeys.all], reloading);
   const pendingEdit = edit.pending?.body as ItemRequest | undefined;
   const action = details.isActive ? 'deactivate' : 'activate';
 
@@ -30,7 +33,7 @@ function ItemDetails({ details }: { details: Item }) {
     <ConfirmButton
       variant={details.isActive ? 'danger' : 'secondary'}
       confirmVariant={details.isActive ? 'danger' : 'primary'}
-      disabled={active.locked || edit.locked}
+      disabled={busy}
       busy={active.status === 'saving'}
       title={t(`core:items.${action}Title`, { code: details.itemCode })}
       message={t(`core:items.${action}Message`)}
@@ -62,6 +65,7 @@ function ItemDetails({ details }: { details: Item }) {
         <ItemForm
           initial={formValues(pendingEdit ?? details, format)}
           save={edit}
+          blocked={busy}
           editing
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) => void edit.save(saveRequest('put', '/api/items/{id}', { params: { path: { id } }, body }))}

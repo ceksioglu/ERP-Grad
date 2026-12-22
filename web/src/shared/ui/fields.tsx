@@ -284,17 +284,17 @@ export function SelectField({
 }
 
 /**
- * Checkboxes that belong together under one label, with one hint and one error for the group, such as "at least one
- * of these". It takes a whole row of a form.
+ * Fields that belong together under one label, with one hint and one error for the group, such as checkboxes with "at
+ * least one of these". It takes a whole row of a form.
  */
-export function CheckboxGroup({ label, error, hint, children }: Omit<FieldBase, 'optional'> & { children: ReactNode }) {
+export function FieldGroup({ label, error, hint, children }: Omit<FieldBase, 'optional'> & { children: ReactNode }) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   return (
-    <fieldset className="ui-choices" aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}>
+    <fieldset className="ui-group" aria-describedby={[hintId, errorId].filter(Boolean).join(' ') || undefined}>
       <legend className="ui-field__label">{label}</legend>
-      <div className="ui-choices__options">{children}</div>
+      <div className="ui-group__options">{children}</div>
       {hint && (
         <span id={hintId} className="ui-field__hint">
           {hint}

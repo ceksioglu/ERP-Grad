@@ -5,7 +5,7 @@ import { parseDecimal } from '@/shared/format';
 import {
   Button,
   CheckboxField,
-  CheckboxGroup,
+  FieldGroup,
   NumberField,
   SaveBar,
   SelectField,
@@ -25,12 +25,15 @@ type Errors = Partial<Record<keyof Values | 'roles', string>>;
 export function ItemForm({
   initial,
   save,
+  blocked = false,
   submitLabel,
   editing = false,
   onSubmit,
 }: {
   initial: Values;
   save: Save<unknown>;
+  /** Something else about the item isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked?: boolean;
   submitLabel: string;
   /** Changing a saved item: its unit (CORE-5) and serial numbers (CORE-11) can't change once it's used, so they say so. */
   editing?: boolean;
@@ -68,6 +71,7 @@ export function ItemForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const found: Errors = {};
     if (!values.code.trim()) found.code = t('shared:fields.required');
     if (!values.name.trim()) found.name = t('shared:fields.required');
@@ -146,11 +150,7 @@ export function ItemForm({
           placeholder={t('core:items.fields.chooseUnit')}
           error={errors.unitCode ?? api.unitCode}
         />
-        <CheckboxGroup
-          label={t('core:items.fields.roles')}
-          hint={t('core:items.fields.rolesHint')}
-          error={errors.roles}
-        >
+        <FieldGroup label={t('core:items.fields.roles')} hint={t('core:items.fields.rolesHint')} error={errors.roles}>
           {itemRoles.map((role) => (
             <CheckboxField
               key={role}
@@ -159,8 +159,8 @@ export function ItemForm({
               onChange={tick(role)}
             />
           ))}
-        </CheckboxGroup>
-        <CheckboxGroup
+        </FieldGroup>
+        <FieldGroup
           label={t('core:items.fields.tracking')}
           hint={editing ? t('core:items.fields.serializedHint') : undefined}
           error={errors.isSerialized}
@@ -170,7 +170,7 @@ export function ItemForm({
             checked={values.isSerialized}
             onChange={tick('isSerialized')}
           />
-        </CheckboxGroup>
+        </FieldGroup>
         <NumberField
           label={t('core:items.fields.listPrice')}
           hint={t('core:items.fields.listPriceHint')}
@@ -204,7 +204,7 @@ export function ItemForm({
         />
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
           {submitLabel}
         </Button>
       </SaveBar>
