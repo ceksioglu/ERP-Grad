@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 import type { RevisionStatus } from './values';
 
@@ -42,14 +43,17 @@ export function useItemBoms(itemId: number) {
 }
 
 /**
- * Active items, for a BOM line's component: the form keeps the consumable ones (MFG-1). 200 is more than the company
- * has; the API still checks the component.
+ * Every active item, for a BOM line's component: the form keeps the consumable ones (MFG-1), and the API still checks
+ * the component.
  */
 export function useActiveItems() {
   return useQuery({
     queryKey: ['core', 'items', 'active'],
-    queryFn: ({ signal }) =>
-      read((signal) => api.GET('/api/items', { params: { query: { pageSize: 200 } }, signal }), signal),
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read((signal) => api.GET('/api/items', { params: { query: paging }, signal }), signal),
+      ),
+    }),
     staleTime: 5 * 60_000,
   });
 }

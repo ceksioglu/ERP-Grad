@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 import type { RevisionStatus } from '../boms/values';
 
@@ -41,12 +42,15 @@ export function useItemRoutings(itemId: number) {
   return useRoutings({ itemId, page: 1, pageSize: 200 });
 }
 
-/** Active work centres, for a step (200 is more than the company has). */
+/** Every active work centre, for a step. */
 export function useActiveWorkCenters() {
   return useQuery({
     queryKey: ['manufacturing', 'work-centers', 'active'],
-    queryFn: ({ signal }) =>
-      read((signal) => api.GET('/api/work-centers', { params: { query: { pageSize: 200 } }, signal }), signal),
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read((signal) => api.GET('/api/work-centers', { params: { query: paging }, signal }), signal),
+      ),
+    }),
     staleTime: 5 * 60_000,
   });
 }

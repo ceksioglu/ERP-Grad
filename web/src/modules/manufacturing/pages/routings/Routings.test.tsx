@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem, type Call, type Reply } from '@/test/fake-api';
+import { fakeApi, json, page, pageOf, problem, type Call, type Reply } from '@/test/fake-api';
 import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
@@ -187,6 +187,16 @@ describe("a draft routing's page", () => {
       runMinutesPerUnit: 20,
     });
     expect(post!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it('offers a work centre past the first 200', async () => {
+    const user = userEvent.setup();
+    const rows = Array.from({ length: 201 }, (_, index) => center(index + 1, `WC-${index + 1}`, 'Hall'));
+    fakeApi({ ...routingRoutes(), 'GET /api/work-centers': (call) => json(200, pageOf(rows, call)) });
+    renderApp(`${list}/5`, [Roles.Production]);
+
+    await user.click(await screen.findByRole('button', { name: 'Add step' }));
+    expect(await screen.findByRole('option', { name: 'WC-201 – Hall' })).toBeInTheDocument();
   });
 
   it("changes a step at a retired work centre, and keeps the dialog open with the API's refusal", async () => {

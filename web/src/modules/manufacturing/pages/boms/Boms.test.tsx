@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem, type Call, type Reply } from '@/test/fake-api';
+import { fakeApi, json, page, pageOf, problem, type Call, type Reply } from '@/test/fake-api';
 import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
@@ -266,6 +266,17 @@ describe("a draft BOM's page", () => {
     expect(post!.path).toBe('/api/boms/7/lines');
     expect(post!.body).toEqual({ componentItemId: 51, quantityPer: 0.5, scrapPercent: 0 });
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('offers a component past the first 200 items', async () => {
+    const user = userEvent.setup();
+    const others = Array.from({ length: 200 }, (_, index) => item(100 + index, `A-${index}`, 'Other', 'pcs', {}));
+    const rows = [...others, item(400, 'WAX', 'Wax', 'kg', { isConsumable: true })];
+    fakeApi({ ...bomRoutes(), 'GET /api/items': (call) => json(200, pageOf(rows, call)) });
+    renderApp(`${list}/7`, [Roles.Production]);
+
+    await user.click(await screen.findByRole('button', { name: 'Add component' }));
+    expect(await screen.findByRole('option', { name: 'WAX – Wax' })).toBeInTheDocument();
   });
 
   it("keeps the dialog open with the API's refusal", async () => {
