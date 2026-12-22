@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Erp.Manufacturing.Controllers;
 
 /// <summary>
-/// Units of serial-numbered items: recorded when they're received from production, moved by stock transfers and sent by
-/// shipments (INV-9). Anyone signed in reads them.
+/// Units of serial-numbered items: recorded when they're received from production, moved by stock transfers, sent by
+/// shipments and brought back by customer returns (INV-9). Anyone signed in reads them.
 /// </summary>
 [ApiController]
 [Route("api/item-units")]
@@ -24,14 +24,16 @@ public sealed class ItemUnitsController(ICommandRunner commands, ItemUnitQueries
     /// <param name="status">Only IN_STOCK, SHIPPED or SCRAPPED ones.</param>
     /// <param name="locationId">Only the units at this location.</param>
     /// <param name="transferId">Only the units this stock transfer moved.</param>
-    /// <param name="shipmentId">Only the units this shipment sent.</param>
+    /// <param name="shipmentId">Only the units this shipment sent and the customer still has.</param>
+    /// <param name="orderLineId">Only the units shipped on this customer order line that the customer still has: the ones they can send back.</param>
+    /// <param name="returnId">Only the units this customer return brought back.</param>
     /// <param name="withoutLocation">True for only the units in stock that nobody has recorded a location for.</param>
     [HttpGet]
     public Task<Paged<ItemUnitDetails>> List(
         [FromQuery] PageRequest paging, CancellationToken cancellationToken,
         int? itemId = null, int? productionOrderId = null, [AllowedValues(null, "IN_STOCK", "SHIPPED", "SCRAPPED")] string? status = null,
-        int? locationId = null, int? transferId = null, int? shipmentId = null, bool withoutLocation = false) =>
-        queries.ListAsync(new ItemUnitFilter(itemId, productionOrderId, status, locationId, transferId, shipmentId, withoutLocation), paging, cancellationToken);
+        int? locationId = null, int? transferId = null, int? shipmentId = null, int? orderLineId = null, int? returnId = null, bool withoutLocation = false) =>
+        queries.ListAsync(new ItemUnitFilter(itemId, productionOrderId, status, locationId, transferId, shipmentId, orderLineId, returnId, withoutLocation), paging, cancellationToken);
 
     /// <summary>One unit. 404 item_unit_not_found.</summary>
     [HttpGet("{id:int}")]

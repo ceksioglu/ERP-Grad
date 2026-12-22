@@ -37,7 +37,7 @@ internal sealed class InvoiceHandler(SalesDbContext db, ICurrentUser user, IPost
         var lineIds = input.Lines.Select(line => line.OrderLineId).ToArray();
         var lines = await db.SalesOrderLines.AsNoTracking()
             .Where(row => row.OrderId == order.OrderId && lineIds.Contains(row.OrderLineId))
-            .Include(row => row.Item).ToDictionaryAsync(row => row.OrderLineId, ct);
+            .ToDictionaryAsync(row => row.OrderLineId, ct);
         if (lines.Count != lineIds.Length)
             throw new ErpException(SalesErrors.LineNotFound);
         // Shipments have no date column; use their original stock posting's date. Reversed
@@ -66,8 +66,6 @@ internal sealed class InvoiceHandler(SalesDbContext db, ICurrentUser user, IPost
         foreach (var request in input.Lines)
         {
             var line = lines[request.OrderLineId];
-            if (line.Item.IsSerialized)
-                throw new ErpException(SalesErrors.InvoiceUnsupportedShipment);
             if (line.ReturnedQuantity > 0)
             {
                 // Only relax the historical return guard when those units remain

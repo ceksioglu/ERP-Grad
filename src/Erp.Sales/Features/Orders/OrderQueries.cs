@@ -46,6 +46,8 @@ public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvi
             {
                 order.OrderId, order.OrderNo, order.CustomerId, order.OrderedOn, order.CurrencyCode, order.Status,
                 Line = line, Serialized = (bool?)line.Item.IsSerialized, Posted = (decimal?)posting.Quantity,
+                StillBilledReturns = db.SalesReturns.Where(back => back.OrderLineId == line.OrderLineId && back.CreditNote.CustomerInvoice.Status == "ISSUED")
+                    .Sum(back => (decimal?)back.Quantity) ?? 0,
             }).ToListAsync(ct);
         var header = rows.FirstOrDefault() ?? throw new ErpException(SalesErrors.OrderNotFound);
         var actionable = header.Status == "CONFIRMED" && header.OrderedOn <= today;
@@ -57,14 +59,16 @@ public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvi
 
             var serialized = row.Serialized == true;
             var remaining = Math.Max(0, line.Quantity - line.ShippedQuantity);
-            var billable = actionable && !serialized && line.ReturnedQuantity == 0
+            // Same as issuing an invoice: what came back stays on the invoice it was credited on, so the rest can be
+            // invoiced. Only goods returned on an invoice that was cancelled since block their line.
+            var billable = actionable && line.ReturnedQuantity == row.StillBilledReturns
                 ? Math.Max(0, Math.Min(row.Posted ?? 0, line.ShippedQuantity) - line.InvoicedQuantity)
                 : 0;
             lines.Add(new(line.OrderLineId, line.OrderId, line.LineNo, line.ItemId,
                 line.Quantity, line.UnitPrice, line.TaxRate)
             {
                 Progress = new(line.Quantity, line.ShippedQuantity, remaining, billable,
-                    actionable && !serialized && remaining > 0, billable > 0, serialized, today, today),
+                    actionable && remaining > 0, billable > 0, serialized, today, today),
             });
         }
 
