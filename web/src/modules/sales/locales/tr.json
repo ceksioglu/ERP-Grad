@@ -72,5 +72,25 @@
     "actualQuantity": "Gerçekleşen miktar",
     "completedOn": "Tamamlanma tarihi",
     "pending": "Henüz işlenmedi"
+  },
+  "weeklyReport": {
+    "title": "Haftalık satış raporu",
+    "description": "Onaylanan siparişlerin KDV hariç tutarını gösterir. Fatura geliri veya alınan tahsilat değildir.",
+    "period": "Rapor haftası",
+    "date": "Hafta başlangıcı (pazartesi)",
+    "invalidDate": "2000 ile 2099 arasında bir pazartesi seçin.",
+    "show": "Raporu göster",
+    "current": "Bu hafta (İstanbul)",
+    "orderDate": "Sipariş tarihi",
+    "orderNumber": "Sipariş numarası",
+    "currency": "Para birimi",
+    "lines": "Satır sayısı",
+    "net": "Net sipariş tutarı",
+    "orderCount": "Onaylanan siparişler",
+    "choose": "Bir pazartesi seçip raporu gösterin.",
+    "bounds": "İstanbul haftası: {{start}} (dahil) – {{end}} (hariç).",
+    "empty": "Bu hafta onaylanan sipariş yok.",
+    "confirmed": "Onaylanan net siparişler (KDV hariç)",
+    "totals": "Para birimine göre toplamlar"
   }
 }
