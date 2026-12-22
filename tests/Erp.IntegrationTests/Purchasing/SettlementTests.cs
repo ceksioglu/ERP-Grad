@@ -218,6 +218,29 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
 
     [Fact]
     [Trait("Rule", "PUR-12")]
+    public async Task An_invoice_above_the_tolerance_stays_unpaid_until_the_supplier_corrects_it()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var wrong = await (await data.RecordInvoiceAsync(receipt.OrderId, [Bill(receipt.Lines[0], 1, BoardPrice + 1.01m)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{wrong.InvoiceId}/dispute")).ReadAsync<InvoiceDetails>();
+
+        var whileDisputed = await data.PayAsync(wrong.InvoiceId, 100);
+        var resolved = await (await PostAsync($"/api/supplier-invoices/{wrong.InvoiceId}/resolve")).ReadAsync<InvoiceDetails>();
+        var approvedAnyway = await PostAsync($"/api/supplier-invoices/{wrong.InvoiceId}/approve");
+        await (await PostAsync($"/api/supplier-invoices/{wrong.InvoiceId}/cancel")).ReadAsync<InvoiceDetails>();
+        var corrected = await (await data.RecordInvoiceAsync(receipt.OrderId, [Bill(receipt.Lines[0], 1, BoardPrice + 1)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{corrected.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var paid = await data.PayAsync(corrected.InvoiceId, 100);
+
+        await whileDisputed.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_disputed");
+        Assert.Equal("RECEIVED", resolved.Status); // resolving a dispute approves nothing
+        await approvedAnyway.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
     public async Task An_order_in_another_currency_has_no_price_tolerance()
     {
         var order = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
