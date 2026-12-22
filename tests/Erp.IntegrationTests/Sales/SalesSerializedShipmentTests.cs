@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Erp.Core.Features.ClosedPeriods;
 using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.IntegrationTests.Manufacturing;
@@ -84,6 +85,81 @@ public sealed class SalesSerializedShipmentTests(ErpApi api) : IClassFixture<Erp
             WHERE reverses_movement_id = (SELECT movement_id FROM sales.shipment WHERE shipment_id = $1)
             """, shipmentId));
         await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task A_historical_cutoff_rejects_backdated_numbered_dispatch_and_keeps_next_day_open()
+    {
+        using var admin = api.LoginAs(ErpRoles.Admin);
+        using var production = api.LoginAs(ErpRoles.Production);
+        using var sales = api.LoginAs(ErpRoles.Sales);
+        var order = await StartAsync(admin, production);
+        await ReceiveAsync(production, order, Main, "SAL-CUTOFF");
+        var document = await PrepareAsync(sales, order.ItemId);
+        var cutoff = Today.AddDays(-1);
+        using var close = await admin.PutAsJsonAsync("/api/closed-period", new ClosedPeriodRequest(cutoff), Cancel);
+        close.EnsureSuccessStatusCode();
+
+        try
+        {
+            foreach (var postedOn in new[] { cutoff.AddDays(-1), cutoff })
+            {
+                using var rejected = await CompleteAsync(sales, document, ["SAL-CUTOFF"], postedOn: postedOn);
+                await rejected.AssertProblemAsync(HttpStatusCode.BadRequest, "shipment_posting_date");
+                await AssertPendingAsync(document, order.ItemId, 1m);
+                Assert.Equal("SAL-CUTOFF", Assert.Single(await UnitsAsync(sales,
+                    $"itemId={order.ItemId}&locationId={Main}&status=IN_STOCK")).SerialNumber);
+            }
+
+            using var completed = await CompleteAsync(sales, document, ["SAL-CUTOFF"]);
+            completed.EnsureSuccessStatusCode();
+            var shipment = await completed.ReadAsync<ShipmentDocumentView>();
+            var shipmentId = Assert.IsType<int>(shipment.ShipmentId);
+            Assert.Equal(0m, await api.StockAsync(Main, order.ItemId));
+            Assert.Equal("SAL-CUTOFF", Assert.Single(await UnitsAsync(sales, $"shipmentId={shipmentId}")).SerialNumber);
+            using var reversal = await sales.PostWithKeyAsync($"/api/sales-orders/{document.OrderId}/shipments/{shipmentId}/reversal",
+                new ShipmentReversalInput("Exact serial returned"));
+            reversal.EnsureSuccessStatusCode();
+            Assert.Equal(1m, await api.StockAsync(Main, order.ItemId));
+            Assert.Equal("SAL-CUTOFF", Assert.Single(await UnitsAsync(sales,
+                $"itemId={order.ItemId}&locationId={Main}&status=IN_STOCK")).SerialNumber);
+            await api.AssertConsistentAsync();
+        }
+        finally
+        {
+            await api.ExecuteAsync("DELETE FROM core.closed_period WHERE closed_through = $1", cutoff);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_synthetic_cutoff_rolls_back_serial_dispatch_at_commit(int cutoffDaysAhead)
+    {
+        using var admin = api.LoginAs(ErpRoles.Admin);
+        using var production = api.LoginAs(ErpRoles.Production);
+        using var sales = api.LoginAs(ErpRoles.Sales);
+        var order = await StartAsync(admin, production);
+        await ReceiveAsync(production, order, Main, "SAL-PENDING");
+        var pending = await PrepareAsync(sales, order.ItemId);
+        var before = Assert.Single(await UnitsAsync(sales, $"itemId={order.ItemId}&locationId={Main}&status=IN_STOCK"));
+
+        // The Admin API cannot close today. Force a stored boundary to test the shared before-commit check
+        // with a posting dated on or before that boundary. Remove the fixture for the other tests in this class.
+        var cutoff = Today.AddDays(cutoffDaysAhead);
+        await api.ExecuteAsync("INSERT INTO core.closed_period (closed_through, closed_by) VALUES ($1, $2)", cutoff, 1);
+        try
+        {
+            using var denied = await CompleteAsync(sales, pending, ["SAL-PENDING"]);
+            await denied.AssertProblemAsync(HttpStatusCode.Conflict, "posting_period_closed");
+            await AssertPendingAsync(pending, order.ItemId, 1m);
+            Assert.Equal(before, Assert.Single(await UnitsAsync(sales, $"itemId={order.ItemId}&locationId={Main}&status=IN_STOCK")));
+            await api.AssertConsistentAsync();
+        }
+        finally
+        {
+            await api.ExecuteAsync("DELETE FROM core.closed_period WHERE closed_through = $1", cutoff);
+        }
     }
 
     [Fact]
@@ -247,7 +323,7 @@ public sealed class SalesSerializedShipmentTests(ErpApi api) : IClassFixture<Erp
         return await ShipmentApi.PrepareAsync(sales, order.OrderId, line.OrderLineId, Main, quantity);
     }
 
-    private static Task<HttpResponseMessage> CompleteAsync(HttpClient sales, ShipmentDocumentView document, string[]? serials, Guid? key = null, decimal quantity = 1m) =>
+    private static Task<HttpResponseMessage> CompleteAsync(HttpClient sales, ShipmentDocumentView document, string[]? serials, Guid? key = null, decimal quantity = 1m, DateOnly? postedOn = null) =>
         sales.PostWithKeyAsync($"{ShipmentApi.Documents(document.OrderId)}/{document.DocumentId}/completion",
-            new CompleteShipmentInput(quantity, Today, serials), key);
+            new CompleteShipmentInput(quantity, postedOn ?? Today, serials), key);
 }
