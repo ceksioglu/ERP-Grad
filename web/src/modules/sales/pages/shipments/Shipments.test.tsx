@@ -113,7 +113,7 @@ describe("an order's shipments", () => {
   });
 
   it.each([
-    ['Taken back', { isReversed: true }],
+    ['Reversed', { isReversed: true }],
     ['Shipped Dec 22, 2026', { isReversed: false }],
     ['Shipped Dec 22, 2026', {}], // an API without the field
   ])('shows a completed one as %s with %o, and offers nothing more to do with it', async (badge, more) => {
@@ -122,7 +122,7 @@ describe("an order's shipments", () => {
 
     const row = (await screen.findByText('SHP-00000005')).closest('tr')!;
     const status = within(row).getByText(badge);
-    expect(status).toHaveClass('ui-badge', badge === 'Taken back' ? 'ui-badge--neutral' : 'ui-badge--success');
+    expect(status).toHaveClass('ui-badge', badge === 'Reversed' ? 'ui-badge--neutral' : 'ui-badge--success');
     // The number, what left and when stay, whatever happened to it later.
     expect(await within(row).findByText('8 pcs')).toBeInTheDocument();
     expect(row).toHaveTextContent('Shipped Dec 22, 2026');
@@ -633,13 +633,13 @@ describe('shipping items with serial numbers', () => {
   });
 });
 
-describe('taking a shipment back', () => {
+describe('reversing a shipment', () => {
   const reversal = 'POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal';
   const out = (shippedQuantity: number, availableToInvoiceQuantity: number) =>
     order([line(71, 1, 20, 40 - shippedQuantity, { shippedQuantity, availableToInvoiceQuantity })]);
-  const button = () => screen.queryByRole('button', { name: 'Take back' });
+  const button = () => screen.queryByRole('button', { name: 'Reverse' });
 
-  it('asks why, and shows it as taken back', async () => {
+  it('asks why, and shows it as reversed', async () => {
     const user = userEvent.setup();
     let isReversed = false;
     const server = shippingApi(
@@ -653,10 +653,10 @@ describe('taking a shipment back', () => {
       out(8, 8),
     );
     open();
-    await user.click(await screen.findByRole('button', { name: 'Take back' }));
-    const dialog = screen.getByRole('dialog', { name: 'Take back SHP-00000005?' });
+    await user.click(await screen.findByRole('button', { name: 'Reverse' }));
+    const dialog = screen.getByRole('dialog', { name: 'Reverse SHP-00000005?' });
     expect(await within(dialog).findByText(/back in stock at WH-01/)).toBeInTheDocument();
-    const send = within(dialog).getByRole('button', { name: 'Take back' });
+    const send = within(dialog).getByRole('button', { name: 'Reverse' });
     await waitFor(() => expect(send).toBeEnabled());
     await user.click(send);
     expect(within(dialog).getByText('Fill this in.')).toBeInTheDocument();
@@ -673,7 +673,7 @@ describe('taking a shipment back', () => {
 
   it.each([
     ['some of its line is invoiced', [Roles.Sales], shipped, out(8, 5)],
-    ['it was taken back already', [Roles.Sales], { ...shipped, isReversed: true }, out(8, 8)],
+    ['it was reversed already', [Roles.Sales], { ...shipped, isReversed: true }, out(8, 8)],
     ['it has not left yet', [Roles.Sales], prepared, out(8, 8)],
     ['the role only reads', [Roles.Production], shipped, out(8, 8)],
   ])('is not offered when %s', async (_, roles, document, details) => {
@@ -688,14 +688,14 @@ describe('taking a shipment back', () => {
     let documents: object[] = [{ ...shipped, isReversed: false }];
     const server = shippingApi(() => json(200, documents), { [reversal]: ['no answer', json(200, {})] }, out(8, 8));
     const { unmount } = open();
-    await user.click(await screen.findByRole('button', { name: 'Take back' }));
+    await user.click(await screen.findByRole('button', { name: 'Reverse' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Reason'), 'Wrong address{Enter}');
     await within(dialog).findByRole('button', { name: 'Retry' });
     unmount();
     documents = [{ ...shipped, isReversed: true }]; // it was saved after all
     open();
-    const again = await screen.findByRole('dialog', { name: 'Take back SHP-00000005?' });
+    const again = await screen.findByRole('dialog', { name: 'Reverse SHP-00000005?' });
     expect(within(again).getByLabelText('Reason')).toHaveValue('Wrong address');
     await user.click(within(again).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
