@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 
 // The reports only read. Each time one opens, it asks the API again (staleTime 0), so a receipt posted a moment ago on
@@ -64,16 +65,19 @@ export function useProductionReceipts(query: ReceiptsQuery) {
   });
 }
 
-/** Every location, retired ones too: goods were received into them before they retired (200 is more than we have). */
+/** Every location, retired ones too: goods were received into them before they retired. */
 export function useAllLocations() {
   return useQuery({
     queryKey: ['inventory', 'locations', 'all'],
-    queryFn: ({ signal }) =>
-      read(
-        (signal) =>
-          api.GET('/api/stock-locations', { params: { query: { includeInactive: true, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) =>
+            api.GET('/api/stock-locations', { params: { query: { includeInactive: true, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     staleTime: 5 * 60_000,
   });
 }

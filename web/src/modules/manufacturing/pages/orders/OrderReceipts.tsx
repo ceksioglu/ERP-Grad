@@ -152,7 +152,11 @@ export function OrderReceipts({
         )
       }
     >
-      <QueryView query={receipts} isEmpty={(page) => page.total === 0} empty={t('manufacturing:orders.receipts.empty')}>
+      <QueryView
+        query={receipts}
+        isEmpty={({ items }) => items.length === 0}
+        empty={t('manufacturing:orders.receipts.empty')}
+      >
         {(page) => (
           <DataTable
             caption={t('manufacturing:orders.receipts.title')}
@@ -179,7 +183,7 @@ export function OrderReceipts({
       {serialized && (
         <QueryView
           query={units}
-          isEmpty={(page) => page.total === 0}
+          isEmpty={({ items }) => items.length === 0}
           empty={t('manufacturing:orders.receipts.noUnits')}
         >
           {(page) => (
