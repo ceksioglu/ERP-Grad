@@ -119,7 +119,7 @@ describe('counting stock', () => {
 
     expect(
       await screen.findByText(
-        "TBL-OAK has serial numbers, so it isn't counted here: its stock changes only through production receipts and shipments.",
+        "TBL-OAK has serial numbers, so it isn't counted here: its stock changes only through production receipts, transfers and shipments.",
       ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Count another item' }));

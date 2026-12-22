@@ -83,7 +83,7 @@
   "count": {
     "title": "Count stock",
     "description": "Count one item at one location. What differs from the stock on record that day is posted as a count surplus or shortage.",
-    "itemHint": "Items with serial numbers aren't listed: their stock changes only through production receipts and shipments.",
+    "itemHint": "Items with serial numbers aren't listed: their stock changes only through production receipts, transfers and shipments.",
     "counted": "Counted quantity",
     "countedOn": "Count day",
     "reason": "Reason",
@@ -101,7 +101,7 @@
     "posted": "Posted",
     "nothingPosted": "Nothing: the count matched.",
     "postedAs": "#{{id}}, {{type}}",
-    "serialized": "{{item}} has serial numbers, so it isn't counted here: its stock changes only through production receipts and shipments.",
+    "serialized": "{{item}} has serial numbers, so it isn't counted here: its stock changes only through production receipts, transfers and shipments.",
     "another": "Count another item"
   },
   "transfers": {

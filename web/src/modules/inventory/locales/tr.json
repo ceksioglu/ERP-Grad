@@ -83,7 +83,7 @@
   "count": {
     "title": "Stok say",
     "description": "Bir lokasyondaki bir malzemeyi sayın. O günkü kayıtlı stoktan fark, sayım fazlası veya eksiği olarak işlenir.",
-    "itemHint": "Seri numaralı malzemeler listelenmez: stokları yalnızca üretim girişleri ve sevkiyatlarla değişir.",
+    "itemHint": "Seri numaralı malzemeler listelenmez: stokları yalnızca üretim girişleri, transferler ve sevkiyatlarla değişir.",
     "counted": "Sayılan miktar",
     "countedOn": "Sayım günü",
     "reason": "Gerekçe",
@@ -101,7 +101,7 @@
     "posted": "İşlenen",
     "nothingPosted": "Hiçbir şey: sayım kayıtla aynı.",
     "postedAs": "#{{id}}, {{type}}",
-    "serialized": "{{item}} seri numaralı olduğu için burada sayılmaz: stoku yalnızca üretim girişleri ve sevkiyatlarla değişir.",
+    "serialized": "{{item}} seri numaralı olduğu için burada sayılmaz: stoku yalnızca üretim girişleri, transferler ve sevkiyatlarla değişir.",
     "another": "Başka bir malzeme say"
   },
   "transfers": {
