@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 import { keepPreviousPage } from '@/shared/list-params';
 import type { MovementType } from './values';
@@ -56,16 +57,19 @@ export function useMovement(id: number) {
   });
 }
 
-/** Every location, retired ones too: their history and stock still show (200 is more than the company has). */
+/** Every location, retired ones too: their history and stock still show. */
 export function useAllLocations() {
   return useQuery({
     queryKey: ['inventory', 'locations', 'all'],
-    queryFn: ({ signal }) =>
-      read(
-        (signal) =>
-          api.GET('/api/stock-locations', { params: { query: { includeInactive: true, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) =>
+            api.GET('/api/stock-locations', { params: { query: { includeInactive: true, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     staleTime: 5 * 60_000,
   });
 }
@@ -74,11 +78,14 @@ export function useAllLocations() {
 export function useAllItems() {
   return useQuery({
     queryKey: ['core', 'items', 'all'],
-    queryFn: ({ signal }) =>
-      read(
-        (signal) => api.GET('/api/items', { params: { query: { includeInactive: true, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) => api.GET('/api/items', { params: { query: { includeInactive: true, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     staleTime: 5 * 60_000,
   });
 }

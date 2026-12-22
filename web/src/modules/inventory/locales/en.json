@@ -3,6 +3,11 @@
   "allLocations": "All locations",
   "allItems": "All items",
   "allCategories": "All categories",
+  "chooseLocation": "Choose a location",
+  "chooseItem": "Choose an item",
+  "retired": "{{name}} (retired)",
+  "inUnit": "In {{unit}}.",
+  "dayHint": "Today if left empty. Not in the future.",
   "fields": {
     "location": "Location",
     "item": "Item",
@@ -22,7 +27,9 @@
     "onDateHint": "At the end of that day. Now if left empty.",
     "includeZero": "Show items with none left",
     "movements": "Movements",
-    "movementsOf": "Movements of {{item}} at {{location}}"
+    "movementsOf": "Movements of {{item}} at {{location}}",
+    "count": "Count",
+    "countOf": "Count {{item}} at {{location}}"
   },
   "movements": {
     "title": "Stock movements",
@@ -57,6 +64,98 @@
     "reason": "Reason",
     "reverses": "Reverses",
     "reversedBy": "Reversed by",
-    "history": "All movements of {{item}} at {{location}}"
+    "history": "All movements of {{item}} at {{location}}",
+    "takeBackTitle": "Take back movement #{{id}}?",
+    "takeBackMessage": {
+      "ADJUSTMENT_IN": "A reversal dated today takes the {{quantity}} this count found out of stock again.",
+      "ADJUSTMENT_OUT": "A reversal dated today puts the {{quantity}} this count found missing back into stock."
+    }
+  },
+  "errors": {
+    "negative": "Enter 0 or more.",
+    "positive": "Enter more than 0.",
+    "decimals": "Use at most 3 decimals."
+  },
+  "takeBack": {
+    "action": "Take back",
+    "reason": "Reason"
+  },
+  "count": {
+    "title": "Count stock",
+    "description": "Count one item at one location. What differs from the stock on record that day is posted as a count surplus or shortage.",
+    "itemHint": "Items with serial numbers aren't listed: their stock changes only through production receipts, transfers and shipments.",
+    "counted": "Counted quantity",
+    "countedOn": "Count day",
+    "reason": "Reason",
+    "reasonHint": "Why it was counted, or why it differs.",
+    "submit": "Record count",
+    "loadingRecorded": "Looking up the stock on record…",
+    "recordedNow": "On record: {{quantity}} of {{item}} at {{location}}.",
+    "recordedOn": "On record at the end of {{date}}: {{quantity}} of {{item}} at {{location}}.",
+    "willSurplus": "Saving posts a surplus of {{quantity}}.",
+    "willShortage": "Saving posts a shortage of {{quantity}}.",
+    "willMatch": "That matches: nothing will be posted.",
+    "last": "Last count",
+    "recorded": "On record",
+    "difference": "Difference",
+    "posted": "Posted",
+    "nothingPosted": "Nothing: the count matched.",
+    "postedAs": "#{{id}}, {{type}}",
+    "serialized": "{{item}} has serial numbers, so it isn't counted here: its stock changes only through production receipts, transfers and shipments.",
+    "unknownLink": "This link names an item or a stock location that isn't there.",
+    "retiredLocation": "{{location}} is retired, so nothing can be recorded there.",
+    "another": "Count another item"
+  },
+  "transfers": {
+    "title": "Transfers",
+    "description": "Stock moved from one location to another, the newest first.",
+    "empty": "No transfers yet.",
+    "id": "Transfer",
+    "from": "From",
+    "to": "To",
+    "status": "Status",
+    "reversed": {
+      "true": "Taken back",
+      "false": "Moved"
+    },
+    "new": "New transfer",
+    "newTitle": "New transfer",
+    "fromHint": "Each location shows what it holds of the item now.",
+    "withStock": "{{location}} · {{quantity}} on hand",
+    "sameLocation": "Choose a location other than the one it leaves.",
+    "movedOn": "Day",
+    "note": "Note",
+    "noteHint": "Kept on both movements.",
+    "create": "Move stock",
+    "serials": "Serial numbers",
+    "serialsFrom": "Choose where it leaves to see its serial numbers.",
+    "serialsChosen": "{{quantity}} chosen.",
+    "serialsUnknown": "Another {{quantity}} can't move yet: nobody has recorded which serial numbers they are, or that they're here.",
+    "serialsEmpty": "No serial numbers are recorded at this location.",
+    "serialsRequired": "Choose the units that move.",
+    "serialSince": "{{serial}} · since {{date}}",
+    "serialGone": "{{serial}} · not here any more",
+    "serialsGone": "Not here any more: {{serials}}. Untick what has left.",
+    "serialsNotYet": "Not here yet on {{date}}: {{serials}}. Untick it, or choose a later day."
+  },
+  "transfer": {
+    "title": "Stock transfer #{{id}}",
+    "movements": "Movements",
+    "out": "#{{id}} out",
+    "in": "#{{id}} in",
+    "takeBackTitle": "Take back transfer #{{id}}?",
+    "takeBackMessage": "Reversals dated today move the {{quantity}} from {{to}} back to {{from}}. That works only while {{to}} still holds it.",
+    "reversedNote": "Taken back: each movement's page links to its reversal.",
+    "serialsNotRecorded": "Which serial numbers this moved wasn't recorded, so it can't be taken back."
+  },
+  "reorder": {
+    "title": "Below reorder level",
+    "description": "Active items whose stock over all locations is below their reorder level.",
+    "empty": "No item is below its reorder level.",
+    "level": "Reorder level",
+    "onHand": "On hand",
+    "shortfall": "Short by",
+    "stock": "Stock",
+    "stockOf": "Stock of {{item}}"
   }
 }
