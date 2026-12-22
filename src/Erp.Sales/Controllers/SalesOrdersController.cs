@@ -69,6 +69,12 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
     public Task<OrderHeader> Confirm(int id, CancellationToken ct) =>
         commands.ExecuteAsync(new ConfirmOrder(id), ct);
 
+    /// <summary>Checks the current cancellation eligibility; this does not reserve the order or change anything.</summary>
+    [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpGet("{id:int}/cancellation-eligibility")]
+    public Task<OrderCancellationEligibility> CancellationEligibility(int id, CancellationToken ct) =>
+        queries.CancellationEligibilityAsync(id, ct);
+
     /// <summary>Cancels a confirmed, unshipped order with no blocking Production dependency.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("{id:int}/cancellation")]

@@ -115,14 +115,9 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
     {
         // Shipment completion takes this same lock. Manufacturing validates new Sales links under FOR SHARE.
         var order = await LockAsync(command.OrderId, ct);
-        if (order.Status != "CONFIRMED")
-            throw new ErpException(SalesErrors.CancellationRequiresConfirmedOrder);
-        if (await db.Shipments.AnyAsync(shipment => shipment.SalesOrderLine.OrderId == order.OrderId, ct))
-            throw new ErpException(SalesErrors.CancellationShipmentExists);
-
-        var planNo = await productionOrders.FindSalesCancellationBlockAsync(order.OrderId, ct);
-        if (planNo is not null)
-            throw new ErpException(SalesErrors.CancellationProductionPlan, planNo);
+        var (error, planNo) = await OrderQueries.FindCancellationBlockAsync(db, productionOrders, order.OrderId, order.Status, ct);
+        if (error is not null)
+            throw new ErpException(error, planNo is null ? [] : [planNo]);
         order.Status = "CANCELLED";
         await db.SaveChangesAsync(ct);
         return Header(order);
