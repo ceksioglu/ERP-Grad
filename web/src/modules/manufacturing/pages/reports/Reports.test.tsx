@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem, type Reply } from '@/test/fake-api';
+import { fakeApi, json, page, pageOf, problem, type Reply } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
 
 // The production report screens, with the API's answers faked. The reports' SQL has its own tests in
@@ -182,6 +182,18 @@ describe('weekly production', () => {
     await waitFor(() => expect(router.state.location.search).toBe('?weekStart=2026-12-07'));
     expect(server.to('GET', '/api/weekly-production').at(-1)!.query.get('weekStart')).toBe('2026-12-07');
   });
+
+  it.each(['2026-02-31', '2026-13-01', '2027-02-29', 'soon'])(
+    'opens this week, not some other one, for an address with %s',
+    async (weekStart) => {
+      const server = fakeApi({ 'GET /api/weekly-production': () => json(200, page([])) });
+      renderApp(`${weekly}?weekStart=${weekStart}`, [Roles.Production]);
+      await screen.findByText('Nothing was planned to finish or received this week.');
+      expect(server.to('GET', '/api/weekly-production').map((call) => call.query.get('weekStart'))).toEqual([
+        thisMonday(),
+      ]);
+    },
+  );
 });
 
 describe('production receipts', () => {
@@ -240,5 +252,39 @@ describe('production receipts', () => {
 
     expect(await screen.findByText('Nothing has been received from production yet.')).toBeInTheDocument();
     expect(await screen.findByRole('option', { name: 'FG-01 – Finished goods' })).toBeInTheDocument();
+  });
+
+  it('offers every location and item, however many there are, and leaves out a day that does not exist', async () => {
+    const user = userEvent.setup();
+    const many = <T,>(row: (id: number) => T) => Array.from({ length: 201 }, (_, index) => row(index + 1));
+    const server = fakeApi({
+      'GET /api/production-receipts': () => json(200, page([])),
+      'GET /api/items': (call) =>
+        json(
+          200,
+          pageOf(
+            many((itemId) => ({ itemId, itemCode: `T-${itemId}`, itemName: 'Table' })),
+            call,
+          ),
+        ),
+      'GET /api/stock-locations': (call) =>
+        json(
+          200,
+          pageOf(
+            many((id) => ({ locationId: id, locationCode: `L-${id}`, locationName: 'Hall' })),
+            call,
+          ),
+        ),
+    });
+    renderApp(`${receipts}?from=2026-02-31&to=2026-12-31`, [Roles.Production]);
+
+    const last = await screen.findByRole('option', { name: 'L-201 – Hall' });
+    expect(await screen.findByRole('option', { name: 'T-201 – Table' })).toBeInTheDocument();
+    const [first] = server.to('GET', '/api/production-receipts');
+    expect([first!.query.get('from'), first!.query.get('to')]).toEqual([null, '2026-12-31']);
+    await user.selectOptions(screen.getByLabelText('Location'), last);
+    await waitFor(() =>
+      expect(server.to('GET', '/api/production-receipts').at(-1)!.query.get('locationId')).toBe('201'),
+    );
   });
 });

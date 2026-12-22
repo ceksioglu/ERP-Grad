@@ -19,9 +19,12 @@ export function idFilter(value: string): number | undefined {
   return Number.isInteger(id) && id > 0 ? id : undefined;
 }
 
-/** A day from the address (YYYY-MM-DD), or undefined for anything that isn't one. */
+/** A day from the address (YYYY-MM-DD), or undefined for anything that isn't one, such as 2026-02-31. */
 export function dayFilter(value: string): string | undefined {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) ? value : undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const day = new Date(`${value}T00:00:00Z`);
+  // Date moves days that don't exist into the next month, so 31 February reads as 3 March.
+  return !Number.isNaN(day.getTime()) && toDay(day) === value ? value : undefined;
 }
 
 /** Today in the browser's time zone, as the API writes days. */

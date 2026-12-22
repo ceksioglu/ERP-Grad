@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 import { planKeys } from '../plans/queries';
 import type { OrderStatus } from './values';
@@ -39,16 +40,19 @@ export function useOrder(id: number) {
   });
 }
 
-/** The order's receipts, the latest first (200 is more than one order gets). */
+/** The order's receipts, the latest first. */
 export function useOrderReceipts(id: number) {
   return useQuery({
     queryKey: orderKeys.receipts(id),
-    queryFn: ({ signal }) =>
-      read(
-        (signal) =>
-          api.GET('/api/production-receipts', { params: { query: { productionOrderId: id, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) =>
+            api.GET('/api/production-receipts', { params: { query: { productionOrderId: id, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
   });
 }
 
@@ -56,11 +60,14 @@ export function useOrderReceipts(id: number) {
 export function useOrderUnits(id: number, enabled: boolean) {
   return useQuery({
     queryKey: orderKeys.units(id),
-    queryFn: ({ signal }) =>
-      read(
-        (signal) => api.GET('/api/item-units', { params: { query: { productionOrderId: id, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) => api.GET('/api/item-units', { params: { query: { productionOrderId: id, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     enabled,
   });
 }
@@ -78,8 +85,11 @@ export function useItem(id: number) {
 export function useLocations() {
   return useQuery({
     queryKey: ['inventory', 'locations', 'active'],
-    queryFn: ({ signal }) =>
-      read((signal) => api.GET('/api/stock-locations', { params: { query: { pageSize: 200 } }, signal }), signal),
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read((signal) => api.GET('/api/stock-locations', { params: { query: { ...paging } }, signal }), signal),
+      ),
+    }),
     staleTime: 5 * 60_000,
   });
 }
@@ -88,11 +98,14 @@ export function useLocations() {
 export function useStockOfItem(itemId: number | null) {
   return useQuery({
     queryKey: [...stockKey, 'balances', itemId],
-    queryFn: ({ signal }) =>
-      read(
-        (signal) => api.GET('/api/stock/balances', { params: { query: { itemId: itemId!, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) => api.GET('/api/stock/balances', { params: { query: { itemId: itemId!, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
     enabled: itemId !== null,
   });
 }
@@ -101,8 +114,11 @@ export function useStockOfItem(itemId: number | null) {
 export function useActiveEmployees() {
   return useQuery({
     queryKey: ['core', 'employees', 'active'],
-    queryFn: ({ signal }) =>
-      read((signal) => api.GET('/api/employees', { params: { query: { pageSize: 200 } }, signal }), signal),
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read((signal) => api.GET('/api/employees', { params: { query: { ...paging } }, signal }), signal),
+      ),
+    }),
     staleTime: 5 * 60_000,
   });
 }
@@ -110,13 +126,16 @@ export function useActiveEmployees() {
 /** Approved plans: the ones that take production orders. */
 export function useApprovedPlans() {
   return useQuery({
-    queryKey: ['manufacturing', 'plans', 'list', { status: 'APPROVED', page: 1, pageSize: 200 }],
-    queryFn: ({ signal }) =>
-      read(
-        (signal) =>
-          api.GET('/api/production-plans', { params: { query: { status: 'APPROVED', pageSize: 200 } }, signal }),
-        signal,
+    queryKey: [...planKeys.lists(), 'every-approved'],
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) =>
+            api.GET('/api/production-plans', { params: { query: { status: 'APPROVED', ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
   });
 }
 
