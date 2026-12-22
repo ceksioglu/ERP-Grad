@@ -23,7 +23,7 @@ export function OrderShipments({ order, reloading }: { order: Order; reloading: 
   const documents = useShipments(order.orderId);
   const saves = useShipmentSaves(order.orderId);
   // What can ship is worked out from the order and its shipments, so nothing starts while they are being read again.
-  const blocked = saves.locked || reloading || documents.isFetching;
+  const blocked = saves.locked || reloading || documents.fetchStatus !== 'idle';
 
   return (
     <Section

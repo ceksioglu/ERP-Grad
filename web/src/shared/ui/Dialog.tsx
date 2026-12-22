@@ -46,7 +46,8 @@ export function Dialog({
 
 /**
  * A button that asks first. Use it for actions that can't be undone: posting, approving, cancelling, retiring
- * (docs/frontend-guide.md, section 6).
+ * (docs/frontend-guide.md, section 6). `disabled` and `busy` hold in the open dialog too: what it asks about can change
+ * after it opened.
  */
 export function ConfirmButton({
   children,
@@ -86,6 +87,7 @@ export function ConfirmButton({
               <Button onClick={() => setOpen(false)}>{t('shared:actions.cancel')}</Button>
               <Button
                 variant={confirmVariant}
+                disabled={disabled || busy}
                 onClick={() => {
                   setOpen(false);
                   onConfirm();

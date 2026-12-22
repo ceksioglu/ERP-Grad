@@ -16,10 +16,13 @@ export function OrderPage() {
   const id = Number(useParams().id);
   const order = useOrder(id);
   return (
-    <QueryView query={order}>{(details) => <OrderDetails order={details} reloading={order.isFetching} />}</QueryView>
+    <QueryView query={order}>
+      {(details) => <OrderDetails order={details} reloading={order.fetchStatus !== 'idle'} />}
+    </QueryView>
   );
 }
 
+/** `reloading`: the order is being read again, or waits for a connection to do so. Nothing is sent until it's current. */
 function OrderDetails({ order, reloading }: { order: Order; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -69,7 +72,7 @@ function OrderDetails({ order, reloading }: { order: Order; reloading: boolean }
         <dt>{t('sales:orders.fields.currency')}</dt>
         <dd>{order.currencyCode}</dd>
       </dl>
-      <OrderLines order={order} editable={editable} busy={confirm.locked} saves={lines} />
+      <OrderLines order={order} editable={editable} busy={confirm.locked || reloading} saves={lines} />
       {order.status !== 'DRAFT' && <OrderShipments order={order} reloading={reloading} />}
     </div>
   );

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles, type Role } from '@/shared/roles';
 import { fakeApi, json, page, problem, type Call, type Reply } from '@/test/fake-api';
+import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
 // Shipping an order, with the API's answers faked. The API's rules (SAL-6 to SAL-8) have their own tests in
@@ -314,9 +315,7 @@ describe('a prepared shipment', () => {
     open();
     await user.click(await screen.findByRole('button', { name: 'Ship' }));
     const dialog = screen.getByRole('dialog', { name: 'Ship SHP-00000005?' });
-    // As after coming back online.
-    window.dispatchEvent(new Event('offline'));
-    window.dispatchEvent(new Event('online'));
+    reconnect();
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Ship' })).toBeDisabled());
     await user.type(within(dialog).getByLabelText('Quantity'), '{Enter}');
     expect(server.writes()).toEqual([]);
