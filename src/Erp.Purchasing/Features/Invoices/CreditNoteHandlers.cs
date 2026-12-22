@@ -34,8 +34,8 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             throw new ErpException(PurchasingErrors.AmountInvalid);
         }
         // A return counts as settled once a credit note is linked to it, which lifts the payment hold (PUR-12). So a
-        // note settles returns only when it credits their full value, net at the order price and the VAT on it at the
-        // rate they were billed at: a partial credit can be recorded without linking the returns, and they stay
+        // note settles returns only when it credits their full value, net at the order price (or the price an approved
+        // invoice billed, if the tolerance let a lower one pass) and the VAT on it at the rate they were billed at: a partial credit can be recorded without linking the returns, and they stay
         // unsettled until a note covers them.
         var returnIds = (request.ReturnIds ?? []).Distinct().Order().ToList();
         if (returnIds.Count > 0)
@@ -46,7 +46,11 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                 {
                     r.ReceiptLineId,
                     r.Quantity,
-                    r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
+                    OrderPrice = r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
+                    // No note can credit more than was billed, so asking for more would leave the return unsettled for good.
+                    BilledPrice = db.SupplierInvoiceLines
+                        .Where(l => l.ReceiptLineId == r.ReceiptLineId && l.SupplierInvoice.Status != "CANCELLED" && l.SupplierInvoice.ApprovedBy != null)
+                        .Min(l => (decimal?)l.UnitPrice),
                     TaxRate = db.SupplierInvoiceLines
                         .Where(l => l.ReceiptLineId == r.ReceiptLineId && l.SupplierInvoice.Status != "CANCELLED") // a cancelled invoice bills nothing
                         .OrderBy(l => l.InvoiceId == invoice.InvoiceId ? 0 : 1).ThenBy(l => l.InvoiceLineId)
@@ -54,10 +58,11 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                         .FirstOrDefault(),
                 })
                 .ToListAsync(cancellationToken);
+            var valued = returns.Select(r => new { r.ReceiptLineId, r.Quantity, r.TaxRate, UnitPrice = Math.Min(r.OrderPrice, r.BilledPrice ?? r.OrderPrice) });
             // Rounded down to the cent per receipt line, like the invoice rounds per line, then added up: suppliers work
             // out the VAT on the note's total, so rounding each return, or all of them at once, could ask for a cent
             // more than was billed and leave returns that no note can settle.
-            var byReceiptLine = returns.GroupBy(r => r.ReceiptLineId).ToList();
+            var byReceiptLine = valued.GroupBy(r => r.ReceiptLineId).ToList();
             var returnsNet = byReceiptLine.Sum(line => decimal.Round(line.Sum(r => r.Quantity * r.UnitPrice), 2, MidpointRounding.ToZero));
             var returnsTax = byReceiptLine.Sum(line => decimal.Round(
                 line.Sum(r => r.Quantity * r.UnitPrice * (r.TaxRate ?? InvoiceHandlers.DefaultTaxRate) / 100), 2, MidpointRounding.ToZero));

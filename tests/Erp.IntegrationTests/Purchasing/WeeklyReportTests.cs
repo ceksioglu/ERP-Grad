@@ -68,6 +68,18 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(0m, paidInvoiceNow.BalanceDue);
     }
 
+    [Theory]
+    [InlineData(1, "MATCHED")]
+    [InlineData(1.01, "VARIANCE")]
+    public async Task The_weekly_report_has_the_same_price_tolerance_as_the_api(decimal above, string expected)
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        await (await data.RecordInvoiceAsync(order.OrderId,
+            [new { receiptLineId = receipt.Lines[0].ReceiptLineId, quantity = 1m, unitPrice = BoardPrice + above, taxRate = 20 }])).ReadAsync<InvoiceDetails>();
+
+        Assert.Equal(expected, (await RunReportAsync(Monday(Today)))[order.OrderNo].ThreeWayMatch);
+    }
+
     [Fact]
     public async Task An_order_with_a_matched_invoice_and_one_without_lines_is_incomplete_not_matched()
     {

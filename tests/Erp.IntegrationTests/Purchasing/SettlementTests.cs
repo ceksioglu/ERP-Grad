@@ -185,6 +185,72 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await approve.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
     }
 
+    [Theory]
+    [Trait("Rule", "PUR-12")]
+    [InlineData(1, 1200, 1201, true)] // 1.00 apart: the limit in lira, below 0.5% (6.00)
+    [InlineData(1, 1200, 1199, true)] // the same below the order price
+    [InlineData(1, 1200, 1201.01, false)]
+    [InlineData(1, 1200, 1198.99, false)]
+    [InlineData(4, 1200, 1200.25, true)] // per line, not per piece: 4 x 0.25 = 1.00
+    [InlineData(4, 1200, 1200.26, false)]
+    [InlineData(2, 50, 50.25, true)] // 0.50 apart: 0.5% of 100.00, below 1.00
+    [InlineData(2, 50, 50.26, false)]
+    [InlineData(1, 0, 0.01, false)] // nothing is due on a free line
+    public async Task An_invoice_passes_the_price_check_within_the_tolerance(decimal quantity, decimal orderPrice, decimal invoicePrice, bool passes)
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity, orderPrice);
+        var invoice = await (await data.RecordInvoiceAsync(receipt.OrderId, [Bill(receipt.Lines[0], quantity, invoicePrice)])).ReadAsync<InvoiceDetails>();
+
+        var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
+        var approve = await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve");
+
+        Assert.Equal((passes, passes), (match.Matched, Assert.Single(match.Lines).PriceMatched));
+        if (passes)
+        {
+            Assert.Equal("APPROVED", (await approve.ReadAsync<InvoiceDetails>()).Status);
+        }
+        else
+        {
+            await approve.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
+        }
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task An_order_in_another_currency_has_no_price_tolerance()
+    {
+        var order = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            expectedOn = Today.AddDays(7),
+            currencyCode = "EUR",
+            lines = new[] { new { itemId = Board, quantity = 1m, unitPrice = 1200m } },
+        }, Cancel)).ReadAsync<OrderDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/approve", new { })).ReadAsync<OrderDetails>();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, await data.NewLocationAsync(), order.Lines[0].OrderLineId, 1)).ReadAsync<ReceiptDetails>();
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 1, 1200.01m)])).ReadAsync<InvoiceDetails>();
+
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Goods_billed_below_the_order_price_can_be_returned_and_credited_in_full()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1); // ordered at 1200
+        var invoice = await (await data.RecordInvoiceAsync(receipt.OrderId, [Bill(receipt.Lines[0], 1, BoardPrice - 1)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var returned = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+
+        var below = await CreditAsync(invoice.InvoiceId, NoteNo("CN-LOW"), 1198.99m, 239.80m, returned.ReturnId);
+        var full = await CreditAsync(invoice.InvoiceId, NoteNo("CN-ALL"), 1199, 239.80m, returned.ReturnId); // all that was billed
+
+        await below.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal([returned.ReturnId], (await full.ReadAsync<CreditNoteDetails>()).ReturnIds);
+        await api.AssertConsistentAsync();
+    }
+
     [Fact]
     [Trait("Rule", "PUR-13")]
     public async Task Only_approved_undisputed_invoices_are_paid()

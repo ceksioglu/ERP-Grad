@@ -47,10 +47,13 @@ invoiced AS (
     GROUP BY i.order_id
 ),
 -- Three-way match, as GET /api/supplier-invoices/{id}/three-way-match computes it (PUR-12): a line matches when
--- the receipt line is billed no more than was accepted minus returned, at the order line's price.
+-- the receipt line is billed no more than was accepted minus returned, and its net amount
+-- is within the lower of 1.00 TRY and 0.5% of its amount at the order line's price (the same amount in other currencies).
 match AS (
     SELECT i.order_id,
-           bool_and(r.billed_quantity <= r.accepted_quantity - r.returned_quantity AND il.unit_price = ol.unit_price) AS all_matched
+           bool_and(r.billed_quantity <= r.accepted_quantity - r.returned_quantity 
+               AND abs(round(il.quantity * il.unit_price, 2) - round(il.quantity * ol.unit_price, 2))
+                   <= CASE WHEN i.currency_code = 'TRY' THEN least(1.00, il.quantity * ol.unit_price * 0.005) ELSE 0 END) AS all_matched
     FROM purchasing.supplier_invoice i
     JOIN purchasing.supplier_invoice_line il ON il.invoice_id = i.invoice_id
     JOIN purchasing.goods_receipt_line r ON r.receipt_line_id = il.receipt_line_id

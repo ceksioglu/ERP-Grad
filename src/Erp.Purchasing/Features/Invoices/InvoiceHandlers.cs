@@ -200,7 +200,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
     private static string Describe(ThreeWayMatch match) => string.Join("; ", match.Lines.Where(l => !l.Matched).Select(l =>
     {
         var reasons = new List<string>();
-        if (l.PriceVariance != 0)
+        if (!l.PriceMatched)
         {
             reasons.Add(string.Create(CultureInfo.InvariantCulture, $"price {l.InvoicePrice} vs order {l.OrderPrice}"));
         }
