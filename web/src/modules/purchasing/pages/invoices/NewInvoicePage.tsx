@@ -52,6 +52,8 @@ export function NewInvoicePage() {
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Only lines read for the chosen order can be sent; Retry doesn't need them, it sends the same request again.
+  const ready = orderId === undefined || receipts.isSettled;
   const billable = receipts.receipts.flatMap((receipt) =>
     receipt.lines
       .map((line) => ({
@@ -69,6 +71,7 @@ export function NewInvoicePage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!ready) return;
     const found: Record<string, string> = {};
     if (!orderId) found.orderId = t('shared:fields.required');
     if (!invoiceNo.trim()) found.invoiceNo = t('shared:fields.required');
@@ -111,9 +114,11 @@ export function NewInvoicePage() {
           <SelectField
             label={t('purchasing:fields.order')}
             value={orderId ? String(orderId) : ''}
-            onChange={(event) =>
-              setSearch(event.target.value ? { orderId: event.target.value } : {}, { replace: true })
-            }
+            onChange={(event) => {
+              setSearch(event.target.value ? { orderId: event.target.value } : {}, { replace: true });
+              setLines({});
+              setErrors({});
+            }}
             placeholder={t('purchasing:invoices.chooseOrder')}
             options={(orders.data?.items ?? [])
               .filter((order) => order.status !== 'DRAFT' && order.status !== 'CANCELLED')
@@ -142,7 +147,23 @@ export function NewInvoicePage() {
             error={api.dueOn}
           />
         </fieldset>
-        {orderId && receipts.isError && <Message tone="danger">{t('purchasing:invoices.receiptsFailed')}</Message>}
+        {orderId && receipts.isPending && !receipts.isError && (
+          <p className="ui-state" role="status">
+            {t('shared:states.loading')}
+          </p>
+        )}
+        {orderId && receipts.isError && (
+          <Message
+            tone="danger"
+            action={
+              <Button onClick={receipts.retry} busy={receipts.isFetching}>
+                {t('shared:actions.retry')}
+              </Button>
+            }
+          >
+            {t('purchasing:invoices.receiptsFailed')}
+          </Message>
+        )}
         {orderId && !receipts.isPending && !receipts.isError && billable.length === 0 && (
           <Message tone="info">{t('purchasing:invoices.nothingToBill')}</Message>
         )}
@@ -180,7 +201,7 @@ export function NewInvoicePage() {
         ))}
         {errors.lines && <Message tone="danger">{errors.lines}</Message>}
         <SaveBar save={save}>
-          <Button type="submit" variant="primary" disabled={save.locked}>
+          <Button type="submit" variant="primary" disabled={save.locked || !ready}>
             {t('purchasing:invoices.create')}
           </Button>
         </SaveBar>

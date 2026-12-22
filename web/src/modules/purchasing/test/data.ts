@@ -100,6 +100,32 @@ export const receipt = {
   ],
 };
 
+/** The same receipt in the SQL report (database/reports/p2p/goods-receipts.sql). */
+export const reportRow = {
+  receiptId: 6,
+  receiptNo: 'GR-2026-0006',
+  receivedOn: '2026-12-19',
+  orderNo: 'PO-2026-0006',
+  orderStatus: 'SENT',
+  orderStatusLabel: 'Sent to supplier',
+  supplierCode: 'T-0006',
+  supplierName: 'Doğu Metal',
+  locationCode: 'DEPO-ANA',
+  deliveryNoteNo: 'IRS-001',
+  lineNo: 1,
+  itemCode: 'BL-0001',
+  itemName: 'Drawer handle',
+  acceptedQuantity: 8,
+  rejectedQuantity: 2,
+  rejectionReason: 'Scratched surface',
+  movementId: 27,
+  stockQuantityPosted: 8,
+  billedQuantity: 0,
+  returnedQuantity: 0,
+  receivedBy: 'E-0004',
+  inspectedBy: 'E-0004',
+};
+
 export const invoice = {
   invoiceId: 6,
   invoiceNo: 'FAT-001',
@@ -171,3 +197,12 @@ export const masterData = {
   'GET /api/items': () => json(200, page([item])),
   'GET /api/departments': () => json(200, page([department])),
 };
+
+/** An answer the test holds back: the lookup stays loading until `answer` is called. */
+export function held() {
+  let answer!: (reply: Response) => void;
+  const reply = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  return { reply, answer };
+}

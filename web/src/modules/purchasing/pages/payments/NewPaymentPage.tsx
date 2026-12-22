@@ -15,7 +15,14 @@ import {
   SelectField,
   TextField,
 } from '@/shared/ui';
-import { purchasingKeys, useInvoice, useInvoices, useSuppliers, type PaymentRequest } from '../../common/queries';
+import {
+  purchasingKeys,
+  settled,
+  useInvoice,
+  useInvoices,
+  useSuppliers,
+  type PaymentRequest,
+} from '../../common/queries';
 import { idFrom, today } from '../../common/status';
 
 const methods = ['BANK_TRANSFER', 'EFT', 'CHECK', 'CREDIT_CARD', 'CASH'];
@@ -67,7 +74,11 @@ export function NewPaymentPage() {
     !!supplierId,
   );
   const refund = paymentType === 'REFUND';
-  const payable = (invoices.data?.items ?? []).filter((invoice) =>
+  // The list hook keeps the previous supplier's (or type's) invoices while the next ones load: never offer those.
+  const loading = !!supplierId && (invoices.isPending || invoices.isPlaceholderData);
+  // Only invoices read for this supplier can be sent; Retry doesn't need them, it sends the same request again.
+  const ready = !supplierId || settled(invoices);
+  const payable = (invoices.isPlaceholderData ? [] : (invoices.data?.items ?? [])).filter((invoice) =>
     refund ? invoice.balanceDue < 0 : invoice.balanceDue > 0,
   );
   const preset = fromInvoice.data;
@@ -80,6 +91,7 @@ export function NewPaymentPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!ready) return;
     const found: Record<string, string> = {};
     const total = parseDecimal(amount);
     if (!supplierId) found.supplierId = t('shared:fields.required');
@@ -118,6 +130,18 @@ export function NewPaymentPage() {
   }
 
   const api = save.fieldErrors;
+  const failed = (
+    <Message
+      tone="danger"
+      action={
+        <Button onClick={() => void invoices.refetch()} busy={invoices.isFetching}>
+          {t('shared:actions.retry')}
+        </Button>
+      }
+    >
+      {t('purchasing:payments.invoicesFailed')}
+    </Message>
+  );
   return (
     <div className="ui-stack">
       <PageHeader title={t('purchasing:payments.newTitle')} back=".." />
@@ -130,6 +154,7 @@ export function NewPaymentPage() {
               setSupplierId(event.target.value);
               setAllocations({});
               setAmount('');
+              setErrors({});
             }}
             placeholder={t('purchasing:fields.chooseSupplier')}
             options={(suppliers.data?.items ?? []).map((supplier) => ({
@@ -144,6 +169,8 @@ export function NewPaymentPage() {
             onChange={(event) => {
               setPaymentType(event.target.value);
               setAllocations({});
+              setAmount('');
+              setErrors({});
             }}
             options={types.map((code) => ({ value: code, label: t(`purchasing:payments.types.${code}`) }))}
             error={api.paymentType}
@@ -176,7 +203,13 @@ export function NewPaymentPage() {
             error={api.bankReference}
           />
         </fieldset>
-        {supplierId && !invoices.isPending && payable.length === 0 && (
+        {loading && (
+          <p className="ui-state" role="status">
+            {t('shared:states.loading')}
+          </p>
+        )}
+        {supplierId && invoices.isError && failed}
+        {supplierId && invoices.isSuccess && !loading && payable.length === 0 && (
           <Message tone="info">{t(`purchasing:payments.${refund ? 'nothingToRefund' : 'nothingToPay'}`)}</Message>
         )}
         {payable.length > 0 && (
@@ -199,7 +232,7 @@ export function NewPaymentPage() {
         )}
         {errors.allocations && <Message tone="danger">{errors.allocations}</Message>}
         <SaveBar save={save}>
-          <Button type="submit" variant="primary" disabled={save.locked}>
+          <Button type="submit" variant="primary" disabled={save.locked || !ready}>
             {t('purchasing:payments.create')}
           </Button>
         </SaveBar>
@@ -213,6 +246,7 @@ export function NewPaymentPage() {
               <Button onClick={() => setConfirming(null)}>{t('shared:actions.cancel')}</Button>
               <Button
                 variant="primary"
+                disabled={!ready}
                 onClick={() => {
                   const request = confirming;
                   setConfirming(null);
@@ -225,6 +259,7 @@ export function NewPaymentPage() {
           }
         >
           {t('purchasing:payments.confirmMessage')}
+          {invoices.isError && failed}
         </Dialog>
       )}
     </div>

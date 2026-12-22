@@ -125,7 +125,9 @@
     "one": "Receipt ID {{id}} · {{no}}",
     "oneDescription": "Goods received on order {{order}}",
     "sqlTitle": "The same receipt in the SQL report",
-    "sqlDescription": "Run this from the repository folder, with psql on the same database: it returns this receipt's lines.",
+    "sqlDescription": "These rows come from the report file goods-receipts.sql, which the API runs on its database.",
+    "sqlCommand": "Run this from the repository folder, with psql on the same database, for the same rows:",
+    "sqlEmpty": "The SQL report has no row for this receipt.",
     "fields": {
       "no": "Receipt",
       "id": "Receipt ID",
@@ -136,6 +138,7 @@
       "rejected": "Rejected",
       "rejectionReason": "Rejection reason",
       "movement": "Stock movement",
+      "stockPosted": "Posted to stock",
       "billed": "Billed",
       "returned": "Returned"
     }
@@ -207,7 +210,7 @@
     "resolveMessage": "It goes back to approved if it was approved before, otherwise to received.",
     "cancelTitle": "Cancel {{no}}?",
     "cancelMessage": "Only an invoice nothing was paid or credited on can be cancelled. This can't be undone.",
-    "receiptsFailed": "The receipts of this order could not be loaded. Refresh the page to try again."
+    "receiptsFailed": "The receipts of this order could not be loaded. Nothing can be recorded until they are."
   },
   "match": {
     "title": "Three-way match",
@@ -254,6 +257,7 @@
     "allocationLabel": "{{no}}, balance {{balance}}",
     "nothingToPay": "This supplier has no approved invoice with a balance due.",
     "nothingToRefund": "This supplier has no overpaid invoice to refund.",
+    "invoicesFailed": "This supplier's invoices could not be loaded. Nothing can be recorded until they are.",
     "noAllocations": "Enter an amount for at least one invoice.",
     "confirmTitle": "Record this payment?",
     "confirmMessage": "It lowers the invoices' balance due now. A recorded payment can only be reversed.",

@@ -125,7 +125,9 @@
     "one": "Mal kabul ID {{id}} · {{no}}",
     "oneDescription": "{{order}} siparişi için teslim alınan mallar",
     "sqlTitle": "Aynı mal kabulü SQL raporunda",
-    "sqlDescription": "Depo klasöründen, aynı veritabanında psql ile çalıştırın: bu mal kabulünün satırlarını döndürür.",
+    "sqlDescription": "Bu satırlar, API'nin kendi veritabanında çalıştırdığı goods-receipts.sql rapor dosyasından gelir.",
+    "sqlCommand": "Aynı satırlar için depo klasöründen, aynı veritabanında psql ile çalıştırın:",
+    "sqlEmpty": "SQL raporunda bu mal kabulü için satır yok.",
     "fields": {
       "no": "Mal kabulü",
       "id": "Mal kabul ID",
@@ -136,6 +138,7 @@
       "rejected": "Reddedilen",
       "rejectionReason": "Red nedeni",
       "movement": "Stok hareketi",
+      "stockPosted": "Stoğa işlenen",
       "billed": "Faturalanan",
       "returned": "İade edilen"
     }
@@ -207,7 +210,7 @@
     "resolveMessage": "Daha önce onaylandıysa onaylandı durumuna, değilse alındı durumuna döner.",
     "cancelTitle": "{{no}} iptal edilsin mi?",
     "cancelMessage": "Yalnızca hiç ödeme veya alacak yapılmamış fatura iptal edilebilir. Geri alınamaz.",
-    "receiptsFailed": "Bu siparişin mal kabulleri yüklenemedi. Yeniden denemek için sayfayı yenileyin."
+    "receiptsFailed": "Bu siparişin mal kabulleri yüklenemedi. Yüklenene kadar kayıt yapılamaz."
   },
   "match": {
     "title": "Üçlü eşleşme",
@@ -254,6 +257,7 @@
     "allocationLabel": "{{no}}, kalan {{balance}}",
     "nothingToPay": "Bu tedarikçinin kalan borcu olan onaylı faturası yok.",
     "nothingToRefund": "Bu tedarikçinin fazla ödenmiş faturası yok.",
+    "invoicesFailed": "Bu tedarikçinin faturaları yüklenemedi. Yüklenene kadar kayıt yapılamaz.",
     "noAllocations": "En az bir fatura için tutar girin.",
     "confirmTitle": "Bu ödeme kaydedilsin mi?",
     "confirmMessage": "Faturaların kalan borcu hemen düşer. Kaydedilen ödeme yalnızca ters kayıtla geri alınabilir.",

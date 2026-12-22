@@ -7,6 +7,7 @@ import { DataTable, LinkButton, PageHeader, QueryView, SaveBar, Section, StatusB
 import { Action } from '../../common/Action';
 import {
   purchasingKeys,
+  settled,
   useInvoices,
   useNames,
   useOrder,
@@ -25,8 +26,6 @@ type Line = Order['lines'][number];
  * While anything is loading, failed or unproven, Cancel stays hidden; the API would refuse it anyway.
  */
 function canCancel(receipts: ReturnType<typeof useReceipts>, invoices: ReturnType<typeof useInvoices>): boolean {
-  const settled = (query: { isSuccess: boolean; isPlaceholderData: boolean; isFetching: boolean }) =>
-    query.isSuccess && !query.isPlaceholderData && !query.isFetching;
   if (!settled(receipts) || !settled(invoices)) return false;
   const found = invoices.data!;
   return (

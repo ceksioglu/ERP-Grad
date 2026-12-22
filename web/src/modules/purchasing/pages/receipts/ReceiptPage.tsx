@@ -19,12 +19,20 @@ import {
   TextField,
   type Column,
 } from '@/shared/ui';
-import { purchasingKeys, useNames, useReceipt, type Receipt, type ReceiptLine } from '../../common/queries';
+import {
+  purchasingKeys,
+  useNames,
+  useReceipt,
+  useReceiptReport,
+  type Receipt,
+  type ReceiptLine,
+  type ReceiptReportRow,
+} from '../../common/queries';
 import { psqlCommand, today } from '../../common/status';
 
 /**
- * One goods receipt. Its ID is shown large, with the psql command that finds the same receipt in the SQL report on
- * the same database: the rehearsal's proof that the screen wrote to the database.
+ * One goods receipt. Its ID is shown large, with the SQL report's rows for it and the psql command that returns the
+ * same rows on the same database: the rehearsal's proof that the screen wrote to the database.
  */
 export function ReceiptPage() {
   const id = Number(useParams().id);
@@ -106,11 +114,7 @@ function ReceiptDetails({ details }: { details: Receipt }) {
           rowKey={(row) => row.receiptLineId}
         />
       </Section>
-      <Section title={t('purchasing:receipts.sqlTitle')} description={t('purchasing:receipts.sqlDescription')}>
-        <pre className="ui-card">
-          <code>{psqlCommand(details.receiptId)}</code>
-        </pre>
-      </Section>
+      <SqlReport receiptId={details.receiptId} />
       {canWrite && (
         <ReturnForm
           receipt={details}
@@ -118,6 +122,65 @@ function ReceiptDetails({ details }: { details: Receipt }) {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * This receipt in the SQL report, read through the API, and the psql command that returns the same rows. Only the
+ * columns that prove the posting, so the table fits: the order and what was billed are above it already.
+ */
+function SqlReport({ receiptId }: { receiptId: number }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const report = useReceiptReport(receiptId);
+  const columns: Column<ReceiptReportRow>[] = [
+    { key: 'id', header: t('purchasing:receipts.fields.id'), align: 'end', cell: (row) => row.receiptId },
+    { key: 'no', header: t('purchasing:receipts.fields.no'), nowrap: true, cell: (row) => row.receiptNo },
+    { key: 'lineNo', header: '#', align: 'end', cell: (row) => row.lineNo },
+    { key: 'item', header: t('purchasing:lines.item'), nowrap: true, cell: (row) => row.itemCode },
+    {
+      key: 'accepted',
+      header: t('purchasing:receipts.fields.accepted'),
+      align: 'end',
+      cell: (row) => format.quantity(row.acceptedQuantity),
+    },
+    {
+      key: 'rejected',
+      header: t('purchasing:receipts.fields.rejected'),
+      align: 'end',
+      cell: (row) => format.quantity(row.rejectedQuantity),
+    },
+    { key: 'movement', header: t('purchasing:receipts.fields.movement'), align: 'end', cell: (row) => row.movementId },
+    {
+      key: 'posted',
+      header: t('purchasing:receipts.fields.stockPosted'),
+      align: 'end',
+      cell: (row) => format.quantity(row.stockQuantityPosted),
+    },
+    {
+      key: 'returned',
+      header: t('purchasing:receipts.fields.returned'),
+      align: 'end',
+      cell: (row) => format.quantity(row.returnedQuantity),
+    },
+  ];
+  return (
+    <Section title={t('purchasing:receipts.sqlTitle')} description={t('purchasing:receipts.sqlDescription')}>
+      <QueryView query={report} isEmpty={(rows) => rows.length === 0} empty={t('purchasing:receipts.sqlEmpty')}>
+        {(rows) => (
+          <DataTable
+            caption={t('purchasing:receipts.sqlTitle')}
+            columns={columns}
+            rows={rows}
+            rowKey={(row) => row.lineNo}
+          />
+        )}
+      </QueryView>
+      <p>{t('purchasing:receipts.sqlCommand')}</p>
+      <pre className="ui-card">
+        <code>{psqlCommand(receiptId)}</code>
+      </pre>
+    </Section>
   );
 }
 
