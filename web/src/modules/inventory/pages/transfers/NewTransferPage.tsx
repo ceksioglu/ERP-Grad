@@ -7,14 +7,16 @@ import { parseDecimal, useFormat } from '@/shared/format';
 import { Button, DateField, NumberField, PageHeader, QueryView, SaveBar, SelectField, TextField } from '@/shared/ui';
 import { stockKeys, useAllItems, useAllLocations } from '../stock/queries';
 import { codeAndName, tooPrecise, type Item, type Location } from '../stock/values';
-import { useItemStock } from './queries';
+import { useItemStock, useReloadTransferForm, useUnitsAt } from './queries';
+import { SerialNumbersField } from './SerialNumbersField';
 import { transferValues, type Transfer, type TransferRequest, type TransferValues } from './values';
 
 type Errors = Partial<Record<keyof TransferValues, string>>;
 
 /**
  * Moves stock of one item from one location to another (INV-8). Each "from" location shows what it holds of the item
- * now. After a reload with a save pending, the form comes back with what was being sent.
+ * now. For a serial-numbered item, the units that move are ticked instead of typing how many (INV-9). After a reload
+ * with a save pending, the form comes back with what was being sent.
  */
 export function NewTransferPage() {
   const { t } = useTranslation();
@@ -41,6 +43,7 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
   const { t } = useTranslation();
   const format = useFormat();
   const navigate = useNavigate();
+  const reloadStock = useReloadTransferForm();
   const save = useSave<Transfer>({
     id: 'inventory.transfer.new',
     refresh: [stockKeys.all],
@@ -50,10 +53,18 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
   const [errors, setErrors] = useState<Errors>({});
   const item = items.find((one) => String(one.itemId) === values.itemId);
   const onHand = useItemStock(item?.itemId);
+  const serialized = item?.isSerialized ?? false;
+  const from = values.fromLocationId ? Number(values.fromLocationId) : undefined;
+  const units = useUnitsAt(serialized ? item?.itemId : undefined, from);
 
   const open = locations.filter((location) => location.isActive);
-  const change = (field: keyof TransferValues) => (event: { target: { value: string } }) =>
-    setValues((previous) => ({ ...previous, [field]: event.target.value }));
+  const change = (field: Exclude<keyof TransferValues, 'serialNumbers'>) => (event: { target: { value: string } }) =>
+    setValues((previous) => ({
+      ...previous,
+      [field]: event.target.value,
+      // The units were chosen from one item at one location.
+      ...((field === 'itemId' || field === 'fromLocationId') && { serialNumbers: [] }),
+    }));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -62,8 +73,10 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
     if (!values.fromLocationId) found.fromLocationId = t('shared:fields.required');
     if (!values.toLocationId) found.toLocationId = t('shared:fields.required');
     else if (values.toLocationId === values.fromLocationId) found.toLocationId = t('inventory:transfers.sameLocation');
-    const quantity = parseDecimal(values.quantity);
-    if (quantity === null) found.quantity = t('shared:fields.required');
+    const quantity = serialized ? values.serialNumbers.length : parseDecimal(values.quantity);
+    if (serialized) {
+      if (quantity === 0) found.serialNumbers = t('inventory:transfers.serialsRequired');
+    } else if (quantity === null) found.quantity = t('shared:fields.required');
     else if (Number.isNaN(quantity)) found.quantity = t('shared:fields.number');
     else if (quantity <= 0) found.quantity = t('inventory:errors.positive');
     else if (tooPrecise(quantity)) found.quantity = t('inventory:errors.decimals');
@@ -77,8 +90,9 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
       quantity: quantity!,
       movedOn: values.movedOn || null,
       note: values.note.trim() || null,
+      ...(serialized && { serialNumbers: values.serialNumbers }),
     };
-    void save.save(saveRequest('post', '/api/stock/transfers', { params: {}, body }));
+    void save.save(saveRequest('post', '/api/stock/transfers', { params: {}, body })).then(reloadStock);
   }
 
   const api = save.fieldErrors;
@@ -132,13 +146,15 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
           placeholder={t('inventory:chooseLocation')}
           error={errors.toLocationId ?? api.toLocationId}
         />
-        <NumberField
-          label={t('inventory:fields.quantity')}
-          hint={item ? t('inventory:inUnit', { unit: item.unitLabel }) : undefined}
-          value={values.quantity}
-          onChange={change('quantity')}
-          error={errors.quantity ?? api.quantity}
-        />
+        {!serialized && (
+          <NumberField
+            label={t('inventory:fields.quantity')}
+            hint={item ? t('inventory:inUnit', { unit: item.unitLabel }) : undefined}
+            value={values.quantity}
+            onChange={change('quantity')}
+            error={errors.quantity ?? api.quantity}
+          />
+        )}
         <DateField
           label={t('inventory:transfers.movedOn')}
           hint={t('inventory:dayHint')}
@@ -156,6 +172,20 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
           maxLength={500}
           error={api.note}
         />
+        {serialized &&
+          (from === undefined ? (
+            <p className="ui-field__hint">{t('inventory:transfers.serialsFrom')}</p>
+          ) : (
+            <SerialNumbersField
+              units={units}
+              chosen={values.serialNumbers}
+              onChange={(serialNumbers) => setValues((previous) => ({ ...previous, serialNumbers }))}
+              onHand={onHand.data?.get(from)}
+              unitLabel={item!.unitLabel}
+              locked={save.locked}
+              error={errors.serialNumbers ?? api.serialNumbers ?? api.quantity}
+            />
+          ))}
       </fieldset>
       <SaveBar save={save}>
         <Button type="submit" variant="primary" disabled={save.locked}>

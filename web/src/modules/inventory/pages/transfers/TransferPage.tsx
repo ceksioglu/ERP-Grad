@@ -3,13 +3,13 @@ import { Link, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { PageHeader, QueryView, SaveBar, Section, StatusBadge } from '@/shared/ui';
 import { ReasonButton } from '../stock/ReasonButton';
 import { stockKeys, useAllItems } from '../stock/queries';
-import { useTransfer } from './queries';
+import { useTransfer, useTransferUnits } from './queries';
 import { transferTone, unitsOf, type Transfer } from './values';
 
-/** One transfer: what moved, from where to where, its two movements, and taking it back while it can be. */
+/** One transfer: what moved, from where to where, its two movements and serial numbers, and taking it back while it can be. */
 export function TransferPage() {
   const id = Number(useParams().id);
   const transfer = useTransfer(id);
@@ -21,7 +21,12 @@ function TransferDetails({ transfer }: { transfer: Transfer }) {
   const format = useFormat();
   const canWrite = useCan('Write.Inventory');
   const id = transfer.transferId;
-  const unit = unitsOf(useAllItems().data?.items).get(transfer.itemId);
+  const items = useAllItems();
+  const unit = unitsOf(items.data?.items).get(transfer.itemId);
+  // Asked for unless the item is known to have none: the items list may not reach this one.
+  const item = items.data?.items.find((one) => one.itemId === transfer.itemId);
+  const hasSerials = !items.isPending && (item?.isSerialized ?? true);
+  const units = useTransferUnits(id, hasSerials);
   const takeBack = useSave({ id: `inventory.transfer.${id}.take-back`, refresh: [stockKeys.all] });
 
   const actions = canWrite && !transfer.reversed && (
@@ -81,6 +86,17 @@ function TransferDetails({ transfer }: { transfer: Transfer }) {
         </dd>
       </dl>
       {transfer.reversed && <p>{t('inventory:transfer.reversedNote')}</p>}
+      {hasSerials && (item !== undefined || units.isError || (units.data?.length ?? 0) > 0) && (
+        <Section title={t('inventory:transfers.serials')}>
+          <QueryView
+            query={units}
+            isEmpty={(moved) => moved.length === 0}
+            empty={t('inventory:transfer.serialsNotRecorded')}
+          >
+            {(moved) => <div>{moved.map((one) => one.serialNumber).join(', ')}</div>}
+          </QueryView>
+        </Section>
+      )}
     </div>
   );
 }

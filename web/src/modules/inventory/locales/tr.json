@@ -124,7 +124,15 @@
     "movedOn": "Gün",
     "note": "Not",
     "noteHint": "İki harekette de saklanır.",
-    "create": "Stoğu taşı"
+    "create": "Stoğu taşı",
+    "serials": "Seri numaraları",
+    "serialsFrom": "Seri numaralarını görmek için çıkış lokasyonunu seçin.",
+    "serialsChosen": "{{quantity}} seçildi.",
+    "serialsUnknown": "{{quantity}} daha var ama henüz taşınamaz: seri numaraları veya burada oldukları kaydedilmemiş.",
+    "serialsEmpty": "Bu lokasyonda kayıtlı seri numarası yok.",
+    "serialsRequired": "Taşınacak birimleri seçin.",
+    "serialSince": "{{serial}} · geliş: {{date}}",
+    "serialGone": "{{serial}} · artık burada değil"
   },
   "transfer": {
     "title": "#{{id}} numaralı stok transferi",
@@ -133,7 +141,8 @@
     "in": "#{{id}} giriş",
     "takeBackTitle": "#{{id}} numaralı transfer geri alınsın mı?",
     "takeBackMessage": "Bugün tarihli iptaller {{quantity}} miktarı {{to}} lokasyonundan {{from}} lokasyonuna geri taşır. Bu yalnızca {{to}} hâlâ elinde tutuyorsa olur.",
-    "reversedNote": "Geri alındı: her hareketin sayfası kendi iptaline bağlantı verir."
+    "reversedNote": "Geri alındı: her hareketin sayfası kendi iptaline bağlantı verir.",
+    "serialsNotRecorded": "Bu transferin hangi seri numaralarını taşıdığı kaydedilmemiş, bu yüzden geri alınamaz."
   },
   "reorder": {
     "title": "Yeniden sipariş seviyesinin altında",

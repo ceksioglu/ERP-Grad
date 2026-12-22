@@ -124,7 +124,15 @@
     "movedOn": "Day",
     "note": "Note",
     "noteHint": "Kept on both movements.",
-    "create": "Move stock"
+    "create": "Move stock",
+    "serials": "Serial numbers",
+    "serialsFrom": "Choose where it leaves to see its serial numbers.",
+    "serialsChosen": "{{quantity}} chosen.",
+    "serialsUnknown": "Another {{quantity}} can't move yet: nobody has recorded which serial numbers they are, or that they're here.",
+    "serialsEmpty": "No serial numbers are recorded at this location.",
+    "serialsRequired": "Choose the units that move.",
+    "serialSince": "{{serial}} · since {{date}}",
+    "serialGone": "{{serial}} · not here any more"
   },
   "transfer": {
     "title": "Stock transfer #{{id}}",
@@ -133,7 +141,8 @@
     "in": "#{{id}} in",
     "takeBackTitle": "Take back transfer #{{id}}?",
     "takeBackMessage": "Reversals dated today move the {{quantity}} from {{to}} back to {{from}}. That works only while {{to}} still holds it.",
-    "reversedNote": "Taken back: each movement's page links to its reversal."
+    "reversedNote": "Taken back: each movement's page links to its reversal.",
+    "serialsNotRecorded": "Which serial numbers this moved wasn't recorded, so it can't be taken back."
   },
   "reorder": {
     "title": "Below reorder level",

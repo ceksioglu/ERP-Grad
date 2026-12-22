@@ -5,6 +5,7 @@ import type { Item } from '../stock/values';
 
 export type Transfer = components['schemas']['TransferDetails'];
 export type TransferRequest = components['schemas']['TransferRequest'];
+export type Unit = components['schemas']['ItemUnitDetails'];
 
 /** The new transfer form's values, as typed. */
 export interface TransferValues {
@@ -14,6 +15,8 @@ export interface TransferValues {
   quantity: string;
   movedOn: string;
   note: string;
+  /** For a serial-numbered item, in place of the quantity: one for each unit that moves. */
+  serialNumbers: string[];
 }
 
 /** The form's values, empty or from the request a pending save is waiting to send again. */
@@ -25,6 +28,7 @@ export function transferValues(source: Partial<TransferRequest> | undefined, for
     quantity: format.numberInput(source?.quantity),
     movedOn: source?.movedOn ?? '',
     note: source?.note ?? '',
+    serialNumbers: source?.serialNumbers ?? [],
   };
 }
 

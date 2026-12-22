@@ -136,7 +136,178 @@ describe('a new transfer', () => {
   });
 });
 
+/** A unit of the serial-numbered table, at WH-01 unless told otherwise. */
+const unit = (serialNumber: string, more = {}) => ({
+  itemUnitId: Number(serialNumber.slice(-3)),
+  itemId: 60,
+  itemCode: 'TBL-OAK',
+  serialNumber,
+  status: 'IN_STOCK',
+  statusLabel: 'In stock',
+  locationId: 1,
+  locatedSince: '2026-12-15',
+  ...more,
+});
+const tableTransfer = { ...transfer, itemId: 60, itemCode: 'TBL-OAK', itemName: 'Oak table', quantity: 2 };
+
+describe('a transfer of a serial-numbered item', () => {
+  async function chooseTables(user: ReturnType<typeof userEvent.setup>) {
+    await user.selectOptions(await screen.findByLabelText('Item'), 'TBL-OAK – Oak table');
+    await user.selectOptions(screen.getByLabelText('From'), '1');
+    await user.selectOptions(screen.getByLabelText('To'), 'WH-03 – Workshop');
+  }
+
+  it('asks which units move in place of a quantity, and says how many it cannot offer', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/balances': () => json(200, page([{ locationId: 1, itemId: 60, quantity: 4, unitLabel: 'pcs' }])),
+      'GET /api/item-units': (call) =>
+        json(200, page(call.query.has('transferId') ? [] : [unit('T-001'), unit('T-002'), unit('T-003')])),
+      'POST /api/stock/transfers': () => json(201, tableTransfer),
+      'GET /api/stock/transfers/{id}': () => json(200, tableTransfer),
+    });
+    const { router } = renderApp('/inventory/transfers/new', [Roles.Production]);
+
+    await user.selectOptions(await screen.findByLabelText('Item'), 'TBL-OAK – Oak table');
+    expect(screen.queryByLabelText('Quantity')).not.toBeInTheDocument();
+    expect(screen.getByText('Choose where it leaves to see its serial numbers.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('From'), '1');
+    await user.selectOptions(screen.getByLabelText('To'), 'WH-03 – Workshop');
+
+    const group = await screen.findByRole('group', { name: 'Serial numbers' });
+    await waitFor(() =>
+      expect(group).toHaveAccessibleDescription(
+        "0 pcs chosen. Another 1 pcs can't move yet: nobody has recorded which serial numbers they are, or that they're here.",
+      ),
+    );
+    const asked = server.to('GET', '/api/item-units')[0]!.query;
+    expect([asked.get('itemId'), asked.get('locationId')]).toEqual(['60', '1']);
+
+    await user.click(screen.getByRole('button', { name: 'Move stock' }));
+    expect(group).toHaveAccessibleDescription(/Choose the units that move\.$/);
+    expect(server.writes()).toEqual([]);
+
+    // Sent in the order of the list, whatever order they were ticked in.
+    await user.click(within(group).getByRole('checkbox', { name: 'T-003 · since Dec 15, 2026' }));
+    await user.click(within(group).getByRole('checkbox', { name: /T-001/ }));
+    expect(group).toHaveAccessibleDescription(/^2 pcs chosen\./);
+    await user.click(screen.getByRole('button', { name: 'Move stock' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inventory/transfers/5'));
+    expect(server.to('POST', '/api/stock/transfers')[0]!.body).toEqual({
+      itemId: 60,
+      fromLocationId: 1,
+      toLocationId: 3,
+      quantity: 2,
+      movedOn: null,
+      note: null,
+      serialNumbers: ['T-001', 'T-003'],
+    });
+  });
+
+  it('forgets the chosen units when the item or the location they leave changes', async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      ...lists,
+      'GET /api/stock/balances': () => json(200, page([])),
+      'GET /api/item-units': (call) =>
+        json(200, page(call.query.get('locationId') === '1' ? [unit('T-001')] : [unit('T-009', { locationId: 3 })])),
+    });
+    renderApp('/inventory/transfers/new', [Roles.Production]);
+    await chooseTables(user);
+
+    await user.click(await screen.findByRole('checkbox', { name: /T-001/ }));
+    await user.selectOptions(screen.getByLabelText('From'), '3');
+    expect(await screen.findByRole('checkbox', { name: /T-009/ })).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: /T-001/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Serial numbers' })).toHaveAccessibleDescription('0 pcs chosen.');
+  });
+
+  it('offers every unit, past one page, and finds one by typing part of its number', async () => {
+    const user = userEvent.setup();
+    const all = Array.from({ length: 201 }, (_, index) => unit(`T-${String(index + 1).padStart(3, '0')}`));
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/balances': () => json(200, page([])),
+      'GET /api/item-units': (call) => {
+        const number = Number(call.query.get('page'));
+        return json(200, page(all.slice((number - 1) * 200, number * 200), all.length, number, 200));
+      },
+    });
+    renderApp('/inventory/transfers/new', [Roles.Production]);
+    await chooseTables(user);
+
+    const group = await screen.findByRole('group', { name: 'Serial numbers' });
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(201);
+    await user.type(within(group).getByRole('searchbox', { name: 'Find in the list' }), 't-201{Enter}');
+    await user.click(within(group).getByRole('checkbox', { name: /T-201/ }));
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(1);
+    expect(group).toHaveAccessibleDescription('1 pcs chosen.');
+    expect(server.writes()).toEqual([]); // Enter in the box finds, it doesn't send the form
+  });
+
+  it('reads the units again after a refusal, and marks a chosen one that has left', async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      ...lists,
+      'GET /api/stock/balances': [2, 1].map((quantity) =>
+        json(200, page([{ locationId: 1, itemId: 60, quantity, unitLabel: 'pcs' }])),
+      ),
+      'GET /api/item-units': [json(200, page([unit('T-001'), unit('T-002')])), json(200, page([unit('T-002')]))],
+      'POST /api/stock/transfers': () => problem(409, 'item_unit_elsewhere', 'T-001 is not at WH-01.'),
+    });
+    renderApp('/inventory/transfers/new', [Roles.Production]);
+    await chooseTables(user);
+
+    await user.click(await screen.findByRole('checkbox', { name: /T-001/ }));
+    await user.click(screen.getByRole('button', { name: 'Move stock' }));
+    expect(await screen.findByText('T-001 is not at WH-01.')).toBeInTheDocument();
+    const gone = await screen.findByRole('checkbox', { name: 'T-001 · not here any more' });
+    expect(gone).toBeChecked();
+    // One left and one gone: nothing here is unrecorded.
+    await waitFor(() =>
+      expect(screen.getByRole('group', { name: 'Serial numbers' })).toHaveAccessibleDescription('1 pcs chosen.'),
+    );
+    await user.click(gone);
+    expect(screen.queryByRole('checkbox', { name: /T-001/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /T-002/ })).toBeInTheDocument();
+  });
+});
+
 describe('one transfer', () => {
+  it('lists the serial numbers it moved', async () => {
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/transfers/{id}': () => json(200, tableTransfer),
+      'GET /api/item-units': () => json(200, page([unit('T-001'), unit('T-003')])),
+    });
+    renderApp('/inventory/transfers/5', [Roles.Production]);
+
+    const section = await screen.findByRole('region', { name: 'Serial numbers' });
+    expect(await within(section).findByText('T-001, T-003')).toBeInTheDocument();
+    expect(server.to('GET', '/api/item-units')[0]!.query.get('transferId')).toBe('5');
+  });
+
+  it('says so when a serial-numbered transfer has none recorded, and asks nothing for other items', async () => {
+    fakeApi({
+      ...lists,
+      'GET /api/stock/transfers/{id}': () => json(200, tableTransfer),
+      'GET /api/item-units': () => json(200, page([])),
+    });
+    const { unmount } = renderApp('/inventory/transfers/5', [Roles.Production]);
+    expect(
+      await screen.findByText("Which serial numbers this moved wasn't recorded, so it can't be taken back."),
+    ).toBeInTheDocument();
+    unmount();
+
+    const server = fakeApi({ ...lists, 'GET /api/stock/transfers/{id}': () => json(200, transfer) });
+    renderApp('/inventory/transfers/5', [Roles.Production]);
+    expect(await screen.findByText('4 m²')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Serial numbers' })).not.toBeInTheDocument();
+    expect(server.to('GET', '/api/item-units')).toEqual([]);
+  });
+
   it('links its movements, and takes it back with a reason', async () => {
     const user = userEvent.setup();
     const server = fakeApi({
