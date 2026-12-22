@@ -29,7 +29,6 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentOrderNotConfirmed = new("shipment_order_not_confirmed", 409, typeof(Messages));
     internal static readonly ErpError ShipmentDate = new("shipment_posting_date", 400, typeof(Messages));
     internal static readonly ErpError ShipmentOverOrder = new("shipment_over_order", 409, typeof(Messages));
-    internal static readonly ErpError SerializedShipmentUnavailable = new("serialized_shipment_unavailable", 409, typeof(Messages));
 
     internal static readonly ErpError PlannedWithinOrdered = new("planned_within_ordered", 409, typeof(Messages));
     internal static readonly ErpError InvalidPlannedQuantityPrecision = new("sales_planned_quantity_invalid_precision", 400, typeof(Messages));
@@ -117,6 +116,7 @@ internal static class SalesErrors
         "sales.customer_invoice_tax_amount_check", // Sum of nonnegative rounded line tax from stored rates and quantities.
         "sales.customer_invoice_line_tax_rate_check", // Copied from the validated stored order line, not accepted by invoice request.
         "sales.customer_invoice_line_unit_price_check", // Copied from the validated stored order line, not accepted by invoice request.
+        "sales.return_with_item", // Identity return_id already unique; target for returned units' foreign key.
         "sales.sales_return_movement_id_key", // Return handler links newly posted inventory movements; request cannot select an existing movement ID.
         "sales.shipment_movement_id_key", // Completion links a newly posted stock movement, not a caller-supplied movement ID.
         "sales.shipment_document_shipment_id_key", // Completion creates a new shipment under order lock; repeat completion is rejected or replayed.

@@ -2,6 +2,7 @@ using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Inventory;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
 using Erp.Shared.Users;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Adjustments;
 
-internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules, IStockPosting stock)
+internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules, IStockPosting stock, IItemUnits itemUnits)
     : ICommandHandler<RecordCustomerReturn, CreditPostingReceipt>,
       ICommandHandler<IssueCreditNote, CreditPostingReceipt>,
       ICommandHandler<RecordRefund, RefundReceipt>,
@@ -37,7 +38,7 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
         var billed = await db.CustomerInvoiceLines.AsNoTracking()
             .Where(line => line.InvoiceId == invoice.InvoiceId && lineIds.Contains(line.OrderLineId))
             .ToDictionaryAsync(line => line.OrderLineId, ct);
-        var ordered = await db.SalesOrderLines.AsNoTracking().Include(line => line.Item)
+        var ordered = await db.SalesOrderLines.AsNoTracking()
             .Where(line => line.OrderId == command.OrderId && lineIds.Contains(line.OrderLineId))
             .ToDictionaryAsync(line => line.OrderLineId, ct);
         var alreadyCredited = await db.SalesReturns.AsNoTracking()
@@ -51,8 +52,6 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
             if (!billed.TryGetValue(request.OrderLineId, out var bill)
                 || !ordered.TryGetValue(request.OrderLineId, out var line))
                 throw new ErpException(SalesErrors.ReturnLineNotBilled);
-            if (line.Item.IsSerialized)
-                throw new ErpException(SalesErrors.SerializedShipmentUnavailable);
             var oldQty = alreadyCredited.GetValueOrDefault(line.OrderLineId);
             if (request.Quantity > bill.Quantity - oldQty
                 || request.Quantity > line.ShippedQuantity - line.ReturnedQuantity)
@@ -69,11 +68,12 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
         await CheckCreditCapAsync(invoice, subtotal, tax, ct);
         var note = NewCredit(invoice, input.CreditNoteNo, input.Reason, day, subtotal, tax, employee);
         var ids = await stock.PostAsync(movements, ct);
+        var returns = new List<SalesReturn>(requests.Length);
         for (var i = 0; i < requests.Length; i++)
         {
             var request = requests[i];
             var line = ordered[request.OrderLineId];
-            note.SalesReturns.Add(new SalesReturn
+            returns.Add(new SalesReturn
             {
                 OrderId = command.OrderId, OrderLineId = line.OrderLineId, ItemId = line.ItemId,
                 LocationId = request.LocationId, Quantity = request.Quantity,
@@ -85,7 +85,12 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
             if (updated != 1)
                 throw new ErpException(SalesErrors.ReturnOverQuantity);
         }
-        return await SaveCreditAsync(invoice, note, ct);
+        returns.ForEach(note.SalesReturns.Add);
+        var receipt = await SaveCreditAsync(invoice, note, ct);
+        // SAL-16: exactly the units named come back. Also for ordinary items, which take no serial numbers.
+        for (var i = 0; i < requests.Length; i++)
+            await itemUnits.MarkReturnedAsync(returns[i].ReturnId, requests[i].SerialNumbers ?? [], ct);
+        return receipt;
     }
 
     public async Task<CreditPostingReceipt> HandleAsync(IssueCreditNote command, CancellationToken ct)
@@ -154,6 +159,7 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
             || await db.CustomerInvoiceLines.AnyAsync(row => row.OrderLineId == line.OrderLineId, ct))
             throw new ErpException(SalesErrors.ShipmentAlreadyBilled);
         var reversalId = await stock.ReverseAsync(shipment.MovementId, command.Input.Reason.Trim(), ct);
+        await itemUnits.UndoShipmentAsync(shipment.ShipmentId, ct); // SAL-16: the same units go back in stock
         var updated = await db.SalesOrderLines.Where(row => row.OrderLineId == line.OrderLineId
                 && row.ShippedQuantity >= shipment.Quantity)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.ShippedQuantity, row => row.ShippedQuantity - shipment.Quantity), ct);

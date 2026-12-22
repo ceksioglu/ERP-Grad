@@ -15,8 +15,10 @@ export type ShipmentDocument = View & Required<Pick<View, Sent>>;
 export type PrepareRequest = components['schemas']['PrepareShipmentInput'];
 export type CompleteRequest = components['schemas']['CompleteShipmentInput'];
 export type HandOverRequest = components['schemas']['ReassignShipmentInput'];
+export type ReverseRequest = components['schemas']['ShipmentReversalInput'];
 export type Employee = components['schemas']['EmployeeView'];
 export type Location = components['schemas']['LocationDetails'];
+export type Unit = components['schemas']['ItemUnitDetails'];
 
 /** Prepared, but not shipped yet: stock hasn't moved. */
 export const isOpen = (document: ShipmentDocument) => document.shipmentId == null;
@@ -26,16 +28,9 @@ const leftToShip = (line: OrderLine) => line.progress?.remainingToShipQuantity ?
 /** Only a confirmed order ships; a cancelled one keeps its shipments to look at. */
 const isShippable = (order: Order) => order.status === 'CONFIRMED';
 
-/**
- * The lines a shipment can be prepared for: some of it is left, and it has no serial numbers (SAL-16 comes later).
- * An order dated later can be prepared already.
- */
+/** The lines a shipment can be prepared for: some of it is left. An order dated later can be prepared already. */
 export const shippableLines = (order: Order) =>
-  isShippable(order) ? order.lines.filter((line) => leftToShip(line) > 0 && !line.progress?.isSerialized) : [];
-
-/** Whether something left to ship has serial numbers, which the API refuses to ship for now. */
-export const hasSerializedLeft = (order: Order) =>
-  isShippable(order) && order.lines.some((line) => leftToShip(line) > 0 && line.progress?.isSerialized);
+  isShippable(order) ? order.lines.filter((line) => leftToShip(line) > 0) : [];
 
 /** The order's date when it's still to come, by the API's clock: nothing leaves before it. */
 export const shipsFrom = (order: Order) =>
@@ -56,6 +51,22 @@ export const canComplete = (order: Order, document: ShipmentDocument, actor: Act
 /** Its preparer or an Admin can make someone else responsible, until it's shipped. */
 export const canHandOver = (order: Order, document: ShipmentDocument, actor: Actor) =>
   isShippable(order) && isOpen(document) && (document.createdBy === actor.employeeId || actor.isAdmin);
+
+/**
+ * A whole shipment can be taken back while nothing on its line is invoiced: all that shipped can still be. After that,
+ * goods come back with a return on their invoice.
+ */
+export function canReverse(order: Order, document: ShipmentDocument) {
+  const progress = order.lines.find((line) => line.orderLineId === document.orderLineId)?.progress;
+  return (
+    isShippable(order) &&
+    !isOpen(document) &&
+    !document.isReversed &&
+    progress != null &&
+    progress.shippedQuantity > 0 &&
+    progress.availableToInvoiceQuantity === progress.shippedQuantity
+  );
+}
 
 /** How much of a line is left to ship, and how much of that is already in prepared shipments. */
 export function lineShipping(line: OrderLine, documents: readonly ShipmentDocument[]) {

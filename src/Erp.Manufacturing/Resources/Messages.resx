@@ -95,6 +95,8 @@
   <data name="item_unit_location_unknown" xml:space="preserve"><value>Nobody has recorded where unit {0} is. Record its location first.</value></data>
   <data name="item_unit_elsewhere" xml:space="preserve"><value>Unit {0} isn't at this location: it's at {1}.</value></data>
   <data name="item_unit_not_there_yet" xml:space="preserve"><value>Unit {0} has been at this location only since {1}.</value></data>
+  <data name="item_unit_not_with_customer" xml:space="preserve"><value>Unit {0} isn't with the customer from this order line: it was never shipped on it, or it has come back already.</value></data>
+  <data name="item_unit_shipped_later" xml:space="preserve"><value>Unit {0} was shipped only on {1}, so it can't come back before that.</value></data>
   <data name="item_unit_location_known" xml:space="preserve"><value>The location of unit {0} is already recorded. Move it with a transfer.</value></data>
   <data name="item_unit_over_stock" xml:space="preserve"><value>All stock of {0} at {1} already has its serial numbers, so this unit can't be there too.</value></data>
   <data name="serial_numbers_not_recorded" xml:space="preserve"><value>The serial numbers this moved weren't all recorded, so it can't be taken back.</value></data>

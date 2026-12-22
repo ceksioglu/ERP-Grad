@@ -268,6 +268,7 @@ Modules never reference each other. Where one cycle needs another's data changed
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
 | `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 (Purchasing) | P2M | MFG-23 | stand-in |
 | `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)`, `UndoShipmentAsync(shipmentId)` | ceksioglu (Manufacturing) | Sales | SAL-16, INV-9 | real |
+| `IItemUnits.MarkReturnedAsync(returnId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16, SAL-17, INV-9 | real |
 | `IItemUnits.MoveAsync(transferId, serialNumbers)`, `UndoMoveAsync(transferId)` | ceksioglu (Manufacturing) | Inventory | INV-9 | real |
 | `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | real |
 

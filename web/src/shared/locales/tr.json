@@ -23,6 +23,7 @@
     "optional": "isteğe bağlı",
     "required": "Bu alanı doldurun.",
     "number": "Bir sayı girin.",
+    "find": "Listede ara",
     "savedAs": "Kaydedilecek değer: {{value}}"
   },
   "save": {
