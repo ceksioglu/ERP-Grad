@@ -15,6 +15,7 @@ export function testUser(roles: Role[], userId = 7): SessionUser {
     employeeId: userId,
     employeeNo: `E-${String(userId).padStart(4, '0')}`,
     employeeName: `Test User ${userId}`,
+    employeeActive: true,
     roles,
     locked: false,
     lockedUntil: null,

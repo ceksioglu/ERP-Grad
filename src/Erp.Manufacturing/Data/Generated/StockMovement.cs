@@ -33,9 +33,17 @@ public partial class StockMovement
 
     public virtual Item Item { get; set; } = null!;
 
+    public virtual StockLocation Location { get; set; } = null!;
+
     public virtual ICollection<MaterialMovement> MaterialMovements { get; set; } = new List<MaterialMovement>();
 
     public virtual ICollection<ProductionReceipt> ProductionReceipts { get; set; } = new List<ProductionReceipt>();
 
+    public virtual ICollection<Shipment> Shipments { get; set; } = new List<Shipment>();
+
     public virtual StockMovement? StockMovementNavigation { get; set; }
+
+    public virtual ICollection<StockTransfer> StockTransferStockMovementNavigations { get; set; } = new List<StockTransfer>();
+
+    public virtual ICollection<StockTransfer> StockTransferStockMovements { get; set; } = new List<StockTransfer>();
 }
