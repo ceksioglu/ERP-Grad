@@ -14,7 +14,10 @@ namespace Erp.Core.Controllers;
 [Route("api/closed-period")]
 public sealed class ClosedPeriodController(ICommandRunner commands, ClosedPeriodQueries queries) : ControllerBase
 {
-    /// <summary>The last closed day, empty until an Admin first closes a period, and every move, the latest first.</summary>
+    /// <summary>
+    /// The last closed day, empty until an Admin first closes a period, the last day that can be closed now, and every
+    /// move, the latest first.
+    /// </summary>
     [HttpGet]
     public Task<ClosedPeriodDetails> Get(CancellationToken cancellationToken) => queries.GetAsync(cancellationToken);
 

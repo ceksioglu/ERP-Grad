@@ -235,6 +235,48 @@ public sealed class ItemUnitTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task A_customer_return_puts_the_units_it_names_at_its_location()
+    {
+        var order = await StockedAsync("S-1", "S-2");
+        var store = await NewLocationAsync();
+        var sale = await api.NewSalesOrderLineAsync(order.ItemId, 2);
+        var other = await api.NewSalesOrderLineAsync(order.ItemId, 2);
+        var shipment = await (await ShipAsync(sale, order.ItemId, Main, "S-1")).ReadAsync<int>();
+        await (await ShipAsync(other, order.ItemId, Main, "S-2")).ReadAsync<int>();
+
+        var early = await ReturnAsync(sale, order.ItemId, store.LocationId, Today.AddDays(-1), "S-1");
+        var wrongLine = await ReturnAsync(other, order.ItemId, store.LocationId, Today, "S-1");
+        var back = await (await ReturnAsync(sale, order.ItemId, store.LocationId, Today, "S-1")).ReadAsync<int>();
+        await (await ShipAsync(sale, order.ItemId, store.LocationId, "S-1")).ReadAsync<int>(); // sent again, and back again
+        await (await ReturnAsync(sale, order.ItemId, store.LocationId, Today, "S-1")).ReadAsync<int>();
+
+        await early.AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_shipped_later");
+        await wrongLine.AssertProblemAsync(HttpStatusCode.Conflict, "item_unit_not_with_customer");
+        var unit = (await UnitsAsync($"returnId={back}")).Single();
+        Assert.Equal(("S-1", "IN_STOCK", (int?)store.LocationId, null, (DateOnly?)Today),
+            (unit.SerialNumber, unit.Status, unit.LocationId, unit.ShipmentId, unit.LocatedSince));
+        Assert.Empty(await UnitsAsync($"orderLineId={sale}"));
+        Assert.Equal(["S-2"], (await UnitsAsync($"orderLineId={other}")).Select(row => row.SerialNumber)); // still with the customer
+        Assert.Equal(shipment, await api.QueryAsync<int>("SELECT shipment_id FROM production.item_unit_return WHERE return_id = $1", back));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task Taking_units_back_without_naming_them_fails_and_saves_nothing()
+    {
+        var order = await StockedAsync("S-1");
+        var sale = await api.NewSalesOrderLineAsync(order.ItemId, 1);
+        var shipment = await (await ShipAsync(sale, order.ItemId, Main, "S-1")).ReadAsync<int>();
+
+        var forgotten = await production.PostAsJsonAsync("/test/manufacturing/returns", new ReturnUnits(sale, order.ItemId, Main, Today, ["S-1"], ForgetUnits: true), Cancel);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, forgotten.StatusCode);
+        Assert.Equal(0m, await api.StockAsync(Main, order.ItemId));
+        Assert.Equal("SHIPPED", (await UnitsAsync($"shipmentId={shipment}")).Single().Status);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     public async Task Only_one_of_two_people_gets_a_unit()
     {
         var order = await StockedAsync("S-1", "S-2", "S-3");
@@ -393,6 +435,9 @@ public sealed class ItemUnitTests(ErpApi api) : IClassFixture<ErpApi>
 
     private Task<HttpResponseMessage> ShipAsync(int orderLineId, int itemId, int locationId, params string[] serials) =>
         production.PostAsJsonAsync("/test/manufacturing/shipments", new ShipUnits(orderLineId, itemId, locationId, serials), Cancel);
+
+    private Task<HttpResponseMessage> ReturnAsync(int orderLineId, int itemId, int locationId, DateOnly on, params string[] serials) =>
+        production.PostAsJsonAsync("/test/manufacturing/returns", new ReturnUnits(orderLineId, itemId, locationId, on, serials), Cancel);
 
     private Task<HttpResponseMessage> RecordAsync(int itemUnitId, int locationId) =>
         production.PutAsJsonAsync($"/api/item-units/{itemUnitId}/location", new UnitLocationRequest(locationId), Cancel);

@@ -58,7 +58,7 @@ public sealed class GoodsReceiptsController(ICommandRunner commands, ReceiptQuer
     [HttpPost("~/api/purchase-orders/{orderId:int}/receipts")]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]
     [RequiresIdempotencyKey]
-    public async Task<ActionResult<ReceiptDetails>> Post(int orderId, ReceiptRequest body, CancellationToken cancellationToken)
+    public async Task<ActionResult<ReceiptDetails>> Post(int orderId, GoodsReceiptRequest body, CancellationToken cancellationToken)
     {
         var receipt = await commands.ExecuteAsync(new PostGoodsReceipt(orderId, body), cancellationToken);
         return CreatedAtAction(nameof(Get), new { id = receipt.ReceiptId }, receipt);

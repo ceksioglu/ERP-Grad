@@ -84,8 +84,14 @@ GROUP BY employee_id, e.is_active HAVING e.is_active <> bool_or(status = 'ACTIVE
 
 -- Sales
 UNION ALL
+-- A plan line counts what it planned, until its plan closes: then only what its production orders received (MFG-8).
 SELECT 'Sales line planned quantity', order_line_id, planned_quantity, actual FROM (
-    SELECT l.*, (SELECT COALESCE(SUM(planned_quantity), 0) FROM planning.production_plan_line WHERE sales_order_line_id = l.order_line_id) AS actual
+    SELECT l.*, (SELECT COALESCE(SUM(CASE WHEN p.status = 'CLOSED'
+                                          THEN (SELECT COALESCE(SUM(o.received_quantity), 0) FROM production.production_order o
+                                                WHERE o.production_plan_line_id = pl.production_plan_line_id)
+                                          ELSE pl.planned_quantity END), 0)
+                 FROM planning.production_plan_line pl JOIN planning.production_plan p USING (production_plan_id)
+                 WHERE pl.sales_order_line_id = l.order_line_id) AS actual
     FROM sales.sales_order_line l) x WHERE planned_quantity <> actual
 UNION ALL
 SELECT 'Sales line shipped quantity', order_line_id, shipped_quantity, actual FROM (
@@ -116,7 +122,8 @@ SELECT 'Customer invoice paid, credited or refunded amount', invoice_id, paid_am
 -- Manufacturing
 UNION ALL
 SELECT 'Plan line assigned quantity', production_plan_line_id, assigned_quantity, actual FROM (
-    SELECT l.*, (SELECT COALESCE(SUM(planned_quantity), 0) FROM production.production_order
+    SELECT l.*, (SELECT COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN received_quantity ELSE planned_quantity END), 0)
+                 FROM production.production_order
                  WHERE production_plan_line_id = l.production_plan_line_id AND status <> 'CANCELLED') AS actual
     FROM planning.production_plan_line l) x WHERE assigned_quantity <> actual
 UNION ALL
@@ -139,6 +146,10 @@ UNION ALL
 SELECT 'More serial numbers than units shipped, shipment', shipment_id, s.quantity, COUNT(*)
 FROM production.item_unit JOIN sales.shipment s USING (shipment_id)
 GROUP BY shipment_id, s.quantity HAVING COUNT(*) > s.quantity
+UNION ALL
+SELECT 'Serial numbers of a customer return (INV-9), return', return_id, quantity, units FROM (
+    SELECT r.return_id, r.quantity, (SELECT COUNT(*) FROM production.item_unit_return u WHERE u.return_id = r.return_id) AS units
+    FROM sales.sales_return r JOIN core.item i ON i.item_id = r.item_id AND i.is_serialized) x WHERE quantity <> units
 UNION ALL
 SELECT 'Serial numbers at a location (INV-9), item', item_id, on_hand, units FROM (
     SELECT i.item_id, COALESCE(b.quantity_on_hand, 0) AS on_hand,

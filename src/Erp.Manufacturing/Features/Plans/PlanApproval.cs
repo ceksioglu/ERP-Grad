@@ -3,6 +3,7 @@ using Erp.Manufacturing.Errors;
 using Erp.Manufacturing.Features.Engineering;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Purchasing;
+using Erp.Shared.Contracts.Sales;
 using Erp.Shared.Errors;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
@@ -29,12 +30,16 @@ public sealed record PlanRequirements(
 /// <param name="UnitLabel">That unit, in the caller's language.</param>
 /// <param name="GrossRequirement">How much the plan's lines need, scrap included.</param>
 /// <param name="OnHand">Stock on hand across all locations: now for a draft, when it was approved otherwise.</param>
+/// <param name="ClaimedByOtherPlans">
+/// How much of that stock other approved plans and their unfinished production orders still need, at the same moment
+/// (P-4). The plan nets its needs against on hand less this, never below nothing.
+/// </param>
 /// <param name="PlannedProduction">How much the plan makes of it, for stock, whether or not it's finished in time.</param>
 /// <param name="ToBuy">What has to be bought, rounded up: what's missing on the day the most is. Approval asks Purchasing for it (MFG-23).</param>
 /// <param name="NeededBy">When the first line that needs it starts.</param>
 public sealed record ComponentRequirement(
     int ItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel,
-    decimal GrossRequirement, decimal OnHand, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy);
+    decimal GrossRequirement, decimal OnHand, decimal ClaimedByOtherPlans, decimal PlannedProduction, decimal ToBuy, DateOnly NeededBy);
 
 /// <summary>A line approval adds, to make a sub-assembly the plan is short of.</summary>
 /// <param name="ItemId">The sub-assembly.</param>
@@ -51,16 +56,22 @@ public sealed record SubAssemblyLine(int ItemId, string ItemCode, string ItemNam
 /// </summary>
 public sealed record ApprovePlan(int PlanId) : ICommand<PlanDetails>;
 
-/// <summary>Closes an approved plan once none of its production orders is unfinished.</summary>
+/// <summary>
+/// Closes an approved plan once none of its production orders is unfinished. What it didn't make goes back to the
+/// customer order lines it planned for (MFG-8), and its orders take no more receipts.
+/// </summary>
 public sealed record ClosePlan(int PlanId) : ICommand<PlanDetails>;
 
-internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQueries queries, ICurrentUser user, IRequisitionService requisitions) :
+internal sealed class PlanApprovalHandlers(
+    ManufacturingDbContext db, PlanQueries queries, ICurrentUser user, IRequisitionService requisitions, ISalesPlanning sales) :
     ICommandHandler<ApprovePlan, PlanDetails>,
     ICommandHandler<ClosePlan, PlanDetails>
 {
     public async Task<PlanDetails> HandleAsync(ApprovePlan command, CancellationToken cancellationToken)
     {
         var plan = await db.LockDraftPlanAsync(command.PlanId, cancellationToken); // its lines can't change meanwhile
+        // Approvals take turns, so each one sees what the one before it claimed of the stock (P-4).
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext('planning.plan approval'))", cancellationToken);
         // The approved BOMs and routings the explosion reads stay as they are until this commits: ending, retiring or
         // replacing one waits for it.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM engineering.bom WHERE status = 'APPROVED' ORDER BY bom_id FOR SHARE", cancellationToken);
@@ -71,7 +82,7 @@ internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQuerie
             await db.ManufacturableItemAsync(itemId, cancellationToken); // MFG-1, with the item locked FOR SHARE
         }
 
-        var explosion = await new PlanExplosion(db).RunAsync(plan, lines, cancellationToken);
+        var explosion = await new PlanExplosion(db).RunAsync(plan, lines, cancellationToken, lockItems: true); // and the items it decides on
         db.ProductionPlanLines.AddRange(explosion.NewLines);
         db.MaterialRequirements.AddRange(explosion.Requirements.Select(requirement => new MaterialRequirement
         {
@@ -85,6 +96,7 @@ internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQuerie
             ProductionPlanId = plan.ProductionPlanId,
             ItemId = component.Item.ItemId,
             OnHandQuantity = component.OnHand,
+            ClaimedQuantity = component.Claimed,
         }));
         plan.Status = PlanStatus.Approved;
         plan.ApprovedBy = user.EmployeeId;
@@ -118,6 +130,24 @@ internal sealed class PlanApprovalHandlers(ManufacturingDbContext db, PlanQuerie
         if (open is not null)
         {
             throw new ErpException(ManufacturingErrors.PlanHasOpenOrders, plan.PlanNo, open);
+        }
+
+        // MFG-8: what the plan didn't make goes back to the customer order lines, so another plan can cover it. Every
+        // order is finished, and receipts hold the plan FOR SHARE, so what the orders received is final: a cancelled
+        // order received nothing, and one completed short gives back what it didn't make.
+        var unmade = (await db.ProductionPlanLines.AsNoTracking()
+                .Where(line => line.ProductionPlanId == plan.ProductionPlanId && line.SalesOrderLineId != null)
+                .Select(line => new
+                {
+                    Sale = line.SalesOrderLineId!.Value,
+                    Unmade = line.PlannedQuantity - line.ProductionOrders.Sum(order => order.ReceivedQuantity),
+                })
+                .ToListAsync(cancellationToken))
+            .GroupBy(line => line.Sale, line => line.Unmade)
+            .OrderBy(sale => sale.Key);
+        foreach (var sale in unmade.Where(sale => sale.Sum() > 0))
+        {
+            await sales.AddPlannedQuantityAsync(sale.Key, -sale.Sum(), cancellationToken);
         }
         plan.Status = PlanStatus.Closed;
         await db.SaveChangesAsync(cancellationToken);

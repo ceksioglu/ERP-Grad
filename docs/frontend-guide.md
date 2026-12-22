@@ -33,7 +33,8 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Customer invoices and payments | First | `/api/sales-orders/{id}/invoices`, `.../payments` |
 | Hire an employee, assign a department, position and supervisor, and their assignment history: a saved assignment shows in it | First | `/api/hr/employments`, `/api/hr/assignments`, `/api/hr/assignments/history/{employeeId}` |
 | Rehire, leave, suspension and status history | Then | `/api/hr/employments/{employeeId}/…` |
-| Returns and credit notes, leaving the company, salaries | Then | Not built yet |
+| Customer returns, credit notes and refunds | Then | `/api/sales-orders/{id}/invoices/{invoiceId}/returns`, `.../credit-notes`, `.../refunds` |
+| Leaving the company, salaries | Then | Not built yet |
 
 ### ziyad-21: Purchasing
 
@@ -58,6 +59,7 @@ If you're running late, say so early and drop a "Then" screen, not a "First" one
 | Items, customers, suppliers, departments, stock locations | Then | `/api/items`, `/api/customers`, … |
 | Stock counts and transfers, items to reorder | Then | `/api/stock/adjustments`, `/api/stock/transfers`, `/api/stock/below-reorder` |
 | User accounts | Then | `/api/users` |
+| Closed period | Then | `/api/closed-period` |
 | Reports: late production orders, weekly production, production receipts | Then | `/api/production-orders/late`, `/api/weekly-production`, `/api/production-receipts` |
 
 Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors.
@@ -86,7 +88,8 @@ web/
       hr/                gmgunel
       purchasing/        ziyad-21
       manufacturing/     ceksioglu
-      core/              ceksioglu (master data, user accounts)
+      core/              ceksioglu (master data)
+      admin/             ceksioglu (user accounts, closed period)
       inventory/         ceksioglu (stock)
 ```
 

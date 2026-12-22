@@ -35,7 +35,6 @@
   <data name="routing_not_draft" xml:space="preserve"><value>{0} rotasının {1} revizyonu taslak değil, değiştirilemez. Yeni bir revizyon oluşturun.</value></data>
   <data name="routing_not_approved" xml:space="preserve"><value>{0} rotasının {1} revizyonu onaylı değil.</value></data>
   <data name="routing_has_no_operations" xml:space="preserve"><value>{0} rotasının {1} revizyonunda operasyon yok; onaylanamaz.</value></data>
-  <data name="routing_in_use" xml:space="preserve"><value>{0} rotasının {1} revizyonu kullanımdan kaldırılamaz: {2} numaralı üretim emri hâlâ bu revizyonu kullanıyor.</value></data>
   <data name="operation_no_taken" xml:space="preserve"><value>Rotada bu numaralı bir operasyon zaten var.</value></data>
   <data name="invalid_operation_no" xml:space="preserve"><value>Operasyon numaraları sıfırdan büyük olmalıdır.</value></data>
   <data name="invalid_minutes" xml:space="preserve"><value>Hazırlık ve işlem süreleri negatif olamaz.</value></data>
@@ -60,6 +59,8 @@
   <data name="production_order_not_found" xml:space="preserve"><value>{0} numaralı üretim emri yok.</value></data>
   <data name="unknown_plan_line" xml:space="preserve"><value>{0} numaralı üretim planı satırı yok.</value></data>
   <data name="order_exceeds_plan_line" xml:space="preserve"><value>Üretim emirlerinin toplamı plan satırının miktarını aşamaz.</value></data>
+  <data name="order_outside_plan_period" xml:space="preserve"><value>{0} – {1} tarihli üretim emri, {2} planının dönemi ({3} – {4}) dışında kalıyor.</value></data>
+  <data name="order_bom_differs_from_plan" xml:space="preserve"><value>{0}, {2} tarihinde ürün ağacının {1} revizyonuyla üretilir; plan satırı ise {4} tarihinde geçerli olan {3} revizyonuyla planlandı. Emri {3} revizyonu geçerliyken başlatın.</value></data>
   <data name="invalid_order_dates" xml:space="preserve"><value>Üretim emrinin bitişi başlangıcından önce olamaz.</value></data>
   <data name="responsible_not_active" xml:space="preserve"><value>{0} numaralı çalışan aktif değil; bir üretim emrinden sorumlu olamaz.</value></data>
   <data name="order_not_planned" xml:space="preserve"><value>{0} üretim emri planlanmış durumda değil; serbest bırakılamaz.</value></data>
@@ -69,6 +70,7 @@
   <data name="order_finished" xml:space="preserve"><value>{0} üretim emri zaten tamamlanmış veya iptal edilmiş.</value></data>
   <data name="nothing_received" xml:space="preserve"><value>{0} üretim emrinden henüz ürün alınmadı; tamamlanamaz.</value></data>
   <data name="finish_before_start" xml:space="preserve"><value>Üretim emri başladığı tarihten önce bitemez.</value></data>
+  <data name="finish_before_receipt" xml:space="preserve"><value>{0} üretim emrinden {1} tarihinde ürün alındı; emir bu tarihten önce bitemez.</value></data>
   <data name="order_operation_not_found" xml:space="preserve"><value>{0} numaralı üretim emrinde {1} numaralı operasyon yok.</value></data>
   <data name="operation_not_waiting" xml:space="preserve"><value>{0} operasyonu zaten başladı.</value></data>
   <data name="operation_not_started" xml:space="preserve"><value>{0} operasyonu başlamadı veya zaten tamamlandı.</value></data>
@@ -83,6 +85,9 @@
   <data name="order_has_receipts" xml:space="preserve"><value>{0} üretim emrinden ürün alındı; iptal edilemez. Bunun yerine tamamlayın.</value></data>
   <data name="order_not_started_for_receipt" xml:space="preserve"><value>Ürün yalnızca devam eden veya tamamlanmış üretim emirlerinden alınır; {0} üretim emri bunlardan değil.</value></data>
   <data name="receipt_before_start" xml:space="preserve"><value>{0} üretim emri {1} tarihinde başladı; bu tarihten önce ürün alınamaz.</value></data>
+  <data name="receipt_after_finish" xml:space="preserve"><value>{0} üretim emri {1} tarihinde bitti; bu tarihten sonra ürün alınamaz.</value></data>
+  <data name="receipt_exceeds_plan_line" xml:space="preserve"><value>{0} üretim emri tamamlandı ve üretilmeyen miktar plan satırına geri verildi; satır o zamandan beri yeniden emre bağlandı. Bu emirden en fazla {1} daha alınabilir.</value></data>
+  <data name="plan_closed" xml:space="preserve"><value>{0} üretim planı kapandı; planın {1} üretim emrinden artık ürün alınamaz.</value></data>
   <data name="receipt_exceeds_planned" xml:space="preserve"><value>Bu, üretim emrinin planlanan miktarından fazla ürün alınması olur.</value></data>
   <data name="material_not_issued" xml:space="preserve"><value>{0} üretim emrine {2} tarihine kadar o kadar birim için yeterli {1} çıkılmamıştı.</value></data>
   <data name="serial_numbers_mismatch" xml:space="preserve"><value>Seri numaralı bir malzemede her birim için bir seri numarası verilir: {0}.</value></data>
@@ -95,6 +100,8 @@
   <data name="item_unit_location_unknown" xml:space="preserve"><value>{0} seri numaralı birimin nerede olduğu kayıtlı değil. Önce lokasyonunu kaydedin.</value></data>
   <data name="item_unit_elsewhere" xml:space="preserve"><value>{0} seri numaralı birim bu lokasyonda değil: {1} lokasyonunda.</value></data>
   <data name="item_unit_not_there_yet" xml:space="preserve"><value>{0} seri numaralı birim bu lokasyonda ancak {1} tarihinden beri bulunuyor.</value></data>
+  <data name="item_unit_not_with_customer" xml:space="preserve"><value>{0} seri numaralı birim bu sipariş satırıyla müşteride değil: bu satırla hiç sevk edilmedi ya da zaten geri geldi.</value></data>
+  <data name="item_unit_shipped_later" xml:space="preserve"><value>{0} seri numaralı birim ancak {1} tarihinde sevk edildi; daha önce geri gelmiş olamaz.</value></data>
   <data name="item_unit_location_known" xml:space="preserve"><value>{0} seri numaralı birimin lokasyonu zaten kayıtlı. Birimi transferle taşıyın.</value></data>
   <data name="item_unit_over_stock" xml:space="preserve"><value>{1} lokasyonundaki tüm {0} stokunun seri numaraları kayıtlı, bu birim de orada olamaz.</value></data>
   <data name="serial_numbers_not_recorded" xml:space="preserve"><value>Taşınan seri numaralarının tamamı kayıtlı değil, bu yüzden işlem geri alınamaz.</value></data>

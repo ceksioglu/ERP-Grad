@@ -97,6 +97,20 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
         ORDER BY x.shipment_id
         """;
 
+    /// <summary>INV-9: the customer returns these movements posted without a unit for each one that came back.</summary>
+    private const string UnmatchedReturnsSql =
+        """
+        SELECT x.return_id || ' (' || x.linked || ' linked, ' || x.expected || ' expected)' AS "Value"
+        FROM (
+            SELECT r.return_id, trim_scale(r.quantity) AS expected,
+                   (SELECT count(*) FROM production.item_unit_return u WHERE u.return_id = r.return_id) AS linked
+            FROM sales.sales_return r
+            JOIN core.item i ON i.item_id = r.item_id AND i.is_serialized
+            WHERE r.movement_id = ANY ({0})) x
+        WHERE x.linked <> x.expected
+        ORDER BY x.return_id
+        """;
+
     private static readonly HashSet<StockMovementType> Outgoing =
     [
         StockMovementType.PurchaseReturn, StockMovementType.SaleIssue, StockMovementType.ProdIssue,
@@ -187,6 +201,7 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
         {
             unit.BeforeCommit(EnsureDocumentsAsync);
             unit.BeforeCommit(EnsureShipmentsMatchUnitsAsync);
+            unit.BeforeCommit(EnsureReturnsMatchUnitsAsync);
             unit.BeforeCommit(EnsureUnitsNamedAsync);
         }
         posted.Add(movement.MovementId);
@@ -257,6 +272,18 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
             throw new InvalidOperationException(
                 $"INV-9: the serial numbers of shipment {string.Join(", ", unmatched)} don't match its stock. In the same command, call "
                 + "IItemUnits.MarkShippedAsync for a shipment, or UndoShipmentAsync when you reverse one.");
+        }
+    }
+
+    /// <summary>INV-9, just before the command commits: a customer return of a serial-numbered item names each unit that came back.</summary>
+    private async Task EnsureReturnsMatchUnitsAsync(CancellationToken cancellationToken)
+    {
+        var unmatched = await inventory.Database.SqlQueryRaw<string>(UnmatchedReturnsSql, posted.ToArray()).ToListAsync(cancellationToken);
+        if (unmatched.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"INV-9: the serial numbers of return {string.Join(", ", unmatched)} don't match its stock. In the same command, call "
+                + "IItemUnits.MarkReturnedAsync.");
         }
     }
 

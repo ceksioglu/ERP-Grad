@@ -35,7 +35,6 @@
   <data name="routing_not_draft" xml:space="preserve"><value>Revision {1} of the routing for {0} isn't a draft, so it can't change. Create a new revision instead.</value></data>
   <data name="routing_not_approved" xml:space="preserve"><value>Revision {1} of the routing for {0} isn't approved.</value></data>
   <data name="routing_has_no_operations" xml:space="preserve"><value>Revision {1} of the routing for {0} has no operations, so it can't be approved.</value></data>
-  <data name="routing_in_use" xml:space="preserve"><value>Revision {1} of the routing for {0} can't be retired: production order {2} still needs it.</value></data>
   <data name="operation_no_taken" xml:space="preserve"><value>The routing already has an operation with this number.</value></data>
   <data name="invalid_operation_no" xml:space="preserve"><value>Operation numbers must be greater than zero.</value></data>
   <data name="invalid_minutes" xml:space="preserve"><value>Setup and run times can't be negative.</value></data>
@@ -60,6 +59,8 @@
   <data name="production_order_not_found" xml:space="preserve"><value>There's no production order with id {0}.</value></data>
   <data name="unknown_plan_line" xml:space="preserve"><value>There's no production plan line with id {0}.</value></data>
   <data name="order_exceeds_plan_line" xml:space="preserve"><value>Production orders can't add up to more than their plan line's quantity.</value></data>
+  <data name="order_outside_plan_period" xml:space="preserve"><value>A production order from {0} to {1} falls outside the period of plan {2}, {3} to {4}.</value></data>
+  <data name="order_bom_differs_from_plan" xml:space="preserve"><value>On {2}, {0} would be made with revision {1} of its BOM, but its plan line was planned with revision {3}, in effect on {4}. Start the order while revision {3} is in effect.</value></data>
   <data name="invalid_order_dates" xml:space="preserve"><value>A production order can't finish before it starts.</value></data>
   <data name="responsible_not_active" xml:space="preserve"><value>Employee {0} isn't active, so they can't be responsible for a production order.</value></data>
   <data name="order_not_planned" xml:space="preserve"><value>Production order {0} isn't planned, so it can't be released.</value></data>
@@ -69,6 +70,7 @@
   <data name="order_finished" xml:space="preserve"><value>Production order {0} is already completed or cancelled.</value></data>
   <data name="nothing_received" xml:space="preserve"><value>Nothing has been received from production order {0} yet, so it can't be completed.</value></data>
   <data name="finish_before_start" xml:space="preserve"><value>A production order can't finish before it started.</value></data>
+  <data name="finish_before_receipt" xml:space="preserve"><value>Goods were received from production order {0} on {1}, so it can't finish before that.</value></data>
   <data name="order_operation_not_found" xml:space="preserve"><value>Production order {0} has no operation with id {1}.</value></data>
   <data name="operation_not_waiting" xml:space="preserve"><value>Operation {0} has already started.</value></data>
   <data name="operation_not_started" xml:space="preserve"><value>Operation {0} hasn't started, or is already completed.</value></data>
@@ -83,6 +85,9 @@
   <data name="order_has_receipts" xml:space="preserve"><value>Goods have been received from production order {0}, so it can't be cancelled. Complete it instead.</value></data>
   <data name="order_not_started_for_receipt" xml:space="preserve"><value>Goods are received only from in-progress or completed orders, and production order {0} isn't one.</value></data>
   <data name="receipt_before_start" xml:space="preserve"><value>Production order {0} started on {1}, so nothing can be received from it before that.</value></data>
+  <data name="receipt_after_finish" xml:space="preserve"><value>Production order {0} finished on {1}, so nothing can be received from it after that.</value></data>
+  <data name="receipt_exceeds_plan_line" xml:space="preserve"><value>Production order {0} is completed and what it didn't make went back to its plan line, which has been ordered again since: only {1} more can be received from it.</value></data>
+  <data name="plan_closed" xml:space="preserve"><value>Production plan {0} is closed, so nothing more can be received from its production order {1}.</value></data>
   <data name="receipt_exceeds_planned" xml:space="preserve"><value>That would receive more than the production order's planned quantity.</value></data>
   <data name="material_not_issued" xml:space="preserve"><value>Not enough {1} had been issued to production order {0} by {2} for that many units.</value></data>
   <data name="serial_numbers_mismatch" xml:space="preserve"><value>A serial-numbered item needs one serial number for each unit: {0}.</value></data>
@@ -95,6 +100,8 @@
   <data name="item_unit_location_unknown" xml:space="preserve"><value>Nobody has recorded where unit {0} is. Record its location first.</value></data>
   <data name="item_unit_elsewhere" xml:space="preserve"><value>Unit {0} isn't at this location: it's at {1}.</value></data>
   <data name="item_unit_not_there_yet" xml:space="preserve"><value>Unit {0} has been at this location only since {1}.</value></data>
+  <data name="item_unit_not_with_customer" xml:space="preserve"><value>Unit {0} isn't with the customer from this order line: it was never shipped on it, or it has come back already.</value></data>
+  <data name="item_unit_shipped_later" xml:space="preserve"><value>Unit {0} was shipped only on {1}, so it can't come back before that.</value></data>
   <data name="item_unit_location_known" xml:space="preserve"><value>The location of unit {0} is already recorded. Move it with a transfer.</value></data>
   <data name="item_unit_over_stock" xml:space="preserve"><value>All stock of {0} at {1} already has its serial numbers, so this unit can't be there too.</value></data>
   <data name="serial_numbers_not_recorded" xml:space="preserve"><value>The serial numbers this moved weren't all recorded, so it can't be taken back.</value></data>

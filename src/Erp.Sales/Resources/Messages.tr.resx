@@ -1,0 +1,91 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="sales_order_currency_invalid" xml:space="preserve"><value>Üç büyük harften oluşan bir para birimi kodu girin.</value></data>
+  <data name="sales_order_no_taken" xml:space="preserve"><value>Bu satış siparişi numarası zaten kullanılıyor.</value></data>
+  <data name="sales_order_line_invalid_range" xml:space="preserve"><value>Pozitif bir miktar, negatif olmayan birim fiyat ve 0 ile 100 arasında bir vergi oranı girin.</value></data>
+  <data name="sales_shipment_prepared_quantity_invalid" xml:space="preserve"><value>Hazırlanan sevkiyat miktarı pozitif olmalıdır.</value></data>
+  <data name="sales_invalid_report_week" xml:space="preserve">
+    <value>YYYY-AA-GG biçiminde, 2000 ile 2099 arasında bir pazartesi seçin.</value>
+  </data>
+  <data name="sales_order_not_found" xml:space="preserve">
+    <value>Satış siparişi bulunamadı.</value>
+  </data>
+  <data name="sales_order_line_not_found" xml:space="preserve">
+    <value>Satır bu siparişe ait değil.</value>
+  </data>
+  <data name="sales_customer_not_found" xml:space="preserve">
+    <value>Müşteri bulunamadı.</value>
+  </data>
+  <data name="sales_customer_inactive" xml:space="preserve">
+    <value>Pasif bir müşteri için yeni sipariş oluşturulamaz.</value>
+  </data>
+  <data name="sales_item_not_found" xml:space="preserve">
+    <value>Ürün bulunamadı.</value>
+  </data>
+  <data name="sales_order_not_draft" xml:space="preserve">
+    <value>Yalnızca taslak siparişler değiştirilebilir.</value>
+  </data>
+  <data name="empty_sales_order" xml:space="preserve">
+    <value>Siparişi onaylamadan önce en az bir satır ekleyin.</value>
+  </data>
+  <data name="sales_item_inactive" xml:space="preserve">
+    <value>Ürün pasif durumda.</value>
+  </data>
+  <data name="sales_item_not_sellable" xml:space="preserve">
+    <value>Ürün satışa açık değil.</value>
+  </data>
+  <data name="sales_line_invalid_precision" xml:space="preserve">
+    <value>Miktarda en fazla üç, fiyat ve KDV oranında en fazla iki ondalık basamak kullanın.</value>
+  </data>
+  <data name="sales_order_invalid" xml:space="preserve">
+    <value>Taslak için geçerli bir sipariş numarası ve tarih girin.</value>
+  </data>
+  <data name="shipment_order_not_confirmed" xml:space="preserve"><value>Yalnızca onaylanmış siparişler sevk edilebilir.</value></data>
+  <data name="shipment_posting_date" xml:space="preserve"><value>Sevkiyat tarihi bugün olmalı ve sipariş tarihinden önce olmamalıdır.</value></data>
+  <data name="shipment_over_order" xml:space="preserve"><value>Sevkiyat miktarı siparişte kalan miktarı aşıyor.</value></data>
+  <data name="planned_within_ordered" xml:space="preserve"><value>Planlanan miktar sıfır ile sipariş edilen miktar arasında olmalıdır.</value></data>
+  <data name="sales_planned_quantity_invalid_precision" xml:space="preserve"><value>Planlanan miktar değişimi için en fazla üç ondalık basamak kullanın.</value></data>
+  <data name="sales_invoice_not_found" xml:space="preserve"><value>Fatura bu siparişe ait değil.</value></data>
+  <data name="sales_invoice_invalid_lines" xml:space="preserve"><value>Geçerli bir fatura numarası ve miktarı en fazla üç ondalık basamaklı, birbirinden farklı sipariş satırları girin.</value></data>
+  <data name="sales_invoice_date" xml:space="preserve"><value>Fatura siparişten veya faturalandırılan sevkiyattan önce kesilemez; vade fatura tarihinden önce olamaz.</value></data>
+  <data name="sales_invoice_order_not_confirmed" xml:space="preserve"><value>Yalnızca onaylı siparişler faturalandırılabilir.</value></data>
+  <data name="sales_invoice_unsupported_shipment" xml:space="preserve"><value>Bu fatura akışı geçerli bir faturaya bağlı olmayan iadeleri desteklemiyor.</value></data>
+  <data name="sales_invoice_over_shipped" xml:space="preserve"><value>Fatura henüz faturalandırılmamış sevk miktarını aşıyor.</value></data>
+  <data name="sales_invoice_no_taken" xml:space="preserve"><value>Bu fatura numarası zaten kullanılıyor.</value></data>
+  <data name="sales_payment_not_found" xml:space="preserve"><value>Ödeme bu faturaya ait değil.</value></data>
+  <data name="sales_payment_invalid" xml:space="preserve"><value>Ödeme numarası ve en fazla iki ondalık basamaklı pozitif bir tutar girin.</value></data>
+  <data name="sales_payment_date" xml:space="preserve"><value>Ödeme tarihi fatura tarihinden önce olamaz.</value></data>
+  <data name="sales_payment_invoice_not_issued" xml:space="preserve"><value>Bu fatura ödemeye açık değil.</value></data>
+  <data name="sales_payment_over_balance" xml:space="preserve"><value>Ödeme, faturanın kalan borcunu aşıyor.</value></data>
+  <data name="sales_payment_no_taken" xml:space="preserve"><value>Bu ödeme numarası zaten kullanılıyor.</value></data>
+  <data name="sales_shipment_preparation_invalid" xml:space="preserve"><value>Etkin bir stok konumu seçin.</value></data>
+  <data name="sales_shipment_responsible_only" xml:space="preserve"><value>Bu sevkiyatı yalnızca sorumlu çalışan tamamlayabilir.</value></data>
+  <data name="sales_shipment_already_completed" xml:space="preserve"><value>Bu sevkiyat belgesi zaten tamamlandı.</value></data>
+  <data name="sales_shipment_document_not_found" xml:space="preserve"><value>Sevkiyat belgesi bulunamadı.</value></data>
+  <data name="sales_shipment_reassignment_forbidden" xml:space="preserve"><value>Sevkiyat sorumlusunu yalnızca belgeyi oluşturan çalışan veya yönetici değiştirebilir.</value></data>
+  <data name="sales_shipment_assignee_ineligible" xml:space="preserve"><value>Etkin ve kilidi açık Satış veya Yönetici hesabı bulunan bir çalışan seçin.</value></data>
+  <data name="sales_payment_reversal_unavailable" xml:space="preserve"><value>Bu tahsilat ters kayıtla düzeltilemez.</value></data>
+  <data name="sales_adjustment_invalid" xml:space="preserve"><value>Düzeltme numarası, tarih, gerekçe, tutar veya iade satırları geçersiz.</value></data>
+  <data name="sales_adjustment_date" xml:space="preserve"><value>Düzeltme, faturadan veya dayandığı kayıtların tarihinden önce olamaz.</value></data>
+  <data name="sales_return_line_not_billed" xml:space="preserve"><value>Seçilen satış satırı bu faturada yer almıyor.</value></data>
+  <data name="sales_return_over_quantity" xml:space="preserve"><value>İade, kalan sevk veya faturalanmış miktarı aşıyor.</value></data>
+  <data name="sales_credit_over_invoice" xml:space="preserve"><value>Alacak notu, faturada kalan tutarı veya vergiyi aşıyor.</value></data>
+  <data name="sales_credit_not_found" xml:space="preserve"><value>Bu faturaya ait alacak notu bulunamadı.</value></data>
+  <data name="sales_credit_no_taken" xml:space="preserve"><value>Bu alacak notu numarası zaten kullanılıyor.</value></data>
+  <data name="sales_refund_overpaid" xml:space="preserve"><value>Geri ödeme, müşterinin kalan fazla ödemesini aşıyor.</value></data>
+  <data name="sales_shipment_not_found" xml:space="preserve"><value>Bu siparişe ait sevkiyat bulunamadı.</value></data>
+  <data name="sales_shipment_already_billed" xml:space="preserve"><value>Faturalanmış veya daha önce iade edilmiş satış satırının sevki bu yöntemle ters kaydedilemez.</value></data>
+  <data name="sales_shipment_document_required" xml:space="preserve"><value>Numaralı bir sevkiyat belgesi hazırlayın ve atanan çalışanın belgeyi tamamlamasını sağlayın.</value></data>
+</root>

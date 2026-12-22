@@ -6,6 +6,9 @@ using Erp.IntegrationTests.Infrastructure;
 using Erp.Inventory.Features.Locations;
 using Erp.Shared.Rules;
 using Erp.Shared.Users;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Erp.IntegrationTests.Foundation;
@@ -77,6 +80,53 @@ public sealed class ClosedPeriodSettingTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal([second, first], read.Moves.Select(move => move.ClosedThrough)); // the latest first, once each
         var adminNo = DevelopmentUsers.For(ErpRoles.Admin).EmployeeNo;
         Assert.All(read.Moves, move => Assert.Equal(adminNo, move.ClosedByNo));
+    }
+}
+
+/// <summary>
+/// Which days can be closed around midnight. The answer says the last one, by the server's calendar, so that a browser in
+/// another time zone offers the days the API takes.
+/// </summary>
+public sealed class ClosedPeriodDayTests(ErpApi api) : IClassFixture<ErpApi>
+{
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    [Trait("Rule", "CORE-7")]
+    public async Task The_last_day_that_can_be_closed_is_the_servers_yesterday()
+    {
+        // The same moment, on different days: the two servers' clocks are 26 hours apart.
+        var token = await api.TokenAsync(DevelopmentUsers.For(ErpRoles.Admin).UserName, ErpApi.Password);
+        await using var west = At(TimeSpan.FromHours(-12));
+        await using var east = At(TimeSpan.FromHours(14));
+
+        var inTheWest = await CloseTheLastDayAsync(west, token);
+        var inTheEast = await CloseTheLastDayAsync(east, token);
+
+        Assert.InRange(inTheEast.DayNumber - inTheWest.DayNumber, 1, 2);
+    }
+
+    /// <summary>Closes the last day the server says can be closed, once the day after it was refused.</summary>
+    private static async Task<DateOnly> CloseTheLastDayAsync(WebApplicationFactory<Program> server, string token)
+    {
+        using var admin = server.CreateClient();
+        admin.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        var last = (await admin.GetFromJsonAsync<ClosedPeriodDetails>("/api/closed-period", Cancel))!.LatestClosableDay;
+
+        var tooLate = await admin.PutAsJsonAsync("/api/closed-period", new ClosedPeriodRequest(last.AddDays(1)), Cancel);
+        var closed = await (await admin.PutAsJsonAsync("/api/closed-period", new ClosedPeriodRequest(last), Cancel)).ReadAsync<ClosedPeriodDetails>();
+
+        await tooLate.AssertProblemAsync(HttpStatusCode.BadRequest, "closed_period_not_past");
+        Assert.Equal((last, last), (closed.ClosedThrough, closed.LatestClosableDay));
+        return last;
+    }
+
+    private WebApplicationFactory<Program> At(TimeSpan offset) => api.WithWebHostBuilder(builder =>
+        builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(new ZonedTime(offset))));
+
+    private sealed class ZonedTime(TimeSpan offset) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("Test", offset, "Test", "Test");
     }
 }
 

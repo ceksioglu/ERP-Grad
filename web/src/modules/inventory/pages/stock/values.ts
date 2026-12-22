@@ -4,6 +4,8 @@ import type { BadgeTone } from '@/shared/ui';
 
 export type Balance = components['schemas']['StockBalanceRow'];
 export type Movement = components['schemas']['MovementDetails'];
+export type Item = components['schemas']['ItemDetails'];
+export type Location = components['schemas']['LocationDetails'];
 
 /** Every movement type the API posts (inventory.movement_type), for the filter. Rows show the API's own label. */
 export const movementTypes = [
@@ -41,4 +43,14 @@ export function idFilter(value: string): number | undefined {
 /** A day filter from the address (YYYY-MM-DD), or nothing. */
 export function dayFilter(value: string): string | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+}
+
+/** Whether a quantity has more than the 3 decimals quantities are stored with. */
+export function tooPrecise(value: number): boolean {
+  return Number(value.toFixed(3)) !== value;
+}
+
+/** "WH-01 – Main warehouse" or "OAK-BOARD – Oak board", for pickers. */
+export function codeAndName(code: string, name: string): string {
+  return `${code} – ${name}`;
 }

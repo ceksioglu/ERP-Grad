@@ -21,10 +21,10 @@ public sealed class WeeklyProductionReportTests(ErpApi api) : IClassFixture<ErpA
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    /// <summary>A table to make, from a BOM in effect from 1 January 2001, with its material counted in stock in 2000.</summary>
+    /// <summary>A table to make in a plan for early 2001, from a BOM in effect from 1 January 2001, with its material counted in stock in 2000.</summary>
     private async Task<ProductionData.Factory> FactoryAsync()
     {
-        var factory = await api.ApprovedPlanAsync(admin, production, bomFrom: new DateOnly(2001, 1, 1));
+        var factory = await api.ApprovedPlanAsync(admin, production, bomFrom: new DateOnly(2001, 1, 1), planFrom: new DateOnly(2001, 1, 1));
         await production.CountAsync(1, factory.Screws.ItemId, 10, new DateOnly(2000, 12, 1));
         await production.CountAsync(1, factory.Wood.ItemId, 2, new DateOnly(2000, 12, 1));
         return factory;
