@@ -57,11 +57,12 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     public Task<ProductionOrderDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
 
     /// <summary>
-    /// Creates an order for part of an approved plan line. Its BOM (approved, in effect on the planned start) and routing
-    /// (the item's approved one) are picked for it, and its components and operations copied from them. 400
-    /// unknown_plan_line, invalid_order_dates, fractional_quantity or quantity_too_precise; 409 plan_not_approved (MFG-12),
-    /// no_bom_in_effect or no_approved_routing (MFG-9), order_exceeds_plan_line (MFG-10), responsible_not_active, item_inactive or
-    /// item_not_manufacturable (MFG-1).
+    /// Creates an order for part of an approved plan line, dated inside the plan's period. Its BOM (approved, in effect on
+    /// the planned start, and the one the plan line was planned with) and routing (the item's approved one) are picked for
+    /// it, and its components and operations copied from them. 400 unknown_plan_line, invalid_order_dates,
+    /// fractional_quantity or quantity_too_precise; 409 plan_not_approved, order_outside_plan_period or
+    /// order_bom_differs_from_plan (MFG-12), no_bom_in_effect or no_approved_routing (MFG-9), order_exceeds_plan_line
+    /// (MFG-10), responsible_not_active, item_inactive or item_not_manufacturable (MFG-1).
     /// </summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -90,8 +91,9 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
         commands.ExecuteAsync(new StartOrder(id, body?.Date), cancellationToken);
 
     /// <summary>
-    /// IN_PROGRESS to COMPLETED, on the given day or today; it may complete short of its planned quantity. 400
-    /// posting_date_in_future or finish_before_start; 409 order_not_in_progress or nothing_received.
+    /// IN_PROGRESS to COMPLETED, on the given day or today, not before its last receipt; it may complete short of its
+    /// planned quantity. 400 posting_date_in_future or finish_before_start; 409 order_not_in_progress, nothing_received or
+    /// finish_before_receipt.
     /// </summary>
     [HttpPost("{id:int}/complete")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -125,12 +127,13 @@ public sealed class ProductionOrdersController(ICommandRunner commands, Producti
     }
 
     /// <summary>
-    /// Receives finished goods into stock from an in-progress or completed order, not before it started (MFG-16), never
-    /// more than planned (MFG-17), and only as much as the material issued by the receipt's day covers (MFG-18). A serialized item lists one
-    /// serial number per unit (MFG-19). The signed-in employee is the inspector. 400 serial_numbers_mismatch,
-    /// serial_numbers_not_allowed, duplicate_serial_number, invalid_serial_number, fractional_quantity,
-    /// quantity_too_precise or posting_date_in_future; 409 order_not_started_for_receipt, receipt_before_start, receipt_exceeds_planned,
-    /// material_not_issued, serial_number_taken or location_inactive.
+    /// Receives finished goods into stock from an in-progress or completed order whose plan isn't closed, not before it
+    /// started and not after a completed order finished (MFG-16), never more than planned (MFG-17), and only as much as
+    /// the material issued by the receipt's day covers (MFG-18). A serialized item lists one serial number per unit
+    /// (MFG-19). The signed-in employee is the inspector. 400 serial_numbers_mismatch, serial_numbers_not_allowed,
+    /// duplicate_serial_number, invalid_serial_number, fractional_quantity, quantity_too_precise or
+    /// posting_date_in_future; 409 order_not_started_for_receipt, plan_closed, receipt_before_start,
+    /// receipt_after_finish, receipt_exceeds_planned, material_not_issued, serial_number_taken or location_inactive.
     /// </summary>
     [HttpPost("{id:int}/receipts")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]

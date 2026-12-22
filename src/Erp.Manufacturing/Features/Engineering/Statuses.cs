@@ -16,6 +16,6 @@ internal static class EngineeringStatus
 /// <summary>Statuses of production orders.</summary>
 internal static class ProductionOrderStatus
 {
-    /// <summary>Orders that haven't finished: they still need their BOM and routing (MFG-9).</summary>
+    /// <summary>Orders that are neither completed nor cancelled.</summary>
     public static readonly string[] Unfinished = ["PLANNED", "RELEASED", "IN_PROGRESS"];
 }

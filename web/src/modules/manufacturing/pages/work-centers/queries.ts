@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 
 /** Query keys: a save reloads everything under `all`. */
@@ -31,12 +32,15 @@ export function useWorkCenter(id: number) {
   });
 }
 
-/** Active departments, for the department filter and field (200 is more than the company has). */
+/** Active departments, for the department filter and field. */
 export function useDepartments() {
   return useQuery({
     queryKey: ['core', 'departments', 'active'],
-    queryFn: ({ signal }) =>
-      read((signal) => api.GET('/api/departments', { params: { query: { pageSize: 200 } }, signal }), signal),
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((query) =>
+        read((signal) => api.GET('/api/departments', { params: { query }, signal }), signal),
+      ),
+    }),
     staleTime: 5 * 60_000,
   });
 }

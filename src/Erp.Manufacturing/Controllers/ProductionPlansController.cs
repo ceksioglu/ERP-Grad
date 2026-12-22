@@ -26,6 +26,20 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
         [FromQuery] PageRequest paging, CancellationToken cancellationToken, [AllowedValues(null, "DRAFT", "APPROVED", "CLOSED")] string? status = null) =>
         queries.ListAsync(status, paging, cancellationToken);
 
+    /// <summary>
+    /// Customer order lines a plan line can make goods for: confirmed orders with quantity left to plan, for active items
+    /// the company makes. The oldest order first. search matches part of the order number or of the item's code or name;
+    /// itemId keeps one item's lines.
+    /// </summary>
+    /// <param name="paging">Which page.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <param name="search">Part of the order number, or of the item's code or name.</param>
+    /// <param name="itemId">Only this item's lines.</param>
+    [HttpGet("order-lines")]
+    public Task<Paged<OrderLineToPlan>> OrderLines(
+        [FromQuery] PageRequest paging, CancellationToken cancellationToken, string? search = null, int? itemId = null) =>
+        queries.OrderLinesToPlanAsync(search, itemId, paging, cancellationToken);
+
     /// <summary>One plan with its lines. 404 plan_not_found.</summary>
     [HttpGet("{id:int}")]
     public Task<PlanDetails> Get(int id, CancellationToken cancellationToken) => queries.GetAsync(id, cancellationToken);
@@ -103,7 +117,11 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
     public Task<PlanDetails> Approve(int id, CancellationToken cancellationToken) =>
         commands.ExecuteAsync(new ApprovePlan(id), cancellationToken);
 
-    /// <summary>Closes an approved plan: it takes no new production orders. 409 plan_not_approved, or plan_has_open_orders while one is unfinished.</summary>
+    /// <summary>
+    /// Closes an approved plan: it takes no new production orders, and its orders no more receipts. What its lines planned
+    /// for customer order lines but its orders didn't receive goes back to those order lines (MFG-8). 409
+    /// plan_not_approved, or plan_has_open_orders while one is unfinished.
+    /// </summary>
     [HttpPost("{id:int}/close")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
     [RequiresIdempotencyKey] // a status change

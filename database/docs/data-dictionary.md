@@ -977,9 +977,11 @@ Stock on hand when the plan was calculated.
 | `production_plan_id` | `integer` | Yes | PK, FK → `planning.production_plan` | Production plan |
 | `item_id` | `integer` | Yes | PK, FK → `core.item` | Item |
 | `on_hand_quantity` | `numeric(15,3)` | Yes |  | Total stock at that moment |
+| `claimed_quantity` | `numeric(15,4)` | Yes |  | What other approved plans and unfinished production orders still needed of it and hadn't been issued; the plan had the rest (P-4) |
 
 Rules:
 
+- `plan_stock_snapshot_claimed_quantity_check`: `CHECK (((claimed_quantity >= (0)::numeric) AND (claimed_quantity <> 'NaN'::numeric)))`
 - `plan_stock_snapshot_on_hand_quantity_check`: `CHECK (((on_hand_quantity >= (0)::numeric) AND (on_hand_quantity <> 'NaN'::numeric)))`
 
 ### `planning.production_plan`

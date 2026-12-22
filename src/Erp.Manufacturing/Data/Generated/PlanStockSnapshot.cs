@@ -11,6 +11,8 @@ public partial class PlanStockSnapshot
 
     public decimal OnHandQuantity { get; set; }
 
+    public decimal ClaimedQuantity { get; set; }
+
     public virtual Item Item { get; set; } = null!;
 
     public virtual ProductionPlan ProductionPlan { get; set; } = null!;

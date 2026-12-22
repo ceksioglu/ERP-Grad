@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.Manufacturing.Features.Orders;
 using Erp.Manufacturing.Features.Routings;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
@@ -149,27 +150,48 @@ public sealed class RoutingTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
-    // MFG-9, checked again when a routing is retired. MFG-9 itself is tested with production orders (M3).
+    // MFG-9: an order is created with the item's approved routing and copies its operations, so the routing can be replaced
+    // or retired while the order is unfinished. MFG-9 itself is tested with production orders (M3).
 
     [Fact]
-    public async Task A_routing_an_unfinished_production_order_uses_is_not_retired()
+    [Trait("Rule", "MFG-9")]
+    public async Task A_new_revision_is_approved_while_an_unfinished_order_uses_the_earlier_one()
     {
         // Sample data: production order UE-2026-0004 is PLANNED and uses revision A of MM-0002's routing.
         var a = await SampleRoutingAsync("MM-0002");
         var b = await (await production.PostAsync($"/api/routings/{a}/revisions", null, Cancel)).ReadAsync<RoutingDetails>();
+        var order = await api.QueryAsync<int>("SELECT production_order_id FROM production.production_order WHERE order_no = 'UE-2026-0004'");
+        var before = await production.GetAsync($"/api/production-orders/{order}", Cancel);
 
-        var approve = await production.ApproveRoutingAsync(b.RoutingId);
-        var retire = await production.MakeRoutingObsoleteAsync(a);
+        var approved = await (await production.ApproveRoutingAsync(b.RoutingId)).ReadAsync<RoutingDetails>();
 
-        await approve.AssertProblemAsync(HttpStatusCode.Conflict, "routing_in_use");
-        await retire.AssertProblemAsync(HttpStatusCode.Conflict, "routing_in_use");
-        Assert.Equal(("APPROVED", "DRAFT"), ((await production.GetRoutingAsync(a)).Status, (await production.GetRoutingAsync(b.RoutingId)).Status));
+        Assert.Equal(("APPROVED", "OBSOLETE"), (approved.Status, (await production.GetRoutingAsync(a)).Status));
+        Assert.Equal(await before.Content.ReadAsStringAsync(Cancel), await (await production.GetAsync($"/api/production-orders/{order}", Cancel)).Content.ReadAsStringAsync(Cancel));
+        await api.AssertConsistentAsync();
     }
 
     [Fact]
-    public async Task A_routing_only_finished_production_orders_used_can_be_retired()
+    [Trait("Rule", "MFG-9")]
+    public async Task An_order_in_progress_runs_its_operations_after_its_routing_is_retired()
     {
-        // Sample data: only UE-2026-0001, which is COMPLETED, uses revision A of YM-0001's routing.
+        var factory = await api.ApprovedPlanAsync(admin, production);
+        var started = await production.StartedOrderAsync(factory, 4, new DateOnly(2026, 11, 2));
+        var routing = await api.QueryAsync<int>("SELECT routing_id FROM production.production_order WHERE production_order_id = $1", started.ProductionOrderId);
+
+        var retired = await (await production.MakeRoutingObsoleteAsync(routing)).ReadAsync<RoutingDetails>();
+        var operations = (await production.GetFromJsonAsync<ProductionOrderDetails>(
+            $"/api/production-orders/{started.ProductionOrderId}", Cancel))!.Operations;
+        var cutting = await production.PostWithKeyAsync($"/api/production-orders/{started.ProductionOrderId}/operations/{operations[0].OrderOperationId}/start", new { });
+
+        Assert.Equal("OBSOLETE", retired.Status);
+        Assert.Equal(["WC-KESIM", "WC-MONTAJ"], operations.Select(operation => operation.WorkCenterCode));
+        Assert.Equal("IN_PROGRESS", (await cutting.ReadAsync<ProductionOrderDetails>()).Operations[0].Status);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task An_approved_routing_is_retired_once()
+    {
         var a = await SampleRoutingAsync("YM-0001");
 
         var retired = await (await production.MakeRoutingObsoleteAsync(a)).ReadAsync<RoutingDetails>();
