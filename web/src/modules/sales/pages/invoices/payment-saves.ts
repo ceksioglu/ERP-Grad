@@ -3,11 +3,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSave } from '@/shared/api/saves';
 import { orderKeys } from '../orders/queries';
 
-/** The payment dialog that's open: for a new payment, or for taking one back. */
-export type PaymentDialog = { kind: 'record' } | { kind: 'takeBack'; paymentId: number };
+/** The payment dialog that's open: for a new payment, a refund, or taking a payment back. */
+export type PaymentDialog = { kind: 'record' } | { kind: 'refund' } | { kind: 'takeBack'; paymentId: number };
 
 /**
- * The two things done to an invoice's payments. One without a clear answer reopens its own dialog after a reload, with
+ * The three things done to an invoice's payments. One without a clear answer reopens its own dialog after a reload, with
  * Retry. After a refusal everything is read again: someone else may have recorded a payment meanwhile.
  */
 export function usePaymentSaves(orderId: number, invoiceId: number) {
@@ -17,7 +17,8 @@ export function usePaymentSaves(orderId: number, invoiceId: number) {
   const onSaved = () => setDialog(null);
   const record = useSave({ id: `sales.invoice.${invoiceId}.payment`, refresh, onSaved });
   const takeBack = useSave({ id: `sales.invoice.${invoiceId}.payment-take-back`, refresh, onSaved });
-  const saves = [record, takeBack];
+  const refund = useSave({ id: `sales.invoice.${invoiceId}.refund`, refresh, onSaved });
+  const saves = [record, takeBack, refund];
 
   const refused = saves.some((save) => save.status === 'refused');
   useEffect(() => {
@@ -26,13 +27,16 @@ export function usePaymentSaves(orderId: number, invoiceId: number) {
 
   const waiting: PaymentDialog | null = record.pending
     ? { kind: 'record' }
-    : takeBack.pending
-      ? { kind: 'takeBack', paymentId: Number(takeBack.pending.params?.path?.paymentId) }
-      : null;
+    : refund.pending
+      ? { kind: 'refund' }
+      : takeBack.pending
+        ? { kind: 'takeBack', paymentId: Number(takeBack.pending.params?.path?.paymentId) }
+        : null;
 
   return {
     record,
     takeBack,
+    refund,
     dialog: dialog ?? waiting,
     open(next: PaymentDialog) {
       // Only the latest action's message shows.
@@ -45,6 +49,6 @@ export function usePaymentSaves(orderId: number, invoiceId: number) {
     },
     /** Closes a dialog that no longer applies, and keeps a refusal: it may say why. */
     dismiss: useCallback(() => setDialog(null), []),
-    locked: record.locked || takeBack.locked,
+    locked: saves.some((save) => save.locked),
   };
 }

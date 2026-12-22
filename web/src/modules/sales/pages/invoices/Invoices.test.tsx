@@ -63,9 +63,12 @@ const invoice = {
       taxRate: 20,
       subtotalAmount: 1000,
       taxAmount: 200,
+      returnedQuantity: 0,
     },
   ],
+  creditedAmount: 0,
   paidAmount: 0,
+  refundedAmount: 0,
   balanceDue: 1200,
 };
 const payment = {
@@ -85,6 +88,8 @@ const invoicesPath = '/api/sales-orders/12/invoices';
 const invoicesRoute = 'GET /api/sales-orders/{orderId}/invoices';
 const invoiceRoute = 'GET /api/sales-orders/{orderId}/invoices/{invoiceId}';
 const paymentsRoute = 'GET /api/sales-orders/{orderId}/invoices/{invoiceId}/payments';
+const creditNotesRoute = 'GET /api/sales-orders/{orderId}/invoices/{invoiceId}/credit-notes';
+const refundRoute = 'POST /api/sales-orders/{orderId}/invoices/{invoiceId}/refunds';
 const issueRoute = 'POST /api/sales-orders/{orderId}/invoices';
 const payRoute = 'POST /api/sales-orders/{orderId}/invoices/{invoiceId}/payments';
 const takeBackRoute = 'POST /api/sales-orders/{orderId}/invoices/{invoiceId}/payments/{paymentId}/reverse';
@@ -100,6 +105,7 @@ function salesApi(more: Parameters<typeof fakeApi>[0] = {}) {
     [invoicesRoute]: () => json(200, page([])),
     [invoiceRoute]: () => json(200, invoice),
     [paymentsRoute]: () => json(200, page([])),
+    [creditNotesRoute]: () => json(200, page([])),
     ...more,
   });
 }
@@ -539,5 +545,78 @@ describe('an invoice', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Record payment' }));
     expect(await within(dialog).findByText('The payment exceeds the balance due.')).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByLabelText('Amount')).toHaveValue('700'));
+  });
+});
+
+describe('a refund', () => {
+  // Paid in full on 21 December, then 3 of the 10 chairs came back on the 22nd.
+  const note = {
+    creditNoteId: 6,
+    creditNoteNo: 'CN-0006',
+    invoiceId: 5,
+    issuedOn: '2026-12-22',
+    reason: 'Scratched',
+    subtotalAmount: 300,
+    taxAmount: 60,
+    currencyCode: 'TRY',
+    returns: [],
+  };
+  const paid = { ...payment, amount: 1200 };
+  const owed = { ...invoice, creditedAmount: 360, paidAmount: 1200, balanceDue: -360 };
+  const open = (roles: Role[] = [Roles.Sales]) => renderApp('/sales/orders/12/invoices/5', roles);
+
+  it('gives back all that is owed, not dated before the credit, and shows it', async () => {
+    const user = userEvent.setup();
+    let details = owed;
+    const server = salesApi({
+      [invoiceRoute]: () => json(200, details),
+      [paymentsRoute]: () => json(200, page([paid])),
+      [creditNotesRoute]: () => json(200, page([note])),
+      [refundRoute]: () => {
+        details = { ...owed, refundedAmount: 360, balanceDue: 0 };
+        return json(201, {});
+      },
+    });
+    open();
+    const button = await screen.findByRole('button', { name: 'Record refund' });
+    expect(screen.queryByRole('button', { name: 'Record payment' })).not.toBeInTheDocument();
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Refund for INV-0005' });
+    const send = () => user.click(within(dialog).getByRole('button', { name: 'Record refund' }));
+    const amount = within(dialog).getByLabelText('Amount');
+    const day = within(dialog).getByLabelText('Date');
+    expect(amount).toHaveValue('360');
+    expect(amount).toHaveAccessibleDescription('₺360.00 is owed to the customer.');
+    await user.type(within(dialog).getByLabelText('Payment number'), 'REF-1');
+    await user.clear(amount);
+    await user.type(amount, '360.01');
+    await user.clear(day);
+    await user.type(day, '2026-12-21');
+    await send();
+    expect(within(dialog).getByText('No more than what is owed to the customer.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Not before Dec 22, 2026.')).toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+
+    await user.clear(amount);
+    await user.type(amount, '360');
+    await user.clear(day);
+    await user.type(day, '2026-12-22');
+    await send();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.to('POST', `${invoicesPath}/5/refunds`)[0]!.body).toEqual({
+      paymentNo: 'REF-1',
+      paidOn: '2026-12-22',
+      amount: 360,
+    });
+    expect((await screen.findByText('Given back')).nextElementSibling).toHaveTextContent('₺360.00');
+    expect(screen.queryByRole('button', { name: 'Record refund' })).not.toBeInTheDocument();
+  });
+
+  it('is only shown to someone who may record it', async () => {
+    salesApi({ [invoiceRoute]: () => json(200, owed), [paymentsRoute]: () => json(200, page([paid])) });
+    open([Roles.Production]);
+    expect((await screen.findByText('Credited')).nextElementSibling).toHaveTextContent('₺360.00');
+    expect(screen.queryByRole('button', { name: 'Record refund' })).not.toBeInTheDocument();
   });
 });
