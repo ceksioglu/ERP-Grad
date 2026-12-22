@@ -301,9 +301,9 @@
     "deleteTitle": "Delete {{name}}?",
     "deleteMessage": "The draft and its steps are deleted.",
     "approveTitle": "Approve {{name}}?",
-    "approveMessage": "Its steps can't change after this. The item's earlier approved routing, if it has one, becomes obsolete.",
+    "approveMessage": "Its steps can't change after this. The item's earlier approved routing, if it has one, becomes obsolete. Production orders that already have its steps keep them.",
     "obsoleteTitle": "Make {{name}} obsolete?",
-    "obsoleteMessage": "Production can't use it after this, and the item has no approved routing until another one is approved. It's refused while an unfinished production order uses it.",
+    "obsoleteMessage": "Production can't use it after this, and the item has no approved routing until another one is approved. Production orders that already have its steps keep them.",
     "revisionTitle": "Start a new revision of {{item}}?",
     "revisionMessage": "A new draft starts with the steps of {{name}}. {{name}} stays in use until the new revision is approved.",
     "operations": {

@@ -252,11 +252,15 @@ describe("a draft routing's page", () => {
     renderApp(`${list}/5`, [Roles.Production]);
 
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
-    await user.click(
-      within(screen.getByRole('dialog', { name: 'Approve TBL-OAK / B?' })).getByRole('button', { name: 'Approve' }),
-    );
+    const approving = screen.getByRole('dialog', { name: 'Approve TBL-OAK / B?' });
+    expect(approving).toHaveTextContent('Production orders that already have its steps keep them.');
+    await user.click(within(approving).getByRole('button', { name: 'Approve' }));
 
-    expect(await screen.findByRole('button', { name: 'Make obsolete' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Make obsolete' }));
+    // MFG-9: an unfinished order doesn't stop it.
+    const retiring = screen.getByRole('dialog');
+    expect(retiring).toHaveTextContent('Production orders that already have its steps keep them.');
+    await user.click(within(retiring).getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'New revision' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add step' })).not.toBeInTheDocument();
     const [post] = server.writes();

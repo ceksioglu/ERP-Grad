@@ -301,9 +301,9 @@
     "deleteTitle": "{{name}} silinsin mi?",
     "deleteMessage": "Taslak ve adımları silinir.",
     "approveTitle": "{{name}} onaylansın mı?",
-    "approveMessage": "Bundan sonra adımları değişemez. Malzemenin daha önce onaylanmış bir rotası varsa kullanım dışı olur.",
+    "approveMessage": "Bundan sonra adımları değişemez. Malzemenin daha önce onaylanmış bir rotası varsa kullanım dışı olur. O rotanın adımlarını almış üretim emirleri bu adımlarla sürer.",
     "obsoleteTitle": "{{name}} kullanımdan kaldırılsın mı?",
-    "obsoleteMessage": "Bundan sonra üretim onu kullanamaz ve başka bir rota onaylanana kadar malzemenin onaylı rotası olmaz. Bitmemiş bir üretim emri onu kullanıyorsa reddedilir.",
+    "obsoleteMessage": "Bundan sonra üretim onu kullanamaz ve başka bir rota onaylanana kadar malzemenin onaylı rotası olmaz. Bu rotanın adımlarını almış üretim emirleri o adımlarla sürer.",
     "revisionTitle": "{{item}} için yeni bir revizyon başlatılsın mı?",
     "revisionMessage": "Yeni taslak, {{name}} adımlarıyla başlar. Yeni revizyon onaylanana kadar {{name}} kullanımda kalır.",
     "operations": {
