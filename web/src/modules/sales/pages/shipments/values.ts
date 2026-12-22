@@ -72,3 +72,6 @@ export function lineShipping(line: OrderLine, documents: readonly ShipmentDocume
 }
 
 export const employeeName = (employee: Employee) => `${employee.firstName} ${employee.lastName}`;
+
+export const shipmentLabelPath = (orderId: number, documentId: number) =>
+  `/sales/orders/${orderId}/shipment-documents/${documentId}/label`;

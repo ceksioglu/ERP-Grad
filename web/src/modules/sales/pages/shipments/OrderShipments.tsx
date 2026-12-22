@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { saveRequest } from '@/shared/api/saves';
 import { useCan, useSession } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { Button, DataTable, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
+import { Button, DataTable, LinkButton, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
 import { ItemQuantity } from '../orders/names';
 import { useItems } from '../orders/queries';
 import type { Order, OrderLine } from '../orders/values';
@@ -20,6 +20,7 @@ import {
   isOpen,
   shippableLines,
   shipsFrom,
+  shipmentLabelPath,
   type ShipmentDocument,
 } from './values';
 
@@ -125,7 +126,21 @@ function Shipments({
   }, [over, dismiss]);
 
   const columns: Column<ShipmentDocument>[] = [
-    { key: 'number', header: t('sales:shipments.number'), nowrap: true, cell: (row) => row.shipmentNumber },
+    {
+      key: 'number',
+      header: t('sales:shipments.number'),
+      nowrap: true,
+      cell: (row) => (
+        <>
+          {row.shipmentNumber}{' '}
+          {canWrite && !blocked && order.status === 'CONFIRMED' && isOpen(row) && row.orderId === order.orderId && (
+            <LinkButton variant="ghost" to={shipmentLabelPath(order.orderId, row.documentId)}>
+              {t('sales:shipmentLabel.open')}
+            </LinkButton>
+          )}
+        </>
+      ),
+    },
     // The lines above have the full names.
     { key: 'line', header: t('sales:shipments.line'), nowrap: true, cell: (row) => lineLabel(lineOf(row)) },
     { key: 'from', header: t('sales:shipments.from'), nowrap: true, cell: (row) => codeOf(row.locationId) },

@@ -110,5 +110,15 @@
     "actualQuantity": "Gerçekleşen miktar",
     "completedOn": "Tamamlanma tarihi",
     "pending": "Henüz işlenmedi"
+  },
+  "shipmentLabel": {
+    "title": "Sevkiyat etiketi",
+    "description": "Hazırlanmış sevkiyatın fiziksel etiketini yazdırın. Stok hareketi kaydedilmez.",
+    "preview": "Sevkiyat etiketi önizlemesi",
+    "heading": "SEVKİYAT",
+    "note": "Yalnızca sabit sevkiyat numarası yazdırılır. Yazdırma sevkiyata izin vermez ve stoğu değiştirmez.",
+    "open": "Sevkiyat etiketi yazdır",
+    "print": "Etiketi yazdır",
+    "unavailable": "Etiket yazdırılamıyor: onaylanmış siparişe ait doğrulanmış hazırlanmış sevkiyat bulunamadı."
   }
 }

@@ -5,6 +5,7 @@ import tr from './locales/tr.json';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
 import { OrderPage } from './pages/orders/OrderPage';
 import { OrdersPage } from './pages/orders/OrdersPage';
+import { ShipmentLabelPage } from './pages/shipments/ShipmentLabelPage';
 import { ShipmentDocumentPage } from './pages/shipment-documents/ShipmentDocumentPage';
 
 /**
@@ -32,6 +33,7 @@ const sales: ModuleManifest = {
         { path: ':id', element: <OrderPage /> },
       ],
     },
+    { path: 'orders/:id/shipment-documents/:documentId/label', element: <ShipmentLabelPage /> },
     { path: 'shipment-documents', element: <ShipmentDocumentPage /> },
   ],
   texts: { en, tr },
