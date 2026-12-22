@@ -62,6 +62,9 @@ public static class PurchasingErrors
     public static readonly ErpError InvoiceNotFound = Error("supplier_invoice_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError InvoiceNumberTaken = Error("supplier_invoice_number_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceDueBeforeIssue = Error("supplier_invoice_due_before_issue", StatusCodes.Status400BadRequest);
+
+    /// <summary>PUR-9: an invoice dated before its order. Arguments: invoice date, order number, order date.</summary>
+    public static readonly ErpError InvoiceBeforeOrder = Error("supplier_invoice_before_order", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceNotOpen = Error("supplier_invoice_not_open", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceEmpty = Error("supplier_invoice_empty", StatusCodes.Status409Conflict);
     public static readonly ErpError InvoiceStatusInvalid = Error("supplier_invoice_status_invalid", StatusCodes.Status409Conflict);
@@ -91,6 +94,9 @@ public static class PurchasingErrors
     public static readonly ErpError PaymentReversalFinal = Error("supplier_payment_reversal_final", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteNotFound = Error("credit_note_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError CreditNoteNumberTaken = Error("credit_note_number_taken", StatusCodes.Status409Conflict);
+
+    /// <summary>PUR-19: a credit note dated before the invoice it credits. Arguments: credit note date, invoice number, invoice date.</summary>
+    public static readonly ErpError CreditNoteBeforeInvoice = Error("credit_note_before_invoice", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteExceedsTotal = Error("credit_note_exceeds_total", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteAlreadyReversed = Error("credit_note_already_reversed", StatusCodes.Status409Conflict);
     public static readonly ErpError CreditNoteReversalFinal = Error("credit_note_reversal_final", StatusCodes.Status409Conflict);
@@ -142,7 +148,7 @@ public static class PurchasingErrors
             ["purchasing.supplier_invoice_line_unit_price_check"] = PriceInvalid,
             ["purchasing.supplier_invoice_line_tax_rate_check"] = TaxRateInvalid,
             ["purchasing.invoice_line_matches_receipt"] = InvoiceLineNotOnOrder,
-            ["purchasing.supplier_credit_note_invoice_id_credit_note_no_key"] = CreditNoteNumberTaken,
+            ["purchasing.supplier_credit_note_supplier_id_credit_note_no_key"] = CreditNoteNumberTaken, // PUR-9, per supplier
             ["purchasing.supplier_credit_note_reverses_credit_note_id_key"] = CreditNoteAlreadyReversed,
             ["purchasing.supplier_credit_note_subtotal_amount_check"] = AmountInvalid,
             ["purchasing.supplier_credit_note_tax_amount_check"] = AmountInvalid,

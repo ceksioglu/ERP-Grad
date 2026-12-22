@@ -23,6 +23,10 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             throw new ErpException(PurchasingErrors.InvoiceStatusInvalid, invoice.InvoiceNo, invoice.Status, "credited");
         }
         rules.EnsureNotInFuture(request.IssuedOn!.Value);
+        if (request.IssuedOn.Value < invoice.IssuedOn)
+        {
+            throw new ErpException(PurchasingErrors.CreditNoteBeforeInvoice, Day(request.IssuedOn.Value), invoice.InvoiceNo, Day(invoice.IssuedOn)); // PUR-19
+        }
         Money.EnsureCents(request.SubtotalAmount, request.TaxAmount);
         var amount = request.SubtotalAmount + request.TaxAmount;
         if (amount <= 0)
@@ -64,9 +68,9 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             }
         }
         var creditNoteNo = request.CreditNoteNo!.Trim();
-        if (await db.SupplierCreditNotes.AnyAsync(c => c.InvoiceId == invoice.InvoiceId && c.CreditNoteNo == creditNoteNo, cancellationToken))
+        if (await db.SupplierCreditNotes.AnyAsync(c => c.SupplierId == invoice.SupplierId && c.CreditNoteNo == creditNoteNo, cancellationToken))
         {
-            throw new ErpException(PurchasingErrors.CreditNoteNumberTaken);
+            throw new ErpException(PurchasingErrors.CreditNoteNumberTaken); // PUR-9, as for invoices; the unique key catches a race
         }
         // PUR-19: credit notes never add up to more than the invoice total; credited_within_total catches a race.
         var updated = await db.SupplierInvoices
@@ -81,6 +85,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             CreditNoteNo = creditNoteNo,
             InvoiceId = invoice.InvoiceId,
             OrderId = invoice.OrderId,
+            SupplierId = invoice.SupplierId,
             IssuedOn = request.IssuedOn!.Value,
             Reason = request.Reason!.Trim(),
             SubtotalAmount = request.SubtotalAmount,
@@ -131,9 +136,10 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.CreditedAmount, i => i.CreditedAmount - amount), cancellationToken);
         var reversal = new SupplierCreditNote
         {
-            CreditNoteNo = await ReversalNumberAsync(invoice.InvoiceId, original.CreditNoteNo, cancellationToken),
+            CreditNoteNo = await ReversalNumberAsync(invoice.SupplierId, original.CreditNoteNo, cancellationToken),
             InvoiceId = invoice.InvoiceId,
             OrderId = invoice.OrderId,
+            SupplierId = invoice.SupplierId,
             IssuedOn = DateOnly.FromDateTime(time.GetLocalNow().DateTime),
             Reason = $"Reversal of {original.CreditNoteNo}",
             SubtotalAmount = original.SubtotalAmount,
@@ -150,14 +156,15 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
     }
 
     /// <summary>
-    /// The original's number with -R, or -R2, -R3 ... when the supplier already used that number for another note on
-    /// the invoice. Numbers are at most 50 characters (the column), so a long original is shortened to make room for
-    /// the suffix. The invoice is locked, so nobody takes the number before this commits.
+    /// The original's number with -R, or -R2, -R3 ... when the supplier already used that number for another of its
+    /// credit notes (PUR-9: numbers are unique per supplier). Numbers are at most 50 characters (the column), so a long
+    /// original is shortened to make room for the suffix. Only this invoice is locked: if a note on another of the
+    /// supplier's invoices takes the same number at the same moment, the unique key refuses one of them.
     /// </summary>
-    private async Task<string> ReversalNumberAsync(int invoiceId, string originalNo, CancellationToken cancellationToken)
+    private async Task<string> ReversalNumberAsync(int supplierId, string originalNo, CancellationToken cancellationToken)
     {
         var taken = (await db.SupplierCreditNotes.AsNoTracking()
-                .Where(c => c.InvoiceId == invoiceId)
+                .Where(c => c.SupplierId == supplierId)
                 .Select(c => c.CreditNoteNo)
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
@@ -180,6 +187,8 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             .AsNoTracking()
             .SingleOrDefaultAsync(cancellationToken)
         ?? throw new ErpException(PurchasingErrors.InvoiceNotFound, invoiceId);
+
+    private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Cents(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 }

@@ -1386,19 +1386,19 @@ erDiagram
 
 ### `purchasing.goods_receipt`
 
-A delivery from a supplier, recorded after inspection.
+One delivery from a supplier against a purchase order, recorded after the goods are inspected. It can't be changed once it is saved.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `receipt_id` | `integer` | Yes | PK | Generated identifier |
-| `receipt_no` | `character varying(24)` | Yes |  | Receipt number |
-| `order_id` | `integer` | Yes | FK → `purchasing.purchase_order` | Order |
-| `location_id` | `integer` | Yes | FK → `inventory.stock_location` | Stock location |
-| `delivery_note_no` | `character varying(50)` | Yes |  | Supplier's delivery note number |
-| `received_on` | `date` | Yes |  | Delivery date |
-| `received_by` | `integer` | Yes | FK → `core.employee` | Employee who received it |
-| `inspected_by` | `integer` |  | FK → `core.employee` | Employee who inspected the goods |
-| `notes` | `text` |  |  | Notes |
+| `receipt_no` | `character varying(24)` | Yes |  | Receipt number shown to users, such as `GR-2026-0001` |
+| `order_id` | `integer` | Yes | FK → `purchasing.purchase_order` | Purchase order the delivery is for. The supplier comes from this order |
+| `location_id` | `integer` | Yes | FK → `inventory.stock_location` | Warehouse or store where the goods were put |
+| `delivery_note_no` | `character varying(50)` | Yes |  | Number on the supplier's delivery note (irsaliye) |
+| `received_on` | `date` | Yes |  | Day the goods arrived |
+| `received_by` | `integer` | Yes | FK → `core.employee` | Employee who took the delivery |
+| `inspected_by` | `integer` |  | FK → `core.employee` | Employee who inspected the goods. Can be left empty |
+| `notes` | `text` |  |  | Remarks about the delivery |
 
 Rules:
 
@@ -1407,24 +1407,24 @@ Rules:
 
 ### `purchasing.goods_receipt_line`
 
-Accepted and rejected quantities of one order line in a delivery.
+What arrived for one order line in a delivery: how much passed inspection and went into stock, how much was rejected, and how much has since been billed or sent back.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `receipt_line_id` | `integer` | Yes | PK | Generated identifier |
-| `receipt_id` | `integer` | Yes | FK → `purchasing.goods_receipt` | Receipt |
-| `line_no` | `integer` | Yes |  | Line number |
-| `order_id` | `integer` | Yes |  | Order |
-| `order_line_id` | `integer` | Yes | FK → `purchasing.purchase_order_line` | Order line |
-| `item_id` | `integer` | Yes |  | Item |
-| `location_id` | `integer` | Yes |  | Stock location |
-| `accepted_quantity` | `numeric(12,3)` | Yes |  | Quantity that passed inspection and entered stock |
-| `rejected_quantity` | `numeric(12,3)` | Yes |  | Quantity that failed inspection |
-| `rejection_reason` | `text` |  |  | Why it was rejected |
-| `movement_id` | `integer` |  | FK → `inventory.stock_movement` | Stock movement of the accepted goods |
-| `movement_type` | `character varying(20)` | Yes |  | Always `RECEIPT`. Makes sure the movement has that type. |
-| `billed_quantity` | `numeric(12,3)` | Yes |  | Quantity invoiced so far |
-| `returned_quantity` | `numeric(12,3)` | Yes |  | Quantity sent back so far |
+| `receipt_id` | `integer` | Yes | FK → `purchasing.goods_receipt` | The receipt this line belongs to |
+| `line_no` | `integer` | Yes |  | Line number within the receipt |
+| `order_id` | `integer` | Yes |  | Copy of the receipt's order. It lets the database check that the order line belongs to the same order |
+| `order_line_id` | `integer` | Yes | FK → `purchasing.purchase_order_line` | Order line the goods were delivered for |
+| `item_id` | `integer` | Yes |  | Copy of the order line's item, so the stock movement and invoice lines can be checked against it |
+| `location_id` | `integer` | Yes |  | Copy of the receipt's location, so the stock movement is checked to go to the same place |
+| `accepted_quantity` | `numeric(12,3)` | Yes |  | Quantity that passed inspection and went into stock |
+| `rejected_quantity` | `numeric(12,3)` | Yes |  | Quantity that failed inspection. It never enters stock |
+| `rejection_reason` | `text` |  |  | Why goods were rejected. Required when the rejected quantity is above zero |
+| `movement_id` | `integer` |  | FK → `inventory.stock_movement` | The `RECEIPT` stock movement for the accepted goods. Empty only when nothing was accepted |
+| `movement_type` | `character varying(20)` | Yes |  | Always `RECEIPT`. Used in the foreign key so the linked movement must be a receipt |
+| `billed_quantity` | `numeric(12,3)` | Yes |  | Quantity the supplier has invoiced so far. Can't go above the accepted quantity |
+| `returned_quantity` | `numeric(12,3)` | Yes |  | Quantity sent back to the supplier so far. Can't go above the accepted quantity |
 
 Rules:
 
@@ -1443,18 +1443,18 @@ Rules:
 
 ### `purchasing.item_supplier`
 
-Which suppliers sell an item, and at what price.
+The supplier price list: which suppliers can sell an item, at what price and how fast. A new order line takes its default price from here.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
-| `item_id` | `integer` | Yes | PK, FK → `core.item` | Item |
-| `supplier_id` | `integer` | Yes | PK, FK → `core.supplier` | Supplier |
-| `supplier_item_code` | `character varying(40)` |  |  | Supplier's own code for the item |
-| `unit_price` | `numeric(12,2)` | Yes |  | Price per unit, before tax |
-| `currency_code` | `character varying(3)` | Yes |  | Three-letter currency code, such as `TRY` |
-| `lead_time_days` | `integer` |  |  | Usual number of days to get the item |
-| `min_order_quantity` | `numeric(12,3)` |  |  | Smallest quantity the supplier accepts |
-| `is_preferred` | `boolean` | Yes |  | First choice for this item. One supplier per item. |
+| `item_id` | `integer` | Yes | PK, FK → `core.item` | The item the supplier sells |
+| `supplier_id` | `integer` | Yes | PK, FK → `core.supplier` | The supplier who sells it |
+| `supplier_item_code` | `character varying(40)` |  |  | The supplier's own code for the item, as it appears on their documents |
+| `unit_price` | `numeric(12,2)` | Yes |  | Agreed price per unit, before VAT |
+| `currency_code` | `character varying(3)` | Yes |  | Currency of the price, such as `TRY` or `EUR` |
+| `lead_time_days` | `integer` |  |  | Usual number of days between ordering and delivery |
+| `min_order_quantity` | `numeric(12,3)` |  |  | Smallest quantity the supplier accepts in one order |
+| `is_preferred` | `boolean` | Yes |  | The first-choice supplier for this item. An item can have only one |
 
 Rules:
 
@@ -1465,22 +1465,22 @@ Rules:
 
 ### `purchasing.purchase_order`
 
-An order to a supplier.
+An order sent to one supplier, in one currency. Goods can only be received against an approved or sent order.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `order_id` | `integer` | Yes | PK | Generated identifier |
-| `order_no` | `character varying(24)` | Yes |  | Purchase order number |
-| `supplier_id` | `integer` | Yes | FK → `core.supplier` | Supplier |
-| `ordered_on` | `date` | Yes |  | Order date |
-| `expected_on` | `date` | Yes |  | Expected delivery date |
-| `payment_terms_days` | `integer` | Yes |  | Days allowed for payment |
-| `currency_code` | `character varying(3)` | Yes |  | Three-letter currency code, such as `TRY` |
+| `order_no` | `character varying(24)` | Yes |  | Purchase order number shown to users and sent to the supplier, such as `PO-2026-0001` |
+| `supplier_id` | `integer` | Yes | FK → `core.supplier` | Supplier the order is placed with |
+| `ordered_on` | `date` | Yes |  | Order date. Goods can't be received before this day |
+| `expected_on` | `date` | Yes |  | Day the supplier is expected to deliver |
+| `payment_terms_days` | `integer` | Yes |  | Number of days the supplier gives us to pay |
+| `currency_code` | `character varying(3)` | Yes |  | Currency of the order. Its invoices and payments use the same one |
 | `status` | `character varying(10)` | Yes |  | `DRAFT`, `APPROVED`, `SENT`, `CLOSED` or `CANCELLED` |
-| `created_by` | `integer` | Yes | FK → `core.employee` | Employee who created it |
-| `approved_by` | `integer` |  | FK → `core.employee` | Employee who approved it |
-| `shipping_address` | `text` |  |  | Delivery address |
-| `notes` | `text` |  |  | Notes |
+| `created_by` | `integer` | Yes | FK → `core.employee` | Buyer who created the order |
+| `approved_by` | `integer` |  | FK → `core.employee` | Employee who approved the order. Required for every status except `DRAFT` and `CANCELLED` |
+| `shipping_address` | `text` |  |  | Where the supplier should deliver |
+| `notes` | `text` |  |  | Free text for the supplier or the buyer |
 
 Rules:
 
@@ -1494,18 +1494,18 @@ Rules:
 
 ### `purchasing.purchase_order_line`
 
-One item on a purchase order.
+One item on a purchase order, with the agreed price and how much of it has arrived so far.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `order_line_id` | `integer` | Yes | PK | Generated identifier |
-| `order_id` | `integer` | Yes | FK → `purchasing.purchase_order` | Order |
-| `line_no` | `integer` | Yes |  | Line number |
-| `requisition_line_id` | `integer` |  | FK → `purchasing.purchase_requisition_line` | Requisition line it covers |
-| `item_id` | `integer` | Yes | FK → `core.item` | Item |
-| `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
-| `unit_price` | `numeric(12,2)` | Yes |  | Price per unit, before tax |
-| `received_quantity` | `numeric(12,3)` | Yes |  | Quantity accepted so far |
+| `order_id` | `integer` | Yes | FK → `purchasing.purchase_order` | The order this line belongs to |
+| `line_no` | `integer` | Yes |  | Line number within the order |
+| `requisition_line_id` | `integer` |  | FK → `purchasing.purchase_requisition_line` | Requisition line this order line comes from. Empty when the buyer added the line by hand |
+| `item_id` | `integer` | Yes | FK → `core.item` | Item ordered. Must be the same item as the requisition line, if there is one |
+| `quantity` | `numeric(12,3)` | Yes |  | Quantity ordered, in the item's unit |
+| `unit_price` | `numeric(12,2)` | Yes |  | Agreed price per unit, before VAT |
+| `received_quantity` | `numeric(12,3)` | Yes |  | Quantity accepted on receipts so far. Can't go above the ordered quantity |
 
 Rules:
 
@@ -1518,21 +1518,21 @@ Rules:
 
 ### `purchasing.purchase_requisition`
 
-A department's request to buy something.
+An internal request to buy something, raised by a department or created by Manufacturing for a material shortage. It has to be approved before it can be ordered.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `requisition_id` | `integer` | Yes | PK | Generated identifier |
-| `requisition_no` | `character varying(24)` | Yes |  | Requisition number |
-| `department_id` | `integer` | Yes | FK → `core.department` | Department |
-| `production_plan_id` | `integer` |  | FK → `planning.production_plan` | Plan whose shortage it covers |
-| `requested_by` | `integer` | Yes | FK → `core.employee` | Employee who asked |
-| `requested_on` | `date` | Yes |  | Request date |
-| `required_by` | `date` | Yes |  | Date it is needed |
-| `priority` | `character varying(10)` | Yes |  | `LOW`, `MEDIUM`, `HIGH` or `URGENT` |
-| `status` | `character varying(10)` | Yes |  | `DRAFT`, `SUBMITTED`, `APPROVED`, `REJECTED`, `CLOSED` or `CANCELLED` |
-| `approved_by` | `integer` |  | FK → `core.employee` | Employee who approved it |
-| `notes` | `text` |  |  | Notes |
+| `requisition_no` | `character varying(24)` | Yes |  | Requisition number shown to users, such as `PR-2026-0001` |
+| `department_id` | `integer` | Yes | FK → `core.department` | Department that needs the goods |
+| `production_plan_id` | `integer` |  | FK → `planning.production_plan` | Production plan whose material shortage this request covers. Empty for a normal department request |
+| `requested_by` | `integer` | Yes | FK → `core.employee` | Employee who made the request |
+| `requested_on` | `date` | Yes |  | Day the request was made |
+| `required_by` | `date` | Yes |  | Day the goods are needed. Can't be before the request date |
+| `priority` | `character varying(10)` | Yes |  | How urgent it is: `LOW`, `MEDIUM`, `HIGH` or `URGENT` |
+| `status` | `character varying(10)` | Yes |  | `DRAFT`, `SUBMITTED`, `APPROVED`, `REJECTED`, `CLOSED` (turned into an order) or `CANCELLED` |
+| `approved_by` | `integer` |  | FK → `core.employee` | Employee who approved it. Required once it is approved or closed |
+| `notes` | `text` |  |  | Free text from the requester |
 
 Rules:
 
@@ -1544,16 +1544,16 @@ Rules:
 
 ### `purchasing.purchase_requisition_line`
 
-One item on a requisition.
+One item and quantity on a requisition.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `requisition_line_id` | `integer` | Yes | PK | Generated identifier |
-| `requisition_id` | `integer` | Yes | FK → `purchasing.purchase_requisition` | Requisition |
-| `line_no` | `integer` | Yes |  | Line number |
-| `item_id` | `integer` | Yes | FK → `core.item` | Item |
-| `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
-| `estimated_unit_cost` | `numeric(12,2)` |  |  | Expected price per unit |
+| `requisition_id` | `integer` | Yes | FK → `purchasing.purchase_requisition` | The requisition this line belongs to |
+| `line_no` | `integer` | Yes |  | Line number within the requisition |
+| `item_id` | `integer` | Yes | FK → `core.item` | Item requested |
+| `quantity` | `numeric(12,3)` | Yes |  | Quantity requested, in the item's unit |
+| `estimated_unit_cost` | `numeric(12,2)` |  |  | Expected price per unit, used for budgeting. The real price is set on the order |
 
 Rules:
 
@@ -1565,20 +1565,20 @@ Rules:
 
 ### `purchasing.purchase_return`
 
-Accepted goods sent back to a supplier.
+Accepted goods that we sent back to the supplier. Each return takes the goods out of stock with its own movement.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `return_id` | `integer` | Yes | PK | Generated identifier |
-| `order_id` | `integer` | Yes |  | Order |
-| `receipt_line_id` | `integer` | Yes | FK → `purchasing.goods_receipt_line` | Receipt line |
-| `item_id` | `integer` | Yes |  | Item |
-| `location_id` | `integer` | Yes |  | Stock location |
-| `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
-| `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | Stock movement of these goods |
-| `movement_type` | `character varying(20)` | Yes |  | Always `PURCHASE_RETURN`. Makes sure the movement has that type. |
-| `reason` | `text` | Yes |  | Reason |
-| `credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | Supplier's credit note, once it arrives |
+| `order_id` | `integer` | Yes |  | Copy of the receipt line's order |
+| `receipt_line_id` | `integer` | Yes | FK → `purchasing.goods_receipt_line` | Receipt line the goods came from. Only accepted goods can be returned |
+| `item_id` | `integer` | Yes |  | Copy of the receipt line's item |
+| `location_id` | `integer` | Yes |  | Location the goods leave from |
+| `quantity` | `numeric(12,3)` | Yes |  | Quantity sent back, in the item's unit |
+| `movement_id` | `integer` | Yes | FK → `inventory.stock_movement` | The `PURCHASE_RETURN` stock movement that takes the goods out of stock |
+| `movement_type` | `character varying(20)` | Yes |  | Always `PURCHASE_RETURN`. Used in the foreign key so the linked movement must be a purchase return |
+| `reason` | `text` | Yes |  | Why the goods were sent back |
+| `credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | The supplier's credit note for these goods. Empty until it arrives |
 
 Rules:
 
@@ -1587,20 +1587,21 @@ Rules:
 
 ### `purchasing.supplier_credit_note`
 
-Lowers what we owe on a supplier invoice.
+A credit note from a supplier that lowers what we owe on one of their invoices, for example for returned goods or a price correction.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `credit_note_id` | `integer` | Yes | PK | Generated identifier |
-| `credit_note_no` | `character varying(50)` | Yes |  | Supplier's credit note number |
-| `invoice_id` | `integer` | Yes | FK → `purchasing.supplier_invoice` | Invoice |
-| `order_id` | `integer` | Yes |  | Order |
-| `issued_on` | `date` | Yes |  | Date of issue |
-| `reason` | `text` | Yes |  | Reason |
-| `subtotal_amount` | `numeric(22,2)` | Yes |  | Amount before tax |
-| `tax_amount` | `numeric(22,2)` | Yes |  | Tax |
-| `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded it |
-| `reverses_credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | Credit note this one cancels |
+| `credit_note_no` | `character varying(50)` | Yes |  | The supplier's credit note number |
+| `invoice_id` | `integer` | Yes | FK → `purchasing.supplier_invoice` | Invoice the credit note reduces |
+| `order_id` | `integer` | Yes |  | Copy of the invoice's order, so returns can only be linked to a credit note of the same order |
+| `issued_on` | `date` | Yes |  | Date on the credit note |
+| `reason` | `text` | Yes |  | Why the supplier gave the credit, such as returned goods or a price difference |
+| `subtotal_amount` | `numeric(22,2)` | Yes |  | Credited amount before VAT |
+| `tax_amount` | `numeric(22,2)` | Yes |  | VAT on the credited amount |
+| `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who entered the credit note |
+| `reverses_credit_note_id` | `integer` |  | FK → `purchasing.supplier_credit_note` | Set only on a reversal: the credit note it cancels, for the same invoice and amounts |
+| `supplier_id` | `integer` | Yes |  | Supplier |
 
 Rules:
 
@@ -1608,31 +1609,31 @@ Rules:
 - `supplier_credit_note_tax_amount_check`: `CHECK (((tax_amount >= (0)::numeric) AND (tax_amount <> 'NaN'::numeric)))`
 - `supplier_credit_note_credit_note_id_invoice_id_subtotal_amo_key`: `UNIQUE (credit_note_id, invoice_id, subtotal_amount, tax_amount)`
 - `supplier_credit_note_credit_note_id_order_id_key`: `UNIQUE (credit_note_id, order_id)`
-- `supplier_credit_note_invoice_id_credit_note_no_key`: `UNIQUE (invoice_id, credit_note_no)`
 - `supplier_credit_note_reverses_credit_note_id_key`: `UNIQUE (reverses_credit_note_id)`
+- `supplier_credit_note_supplier_id_credit_note_no_key`: `UNIQUE (supplier_id, credit_note_no)`
 
 ### `purchasing.supplier_invoice`
 
-An invoice from a supplier.
+An invoice we received from a supplier for one purchase order. It is paid only after the three-way match (order, receipt, invoice) passes and someone approves it.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `invoice_id` | `integer` | Yes | PK | Generated identifier |
-| `invoice_no` | `character varying(50)` | Yes |  | Supplier's invoice number |
-| `order_id` | `integer` | Yes | FK → `purchasing.purchase_order` | Order |
-| `supplier_id` | `integer` | Yes |  | Supplier |
-| `currency_code` | `character varying(3)` | Yes |  | Three-letter currency code, such as `TRY` |
-| `issued_on` | `date` | Yes |  | Date of issue |
-| `due_on` | `date` | Yes |  | Date payment is due |
-| `subtotal_amount` | `numeric(22,2)` | Yes |  | Amount before tax |
-| `tax_amount` | `numeric(22,2)` | Yes |  | Tax |
-| `total_amount` | `numeric(22,2)` |  |  | Amount including tax, calculated automatically |
-| `paid_amount` | `numeric(22,2)` | Yes |  | Total paid so far |
-| `credited_amount` | `numeric(22,2)` | Yes |  | Total of its credit notes |
-| `refunded_amount` | `numeric(22,2)` | Yes |  | Total refunded so far |
-| `status` | `character varying(10)` | Yes |  | `RECEIVED`, `APPROVED`, `DISPUTED` or `CANCELLED` |
-| `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded it |
-| `approved_by` | `integer` |  | FK → `core.employee` | Employee who approved it |
+| `invoice_no` | `character varying(50)` | Yes |  | The supplier's own invoice number. Unique per supplier |
+| `order_id` | `integer` | Yes | FK → `purchasing.purchase_order` | Purchase order being billed |
+| `supplier_id` | `integer` | Yes |  | Copy of the order's supplier. It must match the order |
+| `currency_code` | `character varying(3)` | Yes |  | Copy of the order's currency. It must match the order |
+| `issued_on` | `date` | Yes |  | Date on the invoice |
+| `due_on` | `date` | Yes |  | Last day to pay. Can't be before the invoice date |
+| `subtotal_amount` | `numeric(22,2)` | Yes |  | Total of the lines, before VAT |
+| `tax_amount` | `numeric(22,2)` | Yes |  | VAT on the lines |
+| `total_amount` | `numeric(22,2)` |  |  | Subtotal plus VAT. Calculated by the database |
+| `paid_amount` | `numeric(22,2)` | Yes |  | Total paid on this invoice so far |
+| `credited_amount` | `numeric(22,2)` | Yes |  | Total of the supplier's credit notes on this invoice |
+| `refunded_amount` | `numeric(22,2)` | Yes |  | Overpayments the supplier has paid back. Balance due = total - credited - paid + refunded |
+| `status` | `character varying(10)` | Yes |  | `RECEIVED`, `APPROVED`, `DISPUTED` or `CANCELLED`. Only approved invoices can be paid |
+| `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who entered the invoice |
+| `approved_by` | `integer` |  | FK → `core.employee` | Employee who approved it after the three-way match. Required before any payment |
 
 Rules:
 
@@ -1651,19 +1652,19 @@ Rules:
 
 ### `purchasing.supplier_invoice_line`
 
-Received goods billed by a supplier invoice.
+One billed line on a supplier invoice. Each line bills goods from one receipt line, which is what makes the three-way match possible.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `invoice_line_id` | `integer` | Yes | PK | Generated identifier |
-| `invoice_id` | `integer` | Yes | FK → `purchasing.supplier_invoice` | Invoice |
-| `line_no` | `integer` | Yes |  | Line number |
-| `order_id` | `integer` | Yes |  | Order |
-| `receipt_line_id` | `integer` | Yes | FK → `purchasing.goods_receipt_line` | Receipt line |
-| `item_id` | `integer` | Yes |  | Item |
-| `quantity` | `numeric(12,3)` | Yes |  | Quantity in the item's unit |
-| `unit_price` | `numeric(12,2)` | Yes |  | Price per unit, before tax |
-| `tax_rate` | `numeric(5,2)` | Yes |  | Tax percentage |
+| `invoice_id` | `integer` | Yes | FK → `purchasing.supplier_invoice` | The invoice this line belongs to |
+| `line_no` | `integer` | Yes |  | Line number within the invoice |
+| `order_id` | `integer` | Yes |  | Copy of the invoice's order, so the receipt line is checked to be from the same order |
+| `receipt_line_id` | `integer` | Yes | FK → `purchasing.goods_receipt_line` | Receipt line being billed |
+| `item_id` | `integer` | Yes |  | Copy of the receipt line's item |
+| `quantity` | `numeric(12,3)` | Yes |  | Quantity billed. The total billed on a receipt line can't exceed what was accepted |
+| `unit_price` | `numeric(12,2)` | Yes |  | Price per unit on the invoice, before VAT. Compared with the order price in the three-way match |
+| `tax_rate` | `numeric(5,2)` | Yes |  | VAT rate in percent, such as `20` |
 
 Rules:
 
@@ -1675,22 +1676,22 @@ Rules:
 
 ### `purchasing.supplier_payment`
 
-Money paid to a supplier or received back.
+Money we paid to a supplier, or a refund the supplier paid back to us.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `payment_id` | `integer` | Yes | PK | Generated identifier |
-| `payment_no` | `character varying(32)` | Yes |  | Payment number |
-| `supplier_id` | `integer` | Yes | FK → `core.supplier` | Supplier |
-| `payment_type` | `character varying(10)` | Yes |  | `PAYMENT` or `REFUND` |
-| `paid_on` | `date` | Yes |  | Payment date |
+| `payment_no` | `character varying(32)` | Yes |  | Payment number shown to users |
+| `supplier_id` | `integer` | Yes | FK → `core.supplier` | Supplier who was paid, or who paid us back |
+| `payment_type` | `character varying(10)` | Yes |  | `PAYMENT` (money we paid) or `REFUND` (money the supplier paid back) |
+| `paid_on` | `date` | Yes |  | Day the money moved |
 | `payment_method` | `character varying(15)` | Yes |  | `BANK_TRANSFER`, `EFT`, `CHECK`, `CREDIT_CARD` or `CASH` |
-| `bank_reference` | `character varying(64)` |  |  | Bank's reference for the payment |
-| `currency_code` | `character varying(3)` | Yes |  | Three-letter currency code, such as `TRY` |
-| `amount` | `numeric(22,2)` | Yes |  | Amount of money, always positive |
-| `allocated_amount` | `numeric(22,2)` | Yes |  | Total already assigned to invoices |
-| `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded it |
-| `reverses_payment_id` | `integer` |  | FK → `purchasing.supplier_payment` | Payment this one cancels |
+| `bank_reference` | `character varying(64)` |  |  | Reference number from the bank, if there is one |
+| `currency_code` | `character varying(3)` | Yes |  | Currency of the payment. Only invoices in the same currency can be settled with it |
+| `amount` | `numeric(22,2)` | Yes |  | Amount of the payment, always positive |
+| `allocated_amount` | `numeric(22,2)` | Yes |  | Part of the amount already assigned to invoices |
+| `recorded_by` | `integer` | Yes | FK → `core.employee` | Employee who entered the payment |
+| `reverses_payment_id` | `integer` |  | FK → `purchasing.supplier_payment` | Set only on a reversal: the payment it cancels. A payment can be reversed once |
 
 Rules:
 
@@ -1706,16 +1707,16 @@ Rules:
 
 ### `purchasing.supplier_payment_allocation`
 
-The part of a payment that goes to one invoice.
+The part of a payment that settles one invoice. A payment can be split over several invoices of the same supplier.
 
 | Column | Type | Required | Key | Meaning |
 | --- | --- | --- | --- | --- |
 | `allocation_id` | `integer` | Yes | PK | Generated identifier |
-| `payment_id` | `integer` | Yes | FK → `purchasing.supplier_payment` | Payment |
-| `invoice_id` | `integer` | Yes | FK → `purchasing.supplier_invoice` | Invoice |
-| `supplier_id` | `integer` | Yes |  | Supplier |
-| `currency_code` | `character varying(3)` | Yes |  | Three-letter currency code, such as `TRY` |
-| `amount` | `numeric(22,2)` | Yes |  | Amount of money, always positive |
+| `payment_id` | `integer` | Yes | FK → `purchasing.supplier_payment` | Payment being split |
+| `invoice_id` | `integer` | Yes | FK → `purchasing.supplier_invoice` | Invoice this part settles |
+| `supplier_id` | `integer` | Yes |  | Copy of the supplier, so payment and invoice must belong to the same supplier |
+| `currency_code` | `character varying(3)` | Yes |  | Copy of the currency, so payment and invoice must be in the same currency |
+| `amount` | `numeric(22,2)` | Yes |  | Amount of the payment that goes to this invoice |
 
 Rules:
 

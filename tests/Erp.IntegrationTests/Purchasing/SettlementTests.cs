@@ -20,6 +20,14 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
 
     private Task<HttpResponseMessage> PostAsync(string url) => data.Purchasing.PostWithKeyAsync(url, new { });
 
+    /// <summary>
+    /// A credit note number no other test uses. Numbers are unique per supplier (PUR-9), and the tests in this class
+    /// share their database and supplier, so a fixed number would clash with the next test that uses it.
+    /// </summary>
+    private static string NoteNo(string name) => $"{name}-{Interlocked.Increment(ref notes):D4}";
+
+    private static int notes;
+
     [Fact]
     [Trait("Rule", "PUR-10")]
     public async Task Invoice_totals_are_the_lines_plus_tax()
@@ -67,6 +75,97 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((order.SupplierId, order.CurrencyCode), (first.SupplierId, first.CurrencyCode));
         await again.AssertProblemAsync(HttpStatusCode.Conflict, "supplier_invoice_number_taken");
         _ = receipt;
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-9")]
+    public async Task An_invoice_dated_before_its_order_is_refused()
+    {
+        var order = await PastOrderAsync(orderedOn: Today.AddDays(-5));
+        var invoices = await api.QueryAsync<long>("SELECT count(*) FROM purchasing.supplier_invoice WHERE order_id = $1", order.OrderId);
+
+        var early = await data.RecordInvoiceAsync(order.OrderId, issuedOn: Today.AddDays(-6));
+        var afterEarly = await api.QueryAsync<long>("SELECT count(*) FROM purchasing.supplier_invoice WHERE order_id = $1", order.OrderId);
+        var sameDay = await (await data.RecordInvoiceAsync(order.OrderId, issuedOn: Today.AddDays(-5))).ReadAsync<InvoiceDetails>();
+
+        await early.AssertProblemAsync(HttpStatusCode.Conflict, "supplier_invoice_before_order");
+        Assert.Equal(invoices, afterEarly);
+        Assert.Equal(Today.AddDays(-5), sameDay.IssuedOn);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-19")]
+    public async Task A_credit_note_dated_before_its_invoice_is_refused()
+    {
+        var order = await PastOrderAsync(orderedOn: Today.AddDays(-5));
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 1, receivedOn: Today.AddDays(-4)))
+            .ReadAsync<ReceiptDetails>();
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 1)], issuedOn: Today.AddDays(-3)))
+            .ReadAsync<InvoiceDetails>();
+        var url = $"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes";
+        object Note(DateOnly issuedOn) => new { creditNoteNo = NoteNo("CN-DATE"), issuedOn, reason = "Price", subtotalAmount = 10, taxAmount = 2 };
+
+        var early = await data.Purchasing.PostWithKeyAsync(url, Note(Today.AddDays(-4)));
+        var creditedAfterEarly = await api.QueryAsync<decimal>("SELECT credited_amount FROM purchasing.supplier_invoice WHERE invoice_id = $1", invoice.InvoiceId);
+        var sameDay = await (await data.Purchasing.PostWithKeyAsync(url, Note(Today.AddDays(-3)))).ReadAsync<CreditNoteDetails>();
+
+        await early.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_before_invoice");
+        Assert.Equal(0m, creditedAfterEarly);
+        Assert.Equal(Today.AddDays(-3), sameDay.IssuedOn);
+        Assert.Equal(12m, await api.QueryAsync<decimal>("SELECT credited_amount FROM purchasing.supplier_invoice WHERE invoice_id = $1", invoice.InvoiceId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-9")]
+    public async Task Each_suppliers_credit_note_numbers_are_used_once_across_its_invoices()
+    {
+        var (_, firstReceipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var (_, secondReceipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var first = await data.ApprovedInvoiceAsync(firstReceipt);
+        var second = await data.ApprovedInvoiceAsync(secondReceipt);
+        var otherOrder = await data.ApprovedOrderAsync(supplierId: 3, quantity: 1, unitPrice: 100);
+        var otherReceipt = await (await data.ReceiveAsync(otherOrder.OrderId, await data.NewLocationAsync(), otherOrder.Lines[0].OrderLineId, 1))
+            .ReadAsync<ReceiptDetails>();
+        var otherSupplier = await data.ApprovedInvoiceAsync(otherReceipt);
+        var number = NoteNo("CN-SUP");
+
+        var note = await (await CreditAsync(first.InvoiceId, number, 10, 2)).ReadAsync<CreditNoteDetails>();
+        var sameSupplier = await CreditAsync(second.InvoiceId, number, 10, 2);
+        var otherSupplierNote = await CreditAsync(otherSupplier.InvoiceId, number, 10, 2);
+        // The supplier's -R note on its other invoice: the reversal can't take that number either.
+        var taken = await (await CreditAsync(second.InvoiceId, number + "-R", 1, 0)).ReadAsync<CreditNoteDetails>();
+        var reversal = await (await PostAsync($"/api/supplier-invoices/{first.InvoiceId}/credit-notes/{note.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
+        // A note written straight to the table, as a race past the check would be, is refused by the unique key.
+        var keyRefuses = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => api.ExecuteAsync(
+            """
+            INSERT INTO purchasing.supplier_credit_note (credit_note_no, invoice_id, order_id, issued_on, reason, subtotal_amount, tax_amount, recorded_by)
+            SELECT $1, invoice_id, order_id, issued_on, 'Race', 0, 0, recorded_by FROM purchasing.supplier_invoice WHERE invoice_id = $2
+            """, number, second.InvoiceId));
+
+        await sameSupplier.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_number_taken");
+        Assert.Equal(HttpStatusCode.Created, otherSupplierNote.StatusCode);
+        Assert.Equal(number + "-R2", reversal.CreditNoteNo);
+        Assert.Equal(number + "-R", taken.CreditNoteNo);
+        Assert.Equal("supplier_credit_note_supplier_id_credit_note_no_key", keyRefuses.ConstraintName);
+        Assert.Equal(1L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM purchasing.supplier_credit_note WHERE invoice_id = $1", second.InvoiceId)); // only the -R note
+        await api.AssertConsistentAsync();
+    }
+
+    /// <summary>An approved order for 1 board, dated <paramref name="orderedOn"/>.</summary>
+    private async Task<OrderDetails> PastOrderAsync(DateOnly orderedOn)
+    {
+        var order = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            orderedOn,
+            expectedOn = Today,
+            lines = new[] { new { itemId = Board, quantity = 1m } },
+        }, Cancel)).ReadAsync<OrderDetails>();
+        return await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{order.OrderId}/approve", new { })).ReadAsync<OrderDetails>();
     }
 
     [Fact]
@@ -218,8 +317,8 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await (await data.PayAsync(invoice.InvoiceId, 1440)).ReadAsync<PaymentDetails>();
         var creditUrl = $"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes";
 
-        var tooBig = await data.Purchasing.PostWithKeyAsync(creditUrl, new { creditNoteNo = "CN-BIG", issuedOn = Today, reason = "Price", subtotalAmount = 1200, taxAmount = 241 });
-        var note = await (await data.Purchasing.PostWithKeyAsync(creditUrl, new { creditNoteNo = "CN-1", issuedOn = Today, reason = "Price", subtotalAmount = 100, taxAmount = 20 }))
+        var tooBig = await data.Purchasing.PostWithKeyAsync(creditUrl, new { creditNoteNo = NoteNo("CN-BIG"), issuedOn = Today, reason = "Price", subtotalAmount = 1200, taxAmount = 241 });
+        var note = await (await data.Purchasing.PostWithKeyAsync(creditUrl, new { creditNoteNo = NoteNo("CN-1"), issuedOn = Today, reason = "Price", subtotalAmount = 100, taxAmount = 20 }))
             .ReadAsync<CreditNoteDetails>();
         var overRefund = await data.PayAsync(invoice.InvoiceId, 120.01m, type: "REFUND");
         var refund = await data.PayAsync(invoice.InvoiceId, 120, type: "REFUND");
@@ -252,7 +351,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{second.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
         await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{first.InvoiceId}/credit-notes", new
         {
-            creditNoteNo = "CN-RET",
+            creditNoteNo = NoteNo("CN-RET"),
             issuedOn = Today,
             reason = "Returned goods",
             subtotalAmount = 2400,
@@ -290,7 +389,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var invoice = await data.ApprovedInvoiceAsync(receipt); // 1440.00
         var payment = await (await data.PayAsync(invoice.InvoiceId, 1440)).ReadAsync<PaymentDetails>();
         var note = await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes",
-            new { creditNoteNo = "CN-1", issuedOn = Today, reason = "Price", subtotalAmount = 100, taxAmount = 20 })).ReadAsync<CreditNoteDetails>();
+            new { creditNoteNo = NoteNo("CN-1"), issuedOn = Today, reason = "Price", subtotalAmount = 100, taxAmount = 20 })).ReadAsync<CreditNoteDetails>();
         var refund = await (await data.PayAsync(invoice.InvoiceId, 120, type: "REFUND")).ReadAsync<PaymentDetails>();
 
         var paymentFirst = await PostAsync($"/api/supplier-payments/{payment.PaymentId}/reverse");
@@ -317,7 +416,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
             $"/api/goods-receipts/{receipt.ReceiptId}/lines/{line.ReceiptLineId}/returns", new { quantity = 2, reason = "Scratched" })).ReadAsync<ReturnDetails>();
         await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes", new
         {
-            creditNoteNo = "CN-EARLY",
+            creditNoteNo = NoteNo("CN-EARLY"),
             issuedOn = Today,
             reason = "Returned",
             subtotalAmount = 2400,
@@ -368,11 +467,11 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
             $"/api/goods-receipts/{receipt.ReceiptId}/lines/{receipt.Lines[0].ReceiptLineId}/returns", new { quantity = 1, reason = "Scratched" })).ReadAsync<ReturnDetails>();
         var url = $"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes";
         var note = await (await data.Purchasing.PostWithKeyAsync(url,
-            new { creditNoteNo = "CN-A", issuedOn = Today, reason = "Returned", subtotalAmount = 1200, taxAmount = 240, returnIds = new[] { returned.ReturnId } })).ReadAsync<CreditNoteDetails>();
+            new { creditNoteNo = NoteNo("CN-A"), issuedOn = Today, reason = "Returned", subtotalAmount = 1200, taxAmount = 240, returnIds = new[] { returned.ReturnId } })).ReadAsync<CreditNoteDetails>();
 
         await (await PostAsync($"{url}/{note.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
         var again = await data.Purchasing.PostWithKeyAsync(url,
-            new { creditNoteNo = "CN-B", issuedOn = Today, reason = "Returned", subtotalAmount = 1200, taxAmount = 240, returnIds = new[] { returned.ReturnId } });
+            new { creditNoteNo = NoteNo("CN-B"), issuedOn = Today, reason = "Returned", subtotalAmount = 1200, taxAmount = 240, returnIds = new[] { returned.ReturnId } });
 
         Assert.Equal([returned.ReturnId], (await again.ReadAsync<CreditNoteDetails>()).ReturnIds);
         await api.AssertConsistentAsync();
@@ -389,7 +488,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
                 new { quantity = 2, reason = "Scratched", replacementExpected = true }))
             .ReadAsync<ReturnDetails>();
         var creditUrl = $"/api/supplier-invoices/{first.InvoiceId}/credit-notes";
-        var credit = new { creditNoteNo = "CN-RET", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId } };
+        var credit = new { creditNoteNo = NoteNo("CN-RET"), issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId } };
         var note = await (await data.Purchasing.PostWithKeyAsync(creditUrl, credit)).ReadAsync<CreditNoteDetails>();
         var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 2)).ReadAsync<ReceiptDetails>();
         var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], 2)])).ReadAsync<InvoiceDetails>();
@@ -398,7 +497,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await (await PostAsync($"{creditUrl}/{note.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>(); // billed 5 against 3 again
         var payFirst = await data.PayAsync(first.InvoiceId, 100);
         var paySecond = await data.PayAsync(second.InvoiceId, 100);
-        await (await data.Purchasing.PostWithKeyAsync(creditUrl, credit with { creditNoteNo = "CN-RET-2" })).ReadAsync<CreditNoteDetails>();
+        await (await data.Purchasing.PostWithKeyAsync(creditUrl, credit with { creditNoteNo = NoteNo("CN-RET-2") })).ReadAsync<CreditNoteDetails>();
         var paidAfterCredit = await data.PayAsync(second.InvoiceId, 100);
 
         var problem = await paySecond.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_order_line_overbilled");
@@ -492,7 +591,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var (order, receipt, location) = await data.ReceivedOrderAsync(quantity: 3);
         var invoice = await data.ApprovedInvoiceAsync(receipt); // bills all 3
         var credited = await (await ReturnAsync(receipt, 2, replacement: false)).ReadAsync<ReturnDetails>();
-        await (await CreditAsync(invoice.InvoiceId, "CN-2", 2400, 480, credited.ReturnId)).ReadAsync<CreditNoteDetails>();
+        await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-2"), 2400, 480, credited.ReturnId)).ReadAsync<CreditNoteDetails>();
         await (await ReturnAsync(receipt, 1, replacement: true)).ReadAsync<ReturnDetails>();
         var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 1)).ReadAsync<ReceiptDetails>();
         var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], 1)])).ReadAsync<InvoiceDetails>();
@@ -514,7 +613,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var second = await data.ApprovedInvoiceAsync(other);
         var before = await SettlementStateAsync(invoice.InvoiceId, second.InvoiceId);
 
-        var credit = await CreditAsync(invoice.InvoiceId, "CN-FINE", 12.4735m, 2.4947m);
+        var credit = await CreditAsync(invoice.InvoiceId, NoteNo("CN-FINE"), 12.4735m, 2.4947m);
         var split = await data.Purchasing.PostWithKeyAsync("/api/supplier-payments", new
         {
             supplierId = BoardSupplier,
@@ -540,7 +639,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
         var invoice = await data.ApprovedInvoiceAsync(receipt); // 1440.00
         await (await data.PayAsync(invoice.InvoiceId, 1440)).ReadAsync<PaymentDetails>();
-        await (await CreditAsync(invoice.InvoiceId, "CN-1", 100, 20)).ReadAsync<CreditNoteDetails>(); // 120 overpaid
+        await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-1"), 100, 20)).ReadAsync<CreditNoteDetails>(); // 120 overpaid
         var before = await SettlementStateAsync(invoice.InvoiceId);
 
         var larger = await data.PayAsync(invoice.InvoiceId, 120, type: "REFUND", paymentAmount: 150);
@@ -618,14 +717,14 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], 2)])).ReadAsync<InvoiceDetails>();
         var before = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
 
-        var partialLinked = await CreditAsync(first.InvoiceId, "CN-PART", 1, 0, returned.ReturnId); // TRY 1 for a TRY 2,880 return
-        var netOnly = await CreditAsync(first.InvoiceId, "CN-NET", 2400, 0, returned.ReturnId); // the net, but none of the 480 VAT
-        var shortOnTax = await CreditAsync(first.InvoiceId, "CN-TAX", 2400, 479.99m, returned.ReturnId);
+        var partialLinked = await CreditAsync(first.InvoiceId, NoteNo("CN-PART"), 1, 0, returned.ReturnId); // TRY 1 for a TRY 2,880 return
+        var netOnly = await CreditAsync(first.InvoiceId, NoteNo("CN-NET"), 2400, 0, returned.ReturnId); // the net, but none of the 480 VAT
+        var shortOnTax = await CreditAsync(first.InvoiceId, NoteNo("CN-TAX"), 2400, 479.99m, returned.ReturnId);
         var unchanged = await SettlementStateAsync(first.InvoiceId, second.InvoiceId);
-        await (await CreditAsync(first.InvoiceId, "CN-PART-2", 1, 0)).ReadAsync<CreditNoteDetails>(); // allowed, but settles no return
+        await (await CreditAsync(first.InvoiceId, NoteNo("CN-PART-2"), 1, 0)).ReadAsync<CreditNoteDetails>(); // allowed, but settles no return
         var approveAfterPartial = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
         var payAfterPartial = await data.PayAsync(second.InvoiceId, 100);
-        await (await CreditAsync(first.InvoiceId, "CN-FULL", 2400, 480, returned.ReturnId)).ReadAsync<CreditNoteDetails>();
+        await (await CreditAsync(first.InvoiceId, NoteNo("CN-FULL"), 2400, 480, returned.ReturnId)).ReadAsync<CreditNoteDetails>();
         var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
         var paid = await data.PayAsync(second.InvoiceId, 100);
 
@@ -662,9 +761,9 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var url = $"/api/supplier-invoices/{creditedOn.InvoiceId}/credit-notes";
 
         var netOnly = await data.Purchasing.PostWithKeyAsync(url,
-            new { creditNoteNo = "CN-NET", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 0, returnIds = new[] { returned.ReturnId } });
+            new { creditNoteNo = NoteNo("CN-NET"), issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 0, returnIds = new[] { returned.ReturnId } });
         var full = await data.Purchasing.PostWithKeyAsync(url,
-            new { creditNoteNo = "CN-FULL", issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId } });
+            new { creditNoteNo = NoteNo("CN-FULL"), issuedOn = Today, reason = "Returned goods", subtotalAmount = 2400, taxAmount = 480, returnIds = new[] { returned.ReturnId } });
 
         await netOnly.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
         Assert.Equal([returned.ReturnId], (await full.ReadAsync<CreditNoteDetails>()).ReturnIds);
@@ -686,7 +785,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         var replacement = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, count)).ReadAsync<ReceiptDetails>();
         var second = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(replacement.Lines[0], count)])).ReadAsync<InvoiceDetails>();
 
-        var credit = await CreditAsync(invoice.InvoiceId, "CN-ROUND", subtotal, tax, [.. returnIds]);
+        var credit = await CreditAsync(invoice.InvoiceId, NoteNo("CN-ROUND"), subtotal, tax, [.. returnIds]);
         var approved = await PostAsync($"/api/supplier-invoices/{second.InvoiceId}/approve");
 
         Assert.Equal(returnIds.Order(), (await credit.ReadAsync<CreditNoteDetails>()).ReturnIds.Order());
@@ -712,7 +811,7 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
             returnIds.Add((await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>()).ReturnId);
         }
 
-        var credit = await CreditAsync(invoice.InvoiceId, "CN-3-LINES", 30.06m, 6.00m, [.. returnIds]); // 3 x (10.02 + 2.00)
+        var credit = await CreditAsync(invoice.InvoiceId, NoteNo("CN-3-LINES"), 30.06m, 6.00m, [.. returnIds]); // 3 x (10.02 + 2.00)
 
         Assert.Equal((30.06m, 6.00m), (invoice.SubtotalAmount, invoice.TaxAmount));
         Assert.Equal(returnIds.Order(), (await credit.ReadAsync<CreditNoteDetails>()).ReturnIds.Order());

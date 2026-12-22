@@ -68,6 +68,9 @@ public sealed class GoodsReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((await first.ReadAsync<ReceiptDetails>()).ReceiptId, (await retry.ReadAsync<ReceiptDetails>()).ReceiptId);
         Assert.Equal("true", retry.Headers.GetValues(IdempotencyKey.ReplayedHeaderName).Single());
         Assert.Equal(4m, await data.StockAsync(location));
+        // What the goods receipt screen relies on when its first answer is lost or unreadable: one receipt, one movement.
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM purchasing.goods_receipt WHERE order_id = $1", order.OrderId));
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM inventory.stock_movement WHERE location_id = $1", location));
         await api.AssertConsistentAsync();
     }
 
@@ -188,5 +191,32 @@ public sealed class GoodsReceiptTests(ErpApi api) : IClassFixture<ErpApi>
         await (await ReceiveAsync(inactive)).AssertProblemAsync(HttpStatusCode.Conflict, "receipt_inspector_not_active");
         await (await ReceiveAsync(999_999)).AssertProblemAsync(HttpStatusCode.Conflict, "receipt_inspector_not_active");
         Assert.Equal(0m, await data.StockAsync(location));
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-8")]
+    public async Task The_receipt_report_shows_a_new_receipt_by_its_id_with_the_stock_it_posted()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 10);
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 6, 2, "Broken edge")).ReadAsync<ReceiptDetails>();
+        await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 1)).ReadAsync<ReceiptDetails>();
+
+        var byId = await (await data.Purchasing.GetAsync($"/api/goods-receipts/report?receiptId={receipt.ReceiptId}", Cancel))
+            .ReadAsync<List<ReceiptReportRow>>();
+        var today = await (await data.Purchasing.GetAsync($"/api/goods-receipts/report?from={Today:yyyy-MM-dd}&to={Today:yyyy-MM-dd}", Cancel))
+            .ReadAsync<List<ReceiptReportRow>>();
+        var future = await (await data.Purchasing.GetAsync($"/api/goods-receipts/report?from={Today.AddDays(1):yyyy-MM-dd}", Cancel))
+            .ReadAsync<List<ReceiptReportRow>>();
+
+        var row = Assert.Single(byId);
+        Assert.Equal((receipt.ReceiptId, receipt.ReceiptNo, order.OrderNo, "HM-0002", "IRS-TEST"), (row.ReceiptId, row.ReceiptNo, row.OrderNo, row.ItemCode, row.DeliveryNoteNo));
+        Assert.Equal((6m, 2m, "Broken edge", 6m, receipt.Lines[0].MovementId), (row.AcceptedQuantity, row.RejectedQuantity, row.RejectionReason, row.StockQuantityPosted, row.MovementId));
+        var orderNow = await (await data.Purchasing.GetAsync($"/api/purchase-orders/{order.OrderId}", Cancel)).ReadAsync<OrderDetails>();
+        Assert.Equal((orderNow.Status, orderNow.StatusLabel), (row.OrderStatus, row.OrderStatusLabel)); // the label, as the order shows it
+        Assert.NotEqual(row.OrderStatus, row.OrderStatusLabel);
+        Assert.Contains(today, r => r.ReceiptId == receipt.ReceiptId);
+        Assert.True(today.Count >= 2);
+        Assert.Empty(future);
     }
 }

@@ -6,4 +6,12 @@
   <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The goods receipt report: the API runs the same SQL file as psql. -->
+    <EmbeddedResource Include="..\..\database\reports\p2p\goods-receipts.sql" LogicalName="Erp.Purchasing.Reports.goods-receipts.sql" />
+    <!-- The goods receipt screen, served in Development at /purchasing/goods-receipts. -->
+    <EmbeddedResource Include="Demo/GoodsReceipts.html" LogicalName="Erp.Purchasing.Demo.GoodsReceipts.html" />
+    <!-- The other Purchasing screens and their shared script and styles, served in Development under /purchasing. -->
+    <EmbeddedResource Include="Demo/Screens/*.html;Demo/Screens/*.js;Demo/Screens/*.css" LogicalName="Erp.Purchasing.Demo.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

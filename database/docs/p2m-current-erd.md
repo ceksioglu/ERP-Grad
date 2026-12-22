@@ -167,7 +167,7 @@ erDiagram
 | [`inventory.stock_location`](data-dictionary.md#inventorystock_location) | A store or warehouse. |
 | [`inventory.stock_movement`](data-dictionary.md#inventorystock_movement) | The stock ledger. Every change in stock is one row, and rows never change. |
 | [`inventory.stock_transfer`](data-dictionary.md#inventorystock_transfer) | Stock moved between two locations. |
-| [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | A department's request to buy something. |
+| [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | An internal request to buy something, raised by a department or created by Manufacturing for a material shortage. It has to be approved before it can be ordered. |
 | [`sales.sales_order_line`](data-dictionary.md#salessales_order_line) | One item on a sales order. |
 | [`sales.sales_return`](data-dictionary.md#salessales_return) | Goods a customer sent back. |
 | [`sales.shipment`](data-dictionary.md#salesshipment) | One order line shipped from one location. |
