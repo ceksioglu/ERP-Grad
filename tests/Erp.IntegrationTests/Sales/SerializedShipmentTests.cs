@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.IntegrationTests.Manufacturing;
 using Erp.Manufacturing.Features.Orders;
@@ -98,6 +99,22 @@ public sealed class SerializedShipmentTests(ErpApi api) : IClassFixture<ErpApi>
 
         await refused.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
         Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment_document WHERE order_id = $1", sold.OrderId));
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-6")]
+    public async Task Each_unit_with_a_serial_number_is_whole_even_when_it_is_sold_by_weight()
+    {
+        var item = await (await admin.PostAsJsonAsync("/api/items", new ItemRequest(
+            EngineeringData.NewCode(), "Bronze statue", null, "FINISHED_GOOD", "KG", false, true, false, true, true, null, 100m, null, null), Cancel)).ReadAsync<ItemDetails>();
+        var sold = await OrderAsync(item.ItemId, 2);
+
+        using var refused = await sales.PostWithKeyAsync(ShipmentApi.Documents(sold.OrderId),
+            new PrepareShipmentInput(sold.LineId, Main, ShipmentApi.SeededSalesEmployee, 0.5m));
+
+        await refused.AssertProblemAsync(HttpStatusCode.BadRequest, "fractional_quantity");
+        Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment_document WHERE order_id = $1", sold.OrderId));
+        await ShipmentApi.PrepareAsync(sales, sold.OrderId, sold.LineId, Main, 1); // a whole one is fine
     }
 
     [Fact]
