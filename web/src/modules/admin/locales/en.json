@@ -79,5 +79,26 @@
       "none": "No active employees.",
       "more": "The first {{shown}} of {{total}}: search to narrow them down."
     }
+  },
+  "closedPeriod": {
+    "title": "Closed period",
+    "description": "The last day whose records are final, so figures you've already reported don't change afterwards.",
+    "inForce": "Closed through {{date}}. Records can be dated from {{next}} on.",
+    "none": "No period is closed yet, so records can have any past date.",
+    "close": "Close period",
+    "closeDescription": "For example, close last month once its reports are done. A closed day can't be opened again.",
+    "lastDay": "Last closed day",
+    "lastDayHint": "Before today, and later than the day already closed.",
+    "firstDayHint": "Before today.",
+    "confirmTitle": "Close every day through {{date}}?",
+    "confirmMessage": "Nothing can be dated {{date}} or earlier after this: no receipts, shipments, invoices, payments or stock counts. You can't undo it.",
+    "closedBy": "Closed by",
+    "closedAt": "Closed at",
+    "history": "History",
+    "noHistory": "No period has been closed yet.",
+    "errors": {
+      "notPast": "Choose a day before today: today's records stay open.",
+      "alreadyClosed": "Every day through {{date}} is already closed. Choose a later day."
+    }
   }
 }
