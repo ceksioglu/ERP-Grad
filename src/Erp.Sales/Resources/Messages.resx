@@ -55,7 +55,6 @@
   <data name="shipment_order_not_confirmed" xml:space="preserve"><value>Only confirmed orders can be shipped.</value></data>
   <data name="shipment_posting_date" xml:space="preserve"><value>The shipment must be dated today and cannot precede the order.</value></data>
   <data name="shipment_over_order" xml:space="preserve"><value>The shipment exceeds the unshipped order quantity.</value></data>
-  <data name="serialized_shipment_unavailable" xml:space="preserve"><value>Customer returns of serial-numbered items are not supported yet.</value></data>
   <data name="planned_within_ordered" xml:space="preserve"><value>The planned quantity must be between zero and the ordered quantity.</value></data>
   <data name="sales_planned_quantity_invalid_precision" xml:space="preserve"><value>Use at most three decimal places for the planned quantity change.</value></data>
   <data name="sales_invoice_not_found" xml:space="preserve"><value>The invoice does not belong to this order.</value></data>

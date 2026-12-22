@@ -19,6 +19,8 @@ public partial class Shipment
 
     public string MovementType { get; set; } = null!;
 
+    public virtual ICollection<ItemUnitReturn> ItemUnitReturns { get; set; } = new List<ItemUnitReturn>();
+
     public virtual ICollection<ItemUnit> ItemUnits { get; set; } = new List<ItemUnit>();
 
     public virtual SalesOrderLine SalesOrderLine { get; set; } = null!;
