@@ -9,11 +9,16 @@ public sealed class ShipmentDocumentQueries(SalesDbContext db)
 {
     private IQueryable<ShipmentDocumentView> ForOrder(int orderId) =>
         db.Database.SqlQuery<ShipmentDocumentView>($"""
-            SELECT document_id AS "DocumentId", order_id AS "OrderId", order_line_id AS "OrderLineId",
-                location_id AS "LocationId", prepared_quantity AS "PreparedQuantity", created_by AS "CreatedBy",
-                responsible_employee_id AS "ResponsibleEmployeeId", shipment_id AS "ShipmentId",
-                actual_quantity AS "ActualQuantity", completed_by AS "CompletedBy", completed_on AS "CompletedOn"
-            FROM sales.shipment_document WHERE order_id={orderId}
+            SELECT d.document_id AS "DocumentId", d.order_id AS "OrderId", d.order_line_id AS "OrderLineId",
+                d.location_id AS "LocationId", d.prepared_quantity AS "PreparedQuantity", d.created_by AS "CreatedBy",
+                d.responsible_employee_id AS "ResponsibleEmployeeId", d.shipment_id AS "ShipmentId",
+                d.actual_quantity AS "ActualQuantity", d.completed_by AS "CompletedBy", d.completed_on AS "CompletedOn",
+                EXISTS (
+                    SELECT 1 FROM sales.shipment s
+                    JOIN inventory.stock_movement r ON r.reverses_movement_id = s.movement_id
+                    WHERE s.shipment_id = d.shipment_id
+                ) AS "IsReversed"
+            FROM sales.shipment_document d WHERE d.order_id={orderId}
             """);
 
     public async Task<ShipmentDocumentView> GetAsync(int orderId, int documentId, CancellationToken ct) =>
