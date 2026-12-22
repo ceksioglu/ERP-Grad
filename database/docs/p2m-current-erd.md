@@ -56,6 +56,11 @@ erDiagram
         integer production_receipt_id FK
         integer location_id FK
     }
+    item_unit_return {
+        integer return_id PK, FK
+        integer item_unit_id PK, FK
+        integer shipment_id FK
+    }
     item_unit_transfer {
         integer transfer_id PK, FK
         integer item_unit_id PK, FK
@@ -108,6 +113,9 @@ erDiagram
     production_order ||--o{ item_unit : ""
     production_receipt |o--o{ item_unit : ""
     shipment |o--o{ item_unit : ""
+    item_unit ||--o{ item_unit_return : ""
+    sales_return ||--o{ item_unit_return : ""
+    shipment ||--o{ item_unit_return : ""
     stock_transfer ||--o{ item_unit_transfer : ""
     item_unit ||--o{ item_unit_transfer : ""
     stock_movement ||--o| material_movement : ""
@@ -139,6 +147,7 @@ erDiagram
 | [`planning.production_plan`](data-dictionary.md#planningproduction_plan) | A production plan for a period. |
 | [`planning.production_plan_line`](data-dictionary.md#planningproduction_plan_line) | An item to make in a plan. |
 | [`production.item_unit`](data-dictionary.md#productionitem_unit) | One physical unit of a serialized item. |
+| [`production.item_unit_return`](data-dictionary.md#productionitem_unit_return) | The units each customer return brought back. |
 | [`production.item_unit_transfer`](data-dictionary.md#productionitem_unit_transfer) | The units each stock transfer moved. Reversing the transfer moves them back. |
 | [`production.material_movement`](data-dictionary.md#productionmaterial_movement) | Material issued to a production order or returned from it. |
 | [`production.production_order`](data-dictionary.md#productionproduction_order) | An order to make a quantity of one item. |
@@ -160,4 +169,5 @@ erDiagram
 | [`inventory.stock_transfer`](data-dictionary.md#inventorystock_transfer) | Stock moved between two locations. |
 | [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | A department's request to buy something. |
 | [`sales.sales_order_line`](data-dictionary.md#salessales_order_line) | One item on a sales order. |
+| [`sales.sales_return`](data-dictionary.md#salessales_return) | Goods a customer sent back. |
 | [`sales.shipment`](data-dictionary.md#salesshipment) | One order line shipped from one location. |

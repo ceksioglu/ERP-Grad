@@ -1,5 +1,6 @@
 using Erp.Sales.Features.Adjustments;
 using Erp.Shared.Commands;
+using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,11 @@ namespace Erp.Sales.Controllers;
 [Route("api/sales-orders/{orderId:int}/invoices/{invoiceId:int}")]
 public sealed class SalesAdjustmentsController(ICommandRunner commands, AdjustmentQueries queries) : ControllerBase
 {
-    /// <summary>Receives customer goods into stock and issues their matching invoice credit in one transaction.</summary>
+    /// <summary>
+    /// Receives customer goods into stock and issues their matching invoice credit in one transaction. A serial-numbered
+    /// item needs one serial number for each unit, all shipped on that order line and still with the customer;
+    /// GET /api/item-units?orderLineId=… lists them. 400 serial_numbers_mismatch, 409 item_unit_not_with_customer.
+    /// </summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("returns")]
     [RequiresIdempotencyKey]
@@ -29,6 +34,11 @@ public sealed class SalesAdjustmentsController(ICommandRunner commands, Adjustme
         var receipt = await commands.ExecuteAsync(new IssueCreditNote(orderId, invoiceId, input), ct);
         return CreatedAtAction(nameof(GetCredit), new { orderId, invoiceId, creditNoteId = receipt.CreditNote.CreditNoteId }, receipt);
     }
+
+    /// <summary>Lists the invoice's credit notes with the returns each covers, newest first.</summary>
+    [HttpGet("credit-notes")]
+    public Task<Paged<CreditNoteView>> ListCredits(int orderId, int invoiceId, [FromQuery] PageRequest paging, CancellationToken ct)
+        => queries.ListCreditsAsync(orderId, invoiceId, paging, ct);
 
     /// <summary>Reads a credit note and any stock return rows it covers.</summary>
     [HttpGet("credit-notes/{creditNoteId:int}")]

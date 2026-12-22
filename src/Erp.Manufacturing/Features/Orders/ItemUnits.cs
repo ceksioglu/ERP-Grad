@@ -19,7 +19,7 @@ namespace Erp.Manufacturing.Features.Orders;
 /// <param name="StatusLabel">The status, in the caller's language.</param>
 /// <param name="ProductionOrderId">The production order that made it.</param>
 /// <param name="OrderNo">That order's number.</param>
-/// <param name="ShipmentId">The shipment it left with, once shipped.</param>
+/// <param name="ShipmentId">The shipment it left with, while the customer has it.</param>
 /// <param name="ProductionReceiptId">The receipt it came into stock with. Empty when that wasn't recorded.</param>
 /// <param name="LocationId">Where it is, while it's in stock. Empty for a unit in stock when nobody has recorded where it is.</param>
 /// <param name="LocationCode">That location's code.</param>
@@ -90,6 +90,35 @@ internal sealed class ItemUnitRegistry(ManufacturingDbContext db, TimeProvider t
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task MarkReturnedAsync(int returnId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
+    {
+        var back = await db.SalesReturns.AsNoTracking()
+                       .Where(row => row.ReturnId == returnId)
+                       .Select(row => new { row.ItemId, row.OrderLineId, row.LocationId, row.Quantity, row.StockMovement.MovedOn })
+                       .SingleOrDefaultAsync(cancellationToken)
+                   ?? throw NotSaved($"Return {returnId}");
+        foreach (var (serial, unit) in await NamedAsync(back.ItemId, back.Quantity, serialNumbers, cancellationToken))
+        {
+            var shipment = await db.Shipments.AsNoTracking()
+                .Where(row => unit != null && row.ShipmentId == unit.ShipmentId && row.OrderLineId == back.OrderLineId)
+                .Select(row => new { row.ShipmentId, row.StockMovement.MovedOn })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (unit is null || shipment is null)
+            {
+                throw new ErpException(ManufacturingErrors.ItemUnitNotWithCustomer, serial);
+            }
+            if (shipment.MovedOn > back.MovedOn)
+            {
+                throw new ErpException(ManufacturingErrors.ItemUnitShippedLater, serial, Quantities.Day(shipment.MovedOn));
+            }
+            db.ItemUnitReturns.Add(new ItemUnitReturn { ReturnId = returnId, ItemUnitId = unit.ItemUnitId, ItemId = unit.ItemId, ShipmentId = shipment.ShipmentId });
+            unit.Status = ItemUnitStatus.InStock;
+            unit.ShipmentId = null;
+            Place(unit, back.LocationId, back.MovedOn);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task MoveAsync(int transferId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
     {
         var transfer = await TransferAsync(transferId, cancellationToken);
@@ -132,6 +161,27 @@ internal sealed class ItemUnitRegistry(ManufacturingDbContext db, TimeProvider t
     private async Task<IReadOnlyList<ItemUnit>> TakeAsync(
         int itemId, int locationId, decimal quantity, DateOnly day, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
     {
+        var units = new List<ItemUnit>();
+        foreach (var (serial, named) in await NamedAsync(itemId, quantity, serialNumbers, cancellationToken))
+        {
+            var unit = named ?? throw new ErpException(ManufacturingErrors.ItemUnitNotInStock, serial);
+            await EnsureAtAsync(unit, locationId, cancellationToken);
+            if (unit.LocatedSince is { } since && since > day)
+            {
+                throw new ErpException(ManufacturingErrors.ItemUnitNotThereYet, serial, Quantities.Day(since));
+            }
+            units.Add(unit);
+        }
+        return units;
+    }
+
+    /// <summary>
+    /// The item's units with these serial numbers, locked, after checking that there's one for each unit of the quantity.
+    /// A serial number the item doesn't have comes without a unit. Empty for an item without serial numbers.
+    /// </summary>
+    private async Task<IReadOnlyList<(string Serial, ItemUnit? Unit)>> NamedAsync(
+        int itemId, decimal quantity, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
+    {
         var item = await db.Items.AsNoTracking().SingleAsync(row => row.ItemId == itemId, cancellationToken);
         var serials = SerialNumbers.Trimmed(serialNumbers).ToArray(); // as receipts stored them, so " S-1 " finds S-1
         SerialNumbers.EnsureOnePerUnit(item, quantity, serials);
@@ -142,16 +192,7 @@ internal sealed class ItemUnitRegistry(ManufacturingDbContext db, TimeProvider t
         var units = await db.ItemUnits
             .FromSql($"SELECT * FROM production.item_unit WHERE item_id = {itemId} AND serial_number = ANY({serials}) ORDER BY item_unit_id FOR NO KEY UPDATE")
             .ToListAsync(cancellationToken);
-        foreach (var serial in serials)
-        {
-            var unit = units.SingleOrDefault(unit => unit.SerialNumber == serial) ?? throw new ErpException(ManufacturingErrors.ItemUnitNotInStock, serial);
-            await EnsureAtAsync(unit, locationId, cancellationToken);
-            if (unit.LocatedSince is { } since && since > day)
-            {
-                throw new ErpException(ManufacturingErrors.ItemUnitNotThereYet, serial, Quantities.Day(since));
-            }
-        }
-        return units;
+        return [.. serials.Select(serial => (serial, units.SingleOrDefault(unit => unit.SerialNumber == serial)))];
     }
 
     private async Task EnsureAtAsync(ItemUnit unit, int locationId, CancellationToken cancellationToken)
@@ -242,7 +283,7 @@ internal sealed class ItemUnitHandlers(ManufacturingDbContext db, ItemUnitQuerie
 
 /// <summary>Which units to list; see ItemUnitsController.List. An empty filter lists them all.</summary>
 public sealed record ItemUnitFilter(
-    int? ItemId, int? ProductionOrderId, string? Status, int? LocationId, int? TransferId, int? ShipmentId, bool WithoutLocation);
+    int? ItemId, int? ProductionOrderId, string? Status, int? LocationId, int? TransferId, int? ShipmentId, int? OrderLineId, int? ReturnId, bool WithoutLocation);
 
 /// <summary>Reads units of serial-numbered items.</summary>
 public sealed class ItemUnitQueries(ManufacturingDbContext db)
@@ -257,6 +298,8 @@ public sealed class ItemUnitQueries(ManufacturingDbContext db)
                 .Where(unit => filter.LocationId == null || unit.LocationId == filter.LocationId)
                 .Where(unit => filter.TransferId == null || unit.ItemUnitTransfers.Any(move => move.TransferId == filter.TransferId))
                 .Where(unit => filter.ShipmentId == null || unit.ShipmentId == filter.ShipmentId)
+                .Where(unit => filter.OrderLineId == null || unit.Shipment!.OrderLineId == filter.OrderLineId)
+                .Where(unit => filter.ReturnId == null || unit.ItemUnitReturns.Any(back => back.ReturnId == filter.ReturnId))
                 .Where(unit => !filter.WithoutLocation || (unit.Status == ItemUnitStatus.InStock && unit.LocationId == null))
                 .OrderBy(unit => unit.ProductionOrder.Item.ItemCode).ThenBy(unit => unit.SerialNumber))
             .ToPageAsync(paging, cancellationToken);
