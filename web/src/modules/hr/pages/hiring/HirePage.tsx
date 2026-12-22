@@ -20,7 +20,7 @@ import { assignmentKeys, useAssignmentOptions } from '../assignment-history/quer
 type Request = components['schemas']['HireRequest'];
 type Saved = components['schemas']['EmploymentSaved'];
 const empty = { firstName: '', lastName: '', email: '', phone: '', hiredOn: '' };
-const refresh = [assignmentKeys.all];
+const refresh = [assignmentKeys.all, ['core', 'employees']];
 
 export function HirePage() {
   const canHire = useCan('Write.HR');
@@ -36,7 +36,13 @@ function HireForm() {
   const pending = save.pending?.body as Request | undefined;
   const form = pending ?? draft;
   const date = form.hiredOn ?? '';
-  const validDate = !!date && date >= '1950-01-01' && options.data !== undefined && date <= options.data.today;
+  const dateError =
+    date && date < '1950-01-01'
+      ? t('hire.dateTooEarly')
+      : options.data && date > options.data.today
+        ? t('hire.dateInFuture')
+        : undefined;
+  const validDate = !!date && options.data !== undefined && !dateError;
   const disabled = save.locked || !!saved;
   const update = (key: keyof typeof empty, value: string) => setDraft((prior) => ({ ...prior, [key]: value }));
   const canOpenAssignment =
@@ -118,7 +124,7 @@ function HireForm() {
               max={options.data?.today}
               required
               disabled={disabled}
-              error={save.fieldErrors.hiredOn}
+              error={dateError ?? save.fieldErrors.hiredOn}
               onChange={(event) => update('hiredOn', event.currentTarget.value)}
             />
           </div>
@@ -151,7 +157,7 @@ function HireForm() {
                 employmentId: saved.employmentId,
               })}
             </Message>
-            <div>
+            <div className="ui-row">
               {canOpenAssignment && (
                 <LinkButton to={`/hr/assignment-history?employeeId=${saved.employeeId}`}>
                   {t('hire.openAssignments')}

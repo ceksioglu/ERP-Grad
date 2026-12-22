@@ -31,6 +31,8 @@
     "email": "Email",
     "phone": "Phone",
     "hiredOn": "Hire date",
+    "dateTooEarly": "The hire date must be 1 January 1950 or later.",
+    "dateInFuture": "The hire date cannot be in the future.",
     "save": "Save employee",
     "confirmed": "Employee {{employeeNo}} (ID {{employeeId}}) hired. Employment ID: {{employmentId}}.",
     "openAssignments": "Open assignment history",

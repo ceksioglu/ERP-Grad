@@ -1,9 +1,11 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
-import { renderApp } from '@/test/render';
+import { providers, renderApp, signedIn, testQueryClient, testUser } from '@/test/render';
+import { HirePage } from './HirePage';
 
 const path = '/hr/hire';
 const seed = {
@@ -42,6 +44,7 @@ it('hires exactly once and offers assignment only after the exact new employee i
   expect(await screen.findByText(/E-0025 \(ID 25\) hired. Employment ID: 26/)).toBeInTheDocument();
   const link = await screen.findByRole('link', { name: 'Open assignment history' });
   expect(link).toHaveAttribute('href', '/hr/assignment-history?employeeId=25');
+  expect(link.closest('.ui-row')).toContainElement(screen.getByRole('button', { name: 'Hire another employee' }));
   expect(screen.queryByRole('button', { name: 'Save employee' })).not.toBeInTheDocument();
   expect(api.writes()).toHaveLength(1);
   expect(api.writes()[0]?.body).toEqual({
@@ -62,8 +65,19 @@ it('retry reuses the hire request and never enables assignments without the new 
     'GET /api/hr/assignments/options': () => json(200, seed),
     'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), json(201, saved)],
   });
-  renderApp(path, [Roles.HR]);
+  const queryClient = testQueryClient();
+  const employeeKey = ['core', 'employees', { page: 1 }];
+  queryClient.setQueryData(employeeKey, [{ employeeId: 1 }]);
+  const Providers = providers(signedIn(testUser([Roles.HR])), queryClient);
+  render(
+    <Providers>
+      <MemoryRouter>
+        <HirePage />
+      </MemoryRouter>
+    </Providers>,
+  );
   const user = await fill();
+  expect(queryClient.getQueryState(employeeKey)?.isInvalidated).toBe(false);
   await user.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByText(/Employment ID: 26/)).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Open assignment history' })).not.toBeInTheDocument();
@@ -72,6 +86,7 @@ it('retry reuses the hire request and never enables assignments without the new 
   expect(initial?.headers.get('Idempotency-Key')).toBeTruthy();
   expect(retry?.headers.get('Idempotency-Key')).toBe(initial?.headers.get('Idempotency-Key'));
   expect(retry?.body).toEqual(initial?.body);
+  await waitFor(() => expect(queryClient.getQueryState(employeeKey)?.isInvalidated).toBe(true));
 });
 
 it('does not call HR APIs for a Sales-only account', async () => {
@@ -103,4 +118,26 @@ it('keeps the confirmed hire when options refresh fails and retries only the rea
   await user.click(refresh);
   expect(await screen.findByRole('link', { name: 'Open assignment history' })).toBeInTheDocument();
   expect(api.writes()).toHaveLength(1);
+});
+
+it('explains out-of-range dates at the field and allows the server date', async () => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+  });
+  renderApp(path, [Roles.HR]);
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText('First name'), 'Deniz');
+  await user.type(screen.getByLabelText('Last name'), 'Demo');
+  const date = screen.getByLabelText('Hire date');
+  const save = screen.getByRole('button', { name: 'Save employee' });
+  fireEvent.change(date, { target: { value: '1949-12-31' } });
+  expect(date).toHaveAccessibleDescription('The hire date must be 1 January 1950 or later.');
+  expect(save).toBeDisabled();
+  fireEvent.change(date, { target: { value: '2026-12-23' } });
+  expect(date).toHaveAccessibleDescription('The hire date cannot be in the future.');
+  expect(save).toBeDisabled();
+  fireEvent.change(date, { target: { value: '2026-12-22' } });
+  expect(date).not.toHaveAttribute('aria-invalid');
+  expect(save).toBeEnabled();
+  expect(api.writes()).toHaveLength(0);
 });

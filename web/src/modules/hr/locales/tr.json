@@ -31,6 +31,8 @@
     "email": "E-posta",
     "phone": "Telefon",
     "hiredOn": "İşe giriş tarihi",
+    "dateTooEarly": "İşe giriş tarihi 1 Ocak 1950 veya sonrası olmalı.",
+    "dateInFuture": "İşe giriş tarihi gelecekte olamaz.",
     "save": "Çalışanı kaydet",
     "confirmed": "{{employeeNo}} numaralı çalışan (ID {{employeeId}}) işe alındı. İstihdam ID: {{employmentId}}.",
     "openAssignments": "Atama geçmişini aç",
