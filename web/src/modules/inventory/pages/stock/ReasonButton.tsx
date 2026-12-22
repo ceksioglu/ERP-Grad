@@ -4,7 +4,7 @@ import { Button, Dialog, TextField } from '@/shared/ui';
 
 /**
  * A button that asks why before it goes on, for taking a posting back: the API needs a reason and keeps it on the
- * reversal. Like ConfirmButton, the dialog is the last chance to stop.
+ * reversal. Like ConfirmButton, the dialog is the last chance to stop, and `disabled` and `busy` hold in it too.
  */
 export function ReasonButton({
   children,
@@ -29,6 +29,7 @@ export function ReasonButton({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (disabled || busy) return; // Enter in the field
     const text = reason.trim();
     if (!text) {
       setError(t('shared:fields.required'));
@@ -59,7 +60,7 @@ export function ReasonButton({
           actions={
             <>
               <Button onClick={() => setOpen(false)}>{t('shared:actions.cancel')}</Button>
-              <Button type="submit" form={formId} variant="danger">
+              <Button type="submit" form={formId} variant="danger" disabled={disabled || busy}>
                 {children}
               </Button>
             </>

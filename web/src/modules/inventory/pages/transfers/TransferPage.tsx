@@ -13,10 +13,14 @@ import { transferTone, unitsOf, type Transfer } from './values';
 export function TransferPage() {
   const id = Number(useParams().id);
   const transfer = useTransfer(id);
-  return <QueryView query={transfer}>{(details) => <TransferDetails transfer={details} />}</QueryView>;
+  return (
+    <QueryView query={transfer}>
+      {(details) => <TransferDetails transfer={details} reloading={transfer.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function TransferDetails({ transfer }: { transfer: Transfer }) {
+function TransferDetails({ transfer, reloading }: { transfer: Transfer; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Inventory');
@@ -31,7 +35,7 @@ function TransferDetails({ transfer }: { transfer: Transfer }) {
 
   const actions = canWrite && !transfer.reversed && (
     <ReasonButton
-      disabled={takeBack.locked}
+      disabled={takeBack.locked || reloading}
       busy={takeBack.status === 'saving'}
       title={t('inventory:transfer.takeBackTitle', { id })}
       message={t('inventory:transfer.takeBackMessage', {

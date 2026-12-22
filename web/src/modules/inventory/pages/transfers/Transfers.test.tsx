@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem } from '@/test/fake-api';
+import { fakeApi, json, page, problem, type Reply } from '@/test/fake-api';
+import { reconnect } from '@/test/reconnect';
 import { renderApp } from '@/test/render';
 
 // The transfer screens, with the API's answers faked. The API's rules (INV-4, INV-5, INV-8) have their tests in
@@ -247,9 +248,80 @@ describe('a transfer of a serial-numbered item', () => {
     expect(server.writes()).toEqual([]); // Enter in the box finds, it doesn't send the form
   });
 
+  it('moves no unit on a day before it came', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/balances': () => json(200, page([])),
+      'GET /api/item-units': () => json(200, page([unit('T-001'), unit('T-002', { locatedSince: '2026-12-10' })])),
+      'POST /api/stock/transfers': () => json(201, tableTransfer),
+      'GET /api/stock/transfers/{id}': () => json(200, tableTransfer),
+    });
+    renderApp('/inventory/transfers/new', [Roles.Production]);
+    await chooseTables(user);
+    for (const name of [/T-001/, /T-002/]) await user.click(await screen.findByRole('checkbox', { name }));
+
+    await user.type(screen.getByLabelText(/Day/), '2026-12-14');
+    await user.click(screen.getByRole('button', { name: 'Move stock' }));
+    expect(screen.getByRole('group', { name: 'Serial numbers' })).toHaveAccessibleDescription(
+      /Not here yet on Dec 14, 2026: T-001\. Untick it, or choose a later day\.$/,
+    );
+    expect(server.writes()).toEqual([]);
+
+    // The day it came is fine.
+    await user.clear(screen.getByLabelText(/Day/));
+    await user.type(screen.getByLabelText(/Day/), '2026-12-15');
+    await user.click(screen.getByRole('button', { name: 'Move stock' }));
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+  });
+
+  it('waits while the units are being read again', async () => {
+    const user = userEvent.setup();
+    let answer = (_: Reply) => {};
+    let reads = 0;
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/balances': () => json(200, page([])),
+      'GET /api/item-units': () =>
+        reads++ === 0 ? json(200, page([unit('T-001')])) : new Promise<Reply>((resolve) => (answer = resolve)),
+    });
+    renderApp('/inventory/transfers/new', [Roles.Production]);
+    await chooseTables(user);
+    await user.click(await screen.findByRole('checkbox', { name: /T-001/ }));
+    const move = screen.getByRole('button', { name: 'Move stock' });
+
+    reconnect();
+    await waitFor(() => expect(move).toBeDisabled());
+    await user.type(screen.getByLabelText(/Note/), 'Urgent{Enter}');
+    expect(server.writes()).toEqual([]);
+    answer(json(200, page([])));
+    expect(await screen.findByRole('checkbox', { name: 'T-001 · not here any more' })).toBeChecked();
+  });
+
+  it('sends the same request again on Retry, even when the units show as gone', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/balances': () => json(200, page([])),
+      'GET /api/item-units': [json(200, page([unit('T-001')])), json(200, page([]))],
+      'POST /api/stock/transfers': ['no answer', json(201, tableTransfer)],
+      'GET /api/stock/transfers/{id}': () => json(200, tableTransfer),
+    });
+    const { router } = renderApp('/inventory/transfers/new', [Roles.Production]);
+    await chooseTables(user);
+    await user.click(await screen.findByRole('checkbox', { name: /T-001/ }));
+    await user.click(screen.getByRole('button', { name: 'Move stock' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/inventory/transfers/5'));
+    const [first, second] = server.writes();
+    expect(second!.body).toEqual(first!.body);
+    expect(second!.headers.get('Idempotency-Key')).toBe(first!.headers.get('Idempotency-Key'));
+  });
+
   it('reads the units again after a refusal, and marks a chosen one that has left', async () => {
     const user = userEvent.setup();
-    fakeApi({
+    const server = fakeApi({
       ...lists,
       'GET /api/stock/balances': [2, 1].map((quantity) =>
         json(200, page([{ locationId: 1, itemId: 60, quantity, unitLabel: 'pcs' }])),
@@ -269,6 +341,15 @@ describe('a transfer of a serial-numbered item', () => {
     await waitFor(() =>
       expect(screen.getByRole('group', { name: 'Serial numbers' })).toHaveAccessibleDescription('1 pcs chosen.'),
     );
+
+    // Sending it again would only be refused again.
+    const move = screen.getByRole('button', { name: 'Move stock' });
+    await waitFor(() => expect(move).toBeEnabled());
+    await user.click(move);
+    expect(screen.getByRole('group', { name: 'Serial numbers' })).toHaveAccessibleDescription(
+      /Not here any more: T-001\. Untick what has left\.$/,
+    );
+    expect(server.writes()).toHaveLength(1);
     await user.click(gone);
     expect(screen.queryByRole('checkbox', { name: /T-001/ })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: /T-002/ })).toBeInTheDocument();
@@ -336,6 +417,27 @@ describe('one transfer', () => {
     const [post] = server.to('POST', '/api/stock/transfers/5/reverse');
     expect(post!.body).toEqual({ reason: 'Wrong workshop' });
     expect(post!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it('sends no take back from an open dialog while the transfer is being read again', async () => {
+    const user = userEvent.setup();
+    let answer = (_: Reply) => {};
+    let reads = 0;
+    const server = fakeApi({
+      ...lists,
+      'GET /api/stock/transfers/{id}': () =>
+        reads++ === 0 ? json(200, transfer) : new Promise<Reply>((resolve) => (answer = resolve)),
+    });
+    renderApp('/inventory/transfers/5', [Roles.Production]);
+    await user.click(await screen.findByRole('button', { name: 'Take back' }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    reconnect();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Take back' })).toBeDisabled());
+    await user.type(dialog.getByLabelText('Reason'), 'Wrong workshop{Enter}');
+    answer(json(200, { ...transfer, reversed: true })); // someone else took it back meanwhile
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.writes()).toEqual([]);
   });
 
   it('offers no take back once taken back, nor to those who only read stock', async () => {

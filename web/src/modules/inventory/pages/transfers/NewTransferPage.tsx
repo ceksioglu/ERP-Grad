@@ -9,7 +9,7 @@ import { stockKeys, useAllItems, useAllLocations } from '../stock/queries';
 import { codeAndName, tooPrecise, type Item, type Location } from '../stock/values';
 import { useItemStock, useReloadTransferForm, useUnitsAt } from './queries';
 import { SerialNumbersField } from './SerialNumbersField';
-import { transferValues, type Transfer, type TransferRequest, type TransferValues } from './values';
+import { transferValues, unavailable, type Transfer, type TransferRequest, type TransferValues } from './values';
 
 type Errors = Partial<Record<keyof TransferValues, string>>;
 
@@ -56,6 +56,8 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
   const serialized = item?.isSerialized ?? false;
   const from = values.fromLocationId ? Number(values.fromLocationId) : undefined;
   const units = useUnitsAt(serialized ? item?.itemId : undefined, from);
+  // The units on offer are being read again, or couldn't be: a move waits until they are the ones here now.
+  const unitsReloading = serialized && from !== undefined && (units.fetchStatus !== 'idle' || !units.isSuccess);
 
   const open = locations.filter((location) => location.isActive);
   const change = (field: Exclude<keyof TransferValues, 'serialNumbers'>) => (event: { target: { value: string } }) =>
@@ -68,6 +70,7 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (unitsReloading) return; // Enter in a field
     const found: Errors = {};
     if (!values.itemId) found.itemId = t('shared:fields.required');
     if (!values.fromLocationId) found.fromLocationId = t('shared:fields.required');
@@ -75,7 +78,15 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
     else if (values.toLocationId === values.fromLocationId) found.toLocationId = t('inventory:transfers.sameLocation');
     const quantity = serialized ? values.serialNumbers.length : parseDecimal(values.quantity);
     if (serialized) {
+      const { gone, notYet } = unavailable(values.serialNumbers, units.data ?? [], values.movedOn);
       if (quantity === 0) found.serialNumbers = t('inventory:transfers.serialsRequired');
+      else if (gone.length > 0)
+        found.serialNumbers = t('inventory:transfers.serialsGone', { serials: gone.join(', ') });
+      else if (notYet.length > 0)
+        found.serialNumbers = t('inventory:transfers.serialsNotYet', {
+          serials: notYet.join(', '),
+          date: format.date(values.movedOn),
+        });
     } else if (quantity === null) found.quantity = t('shared:fields.required');
     else if (Number.isNaN(quantity)) found.quantity = t('shared:fields.number');
     else if (quantity <= 0) found.quantity = t('inventory:errors.positive');
@@ -188,7 +199,7 @@ function TransferForm({ items, locations }: { items: Item[]; locations: Location
           ))}
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || unitsReloading}>
           {t('inventory:transfers.create')}
         </Button>
       </SaveBar>

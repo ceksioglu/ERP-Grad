@@ -15,10 +15,14 @@ import { directionTone, signedQuantity, type Movement } from './values';
 export function MovementPage() {
   const id = Number(useParams().id);
   const movement = useMovement(id);
-  return <QueryView query={movement}>{(details) => <MovementDetails movement={details} />}</QueryView>;
+  return (
+    <QueryView query={movement}>
+      {(details) => <MovementDetails movement={details} reloading={movement.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function MovementDetails({ movement }: { movement: Movement }) {
+function MovementDetails({ movement, reloading }: { movement: Movement; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Inventory');
@@ -28,7 +32,7 @@ function MovementDetails({ movement }: { movement: Movement }) {
 
   const actions = canWrite && fromCount && movement.reversedByMovementId == null && (
     <ReasonButton
-      disabled={takeBack.locked}
+      disabled={takeBack.locked || reloading}
       busy={takeBack.status === 'saving'}
       title={t('inventory:movement.takeBackTitle', { id })}
       message={t(`inventory:movement.takeBackMessage.${movement.movementType}`, {

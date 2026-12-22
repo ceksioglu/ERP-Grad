@@ -132,7 +132,9 @@
     "serialsEmpty": "Bu lokasyonda kayıtlı seri numarası yok.",
     "serialsRequired": "Taşınacak birimleri seçin.",
     "serialSince": "{{serial}} · geliş: {{date}}",
-    "serialGone": "{{serial}} · artık burada değil"
+    "serialGone": "{{serial}} · artık burada değil",
+    "serialsGone": "Artık burada değil: {{serials}}. Ayrılanların işaretini kaldırın.",
+    "serialsNotYet": "{{date}} tarihinde henüz burada değil: {{serials}}. İşaretini kaldırın veya daha geç bir gün seçin."
   },
   "transfer": {
     "title": "#{{id}} numaralı stok transferi",

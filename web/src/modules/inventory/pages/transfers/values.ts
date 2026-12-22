@@ -32,6 +32,18 @@ export function transferValues(source: Partial<TransferRequest> | undefined, for
   };
 }
 
+/**
+ * What keeps the chosen units from moving on that day: they left meanwhile, or came after it. Without a day the
+ * transfer is dated today, and every unit here came by today.
+ */
+export function unavailable(chosen: readonly string[], here: readonly Unit[], movedOn: string) {
+  const since = new Map(here.map((unit) => [unit.serialNumber, unit.locatedSince]));
+  return {
+    gone: chosen.filter((serial) => !since.has(serial)),
+    notYet: movedOn === '' ? [] : chosen.filter((serial) => (since.get(serial) ?? '') > movedOn),
+  };
+}
+
 export function transferTone(reversed: boolean): BadgeTone {
   return reversed ? 'neutral' : 'success';
 }

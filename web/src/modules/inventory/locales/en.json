@@ -132,7 +132,9 @@
     "serialsEmpty": "No serial numbers are recorded at this location.",
     "serialsRequired": "Choose the units that move.",
     "serialSince": "{{serial}} · since {{date}}",
-    "serialGone": "{{serial}} · not here any more"
+    "serialGone": "{{serial}} · not here any more",
+    "serialsGone": "Not here any more: {{serials}}. Untick what has left.",
+    "serialsNotYet": "Not here yet on {{date}}: {{serials}}. Untick it, or choose a later day."
   },
   "transfer": {
     "title": "Stock transfer #{{id}}",
