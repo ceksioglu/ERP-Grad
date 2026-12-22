@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useRecordSaves } from '../record-saves';
 import { DepartmentForm } from './DepartmentForm';
 import { departmentKeys, useDepartment } from './queries';
 import { formValues, type Department, type DepartmentRequest } from './values';
@@ -11,16 +12,18 @@ import { formValues, type Department, type DepartmentRequest } from './values';
 export function DepartmentPage() {
   const id = Number(useParams().id);
   const department = useDepartment(id);
-  return <QueryView query={department}>{(details) => <DepartmentDetails key={id} details={details} />}</QueryView>;
+  return (
+    <QueryView query={department}>
+      {(details) => <DepartmentDetails key={id} details={details} reloading={department.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function DepartmentDetails({ details }: { details: Department }) {
+function DepartmentDetails({ details, reloading }: { details: Department; reloading: boolean }) {
   const { t } = useTranslation();
   const canWrite = useCan('Admin');
   const id = details.departmentId;
-  const refresh = [departmentKeys.all];
-  const edit = useSave({ id: `core.department.${id}.edit`, refresh });
-  const active = useSave({ id: `core.department.${id}.active`, refresh });
+  const { edit, active, busy } = useRecordSaves(`department.${id}`, [departmentKeys.all], reloading);
   const pendingEdit = edit.pending?.body as DepartmentRequest | undefined;
   const action = details.isActive ? 'deactivate' : 'activate';
 
@@ -28,7 +31,7 @@ function DepartmentDetails({ details }: { details: Department }) {
     <ConfirmButton
       variant={details.isActive ? 'danger' : 'secondary'}
       confirmVariant={details.isActive ? 'danger' : 'primary'}
-      disabled={active.locked || edit.locked}
+      disabled={busy}
       busy={active.status === 'saving'}
       title={t(`core:departments.${action}Title`, { code: details.departmentCode })}
       message={t(`core:departments.${action}Message`)}
@@ -62,6 +65,7 @@ function DepartmentDetails({ details }: { details: Department }) {
           initial={formValues(pendingEdit ?? details)}
           departmentId={id}
           save={edit}
+          blocked={busy}
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) =>
             void edit.save(saveRequest('put', '/api/departments/{id}', { params: { path: { id } }, body }))

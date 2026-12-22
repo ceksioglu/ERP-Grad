@@ -15,6 +15,7 @@ export function SupplierForm({
   initial,
   saved,
   save,
+  blocked = false,
   submitLabel,
   onSubmit,
 }: {
@@ -22,6 +23,8 @@ export function SupplierForm({
   /** The supplier as saved, when changing one. */
   saved?: Supplier;
   save: Save<unknown>;
+  /** Something else about it isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked?: boolean;
   submitLabel: string;
   onSubmit: (request: SupplierRequest) => void;
 }) {
@@ -34,6 +37,7 @@ export function SupplierForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const found: Partial<Record<keyof Values, string>> = {};
     if (!values.name.trim()) found.name = t('shared:fields.required');
     const taxNumber = values.taxNumber.trim();
@@ -142,7 +146,7 @@ export function SupplierForm({
         />
       </fieldset>
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
           {submitLabel}
         </Button>
       </SaveBar>

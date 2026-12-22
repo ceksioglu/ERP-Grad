@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useRecordSaves } from '../record-saves';
 import { SupplierForm } from './SupplierForm';
 import { supplierKeys, useSupplier } from './queries';
 import { formValues, type Supplier, type SupplierRequest } from './values';
@@ -11,16 +12,18 @@ import { formValues, type Supplier, type SupplierRequest } from './values';
 export function SupplierPage() {
   const id = Number(useParams().id);
   const supplier = useSupplier(id);
-  return <QueryView query={supplier}>{(details) => <SupplierDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={supplier}>
+      {(details) => <SupplierDetails details={details} reloading={supplier.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function SupplierDetails({ details }: { details: Supplier }) {
+function SupplierDetails({ details, reloading }: { details: Supplier; reloading: boolean }) {
   const { t } = useTranslation();
   const canWrite = useCan('Write.Purchasing');
   const id = details.supplierId;
-  const refresh = [supplierKeys.all];
-  const edit = useSave({ id: `core.supplier.${id}.edit`, refresh });
-  const active = useSave({ id: `core.supplier.${id}.active`, refresh });
+  const { edit, active, busy } = useRecordSaves(`supplier.${id}`, [supplierKeys.all], reloading);
   const pendingEdit = edit.pending?.body as SupplierRequest | undefined;
   const action = details.isActive ? 'deactivate' : 'activate';
 
@@ -28,7 +31,7 @@ function SupplierDetails({ details }: { details: Supplier }) {
     <ConfirmButton
       variant={details.isActive ? 'danger' : 'secondary'}
       confirmVariant={details.isActive ? 'danger' : 'primary'}
-      disabled={active.locked || edit.locked}
+      disabled={busy}
       busy={active.status === 'saving'}
       title={t(`core:suppliers.${action}Title`, { code: details.supplierCode })}
       message={t(`core:suppliers.${action}Message`)}
@@ -60,6 +63,7 @@ function SupplierDetails({ details }: { details: Supplier }) {
           initial={formValues(pendingEdit ?? details)}
           saved={details}
           save={edit}
+          blocked={busy}
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) =>
             void edit.save(saveRequest('put', '/api/suppliers/{id}', { params: { path: { id } }, body }))

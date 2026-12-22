@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useRecordSaves } from '../record-saves';
 import { LocationForm } from './LocationForm';
 import { locationKeys, useLocation } from './queries';
 import { formValues, type Location, type LocationRequest } from './values';
@@ -11,16 +12,23 @@ import { formValues, type Location, type LocationRequest } from './values';
 export function LocationPage() {
   const id = Number(useParams().id);
   const location = useLocation(id);
-  return <QueryView query={location}>{(details) => <LocationDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={location}>
+      {(details) => <LocationDetails details={details} reloading={location.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function LocationDetails({ details }: { details: Location }) {
+function LocationDetails({ details, reloading }: { details: Location; reloading: boolean }) {
   const { t } = useTranslation();
   const canWrite = useCan('Admin');
   const id = details.locationId;
-  const refresh = [locationKeys.all];
-  const edit = useSave({ id: `core.location.${id}.edit`, refresh });
-  const active = useSave({ id: `core.location.${id}.active`, refresh });
+  // The receipt screens in Purchasing keep the locations they offer under a key of their own.
+  const { edit, active, busy } = useRecordSaves(
+    `location.${id}`,
+    [locationKeys.all, ['inventory', 'stock-locations']],
+    reloading,
+  );
   const pendingEdit = edit.pending?.body as LocationRequest | undefined;
   const action = details.isActive ? 'deactivate' : 'activate';
 
@@ -28,7 +36,7 @@ function LocationDetails({ details }: { details: Location }) {
     <ConfirmButton
       variant={details.isActive ? 'danger' : 'secondary'}
       confirmVariant={details.isActive ? 'danger' : 'primary'}
-      disabled={active.locked || edit.locked}
+      disabled={busy}
       busy={active.status === 'saving'}
       title={t(`core:locations.${action}Title`, { code: details.locationCode })}
       message={t(`core:locations.${action}Message`)}
@@ -61,6 +69,7 @@ function LocationDetails({ details }: { details: Location }) {
         <LocationForm
           initial={formValues(pendingEdit ?? details)}
           save={edit}
+          blocked={busy}
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) =>
             void edit.save(saveRequest('put', '/api/stock-locations/{id}', { params: { path: { id } }, body }))

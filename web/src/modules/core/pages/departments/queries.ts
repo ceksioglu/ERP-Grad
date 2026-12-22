@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { readAllPages } from '@/shared/api/all-pages';
 import { api, read } from '@/shared/api/client';
 
 /** Query keys: a save reloads everything under `all`, the work centres' department picker too. */
@@ -32,17 +33,19 @@ export function useDepartment(id: number) {
 }
 
 /**
- * Every department, retired ones too (200 is more than the company has): the parent picker needs the whole tree to
- * leave out the departments below the one being changed.
+ * Every department, retired ones too: the parent picker needs the whole tree to leave out the departments below the one
+ * being changed.
  */
 export function useAllDepartments() {
   return useQuery({
     queryKey: departmentKeys.every(),
-    queryFn: ({ signal }) =>
-      read(
-        (signal) =>
-          api.GET('/api/departments', { params: { query: { includeInactive: true, pageSize: 200 } }, signal }),
-        signal,
+    queryFn: async ({ signal }) => ({
+      items: await readAllPages((paging) =>
+        read(
+          (signal) => api.GET('/api/departments', { params: { query: { includeInactive: true, ...paging } }, signal }),
+          signal,
+        ),
       ),
+    }),
   });
 }

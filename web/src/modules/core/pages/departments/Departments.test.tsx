@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { Roles } from '@/shared/roles';
-import { fakeApi, json, page, problem } from '@/test/fake-api';
+import { fakeApi, json, page, pageOf, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
 import { possibleParents, type Department } from './values';
 
@@ -52,6 +52,30 @@ describe('the department list', () => {
 });
 
 describe('one department', () => {
+  it('knows the whole tree when it is longer than a page', async () => {
+    // Page 1 ends before the parent and before the link between URT and KKT, which is under it.
+    const others = Array.from({ length: 200 }, (_, index) => department(100 + index, `D-${index}`, 'Other'));
+    const parent = department(500, 'GMD', 'Genel Müdürlük');
+    const planning = department(501, 'PLN', 'Planlama', { ...production, departmentId: 8 });
+    const below = department(12, 'PKT', 'Paketleme', planning);
+    const rows = [below, ...others, parent, planning];
+    const server = fakeApi({
+      'GET /api/departments': (call) => json(200, pageOf(rows, call)),
+      'GET /api/departments/{id}': () =>
+        json(200, { ...production, parentDepartmentId: 500, parentDepartmentCode: 'GMD' }),
+    });
+    renderApp(`${list}/8`, [Roles.Admin]);
+
+    await screen.findByRole('option', { name: 'GMD – Genel Müdürlük' });
+    const options = within(screen.getByLabelText(/Part of/));
+    expect(screen.getByLabelText(/Part of/)).toHaveDisplayValue('GMD – Genel Müdürlük');
+    expect(options.getByRole('option', { name: 'D-199 – Other' })).toBeInTheDocument();
+    // Under URT itself, one directly and one through a department on the second page: either would make a loop.
+    expect(options.queryByRole('option', { name: /^PLN/ })).not.toBeInTheDocument();
+    expect(options.queryByRole('option', { name: /^PKT/ })).not.toBeInTheDocument();
+    expect(server.to('GET', '/api/departments').map((call) => call.query.get('page'))).toEqual(['1', '2']);
+  });
+
   it('offers only active parents that make no loop, keeping the saved one', async () => {
     const user = userEvent.setup();
     const server = fakeApi({

@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
 import { ConfirmButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { useRecordSaves } from '../record-saves';
 import { CustomerForm } from './CustomerForm';
 import { customerKeys, useCustomer } from './queries';
 import { formValues, type Customer, type CustomerRequest } from './values';
@@ -12,17 +13,19 @@ import { formValues, type Customer, type CustomerRequest } from './values';
 export function CustomerPage() {
   const id = Number(useParams().id);
   const customer = useCustomer(id);
-  return <QueryView query={customer}>{(details) => <CustomerDetails details={details} />}</QueryView>;
+  return (
+    <QueryView query={customer}>
+      {(details) => <CustomerDetails details={details} reloading={customer.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function CustomerDetails({ details }: { details: Customer }) {
+function CustomerDetails({ details, reloading }: { details: Customer; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Sales');
   const id = details.customerId;
-  const refresh = [customerKeys.all];
-  const edit = useSave({ id: `core.customer.${id}.edit`, refresh });
-  const active = useSave({ id: `core.customer.${id}.active`, refresh });
+  const { edit, active, busy } = useRecordSaves(`customer.${id}`, [customerKeys.all], reloading);
   const pendingEdit = edit.pending?.body as CustomerRequest | undefined;
   const action = details.isActive ? 'deactivate' : 'activate';
 
@@ -30,7 +33,7 @@ function CustomerDetails({ details }: { details: Customer }) {
     <ConfirmButton
       variant={details.isActive ? 'danger' : 'secondary'}
       confirmVariant={details.isActive ? 'danger' : 'primary'}
-      disabled={active.locked || edit.locked}
+      disabled={busy}
       busy={active.status === 'saving'}
       title={t(`core:customers.${action}Title`, { code: details.customerCode })}
       message={t(`core:customers.${action}Message`)}
@@ -68,6 +71,7 @@ function CustomerDetails({ details }: { details: Customer }) {
           initial={formValues(pendingEdit ?? details)}
           saved={details}
           save={edit}
+          blocked={busy}
           submitLabel={t('shared:actions.save')}
           onSubmit={(body) =>
             void edit.save(saveRequest('put', '/api/customers/{id}', { params: { path: { id } }, body }))
