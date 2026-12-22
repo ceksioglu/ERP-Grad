@@ -31,8 +31,9 @@ public sealed class SupplierInvoicesController(ICommandRunner commands, InvoiceQ
 
     /// <summary>
     /// Records a supplier invoice for an order, with the order's supplier and currency (PUR-9). Its totals are the sum of
-    /// its lines plus tax (PUR-10). 409 supplier_invoice_number_taken, 400 invoice_line_not_on_order,
-    /// 409 invoice_exceeds_accepted (PUR-11), 400 supplier_invoice_due_before_issue, 400 posting_date_in_future.
+    /// its lines plus tax (PUR-10). 409 supplier_invoice_number_taken, supplier_invoice_before_order (PUR-9),
+    /// 400 invoice_line_not_on_order, 409 invoice_exceeds_accepted (PUR-11), 400 supplier_invoice_due_before_issue,
+    /// 400 posting_date_in_future.
     /// </summary>
     [HttpPost]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]
@@ -93,8 +94,9 @@ public sealed class SupplierInvoicesController(ICommandRunner commands, InvoiceQ
         queries.ListCreditNotesAsync(id, cancellationToken);
 
     /// <summary>
-    /// Records the supplier's credit note: it lowers the balance due. Credit notes can't exceed the invoice total (PUR-19).
-    /// 409 credit_note_exceeds_total, credit_note_number_taken, credit_note_return_invalid.
+    /// Records the supplier's credit note: it lowers the balance due. Credit notes can't exceed the invoice total or be
+    /// dated before it (PUR-19), and each supplier's credit note numbers are unique (PUR-9). 409 credit_note_exceeds_total,
+    /// credit_note_before_invoice, credit_note_number_taken, credit_note_return_invalid.
     /// </summary>
     [HttpPost("{id:int}/credit-notes")]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]

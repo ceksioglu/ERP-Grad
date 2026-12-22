@@ -5,6 +5,7 @@ using Erp.Purchasing.Features.Orders;
 using Erp.Purchasing.Features.Requisitions;
 using Erp.Shared.Contracts.Purchasing;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using static Erp.IntegrationTests.Purchasing.PurchasingData;
 
 namespace Erp.IntegrationTests.Purchasing;
@@ -123,6 +124,80 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal("CLOSED", await StatusAsync());
         await api.AssertConsistentAsync();
     }
+
+    [Theory]
+    [Trait("Rule", "PUR-2")]
+    [InlineData("remove")]
+    [InlineData("cancel")]
+    public async Task A_requisition_reopens_even_when_another_order_closes_it_at_the_same_moment(string action)
+    {
+        // R has L1 on draft order X; L2 isn't ordered yet, so R is APPROVED.
+        var requisition = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions", new
+        {
+            departmentId = PurchasingDepartment,
+            requiredBy = Today.AddDays(10),
+            lines = new[] { new { itemId = Board, quantity = 5m }, new { itemId = Board, quantity = 2m } },
+        }, Cancel)).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/submit", new { })).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/approve", new { })).ReadAsync<RequisitionDetails>();
+        var (first, second) = (requisition.Lines[0].RequisitionLineId, requisition.Lines[1].RequisitionLineId);
+        var x = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-orders", new
+        {
+            supplierId = BoardSupplier,
+            expectedOn = Today.AddDays(7),
+            lines = new[] { new { quantity = 5m, requisitionLineId = first } },
+        }, Cancel)).ReadAsync<OrderDetails>();
+        var y = await (await data.CreateOrderAsync(BoardSupplier, Board, 1)).ReadAsync<OrderDetails>();
+        var statusBefore = await StatusAsync(requisition.RequisitionId);
+
+        // Someone orders L2 on Y: as AddOrderLine does, they lock R, add the line, see every line of R on a live order
+        // (L1 still on X) and close R. They haven't committed yet when L1 comes off X.
+        await using var connection = new NpgsqlConnection(api.ConnectionString);
+        await connection.OpenAsync(Cancel);
+        await using var closing = await connection.BeginTransactionAsync(Cancel);
+        async Task RunAsync(string sql, params object[] values)
+        {
+            await using var command = new NpgsqlCommand(sql, connection, closing);
+            foreach (var value in values)
+            {
+                command.Parameters.Add(new NpgsqlParameter { Value = value });
+            }
+            await command.ExecuteNonQueryAsync(Cancel);
+        }
+        await RunAsync("SELECT 1 FROM purchasing.purchase_requisition WHERE requisition_id = $1 FOR NO KEY UPDATE", requisition.RequisitionId);
+        await RunAsync(
+            """
+            INSERT INTO purchasing.purchase_order_line (order_id, line_no, requisition_line_id, item_id, quantity, unit_price)
+            VALUES ($1, 2, $2, $3, 2, 1200)
+            """, y.OrderId, second, Board);
+        await RunAsync("UPDATE purchasing.purchase_requisition SET status = 'CLOSED' WHERE requisition_id = $1", requisition.RequisitionId);
+
+        var offX = action == "remove"
+            ? data.Purchasing.DeleteAsync($"/api/purchase-orders/{x.OrderId}/lines/{Assert.Single(x.Lines).OrderLineId}", Cancel)
+            : data.Purchasing.PostWithKeyAsync($"/api/purchase-orders/{x.OrderId}/cancel", new { });
+        // Let the request get as far as it can: it either waits for R's lock or, without one, finishes.
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!offX.IsCompleted && await api.QueryAsync<long>(
+                   "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The request neither finished nor waited for the requisition's lock.");
+            await Task.Delay(20, Cancel);
+        }
+        await closing.CommitAsync(Cancel);
+        (await offX).EnsureSuccessStatusCode();
+
+        // L1 is on no live order, so R is APPROVED again, and L1 can be ordered from it.
+        Assert.Equal("APPROVED", statusBefore);
+        Assert.Equal("APPROVED", await StatusAsync(requisition.RequisitionId));
+        var again = await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/purchase-orders",
+            new { supplierId = BoardSupplier })).ReadAsync<OrderDetails>();
+        Assert.Equal(first, Assert.Single(again.Lines).RequisitionLineId);
+        Assert.Equal("CLOSED", await StatusAsync(requisition.RequisitionId));
+        await api.AssertConsistentAsync();
+    }
+
+    private async Task<string> StatusAsync(int requisitionId) =>
+        (await (await data.Purchasing.GetAsync($"/api/purchase-requisitions/{requisitionId}", Cancel)).ReadAsync<RequisitionDetails>()).Status;
 
     [Fact]
     [Trait("Rule", "PUR-2")]

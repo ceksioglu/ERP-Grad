@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERP Grad | Purchase orders</title>
+<link rel="stylesheet" href="/purchasing/assets/purchasing.css">
+<main>
+<div class="tag"><b>ERP Grad · Purchase to Pay</b>
+<nav aria-label="Purchasing screens"><a href="/purchasing">Home</a><a href="/purchasing/requisitions">Requisitions</a><a href="/purchasing/orders" aria-current="page">Orders</a><a href="/purchasing/goods-receipts">Goods receipts</a><a href="/purchasing/invoices">Invoices</a><a href="/purchasing/returns">Returns</a><a href="/purchasing/payments">Payments</a></nav>
+<span>Development preview</span></div>
+<section class="hero"><div class="kicker">PURCHASING · STEP 2</div><h1>Purchase orders</h1>
+<p>What we order from a supplier, at what price. A draft can be changed; once approved it is sent to the supplier, received on the goods receipt screen, and billed on the invoice screen.</p></section>
+
+<section class="panel" id="login-panel"><h2>Sign in</h2>
+<form id="login">
+<label>Username<input id="username" required autocomplete="username" value="purchasing"></label>
+<label>Password<input id="password" required type="password" autocomplete="current-password"></label>
+</form>
+<button id="sign-in" form="login">Sign in</button>
+<p id="login-note">Use a Purchasing or Admin account to record documents. Any signed-in account can read them.</p></section>
+
+<div id="app" hidden>
+<section class="panel"><p id="who"></p>
+<p id="notice" class="status" role="status" aria-live="polite"></p>
+<div id="saved" class="saved" hidden></div>
+<p id="refresh-notice" class="status" role="status"></p>
+<button id="retry" type="button" hidden>Retry the same request</button>
+<button id="refresh" type="button" class="secondary">Refresh</button>
+<button id="sign-out" type="button" class="secondary">Sign out</button></section>
+
+<section class="panel"><h2>New purchase order</h2>
+<p>To order an approved requisition, use <a href="/purchasing/requisitions">Requisitions</a>: it fills in the lines for you.</p>
+<form id="create-form">
+<label>Supplier<select id="supplier" required></select></label>
+<label>Expected on<input id="expected-on" type="date" required></label>
+<label>Payment terms, days (optional)<input id="terms" type="number" min="0" max="3650" step="1" placeholder="Supplier's terms"></label>
+<label>Shipping address (optional)<input id="address" maxlength="500"></label>
+<label>Notes (optional)<input id="notes" maxlength="2000"></label>
+</form>
+<button id="create" type="submit" form="create-form" disabled>Create draft</button></section>
+
+<div class="columns">
+<section class="panel"><h2>Purchase orders</h2>
+<label>Status<select id="status-filter"><option value="">All</option><option>DRAFT</option><option>APPROVED</option><option>SENT</option><option>CLOSED</option><option>CANCELLED</option></select></label>
+<p id="list-note" class="status"></p>
+<div class="scroll"><table><thead><tr><th>No</th><th>Supplier</th><th>Ordered</th><th>Expected</th><th>Status</th></tr></thead>
+<tbody id="list" class="pick"></tbody></table></div></section>
+
+<section class="panel" id="detail"><h2 id="detail-title">Choose an order</h2>
+<p id="detail-empty">Pick one from the list, or create a draft above.</p>
+<div id="detail-body" hidden>
+<dl class="facts" id="facts"></dl>
+<div class="scroll"><table><thead><tr><th>Line</th><th>Item</th><th class="num">Quantity</th><th class="num">Unit price</th><th class="num">Received</th><th class="num">Open</th><th class="num">Net</th><th></th></tr></thead>
+<tbody id="lines"></tbody></table></div>
+<div id="add-line" hidden><h3>Add a line</h3>
+<form id="line-form">
+<label>Item<select id="line-item" required></select></label>
+<label>Quantity<input id="line-quantity" type="number" min="0.001" step="any" required></label>
+<label>Unit price (optional)<input id="line-price" type="number" min="0" step="0.01" placeholder="Supplier's price list"></label>
+</form>
+<button id="add" type="submit" form="line-form" disabled>Add line</button></div>
+<div id="actions"><button id="approve" type="button" hidden>Approve</button><button id="send" type="button" hidden>Mark as sent</button><button id="close" type="button" class="secondary" hidden>Close (nothing more to receive)</button><button id="cancel" type="button" class="danger" hidden>Cancel order</button></div>
+<p id="next"></p>
+<h3>Receipts</h3><div class="scroll"><table><thead><tr><th>Receipt</th><th>Received</th><th>Delivery note</th></tr></thead><tbody id="receipts"></tbody></table></div>
+<h3>Invoices</h3><div class="scroll"><table><thead><tr><th>Invoice</th><th>Issued</th><th class="num">Total</th><th class="num">Balance due</th><th>Status</th></tr></thead><tbody id="invoices"></tbody></table></div>
+</div></section>
+</div>
+</div>
+</main>
+<script src="/purchasing/assets/purchasing.js"></script>
+<script>
+"use strict";
+let current = null;     // the order on the right, with its receipts and invoices
+const choose = turns(); // answers for an earlier choice are ignored
+
+const actions = {approve: "Approve", send: "Send", close: "Close", cancel: "Cancel"};
+const allowed = {DRAFT: ["approve", "cancel"], APPROVED: ["send", "close", "cancel"], SENT: ["close", "cancel"]};
+
+const listing = turns(); // a late list answer for an earlier filter is ignored
+async function loadList() {
+  const status = $("status-filter").value;
+  const isCurrent = listing();
+  let rows;
+  try { rows = await all("/api/purchase-orders" + (status ? "?status=" + status : "")); }
+  catch (err) { if (isCurrent()) throw err; return; }
+  if (!isCurrent()) return;
+  const body = $("list"); body.replaceChildren();
+  for (const o of rows) {
+    const tr = el("tr", {dataset: {id: o.orderId}, onclick: () => pick(o.orderId)},
+      cell(o.orderNo), cell(o.supplierName), cell(o.orderedOn), cell(o.expectedOn), cell(o.statusLabel));
+    if (current && o.orderId === current.orderId) tr.className = "highlight";
+    body.append(tr);
+  }
+  say($("list-note"), rows.length ? `${rows.length} order${rows.length === 1 ? "" : "s"}.` : "No orders with this status.");
+}
+
+function pick(id) {
+  if (locked()) { say($("notice"), "Finish or retry the request above first.", true); return Promise.resolve(); }
+  return open(id).catch(err => say($("notice"), err.message, true));
+}
+
+async function open(id) {
+  const isCurrent = choose();
+  try {
+    const [order, receipts, invoices] = await Promise.all([
+      api(`/api/purchase-orders/${id}`), all(`/api/goods-receipts?orderId=${id}`), all(`/api/supplier-invoices?orderId=${id}`)]);
+    if (isCurrent()) render(order, receipts, invoices);
+  } catch (err) { if (isCurrent()) throw err; }
+}
+
+function render(o, receipts = current?.orderId === o.orderId ? current.receipts : [], invoices = current?.orderId === o.orderId ? current.invoices : []) {
+  current = {...o, receipts, invoices};
+  $("detail-title").textContent = `${o.orderNo} · ${o.statusLabel}`;
+  $("detail-empty").hidden = true; $("detail-body").hidden = false;
+  const facts = [["Supplier", o.supplierName], ["Ordered on", o.orderedOn], ["Expected on", o.expectedOn], ["Payment terms", `${o.paymentTermsDays} days`],
+    ["Net amount", money(o.netAmount, o.currencyCode)], ["Status", o.statusLabel], ["Shipping address", o.shippingAddress || "None"], ["Notes", o.notes || "None"]];
+  $("facts").replaceChildren(...facts.map(([k, v]) => el("div", {}, el("dt", {textContent: k}), el("dd", {textContent: v}))));
+  const draft = o.status === "DRAFT";
+  $("lines").replaceChildren(...o.lines.map(l => {
+    const quantity = el("input", {type: "number", min: "0.001", step: "any", value: l.quantity, className: "quantity", oninput: () => page.update()});
+    const price = el("input", {type: "number", min: "0", step: "0.01", value: l.unitPrice, className: "price", oninput: () => page.update()});
+    return el("tr", {dataset: {lineId: l.orderLineId}},
+      cell(l.lineNo), cell(`${l.itemCode} · ${l.itemName}`),
+      draft ? el("td", {}, quantity) : cell(fmt(l.quantity), "num"), draft ? el("td", {}, price) : cell(money(l.unitPrice), "num"),
+      cell(fmt(l.receivedQuantity), "num"), cell(fmt(l.openQuantity), "num"), cell(money(l.netAmount), "num"),
+      el("td", {}, ...(draft ? [
+        el("button", {type: "button", className: "secondary save-line", textContent: "Save", onclick: () => changeLine(l, quantity.value, price.value)}), " ",
+        el("button", {type: "button", className: "secondary remove", textContent: "Remove", onclick: () => removeLine(l)})] : [])));
+  }));
+  if (!o.lines.length) $("lines").append(el("tr", {}, el("td", {colSpan: 8, textContent: "No lines yet."})));
+  $("receipts").replaceChildren(...receipts.map(r => el("tr", {}, cell(`${r.receiptNo} (ID ${r.receiptId})`), cell(r.receivedOn), cell(r.deliveryNoteNo))));
+  if (!receipts.length) $("receipts").append(el("tr", {}, el("td", {colSpan: 3, textContent: "Nothing received yet."})));
+  $("invoices").replaceChildren(...invoices.map(i => el("tr", {},
+    el("td", {}, el("a", {href: `/purchasing/invoices?id=${i.invoiceId}`, textContent: i.invoiceNo})), cell(i.issuedOn),
+    cell(money(i.totalAmount, i.currencyCode), "num"), cell(money(i.balanceDue, i.currencyCode), "num"), cell(i.statusLabel))));
+  if (!invoices.length) $("invoices").append(el("tr", {}, el("td", {colSpan: 5, textContent: "No invoices yet."})));
+  const next = $("next"); next.replaceChildren();
+  if (o.status === "APPROVED" || o.status === "SENT") next.append("Next: ", el("a", {href: "/purchasing/goods-receipts", textContent: "receive the goods"}), " (pick " + o.orderNo + "), then ",
+    el("a", {href: `/purchasing/invoices?orderId=${o.orderId}`, textContent: "record the supplier's invoice"}), ".");
+  for (const tr of $("list").children) tr.className = Number(tr.dataset.id) === o.orderId ? "highlight" : "";
+  page.update();
+}
+
+function after(text) {
+  return x => { choose(); render(x); say($("notice"), text(x)); showSaved(`${x.orderNo} · ${x.statusLabel} · ${money(x.netAmount, x.currencyCode)}`); };
+}
+
+function change(action) {
+  const o = current;
+  return write({what: `${actions[action]} ${o.orderNo}`, path: `/api/purchase-orders/${o.orderId}/${action}`,
+    saved: after(x => `${x.orderNo} is now ${x.statusLabel}.`), refresh: () => loadList()});
+}
+for (const action of Object.keys(actions)) $(action).addEventListener("click", () => change(action));
+
+function changeLine(line, quantity, price) {
+  const o = current;
+  return write({what: `Changing line ${line.lineNo} of ${o.orderNo}`, method: "PUT", path: `/api/purchase-orders/${o.orderId}/lines/${line.orderLineId}`,
+    body: {quantity: Number(quantity), unitPrice: Number(price)}, saved: after(x => `Changed line ${line.lineNo} of ${x.orderNo}.`), refresh: () => loadList()});
+}
+
+function removeLine(line) {
+  const o = current;
+  return write({what: `Removing line ${line.lineNo} of ${o.orderNo}`, method: "DELETE", path: `/api/purchase-orders/${o.orderId}/lines/${line.orderLineId}`,
+    saved: after(x => `Removed ${line.itemCode} from ${x.orderNo}.`), refresh: () => loadList()});
+}
+
+$("create-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("create").disabled) return;
+  const terms = $("terms").value;
+  return write({what: "Creating the order", path: "/api/purchase-orders",
+    body: {supplierId: Number($("supplier").value), expectedOn: $("expected-on").value, paymentTermsDays: terms === "" ? null : Number(terms),
+      shippingAddress: $("address").value.trim() || null, notes: $("notes").value.trim() || null, lines: []},
+    saved: x => { after(y => `Created ${y.orderNo} as a draft. Add its lines, then approve it.`)(x); showSaved(`Order ID ${x.orderId} · ${x.orderNo}`); $("notes").value = ""; },
+    refresh: () => loadList()});
+});
+
+$("line-form").addEventListener("submit", e => {
+  e.preventDefault();
+  if ($("add").disabled) return;
+  const o = current;
+  const price = $("line-price").value;
+  return write({what: `Adding a line to ${o.orderNo}`, path: `/api/purchase-orders/${o.orderId}/lines`,
+    body: {itemId: Number($("line-item").value), quantity: Number($("line-quantity").value), unitPrice: price === "" ? null : Number(price)},
+    saved: x => { after(y => `Added a line to ${y.orderNo}.`)(x); $("line-quantity").value = ""; $("line-price").value = ""; },
+    refresh: () => loadList()});
+});
+
+$("status-filter").addEventListener("change", () => loadList().catch(err => say($("list-note"), err.message, true)));
+for (const id of ["supplier", "expected-on", "line-item", "line-quantity"]) {
+  $(id).addEventListener("input", () => page.update()); $(id).addEventListener("change", () => page.update());
+}
+
+screen({
+  // Signing out: forget what this account chose and saw (purchasing.js clears the shared parts).
+  reset() {
+    current = null;
+    for (const id of ["receipts", "invoices"]) $(id).replaceChildren();
+  },
+  async start() {
+    const [suppliers, items] = await Promise.all([lookup.suppliers(), lookup.items()]);
+    fill($("supplier"), "Choose a supplier", suppliers.filter(s => s.isActive), s => `${s.supplierCode} · ${s.supplierName}`, s => s.supplierId);
+    fill($("line-item"), "Choose an item", items.filter(i => i.isActive), i => `${i.itemCode} · ${i.itemName} (${i.unitLabel})`, i => i.itemId);
+    $("expected-on").min = today();
+    await loadList();
+    const id = Number(param("id"));
+    if (id) await open(id);
+  },
+  async refresh() {
+    await loadList();
+    if (current) await open(current.orderId);
+  },
+  update() {
+    const lock = locked() || !canWrite;
+    for (const id of ["supplier", "expected-on", "terms", "address", "notes"]) $(id).disabled = lock;
+    $("create").disabled = lock || !$("supplier").value || !$("expected-on").value;
+    const status = current?.status;
+    $("add-line").hidden = status !== "DRAFT";
+    for (const id of ["line-item", "line-quantity", "line-price"]) $(id).disabled = lock;
+    $("add").disabled = lock || !$("line-item").value || !(Number($("line-quantity").value) > 0);
+    for (const input of $("lines").querySelectorAll("input")) input.disabled = lock;
+    for (const b of $("lines").querySelectorAll("button")) b.disabled = lock;
+    for (const action of Object.keys(actions)) { $(action).hidden = !(allowed[status] || []).includes(action); $(action).disabled = lock; }
+    $("approve").disabled = lock || !current?.lines.length;
+    // An order with receipts can't be cancelled (purchase_order_has_receipts): hide the button instead of letting the API refuse it.
+    if (current?.receipts.length) $("cancel").hidden = true;
+  },
+});
+</script>

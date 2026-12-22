@@ -20,6 +20,7 @@ BEGIN;
 \ir migrations/0002-valid-sample-tax-numbers.sql
 \ir migrations/0004-closed-period.sql
 \ir migrations/0005-sales-shipment-document.sql
+\ir migrations/0006-purchasing-credit-note-numbers-per-supplier.sql
 \ir migrations/0007-plan-stock-claimed.sql
 \ir migrations/0008-serialized-not-purchasable.sql
 \ir migrations/0009-item-unit-location.sql
