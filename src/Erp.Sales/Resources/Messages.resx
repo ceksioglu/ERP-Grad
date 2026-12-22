@@ -88,4 +88,7 @@
   <data name="sales_shipment_not_found" xml:space="preserve"><value>The shipment was not found on this order.</value></data>
   <data name="sales_shipment_already_billed" xml:space="preserve"><value>A billed or previously returned sales line cannot use an unbilled shipment reversal.</value></data>
   <data name="sales_shipment_document_required" xml:space="preserve"><value>Prepare a numbered shipment document, then have the assigned employee complete it.</value></data>
+  <data name="sales_cancellation_requires_confirmed_order" xml:space="preserve"><value>Only a confirmed sales order can be cancelled.</value></data>
+  <data name="sales_cancellation_shipment_exists" xml:space="preserve"><value>This sales order has a posted shipment and cannot be cancelled.</value></data>
+  <data name="sales_cancellation_production_plan" xml:space="preserve"><value>Production plan {0} still depends on this sales order. Remove the link from its draft plan or close the plan if no goods were received.</value></data>
 </root>
