@@ -2,6 +2,7 @@ using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Inventory;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
 using Erp.Shared.Users;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Adjustments;
 
-internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules, IStockPosting stock)
+internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, IPostingRules rules, IStockPosting stock, IItemUnits itemUnits)
     : ICommandHandler<RecordCustomerReturn, CreditPostingReceipt>,
       ICommandHandler<IssueCreditNote, CreditPostingReceipt>,
       ICommandHandler<RecordRefund, RefundReceipt>,
@@ -154,6 +155,7 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
             || await db.CustomerInvoiceLines.AnyAsync(row => row.OrderLineId == line.OrderLineId, ct))
             throw new ErpException(SalesErrors.ShipmentAlreadyBilled);
         var reversalId = await stock.ReverseAsync(shipment.MovementId, command.Input.Reason.Trim(), ct);
+        await itemUnits.UndoShipmentAsync(shipment.ShipmentId, ct); // SAL-16: the same units go back in stock
         var updated = await db.SalesOrderLines.Where(row => row.OrderLineId == line.OrderLineId
                 && row.ShippedQuantity >= shipment.Quantity)
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.ShippedQuantity, row => row.ShippedQuantity - shipment.Quantity), ct);
