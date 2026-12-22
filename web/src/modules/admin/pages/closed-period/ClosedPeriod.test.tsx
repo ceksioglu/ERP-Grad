@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
-import { addDays, today } from './values';
+import { addDays } from './values';
 
 // The closed-period screen, with the API's answers faked. CORE-7 itself is tested in
 // tests/Erp.IntegrationTests/Foundation/ClosedPeriodTests.cs; here, what the screen shows and sends.
@@ -17,9 +17,10 @@ const october = {
   closedAt: '2026-11-03T09:15:00Z',
 };
 const november = { ...october, closedThrough: '2026-11-30', closedAt: '2026-12-02T08:00:00Z' };
-const open = { closedThrough: null, moves: [] };
-const closedOctober = { closedThrough: '2026-10-31', moves: [october] };
-const closedNovember = { closedThrough: '2026-11-30', moves: [november, october] };
+const latestClosableDay = '2026-12-19'; // it's 20 December at the server
+const open = { closedThrough: null, latestClosableDay, moves: [] };
+const closedOctober = { closedThrough: '2026-10-31', latestClosableDay, moves: [october] };
+const closedNovember = { closedThrough: '2026-11-30', latestClosableDay, moves: [november, october] };
 const address = '/admin/closed-period';
 
 describe('the closed period', () => {
@@ -93,10 +94,59 @@ describe('the closed period', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     };
     await refused('', 'Fill this in.');
-    await refused(today(), 'Choose a day before today');
+    await refused('2026-12-20', 'Choose a day before today');
     await refused('2026-11-30', 'Every day through Nov 30, 2026 is already closed.');
     await refused('2026-10-31', 'Every day through Nov 30, 2026 is already closed.');
     expect(server.writes()).toHaveLength(0);
+  });
+
+  // 30 minutes past midnight UTC on 22 December: it's still the 21st in Los Angeles, and already the 22nd in Istanbul.
+  describe("the API's day decides, whatever day it is in the browser", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T00:30:00Z') }));
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ['a day later than the browser thinks', '2026-12-21', '2026-12-22'],
+      ['two days later', '2026-12-22', '2026-12-23'],
+      ['a day earlier', '2026-12-20', '2026-12-21'],
+    ])('%s', async (_, last, tooLate) => {
+      const user = userEvent.setup();
+      const server = fakeApi({
+        'GET /api/closed-period': () => json(200, { ...closedNovember, latestClosableDay: last }),
+        'PUT /api/closed-period': () => json(200, { ...closedNovember, closedThrough: last, latestClosableDay: last }),
+      });
+      renderApp(address, [Roles.Admin]);
+
+      const day = await screen.findByLabelText('Last closed day');
+      expect(day).toHaveAttribute('max', last);
+      await user.type(day, tooLate);
+      await user.click(screen.getByRole('button', { name: 'Close period' }));
+      expect(await screen.findByText(/^Choose a day before today/)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+      await user.clear(day);
+      await user.type(day, last);
+      await user.click(screen.getByRole('button', { name: 'Close period' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close period' }));
+      await waitFor(() => expect(server.writes().map((call) => call.body)).toEqual([{ closedThrough: last }]));
+    });
+  });
+
+  it('asks the API for its day again before refusing one, on a page left open past midnight', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      'GET /api/closed-period': [
+        json(200, closedNovember),
+        json(200, { ...closedNovember, latestClosableDay: '2026-12-20' }),
+      ],
+    });
+    renderApp(address, [Roles.Admin]);
+
+    await user.type(await screen.findByLabelText('Last closed day'), '2026-12-20');
+    await user.click(screen.getByRole('button', { name: 'Close period' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Close every day through Dec 20, 2026?' })).toBeInTheDocument();
+    expect(server.to('GET', '/api/closed-period')).toHaveLength(2);
   });
 
   it("shows the API's refusal, such as when another Admin has just closed a later day, and keeps the day", async () => {
@@ -140,10 +190,5 @@ describe('days', () => {
     expect(addDays('2026-11-30', 1)).toBe('2026-12-01');
     expect(addDays('2027-01-01', -1)).toBe('2026-12-31');
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29');
-  });
-
-  it('are the ones in the browser, not in UTC', () => {
-    expect(today(new Date(2026, 11, 5, 0, 30))).toBe('2026-12-05');
-    expect(today(new Date(2026, 11, 5, 23, 30))).toBe('2026-12-05');
   });
 });

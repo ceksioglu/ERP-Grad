@@ -16,7 +16,7 @@ import {
   type Column,
 } from '@/shared/ui';
 import { closedPeriodKeys, useClosedPeriod } from './queries';
-import { addDays, dayError, today, type ClosedPeriod, type ClosedPeriodMove, type ClosedPeriodRequest } from './values';
+import { addDays, dayError, type ClosedPeriod, type ClosedPeriodMove, type ClosedPeriodRequest } from './values';
 
 /**
  * The closed period (CORE-7): nothing can be posted on or before its last day, so figures already reported don't change
@@ -33,7 +33,7 @@ export function ClosedPeriodPage() {
         {(details) => (
           <>
             <InForce closedThrough={details.closedThrough} />
-            {canClose && <CloseSection closedThrough={details.closedThrough} />}
+            {canClose && <CloseSection period={details} reread={async () => (await period.refetch()).data} />}
             <Moves moves={details.moves} />
           </>
         )}
@@ -58,7 +58,14 @@ function InForce({ closedThrough }: { closedThrough: ClosedPeriod['closedThrough
 }
 
 /** Closes every day up to the one chosen. It asks first, because a closed day can't be opened again. */
-function CloseSection({ closedThrough }: { closedThrough: ClosedPeriod['closedThrough'] }) {
+function CloseSection({
+  period,
+  reread,
+}: {
+  period: ClosedPeriod;
+  /** Asks the API again: its answer, or the last one if there's none. */
+  reread: () => Promise<ClosedPeriod | undefined>;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const save = useSave<ClosedPeriod>({
@@ -69,30 +76,39 @@ function CloseSection({ closedThrough }: { closedThrough: ClosedPeriod['closedTh
   const pending = save.pending?.body as ClosedPeriodRequest | undefined;
   const [day, setDay] = useState(pending?.closedThrough ?? '');
   const [error, setError] = useState<string>();
-  const [asking, setAsking] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [asking, setAsking] = useState<string>(); // the day in the question, which is the day that is sent
+  const { closedThrough, latestClosableDay } = period;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    const found = dayError(day, closedThrough, t, format);
+    let now: ClosedPeriod | undefined;
+    if (day > latestClosableDay) {
+      // It may have passed midnight at the server since the page was read.
+      setChecking(true);
+      now = await reread();
+      setChecking(false);
+    }
+    const found = dayError(day, now ?? period, t, format);
     setError(found);
-    if (!found) setAsking(true);
+    if (!found) setAsking(day);
   }
 
-  function close() {
-    setAsking(false);
-    void save.save(saveRequest('put', '/api/closed-period', { params: {}, body: { closedThrough: day } }));
+  function close(closedThrough: string) {
+    setAsking(undefined);
+    void save.save(saveRequest('put', '/api/closed-period', { params: {}, body: { closedThrough } }));
   }
 
   return (
     <Section title={t('admin:closedPeriod.close')} description={t('admin:closedPeriod.closeDescription')}>
-      <form className="ui-stack" onSubmit={submit} noValidate>
-        <fieldset disabled={save.locked} className="ui-form">
+      <form className="ui-stack" onSubmit={(event) => void submit(event)} noValidate>
+        <fieldset disabled={save.locked || checking} className="ui-form">
           <DateField
             label={t('admin:closedPeriod.lastDay')}
             hint={closedThrough ? t('admin:closedPeriod.lastDayHint') : t('admin:closedPeriod.firstDayHint')}
             value={day}
             min={closedThrough ? addDays(closedThrough, 1) : undefined}
-            max={addDays(today(), -1)}
+            max={latestClosableDay}
             onChange={(event) => {
               setDay(event.target.value);
               setError(undefined);
@@ -102,25 +118,25 @@ function CloseSection({ closedThrough }: { closedThrough: ClosedPeriod['closedTh
           />
         </fieldset>
         <SaveBar save={save}>
-          <Button type="submit" variant="primary" disabled={save.locked}>
+          <Button type="submit" variant="primary" disabled={save.locked || checking}>
             {t('admin:closedPeriod.close')}
           </Button>
         </SaveBar>
       </form>
       {asking && (
         <Dialog
-          title={t('admin:closedPeriod.confirmTitle', { date: format.date(day) })}
-          onClose={() => setAsking(false)}
+          title={t('admin:closedPeriod.confirmTitle', { date: format.date(asking) })}
+          onClose={() => setAsking(undefined)}
           actions={
             <>
-              <Button onClick={() => setAsking(false)}>{t('shared:actions.cancel')}</Button>
-              <Button variant="danger" onClick={close}>
+              <Button onClick={() => setAsking(undefined)}>{t('shared:actions.cancel')}</Button>
+              <Button variant="danger" onClick={() => close(asking)}>
                 {t('admin:closedPeriod.close')}
               </Button>
             </>
           }
         >
-          {t('admin:closedPeriod.confirmMessage', { date: format.date(day) })}
+          {t('admin:closedPeriod.confirmMessage', { date: format.date(asking) })}
         </Dialog>
       )}
     </Section>

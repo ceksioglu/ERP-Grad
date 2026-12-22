@@ -15,8 +15,9 @@ namespace Erp.Core.Features.ClosedPeriods;
 /// doesn't change afterwards.
 /// </summary>
 /// <param name="ClosedThrough">The last closed day, or empty until an Admin first closes a period.</param>
+/// <param name="LatestClosableDay">The last day that can be closed now: yesterday, by the server's calendar.</param>
 /// <param name="Moves">Every time an Admin moved it, the latest first.</param>
-public sealed record ClosedPeriodDetails(DateOnly? ClosedThrough, IReadOnlyList<ClosedPeriodMove> Moves);
+public sealed record ClosedPeriodDetails(DateOnly? ClosedThrough, DateOnly LatestClosableDay, IReadOnlyList<ClosedPeriodMove> Moves);
 
 /// <summary>One move of the closed-period date.</summary>
 /// <param name="ClosedThrough">The last closed day it set.</param>
@@ -32,14 +33,13 @@ public sealed record ClosedPeriodRequest([Required] DateOnly? ClosedThrough);
 /// <summary>Moves the closed-period date forward. Setting the day already closed changes nothing.</summary>
 public sealed record CloseThrough(ClosedPeriodRequest Period) : ICommand<ClosedPeriodDetails>;
 
-internal sealed class ClosedPeriodHandlers(CoreDbContext core, ClosedPeriodQueries queries, ICurrentUser user, TimeProvider time)
+internal sealed class ClosedPeriodHandlers(CoreDbContext core, ClosedPeriodQueries queries, ICurrentUser user)
     : ICommandHandler<CloseThrough, ClosedPeriodDetails>
 {
     public async Task<ClosedPeriodDetails> HandleAsync(CloseThrough command, CancellationToken cancellationToken)
     {
         var closedThrough = command.Period.ClosedThrough!.Value;
-        var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
-        if (closedThrough >= today)
+        if (closedThrough > queries.LatestClosableDay)
         {
             throw new ErpException(CoreErrors.ClosedPeriodNotPast, Day(closedThrough)); // today's postings, reversals among them, stay open
         }
@@ -61,8 +61,11 @@ internal sealed class ClosedPeriodHandlers(CoreDbContext core, ClosedPeriodQueri
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }
 
-public sealed class ClosedPeriodQueries(CoreDbContext core)
+public sealed class ClosedPeriodQueries(CoreDbContext core, TimeProvider time)
 {
+    /// <summary>The day before today, in the server's time zone like every posting date.</summary>
+    internal DateOnly LatestClosableDay => DateOnly.FromDateTime(time.GetLocalNow().DateTime).AddDays(-1);
+
     /// <summary>The closed-period date and its moves, the latest first.</summary>
     public async Task<ClosedPeriodDetails> GetAsync(CancellationToken cancellationToken)
     {
@@ -72,6 +75,6 @@ public sealed class ClosedPeriodQueries(CoreDbContext core)
                 period.ClosedThrough, period.ClosedBy, period.ClosedByNavigation.EmployeeNo,
                 period.ClosedByNavigation.FirstName + " " + period.ClosedByNavigation.LastName, period.ClosedAt))
             .ToListAsync(cancellationToken);
-        return new ClosedPeriodDetails(moves.Count == 0 ? null : moves[0].ClosedThrough, moves);
+        return new ClosedPeriodDetails(moves.Count == 0 ? null : moves[0].ClosedThrough, LatestClosableDay, moves);
     }
 }

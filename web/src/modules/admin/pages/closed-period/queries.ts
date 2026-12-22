@@ -11,5 +11,6 @@ export function useClosedPeriod() {
   return useQuery({
     queryKey: closedPeriodKeys.all,
     queryFn: ({ signal }) => read((signal) => api.GET('/api/closed-period', { signal }), signal),
+    refetchOnWindowFocus: true, // back on a tab left open overnight: one more day can be closed
   });
 }
