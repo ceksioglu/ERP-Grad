@@ -1,3 +1,70 @@
 {
-  "title": "Master data"
+  "title": "Master data",
+  "items": {
+    "title": "Items",
+    "description": "Materials, parts and products: everything that is bought, made, used up in production or sold.",
+    "new": "New item",
+    "newTitle": "New item",
+    "create": "Add item",
+    "empty": "No items yet.",
+    "search": "Code or name",
+    "allCategories": "All categories",
+    "showRetired": "Show retired items",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "yesNo": {
+      "true": "Yes",
+      "false": "No"
+    },
+    "fields": {
+      "code": "Code",
+      "codeHint": "Unique, such as HM-0001.",
+      "name": "Name",
+      "description": "Description",
+      "category": "Category",
+      "chooseCategory": "Choose a category",
+      "unit": "Unit",
+      "chooseUnit": "Choose a unit",
+      "unitHint": "It can't change once the item has stock, orders or any other record.",
+      "roles": "Used for",
+      "rolesHint": "Tick at least one.",
+      "tracking": "Tracking",
+      "isSerialized": "Each unit has its own serial number",
+      "serializedHint": "It can't change once the item has stock, orders or any other record.",
+      "listPrice": "List price (TRY)",
+      "listPriceHint": "Needed when the item is sold.",
+      "standardCost": "Standard cost (TRY)",
+      "reorderLevel": "Reorder level",
+      "reorderLevelHint": "Buy or make more when stock falls below this.",
+      "leadTimeDays": "Lead time (days)",
+      "status": "Status"
+    },
+    "roles": {
+      "isPurchasable": "Bought from suppliers",
+      "isManufacturable": "Made in production",
+      "isConsumable": "Used up in production",
+      "isSellable": "Sold to customers"
+    },
+    "rolesShort": {
+      "isPurchasable": "Bought",
+      "isManufacturable": "Made",
+      "isConsumable": "Used up",
+      "isSellable": "Sold"
+    },
+    "errors": {
+      "noRole": "Tick at least one: bought, made, used up in production or sold.",
+      "priceWhenSellable": "An item that is sold needs a list price.",
+      "serializedBought": "A serial-numbered item is made, not bought: untick Bought from suppliers or this.",
+      "negative": "Enter 0 or more.",
+      "decimals_one": "Use at most {{count}} decimal.",
+      "decimals_other": "Use at most {{count}} decimals.",
+      "days": "Enter a whole number of days."
+    },
+    "deactivate": "Retire",
+    "deactivateTitle": "Retire {{code}}?",
+    "deactivateMessage": "It stays on the records that already use it, but new ones can't choose it. You can bring it back into use later.",
+    "activate": "Bring back into use",
+    "activateTitle": "Bring {{code}} back into use?",
+    "activateMessage": "New records can choose it again."
+  }
 }

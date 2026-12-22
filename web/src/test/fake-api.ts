@@ -31,6 +31,13 @@ export function page<T>(items: T[], total = items.length, pageNumber = 1, pageSi
   return { items, page: pageNumber, pageSize, total };
 }
 
+/** One page of these rows, as the API would answer this call: for a list longer than a page. */
+export function pageOf<T>(rows: T[], { query }: Call) {
+  const number = Number(query.get('page') ?? 1);
+  const size = Math.min(Number(query.get('pageSize') ?? 50), 200);
+  return page(rows.slice((number - 1) * size, number * size), rows.length, number, size);
+}
+
 /**
  * Replaces fetch with fake routes, "METHOD /api/path/{id}", and records every request. A route can be a list of
  * replies, used one after another (the last one repeats). Unknown routes answer 404.

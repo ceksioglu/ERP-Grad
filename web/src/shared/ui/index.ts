@@ -9,8 +9,10 @@ export { ConfirmButton, Dialog } from './Dialog';
 export {
   CheckboxField,
   DateField,
+  FieldGroup,
   NumberField,
   PasswordField,
+  SearchField,
   SelectField,
   TextField,
   type SelectOption,

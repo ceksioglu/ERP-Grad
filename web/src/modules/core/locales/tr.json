@@ -1,3 +1,70 @@
 {
-  "title": "Ana veriler"
+  "title": "Ana veriler",
+  "items": {
+    "title": "Malzemeler",
+    "description": "Hammadde, parça ve ürünler: satın alınan, üretilen, üretimde tüketilen veya satılan her şey.",
+    "new": "Yeni malzeme",
+    "newTitle": "Yeni malzeme",
+    "create": "Malzemeyi ekle",
+    "empty": "Henüz malzeme yok.",
+    "search": "Kod veya ad",
+    "allCategories": "Tüm kategoriler",
+    "showRetired": "Kullanım dışı malzemeleri göster",
+    "days_one": "{{count}} gün",
+    "days_other": "{{count}} gün",
+    "yesNo": {
+      "true": "Evet",
+      "false": "Hayır"
+    },
+    "fields": {
+      "code": "Kod",
+      "codeHint": "Benzersiz, örneğin HM-0001.",
+      "name": "Ad",
+      "description": "Açıklama",
+      "category": "Kategori",
+      "chooseCategory": "Bir kategori seçin",
+      "unit": "Birim",
+      "chooseUnit": "Bir birim seçin",
+      "unitHint": "Malzemenin stoğu, siparişi veya başka bir kaydı olduktan sonra değiştirilemez.",
+      "roles": "Kullanım",
+      "rolesHint": "En az birini işaretleyin.",
+      "tracking": "İzleme",
+      "isSerialized": "Her birimin kendi seri numarası var",
+      "serializedHint": "Malzemenin stoğu, siparişi veya başka bir kaydı olduktan sonra değiştirilemez.",
+      "listPrice": "Liste fiyatı (TRY)",
+      "listPriceHint": "Satılan malzemede gerekli.",
+      "standardCost": "Standart maliyet (TRY)",
+      "reorderLevel": "Yeniden sipariş seviyesi",
+      "reorderLevelHint": "Stok bunun altına düşünce yenisi satın alınır veya üretilir.",
+      "leadTimeDays": "Temin süresi (gün)",
+      "status": "Durum"
+    },
+    "roles": {
+      "isPurchasable": "Tedarikçiden satın alınır",
+      "isManufacturable": "Üretimde yapılır",
+      "isConsumable": "Üretimde tüketilir",
+      "isSellable": "Müşteriye satılır"
+    },
+    "rolesShort": {
+      "isPurchasable": "Satın alınır",
+      "isManufacturable": "Üretilir",
+      "isConsumable": "Tüketilir",
+      "isSellable": "Satılır"
+    },
+    "errors": {
+      "noRole": "En az birini işaretleyin: satın alınır, üretilir, üretimde tüketilir veya satılır.",
+      "priceWhenSellable": "Satılan bir malzemenin liste fiyatı olmalı.",
+      "serializedBought": "Seri numaralı bir malzeme satın alınmaz, üretilir: Tedarikçiden satın alınır'ı veya bunu kaldırın.",
+      "negative": "0 veya daha büyük bir sayı girin.",
+      "decimals_one": "En fazla {{count}} ondalık basamak kullanın.",
+      "decimals_other": "En fazla {{count}} ondalık basamak kullanın.",
+      "days": "Gün sayısını tam sayı olarak girin."
+    },
+    "deactivate": "Kullanımdan kaldır",
+    "deactivateTitle": "{{code}} kullanımdan kaldırılsın mı?",
+    "deactivateMessage": "Onu kullanan kayıtlarda kalır, ancak yeni kayıtlarda seçilemez. Daha sonra yeniden kullanıma alabilirsiniz.",
+    "activate": "Yeniden kullanıma al",
+    "activateTitle": "{{code}} yeniden kullanıma alınsın mı?",
+    "activateMessage": "Yeni kayıtlarda yeniden seçilebilir."
+  }
 }
