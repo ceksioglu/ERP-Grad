@@ -456,6 +456,55 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Shipment_document_list_is_order_scoped_sorted_and_read_only()
+    {
+        var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        var (other, otherInput, _) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
+        using var confirmed = await ConfirmAsync(order.OrderId);
+        using var otherConfirmed = await ConfirmAsync(other.OrderId);
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, otherConfirmed.StatusCode);
+
+        var route = ShipmentApi.Documents(order.OrderId);
+        using var empty = await client.GetAsync(route, Ct);
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        Assert.Empty(await empty.ReadAsync<ShipmentDocumentView[]>());
+
+        var first = await ShipmentApi.PrepareAsync(client, order.OrderId, input.OrderLineId, input.LocationId, 1m);
+        var excluded = await ShipmentApi.PrepareAsync(client, other.OrderId, otherInput.OrderLineId, otherInput.LocationId, 1m);
+        var second = await ShipmentApi.PrepareAsync(client, order.OrderId, input.OrderLineId, input.LocationId, 1m);
+        using var completion = await ShipmentApi.CompleteAsync(client, second, 1m, input.ShippedOn);
+        Assert.Equal(HttpStatusCode.OK, completion.StatusCode);
+        var completed = await completion.ReadAsync<ShipmentDocumentView>();
+
+        using var anonymous = api.Anonymous();
+        using var denied = await anonymous.GetAsync(route, Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        using var unknown = await client.GetAsync(ShipmentApi.Documents(int.MaxValue), Ct);
+        await unknown.AssertProblemAsync(HttpStatusCode.NotFound, "sales_order_not_found");
+        using var wrongDetail = await client.GetAsync($"{route}/{excluded.DocumentId}", Ct);
+        await wrongDetail.AssertProblemAsync(HttpStatusCode.NotFound, "sales_shipment_document_not_found");
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var response = await client.GetAsync(route, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var documents = await response.ReadAsync<ShipmentDocumentView[]>();
+            Assert.Equal(new[] { first.DocumentId, second.DocumentId }, documents.Select(doc => doc.DocumentId));
+            Assert.All(documents, doc => Assert.Equal(order.OrderId, doc.OrderId));
+            Assert.Equal(first.ShipmentNumber, documents[0].ShipmentNumber);
+            Assert.Null(documents[0].ShipmentId);
+            Assert.Equal(completed.ShipmentNumber, documents[1].ShipmentNumber);
+            Assert.Equal(completed.ShipmentId, documents[1].ShipmentId);
+        }
+        Assert.Equal(2L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment_document WHERE order_id=$1", order.OrderId));
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment WHERE order_line_id=$1", input.OrderLineId));
+        Assert.Equal(9m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", input.LocationId, item));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     public async Task Pending_shipment_reassignment_keeps_number_and_audits_actor()
     {
         var (order, input, item) = await ShipmentScenarioAsync(quantity: 5m, openingStock: 10m);
