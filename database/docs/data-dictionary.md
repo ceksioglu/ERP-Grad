@@ -12,6 +12,10 @@ Master data shared by every business cycle.
 
 ```mermaid
 erDiagram
+    closed_period {
+        integer closed_period_id PK
+        integer closed_by FK
+    }
     customer {
         integer customer_id PK
     }
@@ -40,6 +44,21 @@ erDiagram
     item_category ||--o{ item : ""
     unit_of_measure ||--o{ item : ""
 ```
+
+### `core.closed_period`
+
+Each time an Admin closed a period. The latest `closed_through` is in force: nothing is posted on or before it (CORE-7).
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `closed_period_id` | `integer` | Yes | PK | Generated identifier |
+| `closed_through` | `date` | Yes |  | The last closed day |
+| `closed_by` | `integer` | Yes | FK → `core.employee` | Admin who closed it |
+| `closed_at` | `timestamp with time zone` | Yes |  | When it was closed |
+
+Rules:
+
+- `closed_period_closed_through_key`: `UNIQUE (closed_through)`
 
 ### `core.customer`
 
@@ -137,6 +156,7 @@ Rules:
 - `item_reorder_level_check`: `CHECK (((reorder_level >= (0)::numeric) AND (reorder_level <> 'NaN'::numeric)))`
 - `item_standard_cost_check`: `CHECK (((standard_cost >= (0)::numeric) AND (standard_cost <> 'NaN'::numeric)))`
 - `sellable_has_price`: `CHECK (((NOT is_sellable) OR (list_price IS NOT NULL)))`
+- `serialized_not_purchasable`: `CHECK ((NOT (is_serialized AND is_purchasable)))`
 - `item_item_code_key`: `UNIQUE (item_code)`
 
 ### `core.item_category`
@@ -319,6 +339,7 @@ Rules:
 - `transfer_changes_location`: `CHECK ((from_location_id <> to_location_id))`
 - `stock_transfer_in_movement_id_key`: `UNIQUE (in_movement_id)`
 - `stock_transfer_out_movement_id_key`: `UNIQUE (out_movement_id)`
+- `transfer_with_item`: `UNIQUE (transfer_id, item_id)`
 
 ## `hr`
 
@@ -473,6 +494,22 @@ erDiagram
         integer order_line_id FK
         integer movement_id FK
     }
+    shipment_document {
+        integer document_id PK
+        integer order_line_id FK
+        integer location_id FK
+        integer created_by FK
+        integer responsible_employee_id FK
+        integer shipment_id FK
+        integer completed_by FK
+    }
+    shipment_document_reassignment {
+        integer reassignment_id PK
+        integer document_id FK
+        integer previous_employee_id FK
+        integer new_employee_id FK
+        integer changed_by FK
+    }
     credit_note |o--o| credit_note : ""
     customer_invoice ||--o{ credit_note : ""
     sales_order ||--o{ customer_invoice : ""
@@ -488,6 +525,10 @@ erDiagram
     sales_order_line ||--o{ sales_return : ""
     stock_movement ||--o| shipment : ""
     sales_order_line ||--o{ shipment : ""
+    stock_location ||--o{ shipment_document : ""
+    sales_order_line ||--o{ shipment_document : ""
+    shipment |o--o| shipment_document : ""
+    shipment_document ||--o{ shipment_document_reassignment : ""
 ```
 
 ### `sales.credit_note`
@@ -688,6 +729,48 @@ Rules:
 - `shipment_movement_type_check`: `CHECK (((movement_type)::text = 'SALE_ISSUE'::text))`
 - `shipment_movement_id_key`: `UNIQUE (movement_id)`
 - `shipment_shipment_id_item_id_key`: `UNIQUE (shipment_id, item_id)`
+
+### `sales.shipment_document`
+
+A numbered shipment preparation record. Completion links it to the actual shipment and stock posting.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `document_id` | `integer` | Yes | PK | Generated identifier |
+| `order_id` | `integer` | Yes |  | Order |
+| `order_line_id` | `integer` | Yes | FK → `sales.sales_order_line` | Order line |
+| `item_id` | `integer` | Yes |  | Item |
+| `location_id` | `integer` | Yes | FK → `inventory.stock_location` | Stock location |
+| `prepared_quantity` | `numeric(12,3)` | Yes |  | Quantity prepared for shipping in the item's unit; no stock movement is posted at preparation. |
+| `created_by` | `integer` | Yes | FK → `core.employee` | Employee who created it |
+| `responsible_employee_id` | `integer` | Yes | FK → `core.employee` | Current employee responsible for completing the shipment document. |
+| `shipment_id` | `integer` |  | FK → `sales.shipment` | Actual shipment posted at completion; empty before completion. |
+| `actual_quantity` | `numeric(12,3)` |  |  | Quantity actually shipped; cannot exceed the prepared quantity and is empty before completion. |
+| `completed_by` | `integer` |  | FK → `core.employee` | Employee who completed the document; must match the responsible employee. |
+| `completed_on` | `date` |  |  | Business date when the shipment was completed. |
+
+Rules:
+
+- `shipment_document_check`: `CHECK ((((shipment_id IS NULL) AND (actual_quantity IS NULL) AND (completed_by IS NULL) AND (completed_on IS NULL)) OR ((shipment_id IS NOT NULL) AND (actual_quantity IS NOT NULL) AND (actual_quantity > (0)::numeric) AND (actual_quantity <= prepared_quantity) AND (completed_by IS NOT NULL) AND (completed_by = responsible_employee_id) AND (completed_on IS NOT NULL))))`
+- `shipment_document_prepared_quantity_check`: `CHECK (((prepared_quantity > (0)::numeric) AND (prepared_quantity <> 'NaN'::numeric)))`
+- `shipment_document_shipment_id_key`: `UNIQUE (shipment_id)`
+
+### `sales.shipment_document_reassignment`
+
+An immutable history entry for a change of the employee responsible for a shipment document.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `reassignment_id` | `integer` | Yes | PK | Generated identifier |
+| `document_id` | `integer` | Yes | FK → `sales.shipment_document` | Shipment document whose responsibility changed. |
+| `previous_employee_id` | `integer` | Yes | FK → `core.employee` | Employee responsible before the change. |
+| `new_employee_id` | `integer` | Yes | FK → `core.employee` | Employee responsible after the change. |
+| `changed_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded the reassignment. |
+| `changed_at` | `timestamp with time zone` | Yes |  | When the reassignment was recorded. |
+
+Rules:
+
+- `shipment_document_reassignment_check`: `CHECK ((previous_employee_id <> new_employee_id))`
 
 ## `engineering`
 
@@ -956,6 +1039,12 @@ erDiagram
         integer item_unit_id PK
         integer production_order_id FK
         integer shipment_id FK
+        integer production_receipt_id FK
+        integer location_id FK
+    }
+    item_unit_transfer {
+        integer transfer_id PK, FK
+        integer item_unit_id PK, FK
     }
     material_movement {
         integer material_movement_id PK
@@ -987,8 +1076,12 @@ erDiagram
         integer movement_id FK
         integer inspected_by FK
     }
+    stock_location |o--o{ item_unit : ""
     production_order ||--o{ item_unit : ""
+    production_receipt |o--o{ item_unit : ""
     shipment |o--o{ item_unit : ""
+    stock_transfer ||--o{ item_unit_transfer : ""
+    item_unit ||--o{ item_unit_transfer : ""
     stock_movement ||--o| material_movement : ""
     production_order_component ||--o{ material_movement : ""
     item ||--o{ production_order : ""
@@ -1015,12 +1108,28 @@ One physical unit of a serialized item.
 | `serial_number` | `character varying(40)` | Yes |  | Serial number |
 | `status` | `character varying(10)` | Yes |  | `IN_STOCK`, `SHIPPED` or `SCRAPPED` |
 | `shipment_id` | `integer` |  | FK → `sales.shipment` | Shipment it left with |
+| `production_receipt_id` | `integer` |  | FK → `production.production_receipt` | Receipt it came into stock with. Empty when that wasn't recorded. |
+| `location_id` | `integer` |  | FK → `inventory.stock_location` | Where it is while it's in stock. Empty when nobody has recorded it. |
+| `located_since` | `date` |  |  | Day it got to that location, or the day the location was recorded |
 
 Rules:
 
 - `item_unit_status_check`: `CHECK (((status)::text = ANY ((ARRAY['IN_STOCK'::character varying, 'SHIPPED'::character varying, 'SCRAPPED'::character varying])::text[])))`
+- `location_has_day`: `CHECK (((location_id IS NULL) = (located_since IS NULL)))`
+- `only_stock_has_location`: `CHECK ((((status)::text = 'IN_STOCK'::text) OR (location_id IS NULL)))`
 - `shipped_unit_has_shipment`: `CHECK ((((status)::text = 'SHIPPED'::text) = (shipment_id IS NOT NULL)))`
 - `item_unit_item_id_serial_number_key`: `UNIQUE (item_id, serial_number)`
+- `unit_with_item`: `UNIQUE (item_unit_id, item_id)`
+
+### `production.item_unit_transfer`
+
+The units each stock transfer moved. Reversing the transfer moves them back.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `transfer_id` | `integer` | Yes | PK, FK → `inventory.stock_transfer` | Transfer that moved the unit |
+| `item_unit_id` | `integer` | Yes | PK, FK → `production.item_unit` | Unit it moved |
+| `item_id` | `integer` | Yes |  | Item |
 
 ### `production.material_movement`
 
@@ -1137,6 +1246,7 @@ Rules:
 
 - `production_receipt_movement_type_check`: `CHECK (((movement_type)::text = 'PROD_RECEIPT'::text))`
 - `production_receipt_movement_id_key`: `UNIQUE (movement_id)`
+- `receipt_with_order_and_item`: `UNIQUE (production_receipt_id, production_order_id, item_id)`
 
 ## `purchasing`
 

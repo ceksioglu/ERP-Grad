@@ -2,6 +2,10 @@ import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
+import { NewOrderPage } from './pages/orders/NewOrderPage';
+import { OrderPage } from './pages/orders/OrderPage';
+import { OrdersPage } from './pages/orders/OrdersPage';
+import { ShipmentDocumentPage } from './pages/shipment-documents/ShipmentDocumentPage';
 
 /**
  * Sales (Order to Cash): gmgunel.
@@ -14,8 +18,22 @@ const sales: ModuleManifest = {
   basePath: '/sales',
   title: 'title',
   menuRoles: [Roles.Sales, Roles.Admin],
-  menu: [],
-  routes: [],
+  menu: [
+    { path: 'orders', label: 'orders.title' },
+    { path: 'shipment-documents', label: 'shipmentDocument.title' },
+  ],
+  // Nested, so ".." in a page goes back to the list.
+  routes: [
+    {
+      path: 'orders',
+      children: [
+        { index: true, element: <OrdersPage /> },
+        { path: 'new', element: <NewOrderPage /> },
+        { path: ':id', element: <OrderPage /> },
+      ],
+    },
+    { path: 'shipment-documents', element: <ShipmentDocumentPage /> },
+  ],
   texts: { en, tr },
 };
 

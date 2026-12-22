@@ -26,7 +26,7 @@ Every "Backend" rule starting with MFG has a tagged test in `tests/Erp.Integrati
 
 | | Contract | What for |
 |---|---|---|
-| P2M builds | `IItemUnits` | SAL-16, for **Sales**: call `MarkShippedAsync(shipmentId, itemId, serialNumbers)` in the command that posts a shipment of a serialized item, after the shipment row exists. Each serial must be a unit of that item that's in stock (409 `item_unit_not_in_stock`); `GET /api/item-units?itemId=…&status=IN_STOCK` lists them. |
+| P2M builds | `IItemUnits` | SAL-16, for **Sales**: call `MarkShippedAsync(shipmentId, itemId, serialNumbers)` in the command that posts a shipment, after the shipment row is saved. Call it for every item: one without serial numbers takes an empty list. The list has one serial number for each unit, and each unit must be in stock at the shipment's location. When you reverse a shipment's stock movement, call `UndoShipmentAsync(shipmentId)`. `GET /api/item-units?itemId=…&locationId=…` lists the units that can be shipped from a location. INV-9, for **Inventory**: transfers move units with `MoveAsync` and `UndoMoveAsync`. |
 | P2M builds | `IProductionOrderQueries` | HR-7, for **HR**: `OpenOrdersForAsync(employeeId)` lists the employee's unfinished production orders. Refuse the leave while it returns any; Production hands them over with `PUT /api/production-orders/{id}/responsible`. |
 | P2M calls | `ISalesPlanning` | MFG-8: a plan line for a customer order adds to (or gives back) the order line's planned quantity, as soon as it's added to a draft. |
 | P2M calls | `IRequisitionService` | MFG-23: plan approval creates one requisition for the plan's purchasable shortages. |

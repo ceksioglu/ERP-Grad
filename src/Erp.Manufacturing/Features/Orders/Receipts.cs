@@ -32,19 +32,6 @@ public sealed record ReceiptRequest(
 /// <param name="SerialNumbers">The units received, for a serialized item.</param>
 public sealed record ReceiptPosted(int ProductionReceiptId, int MovementId, decimal ReceivedQuantity, decimal PlannedQuantity, IReadOnlyList<string> SerialNumbers);
 
-/// <summary>A serialized unit of a finished good.</summary>
-/// <param name="ItemUnitId">The unit's id.</param>
-/// <param name="ItemId">Its item.</param>
-/// <param name="ItemCode">That item's code.</param>
-/// <param name="SerialNumber">Its serial number, unique for the item.</param>
-/// <param name="Status">IN_STOCK, SHIPPED or SCRAPPED.</param>
-/// <param name="StatusLabel">The status, in the caller's language.</param>
-/// <param name="ProductionOrderId">The production order that made it.</param>
-/// <param name="OrderNo">That order's number.</param>
-/// <param name="ShipmentId">The shipment it left with, once shipped.</param>
-public sealed record ItemUnitDetails(
-    int ItemUnitId, int ItemId, string ItemCode, string SerialNumber, string Status, string StatusLabel, int ProductionOrderId, string OrderNo, int? ShipmentId);
-
 /// <summary>Receives finished goods from a production order into stock (MFG-16 to MFG-19).</summary>
 public sealed record ReceiveGoods(int ProductionOrderId, ReceiptRequest Receipt) : ICreateCommand<ReceiptPosted>;
 
@@ -70,7 +57,7 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
         }
         var item = await db.Items.AsNoTracking().SingleAsync(item => item.ItemId == order.ItemId, cancellationToken);
         var serials = SerialNumbers.Trimmed(request.SerialNumbers ?? []);
-        EnsureSerials(item, request.Quantity, serials); // MFG-19
+        SerialNumbers.EnsureOnePerUnit(item, request.Quantity, serials); // MFG-19
 
         // MFG-17: never more than planned. The order is locked, so this holds; received_within_planned backs it up.
         var after = order.ReceivedQuantity + request.Quantity;
@@ -103,19 +90,33 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
             Notes = request.Notes,
         };
         db.ProductionReceipts.Add(receipt);
+        await db.SaveChangesAsync(cancellationToken);
         db.ItemUnits.AddRange(serials.Select(serial => new ItemUnit
         {
             ItemId = item.ItemId,
             ProductionOrderId = order.ProductionOrderId,
             SerialNumber = serial,
             Status = ItemUnitStatus.InStock,
+            ProductionReceiptId = receipt.ProductionReceiptId, // INV-9: where each unit came from, and where it is
+            LocationId = receipt.LocationId,
+            LocatedSince = receivedOn,
         }));
         await db.SaveChangesAsync(cancellationToken); // a serial number the item already has is 409 serial_number_taken
         return new ReceiptPosted(receipt.ProductionReceiptId, movementId, after, order.PlannedQuantity, serials);
     }
+}
 
-    /// <summary>MFG-19: a serialized item's receipt lists one unique serial number per unit received; others list none.</summary>
-    private static void EnsureSerials(Item item, decimal quantity, IReadOnlyList<string> serials)
+/// <summary>The checks every list of serial numbers gets: from receipts, transfers and Sales' shipments alike.</summary>
+internal static class SerialNumbers
+{
+    /// <summary>Trimmed, as they're stored; a missing one becomes blank, so it's refused rather than a 500.</summary>
+    public static IReadOnlyList<string> Trimmed(IEnumerable<string?> serials) => [.. serials.Select(serial => serial?.Trim() ?? "")];
+
+    /// <summary>
+    /// A serial-numbered item has one valid serial number for each unit that moves, and other items have none: 400
+    /// serial_numbers_mismatch or serial_numbers_not_allowed.
+    /// </summary>
+    public static void EnsureOnePerUnit(Item item, decimal quantity, IReadOnlyList<string> serials)
     {
         if (!item.IsSerialized)
         {
@@ -129,18 +130,11 @@ internal sealed class ReceiptHandlers(ManufacturingDbContext db, IStockPosting s
         {
             throw new ErpException(ManufacturingErrors.SerialNumbersMismatch, quantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
         }
-        SerialNumbers.EnsureValid(serials);
+        EnsureValid(serials);
     }
-}
-
-/// <summary>The checks every list of serial numbers gets, from receipts and from Sales' shipments alike.</summary>
-internal static class SerialNumbers
-{
-    /// <summary>Trimmed, as they're stored; a missing one becomes blank, so it's refused rather than a 500.</summary>
-    public static IReadOnlyList<string> Trimmed(IEnumerable<string?> serials) => [.. serials.Select(serial => serial?.Trim() ?? "")];
 
     /// <summary>Each 1 to 40 characters, and none twice: 400 invalid_serial_number or duplicate_serial_number.</summary>
-    public static void EnsureValid(IReadOnlyList<string> serials)
+    private static void EnsureValid(IReadOnlyList<string> serials)
     {
         if (serials.FirstOrDefault(serial => serial.Length is 0 or > 40) is { } invalid)
         {
@@ -150,70 +144,5 @@ internal static class SerialNumbers
         {
             throw new ErpException(ManufacturingErrors.DuplicateSerialNumber, twice.Key);
         }
-    }
-}
-
-/// <summary>Statuses of serialized units.</summary>
-internal static class ItemUnitStatus
-{
-    public const string InStock = "IN_STOCK";
-    public const string Shipped = "SHIPPED";
-
-    public static string Label(string status) => Erp.Shared.Resources.Labels.Get("item_unit_status", status);
-}
-
-/// <summary>
-/// SAL-16, for Sales: shipping serialized units. Sales calls it in the command that posts the shipment, after the
-/// shipment row exists; each serial number must be a unit of the item that's in stock.
-/// </summary>
-internal sealed class ItemUnitRegistry(ManufacturingDbContext db) : IItemUnits
-{
-    public async Task MarkShippedAsync(int shipmentId, int itemId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
-    {
-        var trimmed = SerialNumbers.Trimmed(serialNumbers); // as receipts stored them, so " S-1 " finds S-1
-        SerialNumbers.EnsureValid(trimmed);
-        var serials = trimmed.ToArray();
-        // Locked in id order: two shipments can't take the same unit, and don't deadlock over several.
-        var units = await db.ItemUnits
-            .FromSql($"SELECT * FROM production.item_unit WHERE item_id = {itemId} AND serial_number = ANY({serials}) ORDER BY item_unit_id FOR NO KEY UPDATE")
-            .ToListAsync(cancellationToken);
-        foreach (var serial in serials)
-        {
-            if (units.SingleOrDefault(unit => unit.SerialNumber == serial) is not { Status: ItemUnitStatus.InStock })
-            {
-                throw new ErpException(ManufacturingErrors.ItemUnitNotInStock, serial);
-            }
-        }
-        foreach (var unit in units)
-        {
-            unit.Status = ItemUnitStatus.Shipped;
-            unit.ShipmentId = shipmentId; // unit_matches_shipment: the shipment must be of this item
-        }
-        await db.SaveChangesAsync(cancellationToken);
-    }
-}
-
-/// <summary>Reads serialized units.</summary>
-public sealed class ItemUnitQueries(ManufacturingDbContext db)
-{
-    /// <summary>Units by item and serial number, optionally of one item, production order or status.</summary>
-    public async Task<Paged<ItemUnitDetails>> ListAsync(int? itemId, int? productionOrderId, string? status, PageRequest paging, CancellationToken cancellationToken)
-    {
-        var page = await db.ItemUnits.AsNoTracking()
-            .Where(unit => itemId == null || unit.ItemId == itemId)
-            .Where(unit => productionOrderId == null || unit.ProductionOrderId == productionOrderId)
-            .Where(unit => status == null || unit.Status == status)
-            .OrderBy(unit => unit.ProductionOrder.Item.ItemCode).ThenBy(unit => unit.SerialNumber)
-            .Select(unit => new
-            {
-                unit.ItemUnitId, unit.ItemId, unit.ProductionOrder.Item.ItemCode, unit.SerialNumber, unit.Status, unit.ProductionOrderId,
-                unit.ProductionOrder.OrderNo, unit.ShipmentId,
-            })
-            .ToPageAsync(paging, cancellationToken);
-        return new Paged<ItemUnitDetails>(
-            [.. page.Items.Select(unit => new ItemUnitDetails(
-                unit.ItemUnitId, unit.ItemId, unit.ItemCode, unit.SerialNumber, unit.Status, ItemUnitStatus.Label(unit.Status), unit.ProductionOrderId,
-                unit.OrderNo, unit.ShipmentId))],
-            page.Page, page.PageSize, page.Total);
     }
 }
