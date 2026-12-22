@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Core;
+using Erp.Shared.Validation;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Erp.IntegrationTests.Foundation.TestApi;
@@ -80,6 +81,9 @@ public sealed class TestController(ICommandRunner commands) : ControllerBase
 
     [HttpPost("validation/record")]
     public ValidatedRecord Validate(ValidatedRecord body) => body;
+
+    [HttpPost("validation/texts")]
+    public ValidatedTexts Validate(ValidatedTexts body) => body;
 }
 
 public sealed record NewDepartment(string Code, string Name, string? LocationCode = null, bool FailAfterWriting = false)
@@ -97,3 +101,13 @@ public sealed class ValidatedClass
 }
 
 public sealed record ValidatedRecord([Required] string? ItemCode, [Range(1, 999)] int LineNo);
+
+/// <summary>
+/// Attributes that ASP.NET has no translating adapter for ([OptionalEmail], [AllowedValues], [DeniedValues]), or that
+/// come with an English message of their own ([EmailAddress], [AllowedValues], [DeniedValues]).
+/// </summary>
+public sealed record ValidatedTexts(
+    [OptionalEmail] string? Email,
+    [EmailAddress] string? WorkEmail,
+    [AllowedValues("STORE", "WAREHOUSE")] string? LocationType,
+    [DeniedValues("NONE")] string? Code);
