@@ -57,14 +57,14 @@ public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvi
 
             var serialized = row.Serialized == true;
             var remaining = Math.Max(0, line.Quantity - line.ShippedQuantity);
-            var billable = actionable && !serialized && line.ReturnedQuantity == 0
+            var billable = actionable && line.ReturnedQuantity == 0
                 ? Math.Max(0, Math.Min(row.Posted ?? 0, line.ShippedQuantity) - line.InvoicedQuantity)
                 : 0;
             lines.Add(new(line.OrderLineId, line.OrderId, line.LineNo, line.ItemId,
                 line.Quantity, line.UnitPrice, line.TaxRate)
             {
                 Progress = new(line.Quantity, line.ShippedQuantity, remaining, billable,
-                    actionable && !serialized && remaining > 0, billable > 0, serialized, today, today),
+                    actionable && remaining > 0, billable > 0, serialized, today, today),
             });
         }
 

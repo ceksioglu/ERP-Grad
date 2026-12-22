@@ -174,7 +174,7 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
-    public async Task Serialized_line_reports_open_quantity_without_enabling_standard_shipment()
+    public async Task Serialized_line_can_be_shipped_and_says_that_it_needs_serial_numbers()
     {
         using var sales = api.LoginAs(ErpRoles.Sales);
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -188,11 +188,10 @@ public sealed class SalesOrderReadTests(ErpApi api) : IClassFixture<ErpApi>
         using var detail = await sales.GetAsync(route, Ct);
         detail.EnsureSuccessStatusCode();
         var progress = Assert.Single((await detail.ReadAsync<OrderDetail>()).Lines).Progress;
-        Assert.Equal(new OrderLineProgress(1m, 0m, 1m, 0m, false, false, true, today, today), progress);
+        Assert.Equal(new OrderLineProgress(1m, 0m, 1m, 0m, true, false, true, today, today), progress);
 
-        using var attempt = await sales.PostWithKeyAsync(ShipmentApi.Documents(order.OrderId),
-            new PrepareShipmentInput(line.OrderLineId, 1, ShipmentApi.SeededSalesEmployee, 1m));
-        await attempt.AssertProblemAsync(HttpStatusCode.Conflict, "serialized_shipment_unavailable");
+        var prepared = await ShipmentApi.PrepareAsync(sales, order.OrderId, line.OrderLineId, 1, 1m);
+        Assert.Null(prepared.ShipmentId);
         Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.shipment WHERE order_line_id=$1", line.OrderLineId));
         await api.AssertConsistentAsync();
     }
