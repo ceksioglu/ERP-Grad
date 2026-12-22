@@ -24,6 +24,9 @@ public static class CoreErrors
     public static readonly ErpError ItemCodeTaken = Error("item_code_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemNeedsRole = Error("item_needs_role", StatusCodes.Status400BadRequest);
     public static readonly ErpError SellableItemNeedsPrice = Error("sellable_item_needs_price", StatusCodes.Status400BadRequest);
+
+    /// <summary>CORE-11: a serial-numbered item is made, not bought.</summary>
+    public static readonly ErpError SerializedItemNotPurchasable = Error("serialized_item_not_purchasable", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidListPrice = Error("invalid_list_price", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidStandardCost = Error("invalid_standard_cost", StatusCodes.Status400BadRequest);
     public static readonly ErpError InvalidReorderLevel = Error("invalid_reorder_level", StatusCodes.Status400BadRequest);
@@ -41,6 +44,9 @@ public static class CoreErrors
 
     public static readonly ErpError ItemNotFound = Error("item_not_found", StatusCodes.Status404NotFound);
     public static readonly ErpError ItemUnitInUse = Error("item_unit_in_use", StatusCodes.Status409Conflict);
+
+    /// <summary>CORE-11. Argument: item code.</summary>
+    public static readonly ErpError ItemSerializedInUse = Error("item_serialized_in_use", StatusCodes.Status409Conflict);
     public static readonly ErpError EmployeeNotFound = Error("employee_not_found", StatusCodes.Status404NotFound);
 
     // Accounts and sign-in
@@ -77,6 +83,7 @@ public static class CoreErrors
             ["core.item_item_code_key"] = ItemCodeTaken,
             ["core.item_has_role"] = ItemNeedsRole,
             ["core.sellable_has_price"] = SellableItemNeedsPrice,
+            ["core.serialized_not_purchasable"] = SerializedItemNotPurchasable,
             ["core.item_list_price_check"] = InvalidListPrice,
             ["core.item_standard_cost_check"] = InvalidStandardCost,
             ["core.item_reorder_level_check"] = InvalidReorderLevel,
