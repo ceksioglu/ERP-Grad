@@ -12,4 +12,6 @@ public partial class StockBalance
     public decimal QuantityOnHand { get; set; }
 
     public virtual Item Item { get; set; } = null!;
+
+    public virtual StockLocation Location { get; set; } = null!;
 }

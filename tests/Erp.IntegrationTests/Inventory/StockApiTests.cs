@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Inventory.Features.Locations;
 using Erp.Inventory.Features.Stock;
@@ -169,6 +170,32 @@ public sealed class StockApiTests(ErpApi api) : IClassFixture<ErpApi>
         await notAdjustment.AssertProblemAsync(HttpStatusCode.Conflict, "not_an_adjustment");
         Assert.Equal(0m, await BalanceAsync(location));
         await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "CORE-11")]
+    public async Task A_serial_numbered_item_isnt_counted_and_its_adjustments_arent_taken_back()
+    {
+        var location = await NewLocationAsync();
+        var item = await (await admin.PostAsJsonAsync("/api/items",
+            new ItemRequest($"T-{Random.Shared.Next(1_000_000):D6}", "Oak table", null, "FINISHED_GOOD", "PIECE", false, true, false, false, false, null, null, null, null),
+            Cancel)).ReadAsync<ItemDetails>();
+        var count = await (await production.PostWithKeyAsync("/api/stock/adjustments",
+            new { locationId = location, itemId = item.ItemId, countedQuantity = 2, reason = "Opening stock" })).ReadAsync<StockCountResult>();
+        // A count from before the item had serial numbers: the API no longer lets an item with stock change that.
+        await api.ExecuteAsync("UPDATE core.item SET is_serialized = TRUE WHERE item_id = $1", item.ItemId);
+
+        var counted = await production.PostWithKeyAsync("/api/stock/adjustments",
+            new { locationId = location, itemId = item.ItemId, countedQuantity = 2, reason = "Stock count" });
+        var reversed = await production.PostWithKeyAsync($"/api/stock/adjustments/{count.MovementId}/reverse", new { reason = "Counted the wrong shelf" });
+
+        await counted.AssertProblemAsync(HttpStatusCode.Conflict, "item_has_serial_numbers");
+        await reversed.AssertProblemAsync(HttpStatusCode.Conflict, "item_has_serial_numbers");
+        Assert.Equal(2m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id = $1 AND item_id = $2", location, item.ItemId));
+
+        // Stock without serial numbers fails the consistency check (INV-9) that the other tests here end with.
+        await api.ExecuteAsync("UPDATE core.item SET is_serialized = FALSE WHERE item_id = $1", item.ItemId);
     }
 
     [Fact]

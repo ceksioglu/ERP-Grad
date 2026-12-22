@@ -4,8 +4,11 @@ using System.Text.Json.Serialization;
 using Erp.Shared.Resources;
 using Erp.Shared.Validation;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
 
 namespace Erp.Api.Localization;
@@ -33,11 +36,23 @@ internal static class ValidationMessages
         [typeof(DeniedValuesAttribute)] = "Validation_DeniedValues",
     };
 
+    /// <summary>
+    /// The English message some attributes carry from the start, where others have none: it isn't one a module wrote,
+    /// so the shared text replaces it too.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<Type, string?> BuiltInMessages = new Dictionary<Type, string?>
+    {
+        [typeof(EmailAddressAttribute)] = new EmailAddressAttribute().ErrorMessage,
+        [typeof(AllowedValuesAttribute)] = new AllowedValuesAttribute().ErrorMessage,
+        [typeof(DeniedValuesAttribute)] = new DeniedValuesAttribute().ErrorMessage,
+    };
+
     public static IMvcBuilder AddErpValidationMessages(this IMvcBuilder builder)
     {
         builder.AddDataAnnotationsLocalization(options =>
             options.DataAnnotationLocalizerProvider = (_, factory) => factory.Create(typeof(SharedMessages)));
         builder.AddJsonOptions(options => options.AllowInputFormatterExceptionMessages = false); // no internal type names in errors
+        builder.Services.Replace(ServiceDescriptor.Singleton<IValidationAttributeAdapterProvider, SharedTextAdapters>());
         builder.Services.AddOptions<MvcOptions>().Configure<IStringLocalizerFactory>((options, factory) =>
         {
             options.ModelMetadataDetailsProviders.Add(new SharedTextForAttributes());
@@ -98,7 +113,8 @@ internal static class ValidationMessages
             }
             foreach (var attribute in context.ValidationMetadata.ValidatorMetadata.OfType<ValidationAttribute>())
             {
-                if (attribute.ErrorMessage is null && attribute.ErrorMessageResourceName is null
+                if (attribute.ErrorMessageResourceName is null
+                    && (attribute.ErrorMessage is null || attribute.ErrorMessage == BuiltInMessages.GetValueOrDefault(attribute.GetType()))
                     && Keys.TryGetValue(attribute.GetType(), out var key))
                 {
                     attribute.ErrorMessage = key;
@@ -118,5 +134,31 @@ internal static class ValidationMessages
         private static string? JsonName(string? name, IReadOnlyList<object> attributes) =>
             name is null ? null
             : attributes.OfType<JsonPropertyNameAttribute>().FirstOrDefault()?.Name ?? JsonNamingPolicy.CamelCase.ConvertName(name);
+    }
+
+    /// <summary>
+    /// ASP.NET translates an attribute's message through the attribute's adapter, and has adapters only for its older
+    /// attributes: [OptionalEmail], [AllowedValues] and [DeniedValues] would answer with the message key itself
+    /// ("Validation_EmailAddress"). Those get an adapter that looks the key up in SharedMessages like the others.
+    /// </summary>
+    private sealed class SharedTextAdapters : IValidationAttributeAdapterProvider
+    {
+        private readonly ValidationAttributeAdapterProvider builtIn = new();
+
+        public IAttributeAdapter? GetAttributeAdapter(ValidationAttribute attribute, IStringLocalizer? stringLocalizer) =>
+            builtIn.GetAttributeAdapter(attribute, stringLocalizer) ?? new SharedTextAdapter(attribute, stringLocalizer);
+    }
+
+    /// <summary>The attribute's text in the caller's language, with the field's JSON name as {0}.</summary>
+    private sealed class SharedTextAdapter(ValidationAttribute attribute, IStringLocalizer? stringLocalizer)
+        : AttributeAdapterBase<ValidationAttribute>(attribute, stringLocalizer)
+    {
+        public override void AddValidation(ClientModelValidationContext context)
+        {
+            // Nothing: the API has no views, so no client-side validation attributes.
+        }
+
+        public override string GetErrorMessage(ModelValidationContextBase validationContext) =>
+            GetErrorMessage(validationContext.ModelMetadata, validationContext.ModelMetadata.GetDisplayName());
     }
 }

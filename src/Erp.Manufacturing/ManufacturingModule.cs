@@ -21,11 +21,11 @@ public sealed class ManufacturingModule : IModule
     {
         services.AddModuleDbContext<ManufacturingDbContext>(new ModuleTables(
             OwnedSchemas: ["engineering", "planning", "production"],
-            InsertOnly: ["production.material_movement", "production.production_receipt"])); // MFG-20: posted rows are final
+            InsertOnly: ["production.material_movement", "production.production_receipt", "production.item_unit_transfer"])); // MFG-20: posted rows are final
         services.AddConstraintErrors(ManufacturingErrors.Constraints);
         services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
         services.AddQueries(typeof(ManufacturingModule).Assembly);
         services.AddScoped<IProductionOrderQueries, OpenProductionOrders>(); // HR-7, for HR: replaces the stand-in
-        services.AddScoped<IItemUnits, ItemUnitRegistry>(); // SAL-16, for Sales: replaces the stand-in
+        services.AddScoped<IItemUnits, ItemUnitRegistry>(); // SAL-16 for Sales, INV-9 for stock transfers: replaces the stand-in
     }
 }
