@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
@@ -21,8 +22,7 @@ const current = {
   ],
 };
 const empty = { weekStart: '2026-12-28', weekEndExclusive: '2027-01-04', rows: [], totals: [] };
-const date = () => screen.getByLabelText('Week starting (Monday)');
-const save = () => screen.getByRole('button', { name: 'Show report' });
+const date = () => screen.getByLabelText('Choose any day in the week');
 
 it('asks the server for the Istanbul current week and shows separate read-only currency totals', async () => {
   const mock = fakeApi({ [route]: () => json(200, current) });
@@ -34,24 +34,78 @@ it('asks the server for the Istanbul current week and shows separate read-only c
   expect(within(totals).getByText('TRY')).toBeInTheDocument();
   expect(within(totals).getByText('USD')).toBeInTheDocument();
   expect(within(totals).getAllByRole('row')).toHaveLength(3);
+  expect(screen.getByRole('heading', { name: 'Totals by currency' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Net confirmed orders (before VAT)' })).toBeVisible();
+  expect(within(totals).getAllByRole('cell')[1]).toHaveClass('ui-table__end');
+  expect(within(totals).getAllByRole('cell')[2]).toHaveClass('ui-table__end');
   expect(screen.getByText(/excluding|before VAT/i, { selector: 'p' })).toBeInTheDocument();
   expect(mock.writes()).toHaveLength(0);
 });
 
-it('hides the old result while editing, refuses non-Mondays, then handles a valid empty week', async () => {
-  const mock = fakeApi({ [route]: ({ query }) => json(200, query.has('weekStart') ? empty : current) });
+it('normalises a chosen day to Monday, persists it in the address, and navigates weeks', async () => {
+  const mock = fakeApi({
+    [route]: ({ query }) => json(200, query.get('weekStart') === '2026-12-28' ? empty : current),
+  });
+  const app = renderApp(path, [Roles.Sales]);
+  await screen.findByText('TRY-ORDER');
+  fireEvent.change(date(), { target: { value: '2026-12-30' } });
+  expect(screen.queryByText('TRY-ORDER')).not.toBeInTheDocument();
+  expect(await screen.findByText('No confirmed orders this week.')).toBeInTheDocument();
+  expect(date()).toHaveValue('2026-12-28');
+  expect(app.router.state.location.search).toBe('?weekStart=2026-12-28');
+  expect(mock.to('GET', apiPath)[1]?.query.get('weekStart')).toBe('2026-12-28');
+  const address = path + app.router.state.location.search;
+  app.unmount();
+  const reopened = renderApp(address, [Roles.Sales]);
+  expect(await screen.findByText('No confirmed orders this week.')).toBeInTheDocument();
+  expect(date()).toHaveValue('2026-12-28');
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Previous week' }));
+  expect(await screen.findByText('TRY-ORDER')).toBeInTheDocument();
+  expect(reopened.router.state.location.search).toBe('?weekStart=2026-12-21');
+  await user.click(screen.getByRole('button', { name: 'Next week' }));
+  expect(await screen.findByText('No confirmed orders this week.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'This week (Istanbul)' }));
+  expect(await screen.findByText('TRY-ORDER')).toBeInTheDocument();
+  expect(reopened.router.state.location.search).toBe('');
+  expect(mock.writes()).toHaveLength(0);
+});
+
+it('keeps the result visible while the same week is refetched', async () => {
+  let release!: (response: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  let requests = 0;
+  const mock = fakeApi({ [route]: () => (++requests === 1 ? json(200, current) : held) });
   renderApp(path, [Roles.Sales]);
   await screen.findByText('TRY-ORDER');
-  fireEvent.change(date(), { target: { value: '2026-12-22' } });
-  expect(screen.queryByText('TRY-ORDER')).not.toBeInTheDocument();
-  expect(screen.getByText('Select a Monday between 2000 and 2099.')).toBeInTheDocument();
-  expect(save()).toBeDisabled();
-  expect(mock.to('GET', apiPath)).toHaveLength(1);
-  fireEvent.change(date(), { target: { value: '2026-12-28' } });
-  await userEvent.setup().click(save());
+  try {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(mock.to('GET', apiPath)).toHaveLength(2));
+    expect(screen.getByText('TRY-ORDER')).toBeVisible();
+    await act(async () => release(json(200, current)));
+    expect(await screen.findByText('TRY-ORDER')).toBeVisible();
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
+
+it('guards the supported date limits and malformed shared links', async () => {
+  const mock = fakeApi({
+    [route]: ({ query }) => json(200, { ...empty, weekStart: query.get('weekStart') ?? dates.weekStart }),
+  });
+  const app = renderApp(path + '?weekStart=2000-01-03', [Roles.Sales]);
+  await screen.findByText('No confirmed orders this week.');
+  expect(screen.getByRole('button', { name: 'Previous week' })).toBeDisabled();
+  fireEvent.change(date(), { target: { value: '2099-12-31' } });
+  expect(date()).toHaveValue('2099-12-28');
+  expect(screen.getByRole('button', { name: 'Next week' })).toBeDisabled();
+  app.unmount();
+  renderApp(path + '?weekStart=2026-02-31', [Roles.Sales]);
   expect(await screen.findByText('No confirmed orders this week.')).toBeInTheDocument();
-  expect(mock.to('GET', apiPath)[1]?.query.get('weekStart')).toBe('2026-12-28');
-  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(mock.to('GET', apiPath).at(-1)?.query.toString()).toBe('');
 });
 
 it('does not display a late earlier result or stale rows after the new week fails', async () => {
@@ -69,12 +123,9 @@ it('does not display a late earlier result or stale rows after the new week fail
   });
   renderApp(path, [Roles.Sales]);
   await screen.findByText('TRY-ORDER');
-  const user = userEvent.setup();
   fireEvent.change(date(), { target: { value: '2026-12-14' } });
-  await user.click(save());
   await waitFor(() => expect(mock.to('GET', apiPath)).toHaveLength(2));
   fireEvent.change(date(), { target: { value: '2026-12-28' } });
-  await user.click(save());
   expect(await screen.findByText('Report rejected')).toBeInTheDocument();
   await act(async () => release(json(200, { ...current, weekStart: '2026-12-14' })));
   expect(screen.queryByText('TRY-ORDER')).not.toBeInTheDocument();
