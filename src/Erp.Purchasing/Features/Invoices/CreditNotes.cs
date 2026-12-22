@@ -3,8 +3,8 @@ using Erp.Shared.Commands;
 
 namespace Erp.Purchasing.Features.Invoices;
 
-/// <param name="CreditNoteNo">The supplier's credit note number, unique per invoice.</param>
-/// <param name="IssuedOn">The credit note's date: not in the future.</param>
+/// <param name="CreditNoteNo">The supplier's credit note number, unique per supplier (PUR-9).</param>
+/// <param name="IssuedOn">The credit note's date: not in the future, and not before the invoice's (PUR-19).</param>
 /// <param name="Reason">Why the supplier credits us, such as returned goods or a price correction.</param>
 /// <param name="SubtotalAmount">The credited amount before tax.</param>
 /// <param name="TaxAmount">The credited tax.</param>

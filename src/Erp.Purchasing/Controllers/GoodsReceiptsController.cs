@@ -3,7 +3,9 @@ using Erp.Shared.Commands;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 
 namespace Erp.Purchasing.Controllers;
 
@@ -12,6 +14,30 @@ namespace Erp.Purchasing.Controllers;
 [Route("api/goods-receipts")]
 public sealed class GoodsReceiptsController(ICommandRunner commands, ReceiptQueries queries) : ControllerBase
 {
+    /// <summary>
+    /// The goods receipt report: one row per receipt line, newest receipt first, at most 500. It runs
+    /// database/reports/p2p/goods-receipts.sql, the same file you can run with psql. Filter by days received
+    /// (from, to) or by one receipt (receiptId).
+    /// </summary>
+    [HttpGet("report")]
+    public Task<IReadOnlyList<ReceiptReportRow>> Report(
+        [FromServices] ReceiptReportQueries report, CancellationToken cancellationToken, DateOnly? from = null, DateOnly? to = null, int? receiptId = null) =>
+        report.RunAsync(from, to, receiptId, cancellationToken);
+
+    /// <summary>The goods receipt screen, in Development only. Its data comes from the endpoints above, signed in.</summary>
+    [AllowAnonymous]
+    [HttpGet("~/purchasing/goods-receipts")]
+    [ApiExplorerSettings(IgnoreApi = true)]
+    public IActionResult Screen([FromServices] IWebHostEnvironment environment)
+    {
+        if (!environment.IsDevelopment())
+        {
+            return NotFound();
+        }
+        var content = typeof(GoodsReceiptsController).Assembly.GetManifestResourceStream("Erp.Purchasing.Demo.GoodsReceipts.html");
+        return content is null ? NotFound() : File(content, "text/html; charset=utf-8");
+    }
+
     /// <summary>Receipts, newest first, optionally for one purchase order.</summary>
     [HttpGet]
     public Task<Paged<ReceiptSummary>> List([FromQuery] PageRequest paging, CancellationToken cancellationToken, int? orderId = null) =>

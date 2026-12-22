@@ -145,6 +145,6 @@ erDiagram
 | [`core.employee`](data-dictionary.md#coreemployee) | Who a person is. Job, department and salary are in `hr`. |
 | [`core.item`](data-dictionary.md#coreitem) | A type of product or material, not one physical piece. |
 | [`inventory.stock_movement`](data-dictionary.md#inventorystock_movement) | The stock ledger. Every change in stock is one row, and rows never change. |
-| [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | A department's request to buy something. |
+| [`purchasing.purchase_requisition`](data-dictionary.md#purchasingpurchase_requisition) | An internal request to buy something, raised by a department or created by Manufacturing for a material shortage. It has to be approved before it can be ordered. |
 | [`sales.sales_order_line`](data-dictionary.md#salessales_order_line) | One item on a sales order. |
 | [`sales.shipment`](data-dictionary.md#salesshipment) | One order line shipped from one location. |
