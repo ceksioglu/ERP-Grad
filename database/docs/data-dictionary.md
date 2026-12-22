@@ -494,6 +494,22 @@ erDiagram
         integer order_line_id FK
         integer movement_id FK
     }
+    shipment_document {
+        integer document_id PK
+        integer order_line_id FK
+        integer location_id FK
+        integer created_by FK
+        integer responsible_employee_id FK
+        integer shipment_id FK
+        integer completed_by FK
+    }
+    shipment_document_reassignment {
+        integer reassignment_id PK
+        integer document_id FK
+        integer previous_employee_id FK
+        integer new_employee_id FK
+        integer changed_by FK
+    }
     credit_note |o--o| credit_note : ""
     customer_invoice ||--o{ credit_note : ""
     sales_order ||--o{ customer_invoice : ""
@@ -509,6 +525,10 @@ erDiagram
     sales_order_line ||--o{ sales_return : ""
     stock_movement ||--o| shipment : ""
     sales_order_line ||--o{ shipment : ""
+    stock_location ||--o{ shipment_document : ""
+    sales_order_line ||--o{ shipment_document : ""
+    shipment |o--o| shipment_document : ""
+    shipment_document ||--o{ shipment_document_reassignment : ""
 ```
 
 ### `sales.credit_note`
@@ -688,6 +708,7 @@ Goods a customer sent back.
 Rules:
 
 - `sales_return_movement_type_check`: `CHECK (((movement_type)::text = 'SALE_RETURN'::text))`
+- `return_with_item`: `UNIQUE (return_id, item_id)`
 - `sales_return_movement_id_key`: `UNIQUE (movement_id)`
 
 ### `sales.shipment`
@@ -709,6 +730,48 @@ Rules:
 - `shipment_movement_type_check`: `CHECK (((movement_type)::text = 'SALE_ISSUE'::text))`
 - `shipment_movement_id_key`: `UNIQUE (movement_id)`
 - `shipment_shipment_id_item_id_key`: `UNIQUE (shipment_id, item_id)`
+
+### `sales.shipment_document`
+
+A numbered shipment preparation record. Completion links it to the actual shipment and stock posting.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `document_id` | `integer` | Yes | PK | Generated identifier |
+| `order_id` | `integer` | Yes |  | Order |
+| `order_line_id` | `integer` | Yes | FK → `sales.sales_order_line` | Order line |
+| `item_id` | `integer` | Yes |  | Item |
+| `location_id` | `integer` | Yes | FK → `inventory.stock_location` | Stock location |
+| `prepared_quantity` | `numeric(12,3)` | Yes |  | Quantity prepared for shipping in the item's unit; no stock movement is posted at preparation. |
+| `created_by` | `integer` | Yes | FK → `core.employee` | Employee who created it |
+| `responsible_employee_id` | `integer` | Yes | FK → `core.employee` | Current employee responsible for completing the shipment document. |
+| `shipment_id` | `integer` |  | FK → `sales.shipment` | Actual shipment posted at completion; empty before completion. |
+| `actual_quantity` | `numeric(12,3)` |  |  | Quantity actually shipped; cannot exceed the prepared quantity and is empty before completion. |
+| `completed_by` | `integer` |  | FK → `core.employee` | Employee who completed the document; must match the responsible employee. |
+| `completed_on` | `date` |  |  | Business date when the shipment was completed. |
+
+Rules:
+
+- `shipment_document_check`: `CHECK ((((shipment_id IS NULL) AND (actual_quantity IS NULL) AND (completed_by IS NULL) AND (completed_on IS NULL)) OR ((shipment_id IS NOT NULL) AND (actual_quantity IS NOT NULL) AND (actual_quantity > (0)::numeric) AND (actual_quantity <= prepared_quantity) AND (completed_by IS NOT NULL) AND (completed_by = responsible_employee_id) AND (completed_on IS NOT NULL))))`
+- `shipment_document_prepared_quantity_check`: `CHECK (((prepared_quantity > (0)::numeric) AND (prepared_quantity <> 'NaN'::numeric)))`
+- `shipment_document_shipment_id_key`: `UNIQUE (shipment_id)`
+
+### `sales.shipment_document_reassignment`
+
+An immutable history entry for a change of the employee responsible for a shipment document.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `reassignment_id` | `integer` | Yes | PK | Generated identifier |
+| `document_id` | `integer` | Yes | FK → `sales.shipment_document` | Shipment document whose responsibility changed. |
+| `previous_employee_id` | `integer` | Yes | FK → `core.employee` | Employee responsible before the change. |
+| `new_employee_id` | `integer` | Yes | FK → `core.employee` | Employee responsible after the change. |
+| `changed_by` | `integer` | Yes | FK → `core.employee` | Employee who recorded the reassignment. |
+| `changed_at` | `timestamp with time zone` | Yes |  | When the reassignment was recorded. |
+
+Rules:
+
+- `shipment_document_reassignment_check`: `CHECK ((previous_employee_id <> new_employee_id))`
 
 ## `engineering`
 
@@ -980,6 +1043,11 @@ erDiagram
         integer production_receipt_id FK
         integer location_id FK
     }
+    item_unit_return {
+        integer return_id PK, FK
+        integer item_unit_id PK, FK
+        integer shipment_id FK
+    }
     item_unit_transfer {
         integer transfer_id PK, FK
         integer item_unit_id PK, FK
@@ -1018,6 +1086,9 @@ erDiagram
     production_order ||--o{ item_unit : ""
     production_receipt |o--o{ item_unit : ""
     shipment |o--o{ item_unit : ""
+    item_unit ||--o{ item_unit_return : ""
+    sales_return ||--o{ item_unit_return : ""
+    shipment ||--o{ item_unit_return : ""
     stock_transfer ||--o{ item_unit_transfer : ""
     item_unit ||--o{ item_unit_transfer : ""
     stock_movement ||--o| material_movement : ""
@@ -1058,6 +1129,21 @@ Rules:
 - `shipped_unit_has_shipment`: `CHECK ((((status)::text = 'SHIPPED'::text) = (shipment_id IS NOT NULL)))`
 - `item_unit_item_id_serial_number_key`: `UNIQUE (item_id, serial_number)`
 - `unit_with_item`: `UNIQUE (item_unit_id, item_id)`
+
+### `production.item_unit_return`
+
+The units each customer return brought back.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `return_id` | `integer` | Yes | PK, FK → `sales.sales_return` | Return that brought the unit back |
+| `item_unit_id` | `integer` | Yes | PK, FK → `production.item_unit` | Unit that came back |
+| `item_id` | `integer` | Yes |  | Item |
+| `shipment_id` | `integer` | Yes | FK → `sales.shipment` | Shipment the unit had left with |
+
+Rules:
+
+- `unit_returned_once_per_shipment`: `UNIQUE (shipment_id, item_unit_id)`
 
 ### `production.item_unit_transfer`
 

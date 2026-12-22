@@ -150,6 +150,7 @@ Docker must be running: the tests start their own PostgreSQL, so your database i
 | [database/README.md](database/README.md) | Installing, testing and changing the database |
 | [database/docs/backend-rules.md](database/docs/backend-rules.md) | Every business rule the backend enforces |
 | [database/docs/data-dictionary.md](database/docs/data-dictionary.md) | Every table, column and constraint, with diagrams |
+| [O2C physical ERD](database/docs/o2c-current-erd.md) and [weekly report](database/reports/o2c/README.md) | Current sales relationships and a read-only reporting demo |
 
 | Folder | Contents |
 | --- | --- |

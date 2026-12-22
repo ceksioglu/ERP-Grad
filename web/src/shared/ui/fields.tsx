@@ -168,19 +168,20 @@ export function NumberField({ label, error, hint, optional, ...input }: InputPro
   const { t, i18n } = useTranslation();
   const language: Language = i18n.language === 'tr' ? 'tr' : 'en';
   const field = useRef<HTMLInputElement>(null);
-  const typedIn = useRef(language);
+  const text = typeof input.value === 'string' ? input.value : '';
+  const shown = useRef({ language, text });
 
   const { onChange } = input;
   useEffect(() => {
-    const before = typedIn.current;
-    typedIn.current = language;
+    const before = shown.current;
+    shown.current = { language, text };
     const element = field.current;
-    if (!element || before === language) return;
-    const text = retypeDecimal(element.value, before, language);
-    if (text !== element.value) retype(element, text, onChange);
-  }, [language, onChange]);
+    // When the text changed along with the language, the form wrote it in the new one itself: a default it works out.
+    if (!element || before.language === language || before.text !== text) return;
+    const rewritten = retypeDecimal(text, before.language, language);
+    if (rewritten !== text) retype(element, rewritten, onChange);
+  }, [language, onChange, text]);
 
-  const text = typeof input.value === 'string' ? input.value : '';
   const value = /[.,]/.test(text) ? parseDecimal(text, language) : null;
   const savedAs =
     value !== null && !Number.isNaN(value)
