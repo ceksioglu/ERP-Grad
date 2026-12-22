@@ -19,6 +19,7 @@ import {
 } from '@/shared/ui';
 import {
   purchasingKeys,
+  stockKey,
   useLocations,
   useOrder,
   useOrders,
@@ -44,7 +45,7 @@ export function NewReceiptPage() {
   const [search, setSearch] = useSearchParams();
   const save = useSave({
     id: 'purchasing.receipt.new',
-    refresh: [purchasingKeys.all],
+    refresh: [purchasingKeys.all, stockKey],
     onSaved: (created: { receiptId: number }) => void navigate(`../${created.receiptId}`, { replace: true }),
   });
   const pending = save.pending;

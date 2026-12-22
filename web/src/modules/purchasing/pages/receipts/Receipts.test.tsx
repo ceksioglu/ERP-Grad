@@ -1,6 +1,7 @@
+import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, page, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
@@ -64,6 +65,7 @@ describe('the goods receipt list', () => {
 describe('receiving goods', () => {
   it('posts what passed and failed inspection, after asking, and opens the new receipt with its ID', async () => {
     const user = userEvent.setup();
+    const reloaded = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     const server = fakeApi({
       ...masterData,
       'GET /api/purchase-orders': (call) =>
@@ -88,6 +90,8 @@ describe('receiving goods', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Post goods receipt' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/purchasing/receipts/6'));
+    // The goods are in stock now, so the stock screens read again too.
+    expect(reloaded).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['inventory', 'stock'] }));
     const post = server.to('POST', '/api/purchase-orders/8/receipts')[0]!;
     expect(post.headers.get('Idempotency-Key')).toBeTruthy();
     expect(post.body).toMatchObject({
@@ -162,8 +166,9 @@ describe('the SQL report on a receipt', () => {
     expect(await screen.findByRole('table', { name: 'The same receipt in the SQL report' })).toBeInTheDocument();
   });
 
-  it('is read again after a return, which changes its returned quantity', async () => {
+  it('is read again after a return, which changes its returned quantity, and so is the stock', async () => {
     const user = userEvent.setup();
+    const reloaded = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     const server = fakeApi({
       ...shown,
       'POST /api/goods-receipts/{receiptId}/lines/{lineId}/returns': () => json(200, { returnId: 2 }),
@@ -176,6 +181,7 @@ describe('the SQL report on a receipt', () => {
     await user.click(screen.getByRole('button', { name: 'Return goods' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Return goods' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/purchasing/returns/2'));
+    expect(reloaded).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['inventory', 'stock'] }));
     await router.navigate('/purchasing/receipts/6');
     await waitFor(() => expect(server.to('GET', '/api/goods-receipts/report').length).toBeGreaterThan(1));
   });

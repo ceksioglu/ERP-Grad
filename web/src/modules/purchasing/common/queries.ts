@@ -35,6 +35,9 @@ export const purchasingKeys = {
   one: (kind: string, id: number) => ['purchasing', kind, 'one', id] as const,
 };
 
+/** Receipts and returns move stock, so they reload what the stock screens show too: those keep everything under this key. */
+export const stockKey = ['inventory', 'stock'] as const;
+
 /** Paging and filters of a list, as the API takes them. */
 interface ListQuery {
   page: number;

@@ -21,6 +21,7 @@ import {
 } from '@/shared/ui';
 import {
   purchasingKeys,
+  stockKey,
   useNames,
   useReceipt,
   useReceiptReport,
@@ -191,7 +192,7 @@ function ReturnForm({ receipt, open }: { receipt: Receipt; open: boolean }) {
   const navigate = useNavigate();
   const save = useSave({
     id: `purchasing.receipt.${receipt.receiptId}.return`,
-    refresh: [purchasingKeys.all],
+    refresh: [purchasingKeys.all, stockKey],
     onSaved: (created: { returnId: number }) => void navigate(`/purchasing/returns/${created.returnId}`),
   });
   const pendingLine = (save.pending?.params?.path as { lineId?: number } | undefined)?.lineId;
