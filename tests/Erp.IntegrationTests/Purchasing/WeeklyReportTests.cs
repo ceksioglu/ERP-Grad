@@ -81,6 +81,33 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task A_return_counts_as_billed_in_the_weekly_report_only_until_it_is_credited_as_in_the_api()
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(quantity: 2);
+        var invoice = await data.ApprovedInvoiceAsync(receipt);
+        var line = receipt.Lines[0].ReceiptLineId;
+        var returned = await (await data.Purchasing.PostWithKeyAsync($"/api/goods-receipts/{receipt.ReceiptId}/lines/{line}/returns",
+            new { quantity = 1, reason = "Scratched", replacementExpected = false })).ReadAsync<Erp.Purchasing.Features.Returns.ReturnDetails>();
+        var before = await MatchesAsync();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes", new
+        {
+            creditNoteNo = $"CN-{Guid.NewGuid():N}"[..20],
+            issuedOn = Today,
+            reason = "Returned goods",
+            subtotalAmount = BoardPrice,
+            taxAmount = BoardPrice * 0.2m,
+            returnIds = new[] { returned.ReturnId },
+        })).ReadAsync<CreditNoteDetails>();
+
+        Assert.Equal((false, "VARIANCE"), before);
+        Assert.Equal((true, "MATCHED"), await MatchesAsync());
+
+        async Task<(bool Api, string Report)> MatchesAsync() => (
+            (await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>()).Matched,
+            (await RunReportAsync(Monday(Today)))[order.OrderNo].ThreeWayMatch);
+    }
+
+    [Fact]
     public async Task An_order_with_a_matched_invoice_and_one_without_lines_is_incomplete_not_matched()
     {
         var (order, receipt, _) = await data.ReceivedOrderAsync(quantity: 2);

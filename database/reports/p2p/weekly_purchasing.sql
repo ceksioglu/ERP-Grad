@@ -46,18 +46,36 @@ invoiced AS (
     WHERE i.status <> 'CANCELLED'
     GROUP BY i.order_id
 ),
--- Three-way match, as GET /api/supplier-invoices/{id}/three-way-match computes it (PUR-12): a line matches when
--- the receipt line is billed no more than was accepted minus returned, and its net amount
--- is within the lower of 1.00 TRY and 0.5% of its amount at the order line's price (the same amount in other currencies).
+-- What each order line is billed for by live invoices, less returns a credit note has settled, and what its receipts kept.
+order_line_totals AS (
+    SELECT r.order_line_id,
+           sum(r.accepted_quantity - r.returned_quantity) AS kept,
+           sum(coalesce((SELECT sum(il.quantity) FROM purchasing.supplier_invoice_line il
+                         JOIN purchasing.supplier_invoice i ON i.invoice_id = il.invoice_id
+                         WHERE il.receipt_line_id = r.receipt_line_id AND i.status <> 'CANCELLED'), 0)
+               - coalesce((SELECT sum(pr.quantity) FROM purchasing.purchase_return pr
+                           WHERE pr.receipt_line_id = r.receipt_line_id AND pr.credit_note_id IS NOT NULL), 0)) AS billed
+    FROM purchasing.goods_receipt_line r
+    GROUP BY r.order_line_id
+),
+-- Three-way match, as GET /api/supplier-invoices/{id}/three-way-match computes it (PUR-12). A line matches when its
+-- receipt line and its order line are billed no more than was accepted minus returned (returns settled by a credit note
+-- no longer count as billed), and its net amount is within the lower of 1.00 TRY and 0.5% of its amount at the order
+-- line's price (the same amount in other currencies). A free line (0 on the order and the invoice) always matches.
 match AS (
     SELECT i.order_id,
-           bool_and(r.billed_quantity <= r.accepted_quantity - r.returned_quantity 
-               AND abs(round(il.quantity * il.unit_price, 2) - round(il.quantity * ol.unit_price, 2))
-                   <= CASE WHEN i.currency_code = 'TRY' THEN least(1.00, il.quantity * ol.unit_price * 0.005) ELSE 0 END) AS all_matched
+           bool_and((il.unit_price = 0 AND ol.unit_price = 0)
+               OR (r.billed_quantity - coalesce((SELECT sum(pr.quantity) FROM purchasing.purchase_return pr
+                                                 WHERE pr.receipt_line_id = r.receipt_line_id AND pr.credit_note_id IS NOT NULL), 0)
+                       <= r.accepted_quantity - r.returned_quantity
+                   AND t.billed <= t.kept
+                   AND abs(round(il.quantity * il.unit_price, 2) - round(il.quantity * ol.unit_price, 2))
+                       <= CASE WHEN i.currency_code = 'TRY' THEN least(1.00, il.quantity * ol.unit_price * 0.005) ELSE 0 END)) AS all_matched
     FROM purchasing.supplier_invoice i
     JOIN purchasing.supplier_invoice_line il ON il.invoice_id = i.invoice_id
     JOIN purchasing.goods_receipt_line r ON r.receipt_line_id = il.receipt_line_id
     JOIN purchasing.purchase_order_line ol ON ol.order_line_id = r.order_line_id
+    JOIN order_line_totals t ON t.order_line_id = r.order_line_id
     WHERE i.status <> 'CANCELLED'
     GROUP BY i.order_id
 ),
