@@ -20,9 +20,10 @@ internal static class ShipmentApi
     }
 
     internal static Task<HttpResponseMessage> CompleteAsync(
-        HttpClient client, ShipmentDocumentView document, decimal quantity, DateOnly shippedOn, Guid? key = null) =>
+        HttpClient client, ShipmentDocumentView document, decimal quantity, DateOnly shippedOn, Guid? key = null,
+        IReadOnlyList<string>? serials = null) =>
         client.PostWithKeyAsync($"{Documents(document.OrderId)}/{document.DocumentId}/completion",
-            new CompleteShipmentInput(quantity, shippedOn), key);
+            new CompleteShipmentInput(quantity, shippedOn, serials), key);
 
     internal static async Task<ShipmentDocumentView> ShipAsync(
         HttpClient client, int orderId, int lineId, int locationId, decimal quantity, DateOnly shippedOn)

@@ -22,6 +22,7 @@ BEGIN;
 \ir migrations/0005-sales-shipment-document.sql
 \ir migrations/0008-serialized-not-purchasable.sql
 \ir migrations/0009-item-unit-location.sql
+\ir migrations/0010-item-unit-return.sql
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql

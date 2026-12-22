@@ -73,6 +73,12 @@ internal sealed class FakeItemUnits(ContractCallLog log, ILogger<FakeItemUnits> 
         return Task.CompletedTask;
     }
 
+    public Task MarkReturnedAsync(int returnId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
+    {
+        Record(nameof(MarkReturnedAsync), returnId, serialNumbers);
+        return Task.CompletedTask;
+    }
+
     public Task MoveAsync(int transferId, IReadOnlyList<string> serialNumbers, CancellationToken cancellationToken)
     {
         Record(nameof(MoveAsync), transferId, serialNumbers);

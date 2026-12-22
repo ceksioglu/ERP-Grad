@@ -22,8 +22,8 @@ public interface IPostingRules
     void EnsureNotInFuture(DateOnly postedOn);
 
     /// <summary>
-    /// CORE-6: an item counted in whole units (its unit doesn't allow fractions, such as PIECE) can't have a
-    /// fractional quantity: 400 fractional_quantity. Other quantities have at most 3 decimals, as they're stored: the
+    /// CORE-6: an item counted in whole units (its unit doesn't allow fractions, such as PIECE, or each unit has its own
+    /// serial number) can't have a fractional quantity: 400 fractional_quantity. Other quantities have at most 3 decimals, as they're stored: the
     /// database would round a finer one silently, so it's 400 quantity_too_precise. Either is for the first line that
     /// breaks it. Lines whose item doesn't exist are left to the foreign key.
     /// </summary>
@@ -110,7 +110,7 @@ internal sealed class PostingRules(IUnitOfWork unit, TimeProvider time) : IPosti
         }
         await using var command = new NpgsqlCommand(
             """
-            SELECT i.item_id, i.item_code, i.unit_code, u.allows_fractions
+            SELECT i.item_id, i.item_code, i.unit_code, u.allows_fractions AND NOT i.is_serialized
             FROM core.item i JOIN core.unit_of_measure u ON u.unit_code = i.unit_code
             WHERE i.item_id = ANY ($1)
             """,

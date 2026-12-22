@@ -10,13 +10,14 @@ import type { Order, OrderLine } from '../orders/values';
 import { CompleteShipment } from './CompleteShipment';
 import { HandOverShipment } from './HandOverShipment';
 import { PrepareShipment } from './PrepareShipment';
+import { ReverseShipment } from './ReverseShipment';
 import { useEmployees, useLocations, useShipments } from './queries';
 import { useShipmentSaves } from './saves';
 import {
   canComplete,
   canHandOver,
+  canReverse,
   employeeName,
-  hasSerializedLeft,
   isOpen,
   shippableLines,
   shipsFrom,
@@ -27,7 +28,7 @@ import {
 /**
  * A confirmed order's shipments. Each is prepared first, with someone responsible for it; stock moves only when that
  * person completes it with what actually left. Its preparer or an Admin can make someone else responsible until then.
- * A cancelled order only shows what it has.
+ * What has shipped can be taken back until its line is invoiced. A cancelled order only shows what it has.
  */
 export function OrderShipments({ order, reloading }: { order: Order; reloading: boolean }) {
   const { t } = useTranslation();
@@ -47,7 +48,6 @@ export function OrderShipments({ order, reloading }: { order: Order; reloading: 
           <>
             {t('sales:shipments.description')}
             {from && ` ${t('sales:shipments.notBefore', { date: format.date(from) })}`}
-            {hasSerializedLeft(order) && ` ${t('sales:shipments.serialized')}`}
           </>
         )
       }
@@ -108,6 +108,7 @@ function Shipments({
   const allowed = {
     complete: (row: ShipmentDocument) => canWrite && canComplete(order, row, actor),
     handOver: (row: ShipmentDocument) => canWrite && canHandOver(order, row, actor),
+    reverse: (row: ShipmentDocument) => canWrite && canReverse(order, row),
   };
 
   const { dialog, dismiss } = saves;
@@ -115,7 +116,11 @@ function Shipments({
   // It closes then, as its button goes. While its save waits for an answer it stays, for Retry.
   const about =
     dialog && dialog.kind !== 'prepare'
-      ? documents.find((row) => row.documentId === dialog.documentId && (saves.locked || allowed[dialog.kind](row)))
+      ? documents.find(
+          (row) =>
+            (dialog.kind === 'reverse' ? row.shipmentId === dialog.shipmentId : row.documentId === dialog.documentId) &&
+            (saves.locked || allowed[dialog.kind](row)),
+        )
       : undefined;
   const send = { path: { orderId: order.orderId, documentId: about?.documentId ?? 0 } };
   const preparing = dialog?.kind === 'prepare' && (saves.locked || shippableLines(order).length > 0);
@@ -161,7 +166,7 @@ function Shipments({
     {
       key: 'status',
       header: t('sales:shipments.status'),
-      nowrap: true,
+      // Not nowrap: the date goes under "reversed", or the row gets too wide for its button.
       cell: (row) =>
         isOpen(row) ? (
           <StatusBadge label={t('sales:shipments.prepared')} tone="info" />
@@ -175,7 +180,7 @@ function Shipments({
           <StatusBadge label={t('sales:shipments.shippedOn', { date: format.date(row.completedOn) })} tone="success" />
         ),
     },
-    ...(documents.some((row) => allowed.complete(row) || allowed.handOver(row))
+    ...(documents.some((row) => allowed.complete(row) || allowed.handOver(row) || allowed.reverse(row))
       ? [
           {
             key: 'actions',
@@ -201,6 +206,15 @@ function Shipments({
                     {t('sales:shipments.complete')}
                   </Button>
                 )}
+                {allowed.reverse(row) && (
+                  <Button
+                    variant="ghost"
+                    disabled={blocked}
+                    onClick={() => saves.open({ kind: 'reverse', shipmentId: row.shipmentId! })}
+                  >
+                    {t('sales:shipments.reverse')}
+                  </Button>
+                )}
               </>
             ),
           },
@@ -220,7 +234,7 @@ function Shipments({
           rowKey={(row) => row.documentId}
         />
       )}
-      {[saves.prepare, saves.complete, saves.handOver].map(
+      {[saves.prepare, saves.complete, saves.handOver, saves.reverse].map(
         (save, index) =>
           save.status !== 'idle' && !(shown && save === saves[shown.kind]) && <SaveBar key={index} save={save} />,
       )}
@@ -254,6 +268,23 @@ function Shipments({
             void saves.complete.save(
               saveRequest('post', '/api/sales-orders/{orderId}/shipment-documents/{documentId}/completion', {
                 params: send,
+                body,
+              }),
+            )
+          }
+        />
+      )}
+      {shown?.kind === 'reverse' && about && (
+        <ReverseShipment
+          document={about}
+          from={codeOf(about.locationId)}
+          save={saves.reverse}
+          blocked={blocked}
+          onClose={saves.close}
+          onSubmit={(body) =>
+            void saves.reverse.save(
+              saveRequest('post', '/api/sales-orders/{orderId}/shipments/{shipmentId}/reversal', {
+                params: { path: { orderId: order.orderId, shipmentId: about.shipmentId! } },
                 body,
               }),
             )

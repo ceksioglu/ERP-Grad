@@ -708,6 +708,7 @@ Goods a customer sent back.
 Rules:
 
 - `sales_return_movement_type_check`: `CHECK (((movement_type)::text = 'SALE_RETURN'::text))`
+- `return_with_item`: `UNIQUE (return_id, item_id)`
 - `sales_return_movement_id_key`: `UNIQUE (movement_id)`
 
 ### `sales.shipment`
@@ -1042,6 +1043,11 @@ erDiagram
         integer production_receipt_id FK
         integer location_id FK
     }
+    item_unit_return {
+        integer return_id PK, FK
+        integer item_unit_id PK, FK
+        integer shipment_id FK
+    }
     item_unit_transfer {
         integer transfer_id PK, FK
         integer item_unit_id PK, FK
@@ -1080,6 +1086,9 @@ erDiagram
     production_order ||--o{ item_unit : ""
     production_receipt |o--o{ item_unit : ""
     shipment |o--o{ item_unit : ""
+    item_unit ||--o{ item_unit_return : ""
+    sales_return ||--o{ item_unit_return : ""
+    shipment ||--o{ item_unit_return : ""
     stock_transfer ||--o{ item_unit_transfer : ""
     item_unit ||--o{ item_unit_transfer : ""
     stock_movement ||--o| material_movement : ""
@@ -1120,6 +1129,21 @@ Rules:
 - `shipped_unit_has_shipment`: `CHECK ((((status)::text = 'SHIPPED'::text) = (shipment_id IS NOT NULL)))`
 - `item_unit_item_id_serial_number_key`: `UNIQUE (item_id, serial_number)`
 - `unit_with_item`: `UNIQUE (item_unit_id, item_id)`
+
+### `production.item_unit_return`
+
+The units each customer return brought back.
+
+| Column | Type | Required | Key | Meaning |
+| --- | --- | --- | --- | --- |
+| `return_id` | `integer` | Yes | PK, FK → `sales.sales_return` | Return that brought the unit back |
+| `item_unit_id` | `integer` | Yes | PK, FK → `production.item_unit` | Unit that came back |
+| `item_id` | `integer` | Yes |  | Item |
+| `shipment_id` | `integer` | Yes | FK → `sales.shipment` | Shipment the unit had left with |
+
+Rules:
+
+- `unit_returned_once_per_shipment`: `UNIQUE (shipment_id, item_unit_id)`
 
 ### `production.item_unit_transfer`
 

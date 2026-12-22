@@ -39,6 +39,8 @@ public partial class StockMovement
 
     public virtual ICollection<ProductionReceipt> ProductionReceipts { get; set; } = new List<ProductionReceipt>();
 
+    public virtual ICollection<SalesReturn> SalesReturns { get; set; } = new List<SalesReturn>();
+
     public virtual ICollection<Shipment> Shipments { get; set; } = new List<Shipment>();
 
     public virtual StockMovement? StockMovementNavigation { get; set; }
