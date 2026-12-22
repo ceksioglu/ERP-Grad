@@ -593,13 +593,15 @@ public partial class PurchasingDbContext : DbContext
 
             entity.HasIndex(e => e.RecordedBy, "ix_supplier_credit_note_employee");
 
+            entity.HasIndex(e => e.InvoiceId, "ix_supplier_credit_note_invoice");
+
             entity.HasIndex(e => new { e.CreditNoteId, e.InvoiceId, e.SubtotalAmount, e.TaxAmount }, "supplier_credit_note_credit_note_id_invoice_id_subtotal_amo_key").IsUnique();
 
             entity.HasIndex(e => new { e.CreditNoteId, e.OrderId }, "supplier_credit_note_credit_note_id_order_id_key").IsUnique();
 
-            entity.HasIndex(e => new { e.InvoiceId, e.CreditNoteNo }, "supplier_credit_note_invoice_id_credit_note_no_key").IsUnique();
-
             entity.HasIndex(e => e.ReversesCreditNoteId, "supplier_credit_note_reverses_credit_note_id_key").IsUnique();
+
+            entity.HasIndex(e => new { e.SupplierId, e.CreditNoteNo }, "supplier_credit_note_supplier_id_credit_note_no_key").IsUnique();
 
             entity.Property(e => e.CreditNoteId)
                 .UseIdentityAlwaysColumn()
@@ -616,6 +618,7 @@ public partial class PurchasingDbContext : DbContext
             entity.Property(e => e.SubtotalAmount)
                 .HasPrecision(22, 2)
                 .HasColumnName("subtotal_amount");
+            entity.Property(e => e.SupplierId).HasColumnName("supplier_id");
             entity.Property(e => e.TaxAmount)
                 .HasPrecision(22, 2)
                 .HasColumnName("tax_amount");

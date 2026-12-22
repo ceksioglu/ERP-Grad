@@ -25,6 +25,8 @@ public partial class SupplierCreditNote
 
     public int? ReversesCreditNoteId { get; set; }
 
+    public int SupplierId { get; set; }
+
     public virtual ICollection<SupplierCreditNote> InverseSupplierCreditNoteNavigation { get; set; } = new List<SupplierCreditNote>();
 
     public virtual ICollection<PurchaseReturn> PurchaseReturns { get; set; } = new List<PurchaseReturn>();

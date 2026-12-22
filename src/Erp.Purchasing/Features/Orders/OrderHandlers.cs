@@ -248,12 +248,25 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
     /// cancelled or the line removed), a CLOSED requisition is APPROVED again, so its lines can be ordered. A requisition
     /// whose lines all still sit on a live order stays CLOSED.
     /// </summary>
+    /// <remarks>
+    /// The requisitions are locked first, in id order, as ordering their lines locks them. Without the lock, an order
+    /// for another of the requisition's lines could close it at the same moment: this update would still read it as
+    /// APPROVED and skip it, and once both commit it would stay CLOSED with this line on no live order. With the lock,
+    /// this waits for that order to commit, and then sees the requisition CLOSED. The callers already hold the order,
+    /// so the locks are taken order first, then requisition, the same as adding a line to an order.
+    /// </remarks>
     private async Task ReopenRequisitionsAsync(IReadOnlyCollection<int> requisitionLineIds, CancellationToken cancellationToken)
     {
         if (requisitionLineIds.Count == 0)
         {
             return;
         }
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            SELECT 1 FROM purchasing.purchase_requisition
+            WHERE requisition_id IN (SELECT requisition_id FROM purchasing.purchase_requisition_line WHERE requisition_line_id = ANY({requisitionLineIds.ToList()}))
+            ORDER BY requisition_id FOR NO KEY UPDATE
+            """, cancellationToken);
         await db.PurchaseRequisitions
             .Where(r => r.PurchaseRequisitionLines.Any(l => requisitionLineIds.Contains(l.RequisitionLineId))
                 && r.Status == "CLOSED"

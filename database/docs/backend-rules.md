@@ -18,8 +18,23 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | DB function | One of the two functions that stay: the stock balance update, and the block on changing posted records. |
 | Backend | The backend must enforce it. Nothing in the database will. |
 | Constraint + backend | The database enforces a limit on a stored total. The backend must update that total in the same transaction as the document. |
+| Not in this release | Left out on purpose. See [Left out of this release](#left-out-of-this-release). |
 
 **Must be rejected** lists the existing test cases by name, from `o2c-business-cases.sql` and `p2m-business-cases.sql` unless stated otherwise. Use them as acceptance tests.
+
+## Left out of this release
+
+Decided on 22 December 2026, to finish by the deadline. The database already has the tables for all three.
+
+| What | Rule | Now | Before it can be built |
+| --- | --- | --- | --- |
+| Salaries | CORE-8 | `hr.salary` has sample rows only. No API or screen reads or writes it, so nobody can see a salary through the app. | An API that allows only the roles in `ErpPolicies.ReadSalaries`, HR and Admin, with a test tagged CORE-8. Then CORE-8 goes back to "Backend". |
+| Cancelling a customer invoice | SAL-15 | A wrong invoice can be credited in full, but not cancelled and replaced. The database already refuses to cancel one that isn't fully credited (`cancelled_invoice_is_credited`). | The cancel step, which also lowers the order lines' invoiced quantity, and an error message for that constraint. |
+| Reversing a customer credit note | SAL-15 | A credit note can't be taken back. The database already allows only one reversal per note (`credit_note_reverses_credit_note_id_key`). | The reversal, and an error message for that constraint. |
+
+The rest of SAL-15 is in force: an issued invoice can't be changed or deleted.
+
+`Sales` stays out of `tests/complete-modules.txt` until the last two are built, because a listed module needs an error message for every constraint.
 
 ## Rules for Every Backend Write
 
@@ -43,7 +58,7 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | CORE-5 | An item's unit of measure can't change once it has stock or transactions. | Missing | Backend | |
 | CORE-6 | Items counted in pieces can't have fractional quantities, and neither can items with serial numbers, whatever their unit. | Missing | Backend, using `core.unit_of_measure.allows_fractions` and `core.item.is_serialized` | |
 | CORE-7 | Posting dates (receipts, shipments, payments, stock counts) can't be in the future, nor on or before the closed-period date. Only an Admin sets that date, only before today, and only forward; it's empty until first set. Planned and due dates can be anything. | Missing | Backend: `IPostingRules`, with the closed-period date in `core.closed_period` | |
-| CORE-8 | Only authorized roles can read salaries. | Missing | Backend, with salaries moved to `hr` | |
+| CORE-8 | Only authorized roles can read salaries. | Not needed yet: no part of the app reads or writes salaries | Not in this release | |
 | CORE-9 | At least one Admin can always sign in: an account with the Admin role that no Admin has locked, whose employee is active. Locking an account, changing its roles or making its employee inactive can't take the last one away. A lockout after wrong passwords ends by itself, so that account still counts. | Missing | Backend | |
 | CORE-10 | When a former employee is rehired, their old account stays locked until an Admin unlocks it, so nobody gets their earlier roles back without an Admin deciding it. Coming back from leave or suspension doesn't lock it. | Missing | Backend | |
 | CORE-11 | A serial-numbered item is made, not bought: it can't be purchasable, because only a production receipt gives each unit its serial number. Whether an item has serial numbers can't change once it has stock or transactions. Stock counts and their adjustments leave serial-numbered items alone. | Missing | Constraint `serialized_not_purchasable` for not purchasable. Backend for the rest. | |
@@ -94,18 +109,18 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 | MFG-2 | No item can be a component of itself at any depth. Check when a line is added or changed, and when the BOM's own item changes. Allow one BOM change at a time during the check. | `engineering.assert_bom_acyclic`, for lines only | Backend | BOM lists its own parent; BOM cycle legs -> seat -> legs; BOM cycle three levels deep (table -> legs -> seat -> table) |
 | MFG-3 | An approved BOM has an approver, and approved BOMs for one item can't overlap in time. | Check constraint. Overlap is missing. | Constraint | |
 | MFG-4 | An approved BOM can't be edited. Create a new revision. | Missing | Backend | |
-| MFG-5 | Plan lines stay inside the plan period, including when the period changes. | `planning.guard_plan_line`, `planning.guard_plan_period` | Backend | Plan line outside plan period; Plan period shrunk below its lines |
+| MFG-5 | Plan lines stay inside the plan period, including when the period changes. A sub-assembly that approval would have to start making before the period is bought instead, if it can be. | `planning.guard_plan_line`, `planning.guard_plan_period` | Backend | Plan line outside plan period; Plan period shrunk below its lines |
 | MFG-6 | A plan line for a customer order has the same item as the order line. | Composite foreign key | Constraint | Plan line item differs from sales order line item |
 | MFG-7 | That customer order is confirmed and dated on or before the planned start. | `planning.guard_plan_line` | Backend | Plan line for a draft sales order; Plan line starts before the order date |
-| MFG-8 | The quantity planned for an order line can't exceed the quantity ordered. | `planning.guard_plan_line` | Constraint + backend | Plan line above ordered quantity |
-| MFG-9 | A production order uses an approved routing and a BOM that is approved and in effect on the planned start. Check again if any of these change. | `production.guard_production_order` | Backend | Production order with a draft BOM |
-| MFG-10 | Production orders that aren't cancelled can't exceed the plan line quantity, and the line can't be cut below them. | `production.guard_production_order`, for orders only | Constraint + backend | Production orders above plan line quantity |
+| MFG-8 | The quantity planned for an order line can't exceed the quantity ordered. Closing a plan gives back to each order line what its plan lines planned but their production orders didn't receive. | `planning.guard_plan_line` | Constraint + backend | Plan line above ordered quantity |
+| MFG-9 | A production order is created with the item's approved routing and a BOM that is approved and in effect on the planned start. Check the BOM again if it changes. The routing can be replaced or retired, because the order keeps the operations it copied. | `production.guard_production_order` | Backend | Production order with a draft BOM |
+| MFG-10 | Production orders that aren't cancelled can't exceed the plan line quantity, counting a completed order at what it received, and the line can't be cut below them. Completing an order short gives the rest back to its plan line. | `production.guard_production_order`, for orders only | Constraint + backend | Production orders above plan line quantity |
 | MFG-11 | Components and operations come from the order's own BOM and routing. | Composite foreign keys | Constraint | Operation from another item routing; Component not in the order BOM; Switch BOM of an order that has components |
-| MFG-12 | Production starts only from an approved plan. | Missing | Backend | |
-| MFG-13 | Status changes follow a fixed order, and completed orders can't be reopened. Starting needs a start date and completing needs a finish date. | Check constraints for dates. The order is missing. | Constraint for dates. Backend for the order. | |
+| MFG-12 | Production starts only from an approved plan. A production order's dates are inside the plan's period, and the BOM in effect on its start is the one in effect on its plan line's start, so it uses the material the plan was planned with. | Missing | Backend | |
+| MFG-13 | Status changes follow a fixed order, and completed orders can't be reopened. Starting needs a start date and completing needs a finish date, which isn't before the order's last receipt. | Check constraints for dates. The order is missing. | Constraint for dates. Backend for the order. | |
 | MFG-14 | Materials are issued only to released or in-progress orders, and not before the order's actual start once it has one. | `production.post_material_issue`. The date check is missing. | Backend | Issue to a planned (not released) order; Issue to a completed order |
 | MFG-15 | Issued material can't exceed the required quantity. The required quantity comes from the BOM and can't be raised by hand. | `production.post_material_issue`. The second part is missing. | Constraint + backend | Issue above required quantity |
-| MFG-16 | Goods are received only from in-progress or completed orders, and not before the actual start. | `production.post_production_receipt` | Backend | Receipt from a not-started order; Receipt before order start |
+| MFG-16 | Goods are received only from in-progress or completed orders, not before the actual start, and from a completed order not after it finished. Once its plan is closed, an order takes no more receipts. | `production.post_production_receipt` | Backend | Receipt from a not-started order; Receipt before order start |
 | MFG-17 | Received goods can't exceed the planned quantity, and the planned quantity can't be cut below what was received. | `production.post_production_receipt`, for receipts only | Constraint + backend | Receipt above planned quantity |
 | MFG-18 | Materials must be issued before finished goods are received. | Missing | Backend | |
 | MFG-19 | A receipt of a serial-numbered item lists exactly one serial number per unit received. | `production.guard_item_unit` | Backend | More serial numbers than units received |
@@ -164,7 +179,7 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | Material needed per plan line | `planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)`, rounded to 4 decimals. Uses the approved BOM in effect on the planned start, which is also the needed-by date. |
 | Material required per production order | The same formula, rounded to 3 decimals, using the order's own BOM. |
 | Operation minutes | Setup minutes are copied from the routing. Run minutes are `run_minutes_per_unit * planned_quantity`. |
-| Stock used for planning | Total across all locations, saved once per plan and item. |
+| Stock used for planning | The total on hand across all locations, less what other approved plans and their unfinished production orders still need of it and haven't been issued. A plan that makes some of what it needs for stock claims only the rest; what it makes for a customer order doesn't lower its claim. Saved once per plan and item, with the claim. Open purchase orders aren't counted. |
 
 ### Reporting views being removed
 

@@ -43,6 +43,7 @@ public sealed class ProductionOrderQueries(ManufacturingDbContext db)
             .Select(order => new
             {
                 order.ProductionOrderId, order.OrderNo, order.ProductionPlanLine.ProductionPlanId, order.ProductionPlanLine.ProductionPlan.PlanNo,
+                PlanStatus = order.ProductionPlanLine.ProductionPlan.Status,
                 order.ProductionPlanLineId, order.ItemId, order.Item.ItemCode, order.Item.ItemName, order.Item.UnitCode,
                 order.BomId, BomRevision = order.Bom.Revision, order.RoutingId, RoutingRevision = order.Routing.Revision,
                 order.PlannedQuantity, order.ReceivedQuantity, order.Status, order.PlannedStartDate, order.PlannedFinishDate,
@@ -62,7 +63,8 @@ public sealed class ProductionOrderQueries(ManufacturingDbContext db)
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(ManufacturingErrors.ProductionOrderNotFound, orderId);
         return new ProductionOrderDetails(
-            order.ProductionOrderId, order.OrderNo, order.ProductionPlanId, order.PlanNo, order.ProductionPlanLineId, order.ItemId, order.ItemCode,
+            order.ProductionOrderId, order.OrderNo, order.ProductionPlanId, order.PlanNo, order.PlanStatus, Plans.PlanStatus.Label(order.PlanStatus),
+            order.ProductionPlanLineId, order.ItemId, order.ItemCode,
             order.ItemName, order.UnitCode, Labels.Unit(order.UnitCode), order.BomId, order.BomRevision, order.RoutingId, order.RoutingRevision,
             order.PlannedQuantity, order.ReceivedQuantity, order.Status, OrderStatus.Label(order.Status),
             order.PlannedStartDate, order.PlannedFinishDate, order.ActualStartDate, order.ActualFinishDate, order.ResponsibleEmployeeId,

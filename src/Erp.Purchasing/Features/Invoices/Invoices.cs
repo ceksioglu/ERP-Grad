@@ -16,7 +16,7 @@ public sealed record InvoiceLineRequest(
 
 /// <param name="OrderId">The purchase order billed. The invoice takes its supplier and currency (PUR-9).</param>
 /// <param name="InvoiceNo">The supplier's invoice number, unique per supplier (PUR-9).</param>
-/// <param name="IssuedOn">The invoice date: not in the future.</param>
+/// <param name="IssuedOn">The invoice date: not in the future, and not before the order's (PUR-9).</param>
 /// <param name="DueOn">The due date; the invoice date plus the order's payment terms by default.</param>
 /// <param name="Lines">The lines. Leave them out when the invoice arrives before the goods, and add them later (PUR-11).</param>
 public sealed record InvoiceRequest(

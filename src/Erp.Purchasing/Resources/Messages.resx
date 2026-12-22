@@ -50,6 +50,7 @@
   <data name="supplier_invoice_not_found" xml:space="preserve"><value>Supplier invoice {0} doesn't exist.</value></data>
   <data name="supplier_invoice_number_taken" xml:space="preserve"><value>This supplier already has an invoice with that number.</value></data>
   <data name="supplier_invoice_due_before_issue" xml:space="preserve"><value>The due date can't be before the invoice date.</value></data>
+  <data name="supplier_invoice_before_order" xml:space="preserve"><value>The invoice date {0} is before purchase order {1}, dated {2}.</value></data>
   <data name="supplier_invoice_not_open" xml:space="preserve"><value>Supplier invoice {0} is {1}. Lines can only be added before approval.</value></data>
   <data name="supplier_invoice_empty" xml:space="preserve"><value>Supplier invoice {0} has no lines yet, so it can't be approved.</value></data>
   <data name="supplier_invoice_status_invalid" xml:space="preserve"><value>Supplier invoice {0} is {1}, so it can't be {2}.</value></data>
@@ -75,7 +76,8 @@
   <data name="supplier_payment_reversal_final" xml:space="preserve"><value>Payment {0} is itself a reversal, so it can't be reversed. Record a new payment instead.</value></data>
   <data name="credit_note_not_found" xml:space="preserve"><value>Credit note {0} isn't on this supplier invoice.</value></data>
   <data name="credit_note_below_returns" xml:space="preserve"><value>The credit note credits {0} plus {1} VAT, but the returns it would settle are worth {2} plus {3} VAT. Record it without the returns, or credit their full value including VAT.</value></data>
-  <data name="credit_note_number_taken" xml:space="preserve"><value>This invoice already has a credit note with that number.</value></data>
+  <data name="credit_note_number_taken" xml:space="preserve"><value>This supplier already has a credit note with that number.</value></data>
+  <data name="credit_note_before_invoice" xml:space="preserve"><value>The credit note date {0} is before supplier invoice {1}, dated {2}.</value></data>
   <data name="credit_note_exceeds_total" xml:space="preserve"><value>Credit notes can't add up to more than the invoice total.</value></data>
   <data name="credit_note_already_reversed" xml:space="preserve"><value>This credit note has already been reversed.</value></data>
   <data name="credit_note_reversal_final" xml:space="preserve"><value>Credit note {0} is itself a reversal, so it can't be reversed.</value></data>
