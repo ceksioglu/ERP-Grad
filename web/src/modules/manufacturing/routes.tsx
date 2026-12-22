@@ -1,5 +1,8 @@
 import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
+import { BomPage } from './pages/boms/BomPage';
+import { BomsPage } from './pages/boms/BomsPage';
+import { NewBomPage } from './pages/boms/NewBomPage';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
@@ -12,6 +15,9 @@ import { LateOrdersPage } from './pages/reports/LateOrdersPage';
 import { ProductionReceiptsPage } from './pages/reports/ProductionReceiptsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { WeeklyProductionPage } from './pages/reports/WeeklyProductionPage';
+import { NewRoutingPage } from './pages/routings/NewRoutingPage';
+import { RoutingPage } from './pages/routings/RoutingPage';
+import { RoutingsPage } from './pages/routings/RoutingsPage';
 import { NewWorkCenterPage } from './pages/work-centers/NewWorkCenterPage';
 import { WorkCenterPage } from './pages/work-centers/WorkCenterPage';
 import { WorkCentersPage } from './pages/work-centers/WorkCentersPage';
@@ -30,6 +36,8 @@ const manufacturing: ModuleManifest = {
   menu: [
     { path: 'plans', label: 'plans.title' },
     { path: 'orders', label: 'orders.title' },
+    { path: 'boms', label: 'boms.title' },
+    { path: 'routings', label: 'routings.title' },
     { path: 'work-centers', label: 'workCenters.title' },
     { path: 'reports', label: 'reports.title' },
   ],
@@ -49,6 +57,22 @@ const manufacturing: ModuleManifest = {
         { index: true, element: <OrdersPage /> },
         { path: 'new', element: <NewOrderPage /> },
         { path: ':id', element: <OrderPage /> },
+      ],
+    },
+    {
+      path: 'boms',
+      children: [
+        { index: true, element: <BomsPage /> },
+        { path: 'new', element: <NewBomPage /> },
+        { path: ':id', element: <BomPage /> },
+      ],
+    },
+    {
+      path: 'routings',
+      children: [
+        { index: true, element: <RoutingsPage /> },
+        { path: 'new', element: <NewRoutingPage /> },
+        { path: ':id', element: <RoutingPage /> },
       ],
     },
     {
