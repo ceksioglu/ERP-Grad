@@ -10,12 +10,12 @@ namespace Erp.IntegrationTests.Manufacturing.TestApi;
 /// Ships serialized units the way Sales' shipment command will (SAL-16): it posts the SALE_ISSUE movement, writes the
 /// shipment and the order line's shipped quantity, then asks P2M's <see cref="IItemUnits"/> to mark the units shipped,
 /// all in one command. Returns the shipment's id. The Sales API isn't on this branch. With ForgetUnits it leaves the
-/// units out, the mistake INV-9's check before the commit is there for.
+/// units out, the mistake INV-9's checks before the commit are there for.
 /// </summary>
 public sealed record ShipUnits(int OrderLineId, int ItemId, int LocationId, IReadOnlyList<string> SerialNumbers, bool ForgetUnits = false) : ICreateCommand<int>;
 
-/// <summary>Reverses a shipment's stock movement and puts its units back. Returns the reversal's id.</summary>
-public sealed record ReverseShippedUnits(int ShipmentId) : ICommand<int>;
+/// <summary>Reverses a shipment's stock movement and puts its units back, unless ForgetUnits. Returns the reversal's id.</summary>
+public sealed record ReverseShippedUnits(int ShipmentId, bool ForgetUnits = false) : ICommand<int>;
 
 internal sealed class ReverseShippedUnitsHandler(InventoryDbContext inventory, IStockPosting stock, IItemUnits units) : ICommandHandler<ReverseShippedUnits, int>
 {
@@ -27,7 +27,10 @@ internal sealed class ReverseShippedUnitsHandler(InventoryDbContext inventory, I
         await inventory.Database.ExecuteSqlAsync(
             $"UPDATE sales.sales_order_line l SET shipped_quantity = shipped_quantity - s.quantity FROM sales.shipment s WHERE s.shipment_id = {command.ShipmentId} AND l.order_line_id = s.order_line_id",
             cancellationToken);
-        await units.UndoShipmentAsync(command.ShipmentId, cancellationToken);
+        if (!command.ForgetUnits)
+        {
+            await units.UndoShipmentAsync(command.ShipmentId, cancellationToken);
+        }
         return reversal;
     }
 }

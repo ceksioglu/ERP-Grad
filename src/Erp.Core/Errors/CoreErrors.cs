@@ -49,6 +49,12 @@ public static class CoreErrors
     public static readonly ErpError ItemSerializedInUse = Error("item_serialized_in_use", StatusCodes.Status409Conflict);
     public static readonly ErpError EmployeeNotFound = Error("employee_not_found", StatusCodes.Status404NotFound);
 
+    /// <summary>CORE-7 (P-9): a closed-period date of today or later. Argument: the date.</summary>
+    public static readonly ErpError ClosedPeriodNotPast = Error("closed_period_not_past", StatusCodes.Status400BadRequest);
+
+    /// <summary>CORE-7 (P-9): a closed-period date before the one in force. Arguments: the date, the one in force.</summary>
+    public static readonly ErpError ClosedPeriodBackwards = Error("closed_period_backwards", StatusCodes.Status409Conflict);
+
     // Accounts and sign-in
     public static readonly ErpError InvalidCredentials = Error("invalid_credentials", StatusCodes.Status401Unauthorized);
     public static readonly ErpError AccountLocked = Error("account_locked", StatusCodes.Status403Forbidden);
@@ -97,5 +103,6 @@ public static class CoreErrors
         Unmapped:
         [
             "auth.role_normalized_name_key", // roles are fixed; only SQL scripts add them
+            "core.closed_period_closed_through_key", // the closed-period date only moves forward, under a lock
         ]);
 }

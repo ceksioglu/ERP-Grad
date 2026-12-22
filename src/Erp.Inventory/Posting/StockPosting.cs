@@ -77,6 +77,26 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
         ORDER BY 1
         """;
 
+    /// <summary>
+    /// INV-9: the shipments these movements posted or reversed whose units don't match. A shipment has a unit for each one
+    /// it took; a reversed one has none left. Unlike the totals above, this also sees a forgotten call when a unit has no
+    /// location yet, and when stock comes back.
+    /// </summary>
+    private const string UnmatchedShipmentsSql =
+        """
+        SELECT x.shipment_id || ' (' || x.linked || ' linked, ' || x.expected || ' expected)' AS "Value"
+        FROM (
+            SELECT s.shipment_id,
+                   (SELECT count(*) FROM production.item_unit u WHERE u.shipment_id = s.shipment_id) AS linked,
+                   CASE WHEN EXISTS (SELECT 1 FROM inventory.stock_movement r WHERE r.reverses_movement_id = s.movement_id)
+                        THEN 0 ELSE trim_scale(s.quantity) END AS expected
+            FROM sales.shipment s
+            JOIN core.item i ON i.item_id = s.item_id AND i.is_serialized
+            WHERE s.movement_id IN (SELECT COALESCE(m.reverses_movement_id, m.movement_id) FROM inventory.stock_movement m WHERE m.movement_id = ANY ({0}))) x
+        WHERE x.linked <> x.expected
+        ORDER BY x.shipment_id
+        """;
+
     private static readonly HashSet<StockMovementType> Outgoing =
     [
         StockMovementType.PurchaseReturn, StockMovementType.SaleIssue, StockMovementType.ProdIssue,
@@ -166,6 +186,7 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
         if (posted.Count == 0)
         {
             unit.BeforeCommit(EnsureDocumentsAsync);
+            unit.BeforeCommit(EnsureShipmentsMatchUnitsAsync);
             unit.BeforeCommit(EnsureUnitsNamedAsync);
         }
         posted.Add(movement.MovementId);
@@ -220,6 +241,22 @@ internal sealed class StockPosting(InventoryDbContext inventory, IUnitOfWork uni
             throw new InvalidOperationException(
                 $"INV-2: stock movement {string.Join(", ", missing)} has no document. In the same command, insert the row that points at it "
                 + "(a shipment, goods receipt line, material movement, ...), or post an adjustment instead.");
+        }
+    }
+
+    /// <summary>
+    /// INV-9, just before the command commits: a shipment of a serial-numbered item is linked to a unit for each one it
+    /// took, and a reversed shipment to none. A shipment from before serial numbers were kept has no units to compare;
+    /// UndoShipmentAsync itself refuses that one.
+    /// </summary>
+    private async Task EnsureShipmentsMatchUnitsAsync(CancellationToken cancellationToken)
+    {
+        var unmatched = await inventory.Database.SqlQueryRaw<string>(UnmatchedShipmentsSql, posted.ToArray()).ToListAsync(cancellationToken);
+        if (unmatched.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"INV-9: the serial numbers of shipment {string.Join(", ", unmatched)} don't match its stock. In the same command, call "
+                + "IItemUnits.MarkShippedAsync for a shipment, or UndoShipmentAsync when you reverse one.");
         }
     }
 

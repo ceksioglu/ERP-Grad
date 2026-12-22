@@ -21,6 +21,6 @@ public sealed class ManufacturingTestController(IProductionOrderQueries orders, 
 
     /// <summary>Takes a shipment back, as Sales' reversal will: its stock movement, then its units (INV-9).</summary>
     [HttpPost("shipments/{shipmentId:int}/reverse")]
-    public Task<int> Reverse(int shipmentId, CancellationToken cancellationToken) =>
-        commands.ExecuteAsync(new ReverseShippedUnits(shipmentId), cancellationToken);
+    public Task<int> Reverse(int shipmentId, [FromQuery] bool forgetUnits, CancellationToken cancellationToken) =>
+        commands.ExecuteAsync(new ReverseShippedUnits(shipmentId, forgetUnits), cancellationToken);
 }
