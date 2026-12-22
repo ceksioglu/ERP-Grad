@@ -1,6 +1,6 @@
 -- psql -X -v ON_ERROR_STOP=1 -v week_start=2026-12-07 -f weekly_sales.sql
 -- Explicit dates must be Mondays in YYYY-MM-DD, 2000 through 2099.
--- If omitted, use the current Istanbul week, just like the report page.
+-- If omitted, use the current Istanbul week. The API runs the same query between the marker and the bind line.
 -- Order intake, not invoiced sales or cash collected. Amounts are tax-exclusive.
 \set ON_ERROR_STOP on
 \if :{?week_start}
@@ -29,9 +29,10 @@ DO $$ BEGIN
 END $$;
 \endif
 
+-- BEGIN SHARED QUERY
 WITH week AS (
-    SELECT :'week_start'::date AS starts_on,
-           :'week_start'::date + 7 AS ends_before
+    SELECT $1::date AS starts_on,
+           $1::date + 7 AS ends_before
 ),
 per_order AS (
     SELECT o.order_id, o.order_no, o.ordered_on, o.currency_code,
@@ -49,4 +50,6 @@ SELECT to_char(ordered_on, 'YYYY-MM-DD') AS ordered_on, order_no, currency_code,
        COUNT(*) OVER (PARTITION BY currency_code) AS currency_order_count,
        SUM(net_order_value) OVER (PARTITION BY currency_code) AS currency_week_net
 FROM per_order
-ORDER BY currency_code, per_order.ordered_on, order_id;
+ORDER BY currency_code, per_order.ordered_on, order_id
+\bind :week_start
+\g
