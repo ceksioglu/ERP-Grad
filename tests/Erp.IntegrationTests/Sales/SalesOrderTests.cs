@@ -13,6 +13,23 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
     private readonly HttpClient client = api.LoginAs(ErpRoles.Sales);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData("en-US", "already in use")]
+    [InlineData("tr-TR", "zaten kullanılıyor")]
+    public async Task Duplicate_order_number_returns_localized_conflict_and_keeps_one_sql_record(string language, string titleText)
+    {
+        var input = await NewOrderInputAsync();
+        using var first = await client.PostAsJsonAsync(Orders, input, Ct);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        using var retry = new HttpRequestMessage(HttpMethod.Post, Orders) { Content = JsonContent.Create(input) };
+        retry.Headers.AcceptLanguage.ParseAdd(language);
+        using var duplicate = await client.SendAsync(retry, Ct);
+        var problem = await duplicate.AssertProblemAsync(HttpStatusCode.Conflict, "sales_order_no_taken");
+        Assert.Contains(titleText, problem.GetProperty("title").GetString()!);
+        Assert.Equal(1L, await api.QueryAsync<long>("SELECT count(*) FROM sales.sales_order WHERE order_no=$1", input.OrderNo));
+        await api.AssertConsistentAsync();
+    }
+
     [Fact, Trait("Rule", "CORE-3")]
     public async Task Deactivated_customer_cannot_receive_new_orders_but_keeps_existing_ones()
     {

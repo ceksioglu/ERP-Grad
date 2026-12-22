@@ -60,12 +60,69 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentNotFound = new("sales_shipment_not_found", 404, typeof(Messages));
     internal static readonly ErpError ShipmentAlreadyBilled = new("sales_shipment_already_billed", 409, typeof(Messages));
 
-    internal static readonly ConstraintErrors InvoiceConstraints = new(new Dictionary<string, ErpError>
+    internal static readonly ErpError InvalidCurrency = new("sales_order_currency_invalid", 400, typeof(Messages));
+    internal static readonly ErpError OrderNoTaken = new("sales_order_no_taken", 409, typeof(Messages));
+    internal static readonly ErpError InvalidOrderLineRange = new("sales_order_line_invalid_range", 400, typeof(Messages));
+    internal static readonly ErpError ShipmentPreparedQuantityInvalid = new("sales_shipment_prepared_quantity_invalid", 400, typeof(Messages));
+
+    internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
         ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
         ["sales.customer_payment_payment_no_key"] = PaymentNoTaken,
         ["sales.credit_note_credit_note_no_key"] = CreditNoTaken,
-    });
+
+        // Keep the domain response if the database catches a limit during concurrent writes.
+        ["sales.planned_within_ordered"] = PlannedWithinOrdered,
+        ["sales.shipped_within_ordered"] = ShipmentOverOrder,
+        ["sales.invoiced_within_shipped"] = InvoiceOverShipped,
+        ["sales.returned_within_shipped"] = ReturnOverQuantity,
+        ["sales.paid_within_total"] = PaymentOverBalance,
+        ["sales.credited_within_total"] = CreditOverInvoice,
+        ["sales.refunded_within_overpaid"] = RefundOverpaid,
+        ["sales.due_after_issue"] = InvoiceDate,
+        ["sales.customer_payment_reverses_payment_id_key"] = PaymentReversalUnavailable,
+
+        // Request-owned input checks.
+        ["sales.credit_note_subtotal_amount_check"] = AdjustmentInvalid,
+        ["sales.credit_note_tax_amount_check"] = AdjustmentInvalid,
+        ["sales.customer_invoice_line_quantity_check"] = InvoiceInvalidLines,
+        ["sales.customer_payment_amount_check"] = PaymentInvalid,
+        ["sales.sales_order_currency_code_check"] = InvalidCurrency,
+        ["sales.sales_order_order_no_key"] = OrderNoTaken,
+        ["sales.sales_order_line_quantity_check"] = InvalidOrderLineRange,
+        ["sales.sales_order_line_tax_rate_check"] = InvalidOrderLineRange,
+        ["sales.sales_order_line_unit_price_check"] = InvalidOrderLineRange,
+        ["sales.shipment_document_prepared_quantity_check"] = ShipmentPreparedQuantityInvalid,
+    },
+    Unmapped:
+    [
+        // Reachable today only through a server invariant failure, not valid API input.
+        "sales.credit_note_credit_note_id_invoice_id_subtotal_amount_tax_a_key", // Identity credit_note_id already unique; target for same-invoice, same-amount reversal FK.
+        "sales.credit_note_credit_note_id_order_id_key", // Identity credit_note_id already unique; target for the return-to-credit/order FK.
+        "sales.customer_invoice_invoice_id_order_id_key", // Identity invoice_id already unique; target for invoice-line and credit-note order FKs.
+        "sales.customer_payment_payment_id_invoice_id_payment_type_amount_key", // Identity payment_id already unique; target for matching reversal invoice/type/amount.
+        "sales.sales_order_line_order_line_id_item_id_key", // Identity order_line_id already unique; target for the shipment/order-item FK.
+        "sales.sales_order_line_order_line_id_order_id_item_id_key", // Identity order_line_id already unique; target for documents, invoices, and returns.
+        "sales.shipment_shipment_id_item_id_key", // Identity shipment_id already unique; target for references that also bind item_id.
+        "sales.customer_invoice_line_line_no_check", // Invoice handler allocates 1-based positions from validated rows.
+        "sales.customer_invoice_line_invoice_id_line_no_key", // Fresh generated invoice ID and incrementing local line positions.
+        "sales.sales_order_line_line_no_check", // Order handler derives the next positive position; no API ordinal field.
+        "sales.sales_order_line_order_id_line_no_key", // Parent order lock serializes MAX(line_no)+1 for adds; edits do not change the position.
+        "sales.customer_invoice_status_check", // Issue sets ISSUED; request contains no status.
+        "sales.customer_payment_payment_type_check", // Posting handlers set PAYMENT or REFUND; reversal copies the original PAYMENT type.
+        "sales.sales_order_status_check", // Order handlers choose DRAFT or CONFIRMED; database also reserves CANCELLED.
+        "sales.sales_return_movement_type_check", // Return writer supplies SALE_RETURN, not a caller-selected movement type.
+        "sales.shipment_movement_type_check", // Shipment posting supplies SALE_ISSUE, not a caller-selected movement type.
+        "sales.customer_invoice_subtotal_amount_check", // Sum of nonnegative rounded line totals from validated quantities and stored unit prices.
+        "sales.customer_invoice_tax_amount_check", // Sum of nonnegative rounded line tax from stored rates and quantities.
+        "sales.customer_invoice_line_tax_rate_check", // Copied from the validated stored order line, not accepted by invoice request.
+        "sales.customer_invoice_line_unit_price_check", // Copied from the validated stored order line, not accepted by invoice request.
+        "sales.sales_return_movement_id_key", // Return handler links newly posted inventory movements; request cannot select an existing movement ID.
+        "sales.shipment_movement_id_key", // Completion links a newly posted stock movement, not a caller-supplied movement ID.
+        "sales.shipment_document_shipment_id_key", // Completion creates a new shipment under order lock; repeat completion is rejected or replayed.
+        "sales.shipment_document_check", // Locked prepare/complete select state, check actual quantity and responsible actor, and set completion fields atomically.
+        "sales.shipment_document_reassignment_check", // Locked reassignment returns the current document without audit insert if the assignee is unchanged.
+    ]);
 
     internal static void Ensure(SalesOrderRules.Rejection? rejection)
     {

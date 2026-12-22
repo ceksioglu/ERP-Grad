@@ -60,6 +60,57 @@ public sealed class ConstraintCatalogueTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Empty(missing);
     }
 
+    [Theory]
+    [InlineData("planned_within_ordered", "planned_within_ordered", 409)]
+    [InlineData("shipped_within_ordered", "shipment_over_order", 409)]
+    [InlineData("invoiced_within_shipped", "sales_invoice_over_shipped", 409)]
+    [InlineData("returned_within_shipped", "sales_return_over_quantity", 409)]
+    [InlineData("paid_within_total", "sales_payment_over_balance", 409)]
+    [InlineData("credited_within_total", "sales_credit_over_invoice", 409)]
+    [InlineData("refunded_within_overpaid", "sales_refund_overpaid", 409)]
+    [InlineData("due_after_issue", "sales_invoice_date", 400)]
+    [InlineData("customer_payment_reverses_payment_id_key", "sales_payment_reversal_unavailable", 409)]
+    [InlineData("credit_note_subtotal_amount_check", "sales_adjustment_invalid", 400)]
+    [InlineData("credit_note_tax_amount_check", "sales_adjustment_invalid", 400)]
+    [InlineData("customer_invoice_line_quantity_check", "sales_invoice_invalid_lines", 400)]
+    [InlineData("customer_payment_amount_check", "sales_payment_invalid", 400)]
+    [InlineData("sales_order_currency_code_check", "sales_order_currency_invalid", 400)]
+    [InlineData("sales_order_order_no_key", "sales_order_no_taken", 409)]
+    [InlineData("sales_order_line_quantity_check", "sales_order_line_invalid_range", 400)]
+    [InlineData("sales_order_line_tax_rate_check", "sales_order_line_invalid_range", 400)]
+    [InlineData("sales_order_line_unit_price_check", "sales_order_line_invalid_range", 400)]
+    [InlineData("shipment_document_prepared_quantity_check", "sales_shipment_prepared_quantity_invalid", 400)]
+    public void Sales_constraints_find_the_registered_domain_error(string constraint, string code, int status)
+    {
+        var sqlState = constraint is "customer_payment_reverses_payment_id_key" or "sales_order_order_no_key"
+            ? PostgresErrorCodes.UniqueViolation
+            : PostgresErrorCodes.CheckViolation;
+        var violation = new PostgresException("constraint failed", "ERROR", "ERROR", sqlState,
+            schemaName: "sales", constraintName: constraint);
+
+        var error = Assert.IsType<ErpError>(Catalogue.Find(violation));
+        Assert.Equal(code, error.Code);
+        Assert.Equal(status, error.Status);
+    }
+
+    [Fact]
+    public async Task Sales_catalogue_only_defers_the_two_future_workflow_guards()
+    {
+        var mapped = Catalogue.Constraints.Where(name => name.StartsWith("sales.")).ToHashSet();
+        var internalOnly = Catalogue.Unmapped.Where(name => name.StartsWith("sales.")).ToArray();
+        Assert.Empty(mapped.Intersect(internalOnly));
+        Assert.Equal(internalOnly.Length, internalOnly.Distinct().Count());
+
+        // Complete the catalogue only as the actual public writers for these workflows land.
+        var deferred = (await ConstraintsAsync("sales"))
+            .Where(c => c.Type is 'c' or 'u' or 'x' && !mapped.Contains(c.Name) && !internalOnly.Contains(c.Name))
+            .Select(c => c.Name)
+            .Order();
+        Assert.Equal(
+            ["sales.cancelled_invoice_is_credited", "sales.credit_note_reverses_credit_note_id_key"],
+            deferred);
+    }
+
     [Fact]
     public async Task Every_catalogue_entry_names_a_constraint_that_exists()
     {
