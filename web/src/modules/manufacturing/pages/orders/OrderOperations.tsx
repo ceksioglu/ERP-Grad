@@ -28,6 +28,7 @@ export function OrderOperations({
 }: {
   order: Order;
   canWrite: boolean;
+  /** Something else about the order isn't settled, or it is being read again: nothing starts or is sent. */
   busy: boolean;
   latest: OrderPart | null;
   onAction: (part: OrderPart) => void;

@@ -40,10 +40,15 @@ import {
 export function OrderPage() {
   const id = Number(useParams().id);
   const order = useOrder(id);
-  return <QueryView query={order}>{(details) => <OrderDetails order={details} />}</QueryView>;
+  return (
+    <QueryView query={order}>
+      {(details) => <OrderDetails order={details} reloading={order.fetchStatus !== 'idle'} />}
+    </QueryView>
+  );
 }
 
-function OrderDetails({ order }: { order: Order }) {
+/** `reloading`: the order is being read again, or waits for a connection to do so. Nothing is sent until it's current. */
+function OrderDetails({ order, reloading }: { order: Order; reloading: boolean }) {
   const { t } = useTranslation();
   const format = useFormat();
   const canWrite = useCan('Write.Manufacturing');
@@ -58,7 +63,7 @@ function OrderDetails({ order }: { order: Order }) {
   });
   const [handingOver, setHandingOver] = useState(false);
   const [latest, setLatest] = useState<OrderPart | null>(null);
-  const busy = status.locked || handOver.locked;
+  const busy = status.locked || handOver.locked || reloading;
 
   function release() {
     setLatest('status');
@@ -189,6 +194,7 @@ function OrderDetails({ order }: { order: Order }) {
           order={order}
           initial={pendingHandOver?.employeeId ? String(pendingHandOver.employeeId) : ''}
           save={handOver}
+          blocked={busy}
           onClose={() => {
             if (handOver.status === 'refused') handOver.reset();
             setHandingOver(false);
@@ -212,12 +218,15 @@ function HandOverForm({
   order,
   initial,
   save,
+  blocked,
   onSubmit,
   onClose,
 }: {
   order: Order;
   initial: string;
   save: Save<unknown>;
+  /** Something else about the order isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked: boolean;
   onSubmit: (request: ResponsibleRequest) => void;
   onClose: () => void;
 }) {
@@ -231,6 +240,7 @@ function HandOverForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     if (!employeeId) {
       setError(t('shared:fields.required'));
       return;
@@ -248,7 +258,12 @@ function HandOverForm({
           <Button onClick={onClose} disabled={save.locked}>
             {t('shared:actions.cancel')}
           </Button>
-          <Button type="submit" form="manufacturing-order-hand-over" variant="primary" disabled={save.locked}>
+          <Button
+            type="submit"
+            form="manufacturing-order-hand-over"
+            variant="primary"
+            disabled={save.locked || blocked}
+          >
             {t('manufacturing:orders.actions.handOver')}
           </Button>
         </>

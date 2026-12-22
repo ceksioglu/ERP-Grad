@@ -48,6 +48,7 @@ export function OrderMaterials({
 }: {
   order: Order;
   canWrite: boolean;
+  /** Something else about the order isn't settled, or it is being read again: nothing starts or is sent. */
   busy: boolean;
   latest: OrderPart | null;
   onAction: (part: OrderPart) => void;
@@ -161,6 +162,7 @@ export function OrderMaterials({
             format,
           )}
           save={save}
+          blocked={busy}
           onClose={() => {
             if (save.status === 'refused') save.reset(); // a refusal belongs to the dialog that was closed
             setPosting(null);
@@ -178,6 +180,7 @@ function MaterialForm({
   component,
   initial,
   save,
+  blocked,
   onSubmit,
   onClose,
 }: {
@@ -185,6 +188,8 @@ function MaterialForm({
   component: OrderComponent;
   initial: MaterialValues;
   save: Save<unknown>;
+  /** Something else about the order isn't settled, or it is being read again. Typing goes on; sending waits. */
+  blocked: boolean;
   onSubmit: (request: MaterialRequest) => void;
   onClose: () => void;
 }) {
@@ -210,6 +215,7 @@ function MaterialForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (blocked) return; // Enter in a field
     const quantity = quantityOf(values.quantity);
     const found: Partial<Record<keyof MaterialValues, string>> = {};
     if (!values.locationId) found.locationId = t('shared:fields.required');
@@ -236,7 +242,7 @@ function MaterialForm({
           <Button onClick={onClose} disabled={save.locked}>
             {t('shared:actions.cancel')}
           </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={save.locked}>
+          <Button type="submit" form={formId} variant="primary" disabled={save.locked || blocked}>
             {t(`manufacturing:orders.materials.${kind}`)}
           </Button>
         </>
