@@ -163,6 +163,7 @@ describe('returning goods', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Choose what came back on at least one line.');
 
     await fill(user);
+    expect(screen.queryByText('Fill this in.')).not.toBeInTheDocument(); // each goes as its field is filled in
     await user.type(screen.getByLabelText('1. MM-0002 – Chair'), '3.5'); // 3 are left of the 10
     for (const name of ['T-1', 'T-2']) await user.click(screen.getByRole('checkbox', { name })); // 1 is left of the 3
     const day = screen.getByLabelText('Day they came back');

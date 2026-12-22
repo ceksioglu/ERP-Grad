@@ -125,6 +125,8 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
     return t('sales:invoices.lineQuantity', { no: line.lineNo, item: item ? itemLabel(item) : `#${line.itemId}` });
   };
   const leftOf = (line: InvoiceLine) => format.quantity(returnable(line), itemOf(line)?.unitLabel);
+  const clear = (field: 'creditNoteNo' | 'returnedOn' | 'reason' | 'locationId') =>
+    setErrors((previous) => ({ ...previous, [field]: undefined }));
   const clearLine = (line: InvoiceLine) =>
     setErrors(({ line: { [line.orderLineId]: _, ...others }, lines: __, ...rest }) => ({ ...rest, line: others }));
 
@@ -209,7 +211,10 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
         <TextField
           label={t('sales:returns.number')}
           value={creditNoteNo}
-          onChange={(event) => setCreditNoteNo(event.target.value)}
+          onChange={(event) => {
+            setCreditNoteNo(event.target.value);
+            clear('creditNoteNo');
+          }}
           maxLength={24}
           hint={t('sales:returns.numberHint')}
           error={errors.creditNoteNo ?? api.creditNoteNo ?? taken}
@@ -219,13 +224,19 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
           value={returnedOn}
           min={invoice.issuedOn}
           max={today || undefined}
-          onChange={(event) => setReturnedOn(event.target.value)}
+          onChange={(event) => {
+            setReturnedOn(event.target.value);
+            clear('returnedOn');
+          }}
           error={errors.returnedOn ?? api.returnedOn}
         />
         <SelectField
           label={t('sales:returns.to')}
           value={locationId}
-          onChange={(event) => setLocationId(event.target.value)}
+          onChange={(event) => {
+            setLocationId(event.target.value);
+            clear('locationId');
+          }}
           placeholder={t('sales:returns.choose')}
           options={(locations.data ?? [])
             .filter((location) => location.isActive || String(location.locationId) === locationId)
@@ -238,7 +249,10 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
         <TextField
           label={t('sales:returns.reason')}
           value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => {
+            setReason(event.target.value);
+            clear('reason');
+          }}
           maxLength={500}
           error={errors.reason ?? api.reason}
         />

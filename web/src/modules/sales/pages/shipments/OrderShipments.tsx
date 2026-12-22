@@ -151,7 +151,7 @@ function Shipments({
     {
       key: 'status',
       header: t('sales:shipments.status'),
-      nowrap: true,
+      // Not nowrap: the date goes under "taken back", or the row gets too wide for its button.
       cell: (row) =>
         isOpen(row) ? (
           <StatusBadge label={t('sales:shipments.prepared')} tone="info" />

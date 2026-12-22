@@ -113,7 +113,7 @@ describe("an order's shipments", () => {
   });
 
   it.each([
-    ['Reversed', { isReversed: true }],
+    ['Taken back', { isReversed: true }],
     ['Shipped Dec 22, 2026', { isReversed: false }],
     ['Shipped Dec 22, 2026', {}], // an API without the field
   ])('shows a completed one as %s with %o, and offers nothing more to do with it', async (badge, more) => {
@@ -122,7 +122,7 @@ describe("an order's shipments", () => {
 
     const row = (await screen.findByText('SHP-00000005')).closest('tr')!;
     const status = within(row).getByText(badge);
-    expect(status).toHaveClass('ui-badge', badge === 'Reversed' ? 'ui-badge--neutral' : 'ui-badge--success');
+    expect(status).toHaveClass('ui-badge', badge === 'Taken back' ? 'ui-badge--neutral' : 'ui-badge--success');
     // The number, what left and when stay, whatever happened to it later.
     expect(await within(row).findByText('8 pcs')).toBeInTheDocument();
     expect(row).toHaveTextContent('Shipped Dec 22, 2026');
