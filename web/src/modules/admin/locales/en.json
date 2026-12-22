@@ -1,0 +1,83 @@
+{
+  "title": "Administration",
+  "users": {
+    "title": "User accounts",
+    "description": "Who can sign in, as which employee, with which roles.",
+    "new": "New account",
+    "newTitle": "New account",
+    "create": "Create account",
+    "empty": "No accounts yet.",
+    "you": "you",
+    "noRoles": "no roles, so it can only read",
+    "fields": {
+      "userName": "Username",
+      "userNameHint": "English letters, digits and - . _ @ +",
+      "employee": "Employee",
+      "roles": "Roles",
+      "rolesHint": "Without roles the account can only read.",
+      "status": "Status",
+      "password": "Password",
+      "newPassword": "New password",
+      "passwordHint": "At least 8 characters, with an upper-case letter, a lower-case letter and a digit.",
+      "repeat": "Password again"
+    },
+    "roles": {
+      "Admin": "Admin: everything, user accounts too",
+      "Sales": "Sales: Order to Cash",
+      "Purchasing": "Purchasing: Purchase to Pay",
+      "Production": "Production: Plan to Manufacture",
+      "HR": "HR: Hire to Retire, and salaries"
+    },
+    "status": {
+      "open": "Open",
+      "cannotSignIn": "Can't sign in",
+      "locked": "Locked",
+      "lockedUntil": "Locked until {{time}}",
+      "employeeInactive": "Employee not active"
+    },
+    "lockedByPasswords": "Locked after too many wrong passwords, until {{time}}. Unlock lets them try again now.",
+    "lockedByPasswordsInactive": "Locked after too many wrong passwords, until {{time}}.",
+    "employeeInactive": "{{employee}} isn't an active employee now (on leave, suspended, left, or not started yet), so this account can't sign in until HR makes them active again.",
+    "lock": "Lock",
+    "lockTitle": "Lock {{userName}}?",
+    "lockMessage": "Its sign-ins end at once, and it can't sign in again until an Admin unlocks it.",
+    "unlock": "Unlock",
+    "unlockTitle": "Unlock {{userName}}?",
+    "unlockMessage": "It will sign in with these roles: {{roles}}.",
+    "unlockInactive": "This only takes the lock off. {{employee}} isn't an active employee, so the account still can't sign in until HR makes them active again. It will then have these roles: {{roles}}.",
+    "unlockCheck": "If its employee was rehired, check them first, and change them below if they're out of date.",
+    "rolesDescription": "A change ends the account's sign-ins: it signs in again with the new roles.",
+    "ownRolesHint": "Your own account: the Admin role stays, and saving a change signs you out.",
+    "saveRoles": "Save roles",
+    "password": "Password",
+    "passwordDescription": "A new password ends the account's sign-ins. Give it to the person yourself.",
+    "resetPassword": "Reset password",
+    "resetTitle": "New password for {{userName}}",
+    "passwordReset": "{{userName}} has a new password, and its sign-ins have ended.",
+    "resetNoAnswer": "No clear answer from the server, so the password may or may not have changed. Reset it again to be sure.",
+    "ownPassword": "Your own password needs the current one:",
+    "changeOwnPassword": "Change password",
+    "createNoAnswer": "No clear answer from the server, so the account may have been created. Look for it in the list before creating it again.",
+    "errors": {
+      "employee": "Choose an employee.",
+      "userName": "Only these characters: no spaces and no Turkish letters.",
+      "userNameLength": "At most 256 characters.",
+      "password": "This password doesn't meet these rules.",
+      "mismatch": "The two passwords aren't the same."
+    },
+    "picker": {
+      "description": "An employee has at most one account.",
+      "search": "Number or name",
+      "caption": "Active employees",
+      "number": "Number",
+      "name": "Name",
+      "choose": "Choose",
+      "chooseOne": "Choose {{number}}",
+      "hasAccount": "Has an account:",
+      "change": "Choose another",
+      "noMatch": "No active employee matches.",
+      "none": "No active employees.",
+      "more": "The first {{shown}} of {{total}}: search to narrow them down."
+    }
+  }
+}

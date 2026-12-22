@@ -1,0 +1,83 @@
+{
+  "title": "Yönetim",
+  "users": {
+    "title": "Kullanıcı hesapları",
+    "description": "Kim, hangi çalışan olarak, hangi rollerle giriş yapabilir.",
+    "new": "Yeni hesap",
+    "newTitle": "Yeni hesap",
+    "create": "Hesabı oluştur",
+    "empty": "Henüz hesap yok.",
+    "you": "siz",
+    "noRoles": "rolü yok, yalnızca okuyabilir",
+    "fields": {
+      "userName": "Kullanıcı adı",
+      "userNameHint": "İngilizce harfler, rakamlar ve - . _ @ +",
+      "employee": "Çalışan",
+      "roles": "Roller",
+      "rolesHint": "Rolü olmayan hesap yalnızca okuyabilir.",
+      "status": "Durum",
+      "password": "Parola",
+      "newPassword": "Yeni parola",
+      "passwordHint": "En az 8 karakter; büyük harf, küçük harf ve rakam içermeli.",
+      "repeat": "Parola (tekrar)"
+    },
+    "roles": {
+      "Admin": "Admin: her şey, kullanıcı hesapları da",
+      "Sales": "Sales: siparişten tahsilata",
+      "Purchasing": "Purchasing: satın almadan ödemeye",
+      "Production": "Production: planlamadan üretime",
+      "HR": "HR: işe alımdan ayrılışa ve maaşlar"
+    },
+    "status": {
+      "open": "Açık",
+      "cannotSignIn": "Giriş yapamaz",
+      "locked": "Kilitli",
+      "lockedUntil": "Kilitli (bitiş: {{time}})",
+      "employeeInactive": "Çalışan etkin değil"
+    },
+    "lockedByPasswords": "Çok fazla yanlış parola girildiği için kilitli (bitiş: {{time}}). Kilidi açarsanız hemen yeniden deneyebilir.",
+    "lockedByPasswordsInactive": "Çok fazla yanlış parola girildiği için kilitli (bitiş: {{time}}).",
+    "employeeInactive": "{{employee}} şu anda etkin bir çalışan değil (izinde, uzaklaştırılmış, ayrılmış ya da henüz başlamamış); İK onu yeniden etkin yapana kadar bu hesap giriş yapamaz.",
+    "lock": "Kilitle",
+    "lockTitle": "{{userName}} kilitlensin mi?",
+    "lockMessage": "Oturumları hemen sona erer ve bir Admin kilidi açana kadar yeniden giriş yapamaz.",
+    "unlock": "Kilidi aç",
+    "unlockTitle": "{{userName}} hesabının kilidi açılsın mı?",
+    "unlockMessage": "Hesap şu rollerle giriş yapacak: {{roles}}.",
+    "unlockInactive": "Bu işlem yalnızca kilidi açar. {{employee}} etkin bir çalışan olmadığı için İK onu yeniden etkin yapana kadar hesap yine giriş yapamaz. Sonrasında şu rollere sahip olacak: {{roles}}.",
+    "unlockCheck": "Çalışan yeniden işe alındıysa önce bunları kontrol edin; güncel değilse aşağıdan değiştirin.",
+    "rolesDescription": "Değişiklik hesabın oturumlarını sona erdirir: yeni rollerle yeniden giriş yapar.",
+    "ownRolesHint": "Kendi hesabınız: Admin rolü kalır ve bir değişikliği kaydettiğinizde oturumunuz kapanır.",
+    "saveRoles": "Rolleri kaydet",
+    "password": "Parola",
+    "passwordDescription": "Yeni parola hesabın oturumlarını sona erdirir. Parolayı kişiye kendiniz iletin.",
+    "resetPassword": "Parolayı sıfırla",
+    "resetTitle": "{{userName}} için yeni parola",
+    "passwordReset": "{{userName}} hesabının parolası değişti ve oturumları sona erdi.",
+    "resetNoAnswer": "Sunucudan net bir yanıt gelmedi; parola değişmiş de olabilir, değişmemiş de. Emin olmak için yeniden sıfırlayın.",
+    "ownPassword": "Kendi parolanız için mevcut parolanız gerekir:",
+    "changeOwnPassword": "Parolayı değiştir",
+    "createNoAnswer": "Sunucudan net bir yanıt gelmedi; hesap oluşturulmuş olabilir. Yeniden oluşturmadan önce listede arayın.",
+    "errors": {
+      "employee": "Bir çalışan seçin.",
+      "userName": "Yalnızca bu karakterler: boşluk ve Türkçe harf olmaz.",
+      "userNameLength": "En fazla 256 karakter.",
+      "password": "Bu parola bu kurallara uymuyor.",
+      "mismatch": "İki parola aynı değil."
+    },
+    "picker": {
+      "description": "Bir çalışanın en fazla bir hesabı olur.",
+      "search": "Numara veya ad",
+      "caption": "Etkin çalışanlar",
+      "number": "Numara",
+      "name": "Ad",
+      "choose": "Seç",
+      "chooseOne": "{{number}} seç",
+      "hasAccount": "Hesabı var:",
+      "change": "Başka birini seç",
+      "noMatch": "Eşleşen etkin çalışan yok.",
+      "none": "Etkin çalışan yok.",
+      "more": "{{total}} çalışandan ilk {{shown}} tanesi; daraltmak için arayın."
+    }
+  }
+}

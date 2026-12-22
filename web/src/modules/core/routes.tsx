@@ -19,7 +19,7 @@ import { SupplierPage } from './pages/suppliers/SupplierPage';
 import { SuppliersPage } from './pages/suppliers/SuppliersPage';
 
 /**
- * Master data and user accounts: ceksioglu.
+ * Master data: ceksioglu. User accounts are in modules/admin.
  *
  * Add each page to routes and its link to menu. Pages go in pages/, one folder per screen with its tests, and every
  * text goes into both locales. docs/frontend-guide.md has the rules; modules/manufacturing has an example to copy.
