@@ -18,9 +18,11 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
     public Task<Paged<OrderHeader>> List([FromQuery] PageRequest paging, CancellationToken ct) =>
         queries.ListAsync(paging, ct);
 
+    /// <summary>Gets a sales order and its lines by order ID.</summary>
     [HttpGet("{id:int}")]
     public Task<OrderDetail> Get(int id, CancellationToken ct) => queries.GetAsync(id, ct);
 
+    /// <summary>Creates a draft sales order for an active customer.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost]
     public async Task<ActionResult<OrderHeader>> Create(NewOrder input, CancellationToken ct)
@@ -29,6 +31,7 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
         return CreatedAtAction(nameof(Get), new { id = order.OrderId }, order);
     }
 
+    /// <summary>Adds a line to a draft sales order.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("{id:int}/lines")]
     public async Task<ActionResult<OrderLineView>> AddLine(int id, OrderLineInput input, CancellationToken ct)
@@ -37,14 +40,17 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
         return CreatedAtAction(nameof(GetLine), new { id, lineId = line.OrderLineId }, line);
     }
 
+    /// <summary>Gets a line belonging to the specified sales order.</summary>
     [HttpGet("{id:int}/lines/{lineId:int}")]
     public Task<OrderLineView> GetLine(int id, int lineId, CancellationToken ct) => queries.GetLineAsync(id, lineId, ct);
 
+    /// <summary>Updates a line on a draft sales order.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPut("{id:int}/lines/{lineId:int}")]
     public Task<OrderLineView> EditLine(int id, int lineId, OrderLineInput input, CancellationToken ct) =>
         commands.ExecuteAsync(new EditOrderLine(id, lineId, input), ct);
 
+    /// <summary>Removes a line from a draft sales order.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpDelete("{id:int}/lines/{lineId:int}")]
     public Task<OrderLineView> DeleteLine(int id, int lineId, CancellationToken ct) =>
@@ -56,6 +62,7 @@ public sealed class SalesOrdersController(ICommandRunner commands, OrderQueries 
     public IActionResult Ship(int id) =>
         throw new ErpException(SalesErrors.ShipmentDocumentRequired);
 
+    /// <summary>Confirms a draft sales order so it can be shipped.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("{id:int}/confirmation")]
     [RequiresIdempotencyKey]

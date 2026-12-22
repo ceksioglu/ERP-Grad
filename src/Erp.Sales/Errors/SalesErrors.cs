@@ -6,6 +6,7 @@ namespace Erp.Sales.Errors;
 
 internal static class SalesErrors
 {
+    internal static readonly ErpError InvalidReportWeek = new("sales_invalid_report_week", 400, typeof(Messages));
     internal static readonly ErpError ShipmentDocumentRequired = new("sales_shipment_document_required", 409, typeof(Messages));
     internal static readonly ErpError ShipmentAssigneeIneligible = new("sales_shipment_assignee_ineligible", 409, typeof(Messages));
     internal static readonly ErpError ShipmentReassignmentForbidden = new("sales_shipment_reassignment_forbidden", 403, typeof(Messages));

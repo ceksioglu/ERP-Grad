@@ -1,6 +1,7 @@
 using Erp.Sales.Data;
 using Erp.Sales.Features.Orders;
 using Erp.Sales.Features.Planning;
+using Erp.Sales.Features.Reports;
 using Erp.Sales.Errors;
 using Erp.Shared.Commands;
 using Erp.Shared.Contracts.Sales;
@@ -27,6 +28,7 @@ public sealed class SalesModule : IModule
         services.AddScoped<ISalesPlanning, SalesPlanning>();
         services.AddCommandHandlers(typeof(SalesModule).Assembly);
         services.AddScoped<ShipmentDocumentQueries>();
+        services.AddScoped<WeeklySalesReportQueries>();
         services.AddQueries(typeof(SalesModule).Assembly);
     }
 }

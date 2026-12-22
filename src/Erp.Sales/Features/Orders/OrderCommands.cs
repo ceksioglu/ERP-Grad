@@ -66,6 +66,7 @@ public sealed class ShipmentDocumentView
     public int CreatedBy { get; init; }
     public int ResponsibleEmployeeId { get; init; }
     public int? ShipmentId { get; init; }
+    public bool IsReversed { get; init; }
     public decimal? ActualQuantity { get; init; }
     public int? CompletedBy { get; init; }
     public DateOnly? CompletedOn { get; init; }
