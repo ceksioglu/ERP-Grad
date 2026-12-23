@@ -36,7 +36,15 @@
     "save": "Çalışanı kaydet",
     "confirmed": "{{employeeNo}} · {{name}} adlı çalışan {{day}} tarihinde işe alındı.",
     "openAssignments": "Atama geçmişini aç",
-    "another": "Başka çalışan işe al"
+    "another": "Başka çalışan işe al",
+    "recovery": {
+      "reenter": "Önceki işe alım doğrulanmadı. Kurtarmak için önceki ad, tarih ve iletişim bilgilerini aynen girin.",
+      "foreign": "Bu sekmede başka bir hesabın doğrulanmamış işe alımı var. Yeni işe alım öncesinde o hesapla oturum açın.",
+      "blocked": "Önceki işe alım güvenli biçimde doğrulanamadı. Bu sekmede yeni işe alım yapmayın.",
+      "secure": "Güvenli işe alım kurtarma için tarayıcı şifreleme özelliği gereklidir. Uygulamayı HTTPS veya localhost ile açın. Hiçbir kayıt gönderilmedi.",
+      "mismatch": "Bilgiler doğrulanmamış işe alımla eşleşmiyor. Önceki değerleri aynen girin. Hiçbir kayıt gönderilmedi.",
+      "save": "İşe alımı kurtar"
+    }
   },
   "separation": {
     "title": "İşten ayrılış",
