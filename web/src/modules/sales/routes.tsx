@@ -8,6 +8,7 @@ import { NewReturnPage } from './pages/returns/NewReturnPage';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
 import { OrderPage } from './pages/orders/OrderPage';
 import { OrdersPage } from './pages/orders/OrdersPage';
+import { ShipmentLabelPage } from './pages/shipments/ShipmentLabelPage';
 import { WeeklySalesPage } from './pages/weekly-report/WeeklySalesPage';
 import { ShipmentDocumentPage } from './pages/shipment-documents/ShipmentDocumentPage';
 
@@ -50,6 +51,7 @@ const sales: ModuleManifest = {
         },
       ],
     },
+    { path: 'orders/:id/shipment-documents/:documentId/label', element: <ShipmentLabelPage /> },
     { path: 'shipment-documents', element: <ShipmentDocumentPage /> },
     { path: 'weekly-report', element: <WeeklySalesPage /> },
   ],

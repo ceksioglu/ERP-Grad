@@ -106,6 +106,9 @@
     "reason": "Reason"
   },
   "invoices": {
+    "cancel": "Cancel invoice",
+    "cancelTitle": "Cancel {{number}}?",
+    "cancelDescription": "The original invoice stays in the history. Its quantities can be invoiced again. This does not move stock or money.",
     "title": "Invoices",
     "description": "An invoice covers what has shipped and isn't invoiced yet.",
     "empty": "Nothing invoiced yet.",
@@ -174,6 +177,15 @@
     "overOwed": "No more than what is owed to the customer."
   },
   "returns": {
+    "issueFinancial": "Credit remaining amount",
+    "issueFinancialDescription": "This credits the remaining invoice subtotal and VAT. No goods or money move.",
+    "financialChanged": "The remaining amount changed. Close and reopen this form before confirming.",
+    "reverseCredit": "Reverse credit note",
+    "reverseTitle": "Reverse {{number}}?",
+    "reverseDescription": "This records a separate correction and restores the amount due. The original credit note stays in the history.",
+    "reversalNumber": "Reversal number",
+    "reversalOf": "Reverses {{number}}",
+    "reversed": "Reversed",
     "new": "Return goods",
     "title": "Return on {{number}}",
     "description": "The goods go back in stock, and the customer is credited at the invoice's prices and tax rates.",
@@ -229,6 +241,16 @@
     "actualQuantity": "Actual quantity",
     "completedOn": "Completion date",
     "pending": "Not yet posted"
+  },
+  "shipmentLabel": {
+    "title": "Shipment label",
+    "description": "Print the physical label for an existing prepared shipment. No inventory is posted.",
+    "preview": "Shipment label preview",
+    "heading": "SHIPMENT",
+    "note": "Only the stable shipment number is printed. Printing does not authorize dispatch or change inventory.",
+    "open": "Print shipment label",
+    "print": "Print label",
+    "unavailable": "No printable label: this is not an exact prepared shipment on a confirmed order."
   },
   "weeklyReport": {
     "title": "Weekly sales report",

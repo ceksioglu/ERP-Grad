@@ -106,6 +106,9 @@
     "reason": "Neden"
   },
   "invoices": {
+    "cancel": "Faturayı iptal et",
+    "cancelTitle": "{{number}} iptal edilsin mi?",
+    "cancelDescription": "Asıl fatura geçmişte kalır. Faturalanan miktarlar yeniden faturalanabilir. Stok veya para hareketi oluşmaz.",
     "title": "Faturalar",
     "description": "Fatura, sevk edilmiş ve henüz faturalanmamış miktarı kapsar.",
     "empty": "Henüz fatura kesilmedi.",
@@ -174,6 +177,15 @@
     "overOwed": "Müşteriye olan borçtan fazla olamaz."
   },
   "returns": {
+    "issueFinancial": "Kalan tutarı alacak kaydet",
+    "issueFinancialDescription": "Kalan matrah ve KDV alacak kaydedilir. Stok veya para hareketi oluşmaz.",
+    "financialChanged": "Kalan tutar değişti. Onaylamadan önce bu formu kapatıp tekrar açın.",
+    "reverseCredit": "Alacak notunu ters kaydet",
+    "reverseTitle": "{{number}} ters kaydedilsin mi?",
+    "reverseDescription": "Ayrı bir düzeltme kaydı oluşur ve ödenecek tutar yeniden hesaplanır. Asıl alacak notu geçmişte kalır.",
+    "reversalNumber": "Ters kayıt numarası",
+    "reversalOf": "{{number}} ters kaydı",
+    "reversed": "Ters kaydedildi",
     "new": "Mal iadesi",
     "title": "{{number}} için iade",
     "description": "Mallar stoğa döner, müşteriye faturadaki fiyat ve KDV oranıyla iade yapılır.",
@@ -229,6 +241,16 @@
     "actualQuantity": "Gerçekleşen miktar",
     "completedOn": "Tamamlanma tarihi",
     "pending": "Henüz işlenmedi"
+  },
+  "shipmentLabel": {
+    "title": "Sevkiyat etiketi",
+    "description": "Hazırlanmış sevkiyatın fiziksel etiketini yazdırın. Stok hareketi kaydedilmez.",
+    "preview": "Sevkiyat etiketi önizlemesi",
+    "heading": "SEVKİYAT",
+    "note": "Yalnızca sabit sevkiyat numarası yazdırılır. Yazdırma sevkiyata izin vermez ve stoğu değiştirmez.",
+    "open": "Sevkiyat etiketi yazdır",
+    "print": "Etiketi yazdır",
+    "unavailable": "Etiket yazdırılamıyor: onaylanmış siparişe ait doğrulanmış hazırlanmış sevkiyat bulunamadı."
   },
   "weeklyReport": {
     "title": "Haftalık satış raporu",

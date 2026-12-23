@@ -20,3 +20,12 @@ A new database needs nothing. For one that already has data, run `psql -d erp -f
 5. **Units whose production receipt isn't known.** Migration 0009 links a unit to its receipt only when its order has exactly one, and doesn't guess otherwise. It stops nothing: these units ship and move like the others, and only where they came from stays empty. If the papers show it, set `production_receipt_id` on the unit.
 
 Transfers from before 0009 have no list of the units they moved, so they can't be reversed. Make a new transfer the other way.
+
+## Upgrading a database with production plans (0011)
+
+Nothing to do. Older versions kept two totals by older rules, and 0011 recalculates both from the plans and production orders:
+
+- **A plan line's assigned quantity:** an order completed with less than planned now takes up only what it received (MFG-10). An approved plan can then have room for another order.
+- **A customer order line's planned quantity:** a closed plan now covers only what it made (MFG-8), so the rest can be planned again.
+
+Until 0011 has run, `database/tests/consistency-checks.sql` lists these lines as inconsistent.

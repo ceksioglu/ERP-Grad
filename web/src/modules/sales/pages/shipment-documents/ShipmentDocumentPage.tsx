@@ -4,8 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { api, read } from '@/shared/api/client';
 import { ApiError } from '@/shared/api/problems';
+import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { Button, PageHeader, QueryView, StatusBadge, TextField } from '@/shared/ui';
+import { Button, LinkButton, PageHeader, QueryView, StatusBadge, TextField } from '@/shared/ui';
+
+import { shipmentLabelPath } from '../shipments/values';
 
 function id(value: string): number | null {
   if (!/^\d+$/.test(value.trim())) return null;
@@ -60,7 +63,9 @@ function LookupForm({
 
 function ShipmentDocumentResult({ orderId, documentId }: { orderId: number; documentId: number }) {
   const { t, i18n } = useTranslation('sales', { keyPrefix: 'shipmentDocument' });
+  const { t: labelText } = useTranslation('sales', { keyPrefix: 'shipmentLabel' });
   const format = useFormat();
+  const canWrite = useCan('Write.Sales');
   const query = useQuery({
     queryKey: ['sales', 'shipment-document', orderId, documentId, i18n.language],
     queryFn: ({ signal }) =>
@@ -129,6 +134,9 @@ function ShipmentDocumentResult({ orderId, documentId }: { orderId: number; docu
                 </>
               )}
             </dl>
+            {canWrite && !completed && !doc.isReversed && query.fetchStatus === 'idle' && (
+              <LinkButton to={shipmentLabelPath(orderId, documentId)}>{labelText('open')}</LinkButton>
+            )}
             <Button onClick={() => void query.refetch()} busy={query.isFetching}>
               {t('refresh')}
             </Button>
