@@ -119,6 +119,49 @@ public sealed class WeeklyReportTests(ErpApi api) : IClassFixture<ErpApi>
             })).ReadAsync<CreditNoteDetails>();
     }
 
+    [Theory]
+    [InlineData(0, 0, false, "VARIANCE")] // the price corrected, but not its VAT
+    [InlineData(0, 199.79, false, "VARIANCE")] // 199.80 is the VAT on what's above the tolerance
+    [InlineData(0, 199.80, false, "MATCHED")]
+    [InlineData(10, 200, false, "MATCHED")] // everything went back at the corrected price
+    [InlineData(10, 200, true, "VARIANCE")] // the correction was reversed since
+    [InlineData(4, 200, true, "VARIANCE")]
+    public async Task The_weekly_report_counts_the_VAT_and_returned_goods_of_a_corrected_price_as_the_api_does(
+        decimal returned, decimal tax, bool reversed, string expected)
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(quantity: 10);
+        var line = receipt.Lines[0].ReceiptLineId;
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [new { receiptLineId = line, quantity = 10m, unitPrice = BoardPrice + 100 }])).ReadAsync<InvoiceDetails>();
+        var correction = await CreditAsync(1000, tax);
+        if (returned > 0)
+        {
+            var back = await (await data.Purchasing.PostWithKeyAsync($"/api/goods-receipts/{receipt.ReceiptId}/lines/{line}/returns",
+                new { quantity = returned, reason = "Scratched", replacementExpected = false })).ReadAsync<Erp.Purchasing.Features.Returns.ReturnDetails>();
+            await CreditAsync(returned * BoardPrice, returned * BoardPrice * 0.2m, back.ReturnId);
+        }
+        if (reversed)
+        {
+            await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes/{correction.CreditNoteId}/reverse", new { }))
+                .ReadAsync<CreditNoteDetails>();
+        }
+
+        var match = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}/three-way-match", Cancel)).ReadAsync<ThreeWayMatch>();
+
+        Assert.Equal(expected == "MATCHED", match.Matched);
+        Assert.Equal(expected, (await RunReportAsync(Monday(Today)))[order.OrderNo].ThreeWayMatch);
+
+        async Task<CreditNoteDetails> CreditAsync(decimal net, decimal vat, params int[] returnIds) =>
+            await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes", new
+            {
+                creditNoteNo = $"CN-{Guid.NewGuid():N}"[..20],
+                issuedOn = Today,
+                reason = "Correction",
+                subtotalAmount = net,
+                taxAmount = vat,
+                returnIds,
+            })).ReadAsync<CreditNoteDetails>();
+    }
+
     [Fact]
     public async Task A_return_counts_as_billed_in_the_weekly_report_only_until_it_is_credited_as_in_the_api()
     {
