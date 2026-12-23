@@ -268,6 +268,53 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     /// <summary>
+    /// The extra compares the orders made so far with one order for what they make. It isn't a shortage yet: at 0.3 panels a
+    /// table, two orders for one table require one panel more, and an order for the other five then takes only one.
+    /// </summary>
+    [Fact]
+    [Trait("Rule", "MFG-15")]
+    public async Task A_later_order_can_make_up_what_small_ones_require_beyond_the_plan()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var panel = await admin.NewItemAsync(manufacturable: false, purchasable: true);
+        await ApprovedBomAsync(table.ItemId, (panel.ItemId, 0.3m, 0m));
+        await RoutedAsync(table.ItemId);
+        var plan = await PlanForTablesAsync(table.ItemId, 7);
+        await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
+
+        var panels = new List<OrderComponentDetails>();
+        foreach (var size in new[] { 1, 1, 5 })
+        {
+            panels.Add((await (await production.CreateOrderAsync(plan.Lines[0].PlanLineId, size)).ReadAsync<ProductionOrderDetails>()).Components.Single());
+        }
+
+        Assert.Equal([1m, 1m, 1m], panels.Select(one => one.RequiredQuantity)); // 3 for 7 tables, as the plan
+        Assert.Equal([0m, 1m, 0m], panels.Select(one => one.SplitExtraQuantity));
+    }
+
+    /// <summary>Where the unit has fractions, an order takes at least 0.001 of it, so tiny needs add up the same way.</summary>
+    [Fact]
+    [Trait("Rule", "MFG-15")]
+    public async Task Small_orders_of_a_material_with_fractions_add_up_from_a_thousandth()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var glue = await admin.NewItemAsync(manufacturable: false, purchasable: true, unit: "M3");
+        await ApprovedBomAsync(table.ItemId, (glue.ItemId, 0.0003m, 0m));
+        await RoutedAsync(table.ItemId);
+        var plan = await PlanForTablesAsync(table.ItemId, 5);
+        await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
+
+        var orders = new List<OrderComponentDetails>();
+        for (var made = 0; made < 5; made++)
+        {
+            orders.Add((await (await production.CreateOrderAsync(plan.Lines[0].PlanLineId, 1)).ReadAsync<ProductionOrderDetails>()).Components.Single());
+        }
+
+        Assert.All(orders, one => Assert.Equal(0.001m, one.RequiredQuantity)); // 0.005, where one order for 5 takes 0.002
+        Assert.Equal(0.003m, orders[^1].SplitExtraQuantity);
+    }
+
+    /// <summary>
     /// An order takes at least one unit, so orders that each need less add up to more than the plan bought. Every open order
     /// of the line says how much; cancelling one takes its part away.
     /// </summary>
@@ -277,7 +324,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     [InlineData(0.3, 1, 20, 14)]
     [InlineData(1.05, 1, 21, 0)]
     [Trait("Rule", "MFG-15")]
-    public async Task Orders_too_small_for_one_unit_say_what_they_require_beyond_the_plan(double per, int size, int required, int extra)
+    public async Task Orders_too_small_for_one_unit_say_what_they_require_beyond_one_order(double per, int size, int required, int extra)
     {
         var table = await admin.NewItemAsync(consumable: false);
         var panel = await admin.NewItemAsync(manufacturable: false, purchasable: true);

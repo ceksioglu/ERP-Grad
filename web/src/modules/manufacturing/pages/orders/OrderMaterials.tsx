@@ -134,8 +134,8 @@ export function OrderMaterials({
       : []),
   ];
 
-  // An order takes at least one whole unit, so many small ones require more than the plan bought. While the order is open,
-  // something can still be done about it.
+  // Each order's material is rounded up, so small ones can require more together than one order for the same quantity.
+  // Later orders may still make up for it. While this one is open, something can be done about it.
   const extra = can.handOver ? order.components.filter((one) => one.splitExtraQuantity > 0) : [];
 
   return (

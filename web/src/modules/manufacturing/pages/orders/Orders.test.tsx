@@ -381,13 +381,14 @@ describe("an order's page", () => {
     expect(within(operations).queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
   });
 
-  it('warns when splitting the plan line takes more material than the plan counted on, until the order is done', async () => {
+  it('warns when splitting the plan line takes more material than one order would, until the order is done', async () => {
     const components = [board, { ...top, splitExtraQuantity: 14 }];
     const routes = (order: object) => ({ ...orderRoutes(), 'GET /api/production-orders/{id}': () => json(200, order) });
     fakeApi(routes({ ...planned, components }));
     const open = renderApp(`${list}/5`, [Roles.Production]);
     const warning = await screen.findByText(/require more material than one order/);
-    expect(warning).toHaveTextContent('Extra: 14 pcs of TOP-OAK – Oak top.');
+    expect(warning).toHaveTextContent('Extra so far: 14 pcs of TOP-OAK – Oak top.');
+    expect(warning).toHaveTextContent('nothing received yet can be cancelled');
     expect(warning).not.toHaveTextContent('OAK-BOARD');
     open.unmount();
 

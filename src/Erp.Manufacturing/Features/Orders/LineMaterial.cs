@@ -27,8 +27,9 @@ internal static class LineMaterial
 
     /// <summary>
     /// How much more of a component the orders require together than one order for all they make would. Splitting a line
-    /// normally adds nothing, but an order never requires less than one unit: 20 orders for one table each, at 0.3 panels a
-    /// table, require 20 panels instead of 6.
+    /// normally adds nothing, but an order never requires less than one unit (0.001 where the unit has fractions): 20 orders
+    /// for one table each, at 0.3 panels a table, require 20 panels instead of 6. It compares the orders that exist, not the
+    /// whole line: a later order can take less and make up for it.
     /// </summary>
     public static decimal Extra(
         IReadOnlyCollection<ProductionOrder> orders, BomLine part, decimal baseQuantity, IReadOnlyDictionary<string, bool> fractions) =>
