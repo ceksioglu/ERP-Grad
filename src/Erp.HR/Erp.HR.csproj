@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Erp.Shared\Erp.Shared.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Demo/Assignments.html" LogicalName="Erp.HR.Demo.Assignments.html" />
+  </ItemGroup>
 </Project>

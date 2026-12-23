@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { routes } from '@/app/routes';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, page, problem } from '@/test/fake-api';
 import { providers, signedIn, testQueryClient, testUser } from '@/test/render';
-import { invoice, masterData, match, order, receipt } from './test/data';
+import { invoice, masterData, match, order, receipt, reportRow } from './test/data';
 
 const approved = { ...invoice, status: 'APPROVED', statusLabel: 'Approved' };
 afterEach(() => onlineManager.setOnline(true));
@@ -173,6 +173,164 @@ it('blocks a selected return while its lookup pauses and requires explicit revie
   await user.click(review);
   expect(button).toBeEnabled();
   expect(server.writes()).toHaveLength(0);
+  unmount();
+  qc.clear();
+});
+
+it('blocks a status action already awaiting confirmation while its own cached record reread pauses', async () => {
+  const user = userEvent.setup();
+  const draft = { ...order, status: 'DRAFT', statusLabel: 'Draft' };
+  const server = fakeApi({
+    ...masterData,
+    'GET /api/purchase-orders/{id}': () => json(200, draft),
+    'GET /api/goods-receipts': () => json(200, page([])),
+    'GET /api/supplier-invoices': () => json(200, page([])),
+    'POST /api/purchase-orders/{id}/approve': () => json(200, { ...draft, status: 'APPROVED' }),
+  });
+  const { qc, unmount } = setup('/purchasing/orders/8');
+  const opener = await screen.findByRole('button', { name: 'Approve' });
+  await user.click(opener);
+  const button = within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' });
+  await paused(qc, 'orders', 'one');
+  await waitFor(() => expect(button).toBeDisabled());
+  expect(opener).toBeDisabled();
+  await user.click(button);
+  expect(server.writes()).toHaveLength(0);
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(button).toBeEnabled());
+  await user.click(button);
+  await waitFor(() => expect(server.to('POST', '/api/purchase-orders/8/approve')).toHaveLength(1));
+  unmount();
+  qc.clear();
+});
+
+it('blocks ordering from an approved requisition during a paused reread, including direct form submission', async () => {
+  const user = userEvent.setup();
+  const requisition = {
+    requisitionId: 9,
+    requisitionNo: 'PR-2026-0009',
+    departmentId: 1,
+    productionPlanId: null,
+    requestedBy: 4,
+    requestedOn: '2026-12-19',
+    requiredBy: '2026-12-30',
+    priority: 'HIGH',
+    priorityLabel: 'High',
+    status: 'APPROVED',
+    statusLabel: 'Approved',
+    approvedBy: 4,
+    notes: null,
+    lines: [
+      { requisitionLineId: 1, lineNo: 1, itemId: 3, itemCode: 'BL-0001', itemName: 'Drawer handle', quantity: 10 },
+    ],
+  };
+  const server = fakeApi({
+    ...masterData,
+    'GET /api/purchase-requisitions/{id}': () => json(200, requisition),
+    'POST /api/purchase-requisitions/{requisitionId}/purchase-orders': () => json(200, { orderId: 8 }),
+    'GET /api/purchase-orders/{id}': () => json(200, order),
+    'GET /api/goods-receipts': () => json(200, page([])),
+    'GET /api/supplier-invoices': () => json(200, page([])),
+  });
+  const { qc, unmount } = setup('/purchasing/requisitions/9');
+  await screen.findByRole('option', { name: 'Doğu Metal' });
+  const supplier = screen.getByLabelText('Supplier');
+  await user.selectOptions(supplier, 'Doğu Metal');
+  const button = screen.getByRole('button', { name: 'Create purchase order' });
+  await paused(qc, 'requisitions', 'one');
+  await waitFor(() => expect(button).toBeDisabled());
+  await user.click(button);
+  await act(async () => {
+    fireEvent.submit(button.closest('form')!);
+  });
+  expect(server.writes()).toHaveLength(0);
+  act(() => onlineManager.setOnline(true));
+  await waitFor(() => expect(button).toBeEnabled());
+  expect(supplier).toHaveValue('6');
+  await user.click(button);
+  await waitFor(() => expect(server.to('POST', '/api/purchase-requisitions/9/purchase-orders')).toHaveLength(1));
+  expect(server.writes()[0]!.body).toEqual({ supplierId: 6, expectedOn: null });
+  unmount();
+  qc.clear();
+});
+
+it('requires a fresh receipt confirmation after the order changes even when its new read is settled', async () => {
+  const user = userEvent.setup();
+  let current = order;
+  const server = fakeApi({
+    ...masterData,
+    'GET /api/purchase-orders': () => json(200, page([])),
+    'GET /api/purchase-orders/{id}': () => json(200, current),
+    'POST /api/purchase-orders/{orderId}/receipts': () => json(200, { receiptId: 6 }),
+    'GET /api/goods-receipts/report': () => json(200, [reportRow]),
+    'GET /api/goods-receipts/{id}': () => json(200, receipt),
+  });
+  const { qc, unmount } = setup('/purchasing/receipts/new?orderId=8');
+  await screen.findByRole('option', { name: 'DEPO-ANA – Main warehouse' });
+  await user.selectOptions(screen.getByLabelText('Location'), '1');
+  await user.type(screen.getByLabelText('Delivery note'), 'CHANGED-ORDER');
+  await user.type(screen.getByLabelText('Accepted'), '2');
+  await user.click(screen.getByRole('button', { name: 'Post goods receipt' }));
+  const dialog = within(screen.getByRole('dialog'));
+  current = { ...order, lines: [{ ...order.lines[0]!, receivedQuantity: 1, openQuantity: 9 }] };
+  await act(async () => {
+    await qc.invalidateQueries({ queryKey: ['purchasing', 'orders', 'one'] });
+  });
+  expect(await dialog.findByText(/records changed/i)).toBeInTheDocument();
+  const button = dialog.getByRole('button', { name: 'Post goods receipt' });
+  expect(button).toBeDisabled();
+  await user.click(button);
+  expect(server.writes()).toHaveLength(0);
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByLabelText('Accepted')).toHaveValue('2');
+  await user.click(screen.getByRole('button', { name: 'Post goods receipt' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Post goods receipt' }));
+  await waitFor(() => expect(server.to('POST', '/api/purchase-orders/8/receipts')).toHaveLength(1));
+  unmount();
+  qc.clear();
+});
+
+it.each(['paused', 'changed'] as const)('blocks the return confirmation when receipt data is %s', async (kind) => {
+  const user = userEvent.setup();
+  let current = receipt;
+  const server = fakeApi({
+    ...masterData,
+    'GET /api/goods-receipts/report': () => json(200, [reportRow]),
+    'GET /api/goods-receipts/{id}': () => json(200, current),
+    'POST /api/goods-receipts/{receiptId}/lines/{lineId}/returns': () => json(200, { returnId: 2 }),
+  });
+  const { qc, unmount } = setup('/purchasing/receipts/6');
+  await screen.findByRole('table', { name: 'The same receipt in the SQL report' });
+  await user.selectOptions(screen.getByLabelText('Receipt line'), '7');
+  await user.type(screen.getByLabelText('Quantity'), '1');
+  await user.type(screen.getByLabelText(/^Reason/), 'Wrong colour');
+  await user.click(screen.getByRole('button', { name: 'Return goods' }));
+  const dialog = within(screen.getByRole('dialog'));
+  const button = dialog.getByRole('button', { name: 'Return goods' });
+  if (kind === 'paused') {
+    await paused(qc, 'receipts', 'one');
+    await waitFor(() => expect(button).toBeDisabled());
+  } else {
+    current = { ...receipt, lines: [{ ...receipt.lines[0]!, returnedQuantity: 1 }] };
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ['purchasing', 'receipts', 'one'] });
+    });
+    expect(await dialog.findByText(/records changed/i)).toBeInTheDocument();
+    expect(button).toBeDisabled();
+  }
+  await user.click(button);
+  expect(server.writes()).toHaveLength(0);
+  if (kind === 'paused') {
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(button).toBeEnabled());
+  } else {
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('Quantity')).toHaveValue('1');
+    expect(screen.getByLabelText(/^Reason/)).toHaveValue('Wrong colour');
+    await user.click(screen.getByRole('button', { name: 'Return goods' }));
+  }
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Return goods' }));
+  await waitFor(() => expect(server.to('POST', '/api/goods-receipts/6/lines/7/returns')).toHaveLength(1));
   unmount();
   qc.clear();
 });
