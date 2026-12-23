@@ -79,7 +79,7 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         var line = await LineAsync(order, command.OrderLineId, cancellationToken);
         await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(line.ItemId, command.Change.Quantity)], cancellationToken);
         line.Quantity = command.Change.Quantity;
-        line.UnitPrice = command.Change.UnitPrice;
+        line.UnitPrice = command.Change.UnitPrice!.Value;
         await db.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(order.OrderId, cancellationToken);
     }

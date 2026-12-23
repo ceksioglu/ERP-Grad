@@ -7,14 +7,14 @@ namespace Erp.Purchasing.Features.Invoices;
 /// <param name="IssuedOn">The credit note's date: not in the future, and not before the invoice's (PUR-19).</param>
 /// <param name="Reason">Why the supplier credits us, such as returned goods or a price correction.</param>
 /// <param name="SubtotalAmount">The credited amount before tax.</param>
-/// <param name="TaxAmount">The credited tax.</param>
+/// <param name="TaxAmount">The credited tax. Send 0 when there is none.</param>
 /// <param name="ReturnIds">Purchase returns of the invoice's order that this note settles, if any.</param>
 public sealed record CreditNoteRequest(
     [Required, StringLength(48, MinimumLength = 1)] string? CreditNoteNo,
     [Required] DateOnly? IssuedOn,
     [Required, StringLength(1000, MinimumLength = 1)] string? Reason,
-    [Range(typeof(decimal), "0", "99999999999999999999.99")] decimal SubtotalAmount,
-    [Range(typeof(decimal), "0", "99999999999999999999.99")] decimal TaxAmount,
+    [Required, Range(typeof(decimal), "0", "99999999999999999999.99")] decimal? SubtotalAmount,
+    [Required, Range(typeof(decimal), "0", "99999999999999999999.99")] decimal? TaxAmount,
     IReadOnlyList<int>? ReturnIds = null);
 
 public sealed record CreditNoteDetails(
