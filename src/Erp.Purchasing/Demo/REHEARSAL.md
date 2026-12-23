@@ -19,7 +19,7 @@ Check that it's up: `http://localhost:5080/purchasing` shows the sign-in page. S
 | # | Say | Do | They see |
 |---|---|---|---|
 | 1 | "A department needs 10 boards." | **Requisitions**, **New requisition**: department `STN`, item `HM-0002`, quantity 10. Save, submit, approve | The requisition goes from draft to approved |
-| 2 | "Purchasing orders them." | On the requisition, pick supplier `T-0002` and **Create purchase order**. Approve it and mark it as sent | The order at the list price, 1,200 TRY; the requisition is closed |
+| 2 | "Purchasing orders them." | On the requisition, pick supplier Anadolu Levha (`T-0002`) and **Create purchase order**. Approve it and mark it as sent | The order at the list price, 1,200 TRY; the requisition is closed |
 | 3 | "8 pass inspection, 2 are scratched." | On the order, **Receive goods**: location `DEPO-ANA`, delivery note `IRS-DEMO-001`, accepted **8**, rejected **2**, reason `Scratched surface` | The receipt ID and its stock movement |
 | 4 | "The same record in the SQL report." | Scroll to **The same receipt in the SQL report**, then run the psql command below | Accepted 8, rejected 2, posted to stock 8, the same movement |
 | 5 | "The supplier bills the 8 we kept." | On the order, **Record invoice**, quantity 8 | Total 11,520.00 TRY with 20% VAT; every line matches |
