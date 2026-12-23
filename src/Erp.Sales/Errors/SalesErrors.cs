@@ -72,6 +72,7 @@ internal static class SalesErrors
     internal static readonly ErpError InvoiceCorrectionHasReturn = new("sales_invoice_correction_has_return", 409, typeof(Messages));
     internal static readonly ErpError CreditReversalUnavailable = new("sales_credit_reversal_unavailable", 409, typeof(Messages));
     internal static readonly ErpError CreditReversalLeavesRefund = new("sales_credit_reversal_leaves_refund", 409, typeof(Messages));
+    internal static readonly ErpError CreditReversalLeavesReturnShort = new("sales_credit_reversal_leaves_return_short", 409, typeof(Messages));
 
     internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {

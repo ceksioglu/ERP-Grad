@@ -58,10 +58,10 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
                 throw new ErpException(SalesErrors.ReturnOverQuantity);
             // Match cumulative billed subtotal/VAT rounding, even if a fractional line
             // is returned in pieces. Each new credit is the difference from prior credits.
-            var oldNet = Round(oldQty * bill.UnitPrice);
-            var newNet = Round((oldQty + request.Quantity) * bill.UnitPrice);
-            subtotal += newNet - oldNet;
-            tax += Round(newNet * bill.TaxRate / 100) - Round(oldNet * bill.TaxRate / 100);
+            var before = NominalReturnCredit(oldQty, bill.UnitPrice, bill.TaxRate);
+            var after = NominalReturnCredit(oldQty + request.Quantity, bill.UnitPrice, bill.TaxRate);
+            subtotal += after.Subtotal - before.Subtotal;
+            tax += after.Tax - before.Tax;
             movements.Add(new(StockMovementType.SaleReturn, request.LocationId, line.ItemId, request.Quantity, day));
         }
 
@@ -249,5 +249,11 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
     private static decimal Total(CustomerInvoice i) => i.SubtotalAmount + i.TaxAmount;
     private static bool ValidReason(string reason) => !string.IsNullOrWhiteSpace(reason) && reason.Length <= 500;
     private static bool Money(decimal amount) => amount >= 0 && amount <= 99_999_999_999_999_999_999.99m && Round(amount) == amount;
+    internal static (decimal Subtotal, decimal Tax) NominalReturnCredit(decimal quantity, decimal price, decimal taxRate)
+    {
+        var subtotal = Round(quantity * price);
+        return (subtotal, Round(subtotal * taxRate / 100));
+    }
+
     private static decimal Round(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 }

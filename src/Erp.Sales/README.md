@@ -112,6 +112,11 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   Remaining subtotal, tax and invoice total limit the credit. Read either kind of
   credit and its linked stock rows at the returned Location, or all of the invoice's
   with `GET /credit-notes` (newest first).
+- `POST /credit-notes/{creditNoteId}/reversal` reverses an eligible standalone
+  credit with an immutable matching ledger entry. The command refuses reversal
+  if the remaining credits would not cover the cumulative billed net or VAT of
+  goods already returned, or if it would leave an unsupported refund. It never
+  rewrites a posted return or moves cash or inventory.
 - `POST /refunds` takes `paymentNo`, `paidOn`, and `amount`. Record only money
   already given back; the ERP never transfers funds. The maximum is the positive
   remainder of paid plus credited minus total minus already refunded. The date
