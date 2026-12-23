@@ -267,6 +267,46 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    /// <summary>
+    /// An order takes at least one unit, so orders that each need less add up to more than the plan bought. Every open order
+    /// of the line says how much; cancelling one takes its part away.
+    /// </summary>
+    [Theory]
+    [InlineData(0.3, 5, 6, 0)]
+    [InlineData(0.3, 2, 10, 4)]
+    [InlineData(0.3, 1, 20, 14)]
+    [InlineData(1.05, 1, 21, 0)]
+    [Trait("Rule", "MFG-15")]
+    public async Task Orders_too_small_for_one_unit_say_what_they_require_beyond_the_plan(double per, int size, int required, int extra)
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        var panel = await admin.NewItemAsync(manufacturable: false, purchasable: true);
+        await ApprovedBomAsync(table.ItemId, (panel.ItemId, (decimal)per, 0m));
+        await RoutedAsync(table.ItemId);
+        var plan = await PlanForTablesAsync(table.ItemId, 20);
+        await (await ApproveAsync(plan.PlanId)).ReadAsync<PlanDetails>();
+        async Task<OrderComponentDetails> PanelOfAsync(int orderId) =>
+            (await (await production.GetAsync($"/api/production-orders/{orderId}", Cancel)).ReadAsync<ProductionOrderDetails>()).Components.Single();
+
+        var orders = new List<ProductionOrderDetails>();
+        for (var made = 0; made < 20; made += size)
+        {
+            orders.Add(await (await production.CreateOrderAsync(plan.Lines[0].PlanLineId, size)).ReadAsync<ProductionOrderDetails>());
+        }
+
+        Assert.Equal(0m, orders[0].Components.Single().SplitExtraQuantity); // alone on its line
+        Assert.Equal(required, orders.Sum(order => order.Components.Single().RequiredQuantity));
+        Assert.Equal(extra, orders[^1].Components.Single().SplitExtraQuantity);
+        Assert.Equal(extra, (await PanelOfAsync(orders[0].ProductionOrderId)).SplitExtraQuantity);
+        if (extra > 0)
+        {
+            var cancelled = await (await production.OrderActionAsync(orders[^1].ProductionOrderId, "cancel")).ReadAsync<ProductionOrderDetails>();
+            Assert.Equal(0m, cancelled.Components.Single().SplitExtraQuantity);
+            // The others still need 6 for 18 or 19 tables, and require one less.
+            Assert.Equal(extra - 1, (await PanelOfAsync(orders[0].ProductionOrderId)).SplitExtraQuantity);
+        }
+    }
+
     [Fact]
     [Trait("Rule", "MFG-15")]
     public async Task A_cancelled_orders_material_goes_to_the_next_order_of_its_line()

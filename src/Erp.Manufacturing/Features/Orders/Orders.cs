@@ -46,8 +46,13 @@ public sealed record ProductionOrderDetails(
 /// <param name="UnitLabel">That unit, in the caller's language.</param>
 /// <param name="RequiredQuantity">How much the order needs: from the BOM, scrap included, rounded up together with the plan line's other orders (MFG-15).</param>
 /// <param name="IssuedQuantity">How much has been issued to it so far, less returns.</param>
+/// <param name="SplitExtraQuantity">
+/// How much more of it the plan line's orders require together than one order for the same quantity would: an order never
+/// requires less than one unit, so many small ones add up. The plan doesn't buy this extra. 0 for a cancelled order (MFG-15).
+/// </param>
 public sealed record OrderComponentDetails(
-    int ComponentItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel, decimal RequiredQuantity, decimal IssuedQuantity);
+    int ComponentItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel, decimal RequiredQuantity, decimal IssuedQuantity,
+    decimal SplitExtraQuantity);
 
 /// <summary>A step of a production order.</summary>
 /// <param name="OrderOperationId">The step's id on this order.</param>

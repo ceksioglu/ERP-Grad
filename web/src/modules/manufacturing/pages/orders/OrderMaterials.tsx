@@ -7,6 +7,7 @@ import {
   DataTable,
   DateField,
   Dialog,
+  Message,
   NumberField,
   SaveBar,
   Section,
@@ -133,8 +134,26 @@ export function OrderMaterials({
       : []),
   ];
 
+  // An order takes at least one whole unit, so many small ones require more than the plan bought. While the order is open,
+  // something can still be done about it.
+  const extra = can.handOver ? order.components.filter((one) => one.splitExtraQuantity > 0) : [];
+
   return (
     <Section title={t('manufacturing:orders.materials.title')} description={t('manufacturing:orders.materials.note')}>
+      {extra.length > 0 && (
+        <Message tone="warning">
+          {t('manufacturing:orders.materials.splitExtra', {
+            materials: extra
+              .map((one) =>
+                t('manufacturing:orders.materials.splitExtraItem', {
+                  quantity: format.quantity(one.splitExtraQuantity, one.unitLabel),
+                  material: `${one.itemCode} – ${one.itemName}`,
+                }),
+              )
+              .join('; '),
+          })}
+        </Message>
+      )}
       {order.components.length === 0 ? (
         <p className="ui-state">{t('manufacturing:orders.materials.empty')}</p>
       ) : (

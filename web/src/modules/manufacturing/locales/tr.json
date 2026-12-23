@@ -153,6 +153,8 @@
     "materials": {
       "title": "Malzemeler",
       "note": "Emrin ürün ağacından, fire dahil, ihtiyaç duyduğu malzemeler ve emre şimdiye kadar verilenler.",
+      "splitExtra": "Bu plan satırının emirleri birlikte, aynı miktar için açılacak tek bir emirden daha fazla malzeme gerektiriyor, çünkü her emir en az bir tam birim alır. Fazlası: {{materials}}. Plan bunu hesaba katmadı: stokun yettiğini kontrol edin veya küçük emirleri iptal edip daha büyük emirler açın.",
+      "splitExtraItem": "{{material}}: {{quantity}}",
       "empty": "Bu emrin malzeme ihtiyacı yok.",
       "material": "Malzeme",
       "required": "Gereken",

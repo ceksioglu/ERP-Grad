@@ -153,6 +153,8 @@
     "materials": {
       "title": "Materials",
       "note": "What the order needs, from its BOM with scrap, and how much of it the order holds.",
+      "splitExtra": "Together, this plan line's orders require more material than one order for the same quantity would, because each takes at least one whole unit. Extra: {{materials}}. The plan didn't count on this: check that stock covers it, or cancel small orders and make larger ones.",
+      "splitExtraItem": "{{quantity}} of {{material}}",
       "empty": "This order needs no materials.",
       "material": "Material",
       "required": "Required",
