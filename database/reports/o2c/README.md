@@ -34,6 +34,6 @@ It exercises the documented psql entry point in a read-only session, including d
 
 ## Presentation
 
-In the O2C rehearsal UI, create a new order, add a line (2 × 100 TRY), and run the SQL report with the correct week selected. Draft: no new row. Confirm and run it again: a new row and +200 TRY. Ship one unit: stock changes but the report stays the same. This part needs an O2C write-enabled build and a separate test database only. It is not a claim that the current F5 main branch includes that UI workflow.
+In the O2C rehearsal UI, create a new order, add a line (2 × 100 TRY), and run the SQL report with the correct week selected. Draft: no new row. Confirm and run it again: a new row and +200 TRY. Ship one unit: stock changes but the report stays the same. The shared application on `main` provides this order workflow and the report screen at `/sales/weekly-report`. Select the same Monday in the screen and SQL, and compare the new order number, net amount and currency totals on the same disposable database. Use a Sales/Admin session for writes; the report itself remains read-only. The steps are a rehearsal procedure, not evidence that every deployed environment has run it.
 
 See the [current sales ERD](../../docs/o2c-current-erd.md) for the relationship on `order_id`.

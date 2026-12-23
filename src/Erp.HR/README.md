@@ -4,9 +4,13 @@ Owner: **gmgunel**. Schema: `hr`. Writes need `ErpPolicies.WriteHR` (HR or Admin
 
 This folder is yours, with `tests/Erp.IntegrationTests/HR/`. Don't change files outside them: [backend-guide.md, section 0](../../docs/backend-guide.md#0-your-module-and-the-foundation) says what's yours and what to do when you need something else.
 
+## Released screens
+
+The shared React application on `main` includes employee-details correction (`/hr/employee-details`), hiring (`/hr/hire`), rehiring (`/hr/rehire`), assignment history (`/hr/assignment-history`), employment periods and temporary status (`/hr/employments/status`), and separation (`/hr/separation`). Separation in this prototype is recorded on the server's current date; it is not a backdated correction workflow. The old assignment preview is retired; its bookmark redirects to assignment history. Salary remains outside application scope (CORE-8).
+
 ## Start
 
-1. Work from `cycle/h2r`: branch each feature from it and open a pull request into it (guide, section 0).
+1. Work from current `main`: branch each feature from it and open a pull request into `main` (guide, section 0).
 2. Read [docs/backend-guide.md](../../docs/backend-guide.md) and the Hire to Retire section of [backend-rules.md](../../database/docs/backend-rules.md).
 3. In `Data/tables.txt`, list `schema hr` and the shared tables you read (`table core.employee`, `table core.department`, …), then run `scripts/scaffold.sh HR`.
 4. Register your context, errors, handlers and queries in `HrModule.AddServices` (guide, section 2).
