@@ -44,7 +44,7 @@ public sealed record ProductionOrderDetails(
 /// <param name="ItemName">Its name.</param>
 /// <param name="UnitCode">The unit the quantities are in.</param>
 /// <param name="UnitLabel">That unit, in the caller's language.</param>
-/// <param name="RequiredQuantity">How much the order needs: from the BOM, scrap included, rounded up (MFG-15).</param>
+/// <param name="RequiredQuantity">How much the order needs: from the BOM, scrap included, rounded up together with the plan line's other orders (MFG-15).</param>
 /// <param name="IssuedQuantity">How much has been issued to it so far, less returns.</param>
 public sealed record OrderComponentDetails(
     int ComponentItemId, string ItemCode, string ItemName, string UnitCode, string UnitLabel, decimal RequiredQuantity, decimal IssuedQuantity);

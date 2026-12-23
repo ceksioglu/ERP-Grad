@@ -119,8 +119,8 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
     public async Task Production_order_with_a_draft_BOM()
     {
         var (_, bomId, _, lineId) = await ApprovedPlanAsync();
-        await (await production.MakeObsoleteAsync(bomId)).ReadAsync<BomDetails>(); // no order needs it yet
         await (await production.NewRevisionAsync(bomId, new DateOnly(2027, 1, 1))).ReadAsync<BomDetails>(); // a draft only
+        await api.ExecuteAsync("UPDATE engineering.bom SET status = 'OBSOLETE' WHERE bom_id = $1", bomId); // the API refuses it: the plan needs it
 
         var response = await CreateAsync(lineId, 1);
 
@@ -157,6 +157,63 @@ public sealed class ProductionOrderTests(ErpApi api) : IClassFixture<ErpApi>
 
         await retire.AssertProblemAsync(HttpStatusCode.Conflict, "bom_in_use");
         await replace.AssertProblemAsync(HttpStatusCode.Conflict, "bom_in_use");
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-9")]
+    public async Task The_BOM_an_approved_plan_still_has_to_use_is_neither_ended_nor_retired()
+    {
+        var factory = await api.ApprovedPlanAsync(admin, production); // 10 tables from 1 February 2027, with revision A
+        var (bomId, lineId) = (factory.BomId, factory.LineId);
+        async Task<HttpResponseMessage> ReplaceFromAsync(DateOnly day) =>
+            await production.ApproveAsync((await (await production.NewRevisionAsync(bomId, day)).ReadAsync<BomDetails>()).BomId);
+
+        var retire = await production.MakeObsoleteAsync(bomId);
+        var replace = await ReplaceFromAsync(new DateOnly(2027, 2, 1)); // A would end the day before
+        await (await CreateAsync(lineId, 6, start: new DateOnly(2027, 1, 10))).ReadAsync<ProductionOrderDetails>(); // starts before A would end
+        var fourLeft = await ReplaceFromAsync(new DateOnly(2027, 1, 15));
+        var later = await ReplaceFromAsync(new DateOnly(2027, 2, 2)); // the line starts while A is still in effect
+
+        var refused = await retire.AssertProblemAsync(HttpStatusCode.Conflict, "bom_needed_by_plan");
+        Assert.Contains("from 2027-02-01", refused.GetProperty("title").GetString(), StringComparison.Ordinal);
+        await replace.AssertProblemAsync(HttpStatusCode.Conflict, "bom_needed_by_plan");
+        await fourLeft.AssertProblemAsync(HttpStatusCode.Conflict, "bom_needed_by_plan");
+        Assert.Equal("APPROVED", (await later.ReadAsync<BomDetails>()).Status);
+        Assert.Equal(new DateOnly(2027, 2, 1), (await production.GetBomAsync(bomId)).EffectiveTo);
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-9")]
+    public async Task A_closed_plan_no_longer_holds_its_BOM()
+    {
+        var (_, bomId, planId, _) = await ApprovedPlanAsync();
+        await (await production.PostWithKeyAsync($"/api/production-plans/{planId}/close", new { })).ReadAsync<object>();
+
+        var retired = await (await production.MakeObsoleteAsync(bomId)).ReadAsync<BomDetails>();
+
+        Assert.Equal("OBSOLETE", retired.Status);
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-9")]
+    public async Task Approving_a_plan_and_a_new_revision_of_its_BOM_at_once_never_leaves_the_plan_on_the_new_one()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var factory = await api.ApprovedPlanAsync(admin, production);
+            await (await production.PostWithKeyAsync($"/api/production-plans/{factory.PlanId}/close", new { })).ReadAsync<object>();
+            var plan = await production.NewPlanAsync();
+            var line = (await (await production.AddPlanLineAsync(plan.PlanId, factory.Table.ItemId, 5)).ReadAsync<Erp.Manufacturing.Features.Plans.PlanDetails>()).Lines.Single();
+            var next = await (await production.NewRevisionAsync(factory.BomId, new DateOnly(2027, 1, 15))).ReadAsync<BomDetails>();
+
+            var both = await Task.WhenAll(
+                production.PostWithKeyAsync($"/api/production-plans/{plan.PlanId}/approve", new { }), production.ApproveAsync(next.BomId));
+
+            // Either the plan came first and keeps revision A, or it was worked out with revision B.
+            Assert.Equal(HttpStatusCode.OK, both[0].StatusCode);
+            var order = await (await CreateAsync(line.PlanLineId, 5)).ReadAsync<ProductionOrderDetails>();
+            Assert.Equal(both[1].IsSuccessStatusCode ? next.BomId : factory.BomId, order.BomId);
+        }
     }
 
     [Fact]

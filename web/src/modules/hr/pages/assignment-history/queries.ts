@@ -13,6 +13,7 @@ export function useAssignmentOptions(startsOn?: string, enabled = true) {
     queryFn: ({ signal }) =>
       read((signal) => api.GET('/api/hr/assignments/options', { params: { query: { startsOn } }, signal }), signal),
     enabled,
+    refetchOnWindowFocus: 'always', // the server date can turn over even inside the cache freshness window
   });
 }
 

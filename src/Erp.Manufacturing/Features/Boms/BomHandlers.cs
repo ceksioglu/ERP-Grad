@@ -1,6 +1,7 @@
 using Erp.Manufacturing.Data;
 using Erp.Manufacturing.Errors;
 using Erp.Manufacturing.Features.Engineering;
+using Erp.Manufacturing.Features.Plans;
 using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Users;
@@ -216,7 +217,9 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
 
     /// <summary>
     /// MFG-9, checked again when a BOM ends or is retired: a production order that hasn't finished and starts after
-    /// <paramref name="endsOn"/> (any, when null) still needs the BOM. 409 bom_in_use.
+    /// <paramref name="endsOn"/> (any, when null) still needs the BOM, 409 bom_in_use. So does an approved plan's line that
+    /// starts after it and has quantity left to order, because the plan bought this BOM's material: 409 bom_needed_by_plan.
+    /// Approving a plan locks the approved BOMs FOR SHARE, so none is approved meanwhile.
     /// </summary>
     private async Task EnsureNotNeededAsync(Bom bom, string itemCode, DateOnly? endsOn, CancellationToken cancellationToken)
     {
@@ -229,6 +232,17 @@ internal sealed class BomHandlers(ManufacturingDbContext db, BomQueries queries,
         if (order is not null)
         {
             throw new ErpException(ManufacturingErrors.BomInUse, itemCode, bom.Revision, order);
+        }
+        var line = await db.ProductionPlanLines
+            .Where(line => line.ItemId == bom.ItemId && line.ProductionPlan.Status == PlanStatus.Approved && line.PlannedQuantity > line.AssignedQuantity)
+            .Where(line => line.PlannedStartDate >= bom.EffectiveFrom && (bom.EffectiveTo == null || line.PlannedStartDate <= bom.EffectiveTo))
+            .Where(line => endsOn == null || line.PlannedStartDate > endsOn)
+            .OrderBy(line => line.PlannedStartDate).ThenBy(line => line.ProductionPlanLineId)
+            .Select(line => new { line.ProductionPlan.PlanNo, line.PlannedStartDate })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (line is not null)
+        {
+            throw new ErpException(ManufacturingErrors.BomNeededByPlan, itemCode, bom.Revision, line.PlanNo, Quantities.Day(line.PlannedStartDate));
         }
     }
 

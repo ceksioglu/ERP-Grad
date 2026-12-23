@@ -15,7 +15,7 @@ public sealed record InvoiceLineRequest(
     [Range(typeof(decimal), "0", "100")] decimal? TaxRate = null);
 
 /// <param name="OrderId">The purchase order billed. The invoice takes its supplier and currency (PUR-9).</param>
-/// <param name="InvoiceNo">The supplier's invoice number, unique per supplier (PUR-9).</param>
+/// <param name="InvoiceNo">The supplier's invoice number, unique per supplier among invoices that aren't cancelled (PUR-9).</param>
 /// <param name="IssuedOn">The invoice date: not in the future, and not before the order's (PUR-9).</param>
 /// <param name="DueOn">The due date; the invoice date plus the order's payment terms by default.</param>
 /// <param name="Lines">The lines. Leave them out when the invoice arrives before the goods, and add them later (PUR-11).</param>
@@ -56,7 +56,7 @@ public sealed record InvoiceSummary(
 /// a credit note; QuantityVariance is that minus what was kept (accepted minus returned);
 /// PriceVariance is the invoice price minus the order price; AmountVariance is this line's value at the invoice price
 /// minus its value at the order price; PriceMatched says it's no more than the lower of 1.00 TRY and 0.5% of the value at
-/// the order price. OrderLineBilledQuantity is everything billed on the order line by invoices that
+/// the order price, or that credit notes take off what was billed above that. OrderLineBilledQuantity is everything billed on the order line by invoices that
 /// aren't cancelled, less returns settled by a credit note; OrderLineKeptQuantity is what all the order line's receipts
 /// accepted minus what was returned. Billed can't exceed kept, so replacement goods are billed only once their return
 /// is credited, whether or not the line is fully delivered.
@@ -66,8 +66,13 @@ public sealed record MatchLine(
     decimal ReturnedQuantity, decimal BilledQuantity, decimal InvoiceQuantity, decimal InvoicePrice, decimal QuantityVariance,
     decimal PriceVariance, decimal AmountVariance, decimal OrderLineBilledQuantity, decimal OrderLineKeptQuantity, bool PriceMatched, bool Matched);
 
-/// <summary>The three-way match of a supplier invoice: matched when every line is.</summary>
-public sealed record ThreeWayMatch(int InvoiceId, string InvoiceNo, string OrderNo, bool Matched, IReadOnlyList<MatchLine> Lines);
+/// <summary>
+/// The three-way match of a supplier invoice: matched when every line is. PriceCreditedAmount is what the invoice's credit
+/// notes take off its prices before VAT, and PriceCreditedTax the VAT: what they credit beyond the returned goods they settle.
+/// </summary>
+public sealed record ThreeWayMatch(
+    int InvoiceId, string InvoiceNo, string OrderNo, bool Matched, IReadOnlyList<MatchLine> Lines, decimal PriceCreditedAmount,
+    decimal PriceCreditedTax);
 
 /// <summary>Records a supplier invoice in RECEIVED status, recorded by the caller.</summary>
 public sealed record RecordInvoice(InvoiceRequest Request) : ICreateCommand<InvoiceDetails>;

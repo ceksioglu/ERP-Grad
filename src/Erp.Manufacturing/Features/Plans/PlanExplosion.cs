@@ -35,7 +35,8 @@ internal sealed record Explosion(IReadOnlyList<ProductionPlanLine> NewLines, IRe
 /// reads: the draft's requirement preview runs it as it is, and approval runs it after locking what it reads.
 /// <list type="number">
 /// <item>Each line needs, of each component of the approved BOM in effect on its start,
-/// <c>planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)</c>, rounded to 4 decimals, by its start.</item>
+/// <c>planned_quantity * quantity_per * (1 + scrap_percent / 100) / base_quantity</c>, rounded up as one production order
+/// for the whole line rounds it (<see cref="Quantities.RequiredFor"/>), by its start.</item>
 /// <item>Components are netted in BOM level order, so all of an item's demand is known before it's netted: what its lines
 /// need, minus the stock used for planning, minus what the plan's own lines make of it for stock. A line only counts for
 /// days after it finishes, so the shortage is that of the day the most is missing. The stock used for planning is the
@@ -107,8 +108,7 @@ internal sealed class PlanExplosion(ManufacturingDbContext db)
         {
             foreach (var part in bom.BomLines.OrderBy(part => part.LineNo))
             {
-                var gross = decimal.Round(
-                    line.PlannedQuantity / bom.BaseQuantity * part.QuantityPer * (1 + part.ScrapPercent / 100), 4, MidpointRounding.AwayFromZero);
+                var gross = Quantities.RequiredFor(line.PlannedQuantity, part, bom.BaseQuantity, items[part.ComponentItemId], fractions);
                 requirements.Add(new Requirement(line, part.ComponentItemId, gross, line.PlannedStartDate));
                 if (!demand.TryGetValue(part.ComponentItemId, out var needs))
                 {

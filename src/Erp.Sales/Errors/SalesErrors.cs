@@ -72,6 +72,7 @@ internal static class SalesErrors
     internal static readonly ErpError InvoiceCorrectionHasReturn = new("sales_invoice_correction_has_return", 409, typeof(Messages));
     internal static readonly ErpError CreditReversalUnavailable = new("sales_credit_reversal_unavailable", 409, typeof(Messages));
     internal static readonly ErpError CreditReversalLeavesRefund = new("sales_credit_reversal_leaves_refund", 409, typeof(Messages));
+    internal static readonly ErpError CreditReversalLeavesReturnShort = new("sales_credit_reversal_leaves_return_short", 409, typeof(Messages));
 
     internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
@@ -119,7 +120,7 @@ internal static class SalesErrors
         "sales.sales_order_line_line_no_check", // Order handler derives the next positive position; no API ordinal field.
         "sales.sales_order_line_order_id_line_no_key", // Parent order lock serializes MAX(line_no)+1 for adds; edits do not change the position.
         "sales.customer_invoice_status_check", // Issue sets ISSUED; request contains no status.
-        "sales.customer_payment_payment_type_check", // Posting handlers set PAYMENT or REFUND; reversal copies the original PAYMENT type.
+        "sales.customer_payment_payment_type_check", // Posting handlers set PAYMENT or REFUND; reversals copy the original PAYMENT or REFUND type.
         "sales.sales_order_status_check", // Order handlers choose DRAFT or CONFIRMED; database also reserves CANCELLED.
         "sales.sales_return_movement_type_check", // Return writer supplies SALE_RETURN, not a caller-selected movement type.
         "sales.shipment_movement_type_check", // Shipment posting supplies SALE_ISSUE, not a caller-selected movement type.

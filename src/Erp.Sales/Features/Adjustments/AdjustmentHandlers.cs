@@ -58,14 +58,20 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
                 throw new ErpException(SalesErrors.ReturnOverQuantity);
             // Match cumulative billed subtotal/VAT rounding, even if a fractional line
             // is returned in pieces. Each new credit is the difference from prior credits.
-            var oldNet = Round(oldQty * bill.UnitPrice);
-            var newNet = Round((oldQty + request.Quantity) * bill.UnitPrice);
-            subtotal += newNet - oldNet;
-            tax += Round(newNet * bill.TaxRate / 100) - Round(oldNet * bill.TaxRate / 100);
+            var before = NominalReturnCredit(oldQty, bill.UnitPrice, bill.TaxRate);
+            var after = NominalReturnCredit(oldQty + request.Quantity, bill.UnitPrice, bill.TaxRate);
+            subtotal += after.Subtotal - before.Subtotal;
+            tax += after.Tax - before.Tax;
             movements.Add(new(StockMovementType.SaleReturn, request.LocationId, line.ItemId, request.Quantity, day));
         }
 
-        await CheckCreditCapAsync(invoice, subtotal, tax, ct);
+        // Earlier financial-only credits are invoice-wide, not allocated to items. Preserve the
+        // physical return and cap its nominal billed credit separately to the remaining net and VAT.
+        // A zero-valued note still records which invoice and stock return were corrected.
+        var room = await CreditRoomAsync(invoice, ct);
+        subtotal = Math.Min(subtotal, Math.Max(0, room.Subtotal));
+        tax = Math.Min(tax, Math.Max(0, room.Tax));
+        EnsureWithinCreditRoom(invoice, subtotal, tax, room);
         var note = NewCredit(invoice, input.CreditNoteNo, input.Reason, day, subtotal, tax, employee);
         var ids = await stock.PostAsync(movements, ct);
         var returns = new List<SalesReturn>(requests.Length);
@@ -103,7 +109,7 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
         var day = input.IssuedOn!.Value;
         var invoice = await LockInvoiceAsync(command.OrderId, command.InvoiceId, ct);
         RequireIssuedInvoice(invoice, day);
-        await CheckCreditCapAsync(invoice, subtotal, tax, ct);
+        EnsureWithinCreditRoom(invoice, subtotal, tax, await CreditRoomAsync(invoice, ct));
         var note = NewCredit(invoice, input.CreditNoteNo, input.Reason, day, subtotal, tax, user.EmployeeId);
         return await SaveCreditAsync(invoice, note, ct);
     }
@@ -200,16 +206,20 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
             throw new ErpException(SalesErrors.AdjustmentDate);
     }
 
-    private async Task CheckCreditCapAsync(CustomerInvoice invoice, decimal subtotal, decimal tax, CancellationToken ct)
+    private async Task<(decimal Subtotal, decimal Tax)> CreditRoomAsync(CustomerInvoice invoice, CancellationToken ct)
     {
         var notes = db.CreditNotes.AsNoTracking().Where(row => row.InvoiceId == invoice.InvoiceId
             && row.ReversesCreditNoteId == null
             && !db.CreditNotes.Any(reversal => reversal.ReversesCreditNoteId == row.CreditNoteId));
         var previousSubtotal = await notes.SumAsync(row => row.SubtotalAmount, ct);
         var previousTax = await notes.SumAsync(row => row.TaxAmount, ct);
-        if (subtotal + tax > Total(invoice) - invoice.CreditedAmount
-            || subtotal > invoice.SubtotalAmount - previousSubtotal
-            || tax > invoice.TaxAmount - previousTax)
+        return (invoice.SubtotalAmount - previousSubtotal, invoice.TaxAmount - previousTax);
+    }
+
+    private static void EnsureWithinCreditRoom(CustomerInvoice invoice, decimal subtotal, decimal tax,
+        (decimal Subtotal, decimal Tax) room)
+    {
+        if (subtotal + tax > Total(invoice) - invoice.CreditedAmount || subtotal > room.Subtotal || tax > room.Tax)
             throw new ErpException(SalesErrors.CreditOverInvoice);
     }
 
@@ -234,10 +244,16 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
         row.InvoiceId, row.IssuedOn, row.Reason, row.SubtotalAmount, row.TaxAmount, currency,
         [.. row.SalesReturns.OrderBy(r => r.ReturnId).Select(r => new ReturnLineView(r.ReturnId, r.OrderLineId, r.LocationId, r.Quantity, r.MovementId))], row.ReversesCreditNoteId);
     internal static RefundReceipt ToRefund(CustomerPayment refund, string currency, decimal totalRefunded, decimal balance)
-        => new(refund.PaymentId, refund.PaymentNo, refund.InvoiceId, refund.PaidOn, refund.Amount, currency, totalRefunded, balance);
+        => new(refund.PaymentId, refund.PaymentNo, refund.InvoiceId, refund.PaidOn, refund.Amount, currency, totalRefunded, balance, refund.ReversesPaymentId);
     internal static decimal Balance(CustomerInvoice i) => Total(i) - i.CreditedAmount - i.PaidAmount + i.RefundedAmount;
     private static decimal Total(CustomerInvoice i) => i.SubtotalAmount + i.TaxAmount;
     private static bool ValidReason(string reason) => !string.IsNullOrWhiteSpace(reason) && reason.Length <= 500;
     private static bool Money(decimal amount) => amount >= 0 && amount <= 99_999_999_999_999_999_999.99m && Round(amount) == amount;
+    internal static (decimal Subtotal, decimal Tax) NominalReturnCredit(decimal quantity, decimal price, decimal taxRate)
+    {
+        var subtotal = Round(quantity * price);
+        return (subtotal, Round(subtotal * taxRate / 100));
+    }
+
     private static decimal Round(decimal value) => decimal.Round(value, 2, MidpointRounding.AwayFromZero);
 }

@@ -14,12 +14,15 @@ export function QueryView<T>({
   children,
   isEmpty,
   empty,
+  keepDataOnTransientError = false,
 }: {
   query: UseQueryResult<T, Error>;
   children: (data: T) => ReactNode;
   /** For lists: when to show the empty state instead. */
   isEmpty?: (data: T) => boolean;
   empty?: ReactNode;
+  /** Keep mounted data on a failed background read only; the caller must block stale writes. */
+  keepDataOnTransientError?: boolean;
 }) {
   const { t } = useTranslation();
   if (query.isPending) {
@@ -29,19 +32,23 @@ export function QueryView<T>({
       </p>
     );
   }
-  if (query.isError) {
-    const problem = query.error instanceof ApiError ? query.error.problem : noAnswer;
-    return (
-      <ProblemMessage
-        problem={problem}
-        action={
-          <Button onClick={() => void query.refetch()} busy={query.isFetching}>
-            {t('shared:actions.retry')}
-          </Button>
-        }
-      />
-    );
-  }
-  if (isEmpty?.(query.data)) return <p className="ui-state">{empty ?? t('shared:states.empty')}</p>;
-  return <>{children(query.data)}</>;
+  const problem = query.isError ? (query.error instanceof ApiError ? query.error.problem : noAnswer) : null;
+  const errorMessage = problem ? (
+    <ProblemMessage
+      problem={problem}
+      action={
+        <Button onClick={() => void query.refetch()} busy={query.isFetching}>
+          {t('shared:actions.retry')}
+        </Button>
+      }
+    />
+  ) : null;
+  const keepData = keepDataOnTransientError && problem && (problem.status === 0 || problem.status >= 500);
+  if (query.data === undefined || (problem && !keepData)) return errorMessage;
+  return (
+    <>
+      {errorMessage}
+      {isEmpty?.(query.data) ? <p className="ui-state">{empty ?? t('shared:states.empty')}</p> : children(query.data)}
+    </>
+  );
 }

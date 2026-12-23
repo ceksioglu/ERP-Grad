@@ -51,4 +51,7 @@
   <data name="employee_not_found" xml:space="preserve"><value>There is no employee with id {0}.</value></data>
   <data name="closed_period_not_past" xml:space="preserve"><value>The closed period has to end before today, so {0} can't close it: today's records stay open.</value></data>
   <data name="closed_period_backwards" xml:space="preserve"><value>Every day up to {1} is already closed, and a closed period can't be reopened, so it can't end on {0}.</value></data>
+  <data name="employee_details_changed" xml:space="preserve">
+    <value>Employee details changed. Reload them before saving again.</value>
+  </data>
 </root>

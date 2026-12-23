@@ -22,11 +22,6 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 Customers are master data: Sales and Admin manage them through `/api/customers`, so you don't write `core.customer` yourself.
 
-## Sales application
-
-Use the shared ERP React app for new work. [Legacy loopback recovery](Demo/EnglishOrders/README.md)
-is retained for already-submitted operations only; reconcile the original tabs before retiring it.
-
 ## Read endpoints
 
 Signed-in users can list sales orders with `GET /api/sales-orders`. Results contain order headers, newest
@@ -39,7 +34,7 @@ An order without lines returns an empty array; an unknown order returns 404.
 
 ## Rules you test
 
-Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
+Every "Backend" rule starting with SAL, plus CORE-3: creating or confirming a customer order refuses an inactive customer; retiring a customer keeps confirmed history. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
 
 ### Order cancellation (SAL-2 / P-6)
 
@@ -106,18 +101,32 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   order line's available shipped quantity. A serial-numbered item needs `serialNumbers`:
   one for each unit, each shipped on that order line and still with the customer
   (`GET /api/item-units?orderLineId=…` lists them). A prior
-  standalone credit is not allocated to particular items: if it leaves insufficient
-  subtotal or tax for the new return credit, the entire return is refused.
+  standalone credit is not allocated to particular items. The return credits its
+  rounded billed net and VAT only up to the corresponding amounts still available
+  on the invoice. Each posted return takes the available amounts in posting order;
+  earlier credits are never reassigned. If both amounts are exhausted, a zero-value
+  credit note still links the physical return and stock entries for audit. A return
+  does not record a cash refund.
 - `POST /credit-notes` takes `creditNoteNo`, `issuedOn`, `reason`, `subtotalAmount`
   and `taxAmount`. This is an independent price/amount correction with no inventory posting.
   Remaining subtotal, tax and invoice total limit the credit. Read either kind of
   credit and its linked stock rows at the returned Location, or all of the invoice's
   with `GET /credit-notes` (newest first).
+- `POST /credit-notes/{creditNoteId}/reversal` reverses an eligible standalone
+  credit with an immutable matching ledger entry. The command refuses reversal
+  if the remaining credits would not cover the cumulative billed net or VAT of
+  goods already returned, or if it would leave an unsupported refund. It never
+  rewrites a posted return or moves cash or inventory.
 - `POST /refunds` takes `paymentNo`, `paidOn`, and `amount`. Record only money
   already given back; the ERP never transfers funds. The maximum is the positive
   remainder of paid plus credited minus total minus already refunded. The date
   cannot precede ledger entries supporting the refund. Signed-in users can read
   its Location or see the REFUND line in the payment history.
+- `POST /refunds/{refundId}/reverse` takes a new `paymentNo` and `paidOn`.
+  It corrects an incorrectly recorded refund with a linked entry for the exact
+  original amount, once, in an open period on or after the refund date. It
+  restores the amount available for a subsequent real refund and does not
+  move cash or stock. Both entries remain in history and have refund receipts.
 
 Before billing, `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`
 takes `reason` and reverses the entire original movement (not merely part of it).
@@ -149,4 +158,4 @@ The shared invoice payment, refund and take-back actions use a tab-local, accoun
 
 Prefer HTTPS for these writes. The prototype also supports HTTP with the same SHA-256 fingerprint using the pinned fallback when Web Crypto subtle is unavailable; this does not provide HTTP transport security. A browser without secure key generation, malformed or conflicting recovery data, or another account's pending operation blocks new writes on that invoice and shows a message. Compatible previous shared raw pending records are converted on opening their invoice while recovery is supported, with their original keys retained. This is not a purge of every historical browser storage location.
 
-A definite recognized 400/404/409/422 reply for the original key (except an idempotency key conflict) means the server refused the write; it unlocks the form. A conflict, transient, authorization or unreadable result keeps the original recovery record. If an earlier write remains unresolved, compare the exact invoice, payment number, date and amount against fresh authorized history and, if necessary, PostgreSQL before submitting anything new. Do not delete the saved recovery key or blindly submit a new payment. For the old standalone preview, reconcile any in-flight operation in its original browser origin and API connection before retirement; the shared app cannot automatically recover another origin's state.
+A definite recognized 400/404/409/422 reply for the original key (except an idempotency key conflict) means the server refused the write; it unlocks the form. A conflict, transient, authorization or unreadable result keeps the original recovery record. If an earlier write remains unresolved, compare the exact invoice, payment number, date and amount against fresh authorized history and, if necessary, PostgreSQL before submitting anything new. Do not delete the saved recovery key or blindly submit a new payment.

@@ -37,7 +37,7 @@ public sealed class AdjustmentQueries(SalesDbContext db, ICurrentUser user)
         _ = user.EmployeeId;
         var refund = await db.CustomerPayments.AsNoTracking().Include(row => row.Invoice).ThenInclude(row => row.Order)
             .SingleOrDefaultAsync(row => row.Invoice.OrderId == orderId && row.InvoiceId == invoiceId
-                && row.PaymentId == refundId && row.PaymentType == "REFUND" && row.ReversesPaymentId == null, ct)
+                && row.PaymentId == refundId && row.PaymentType == "REFUND", ct)
             ?? throw new ErpException(SalesErrors.PaymentNotFound);
         return AdjustmentHandlers.ToRefund(refund, refund.Invoice.Order.CurrencyCode, refund.Invoice.RefundedAmount,
             AdjustmentHandlers.Balance(refund.Invoice));

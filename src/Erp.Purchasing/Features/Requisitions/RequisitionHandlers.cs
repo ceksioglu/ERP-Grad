@@ -140,6 +140,7 @@ internal sealed class RequisitionHandlers(PurchasingDbContext db, ICurrentUser u
 
     private async Task CheckLinesAsync(IReadOnlyList<RequisitionLineRequest> lines, CancellationToken cancellationToken)
     {
+        Money.EnsureCents([.. lines.Select(l => l.EstimatedUnitCost).OfType<decimal>()]);
         await db.EnsurePurchasableAsync(lines.Select(l => l.ItemId!.Value), cancellationToken); // PUR-1
         await rules.EnsureWholeQuantitiesAsync([.. lines.Select(l => new ItemQuantity(l.ItemId!.Value, l.Quantity))], cancellationToken); // CORE-6
     }

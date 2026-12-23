@@ -30,6 +30,7 @@ public static class ManufacturingErrors
     public static readonly ErpError BomHasNoLines = Error("bom_has_no_lines", StatusCodes.Status409Conflict);
     public static readonly ErpError BomOverlap = Error("bom_overlap", StatusCodes.Status409Conflict);
     public static readonly ErpError BomInUse = Error("bom_in_use", StatusCodes.Status409Conflict);
+    public static readonly ErpError BomNeededByPlan = Error("bom_needed_by_plan", StatusCodes.Status409Conflict);
     public static readonly ErpError BomComponentDuplicate = Error("bom_component_duplicate", StatusCodes.Status409Conflict);
     public static readonly ErpError InvalidBomDates = Error("invalid_bom_dates", StatusCodes.Status400BadRequest);
     public static readonly ErpError QuantityMustBePositive = Error("quantity_must_be_positive", StatusCodes.Status400BadRequest);

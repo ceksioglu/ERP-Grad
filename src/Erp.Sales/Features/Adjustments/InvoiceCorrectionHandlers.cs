@@ -67,6 +67,8 @@ internal sealed class InvoiceCorrectionHandlers(
         var total = invoice.SubtotalAmount + invoice.TaxAmount;
         if (invoice.RefundedAmount > Math.Max(invoice.PaidAmount + credited - total, 0))
             throw new ErpException(SalesErrors.CreditReversalLeavesRefund);
+        await EnsureReturnsStayCreditedAsync(invoice.InvoiceId, original.CreditNoteId, ct);
+
         var reversal = new CreditNote
         {
             CreditNoteNo = input.CreditNoteNo.Trim(), Reason = input.Reason.Trim(), IssuedOn = day,
@@ -80,6 +82,39 @@ internal sealed class InvoiceCorrectionHandlers(
         await db.SaveChangesAsync(ct);
         return new(AdjustmentHandlers.ToCredit(reversal, invoice.Order.CurrencyCode), credited,
             total - credited - invoice.PaidAmount + invoice.RefundedAmount);
+    }
+
+    private async Task EnsureReturnsStayCreditedAsync(int invoiceId, int originalId, CancellationToken ct)
+    {
+        // Returned quantities and credit totals are stable under the same order/invoice locks used to post returns.
+        var returnedLines = await (from physical in db.SalesReturns.AsNoTracking()
+            join bill in db.CustomerInvoiceLines.AsNoTracking()
+                on new { physical.CreditNote.InvoiceId, physical.OrderLineId } equals new { bill.InvoiceId, bill.OrderLineId }
+            where bill.InvoiceId == invoiceId
+            group physical.Quantity by new { bill.OrderLineId, bill.UnitPrice, bill.TaxRate } into line
+            select new { Quantity = line.Sum(), line.Key.UnitPrice, line.Key.TaxRate }).ToArrayAsync(ct);
+        if (returnedLines.Length == 0)
+            return;
+
+        // A price credit can have used headroom later needed by a physical return. Price credits do not
+        // identify lines, so compare surviving live invoice-wide credit to the nominal value of all returns.
+        // Use the same cumulative per-line rounding as posting; excess net cannot cover a VAT shortfall.
+        decimal neededSubtotal = 0, neededTax = 0;
+        foreach (var line in returnedLines)
+        {
+            var value = AdjustmentHandlers.NominalReturnCredit(line.Quantity, line.UnitPrice, line.TaxRate);
+            neededSubtotal += value.Subtotal;
+            neededTax += value.Tax;
+        }
+
+        var remaining = await db.CreditNotes.AsNoTracking()
+            .Where(row => row.InvoiceId == invoiceId && row.CreditNoteId != originalId && row.ReversesCreditNoteId == null
+                && !db.CreditNotes.Any(reversal => reversal.ReversesCreditNoteId == row.CreditNoteId))
+            .GroupBy(row => row.InvoiceId)
+            .Select(rows => new { Subtotal = rows.Sum(row => row.SubtotalAmount), Tax = rows.Sum(row => row.TaxAmount) })
+            .SingleOrDefaultAsync(ct);
+        if ((remaining?.Subtotal ?? 0) < neededSubtotal || (remaining?.Tax ?? 0) < neededTax)
+            throw new ErpException(SalesErrors.CreditReversalLeavesReturnShort);
     }
 
     private async Task<CustomerInvoice> LockAsync(int orderId, int invoiceId, CancellationToken ct)

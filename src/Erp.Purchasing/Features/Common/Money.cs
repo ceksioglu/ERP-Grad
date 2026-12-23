@@ -11,19 +11,17 @@ internal static class Money
     public static decimal Net(decimal quantity, decimal unitPrice) => Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
 
     /// <summary>
-    /// PUR-12: whether a line's net amount at the invoice price is close enough to its amount at the order price: apart by
-    /// no more than the lower of 1.00 TRY and 0.5% of quantity times order price. The limit is in lira and there are no
-    /// exchange rates, so in another currency the amounts must be the same.
+    /// PUR-12: how far a line's net amount at the invoice price can be from its amount at the order price: the lower of
+    /// 1.00 TRY and 0.5% of quantity times order price. The limit is in lira and there are no exchange rates, so in
+    /// another currency the amounts must be the same.
     /// </summary>
-    public static bool PriceWithinTolerance(decimal quantity, decimal orderPrice, decimal invoicePrice, string currencyCode)
-    {
-        var allowed = currencyCode == "TRY" ? Math.Min(1.00m, quantity * orderPrice * 0.005m) : 0m;
-        return Math.Abs(Net(quantity, invoicePrice) - Net(quantity, orderPrice)) <= allowed;
-    }
+    public static decimal PriceTolerance(decimal quantity, decimal orderPrice, string currencyCode) =>
+        currencyCode == "TRY" ? Math.Min(1.00m, quantity * orderPrice * 0.005m) : 0m;
 
     /// <summary>
-    /// Amounts are stored to the cent, and the database would round a finer one without saying so, leaving running
-    /// totals that no longer add up: 400 purchasing_amount_too_precise instead.
+    /// Amounts, prices and VAT rates are stored with two decimals, and the database would round a finer one without
+    /// saying so: running totals would no longer add up, and 10,000 pieces at 0.125 would be ordered at 0.13. 400
+    /// purchasing_amount_too_precise instead.
     /// </summary>
     public static void EnsureCents(params decimal[] amounts)
     {

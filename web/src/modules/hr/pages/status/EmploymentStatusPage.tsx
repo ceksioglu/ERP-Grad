@@ -101,6 +101,7 @@ function StatusForm() {
     if (periods.isSuccess && options.isSuccess) setNeedsReview(false);
   };
   const labels = (status: string) => t('employmentStatus.' + status);
+  const reasons: readonly string[] = ['RESIGNED', 'RETIRED', 'TERMINATED', 'OTHER'];
   const periodColumns: Column<Period>[] = [
     { key: 'employmentId', header: t('employmentStatus.period'), cell: (period) => String(period.employmentId) },
     { key: 'status', header: t('employmentStatus.status'), cell: (period) => labels(period.status) },
@@ -115,6 +116,14 @@ function StatusForm() {
       header: t('employmentStatus.leftOn'),
       cell: (period) => (period.leftOn ? format.date(period.leftOn) : t('employmentStatus.openPeriod')),
       nowrap: true,
+    },
+    {
+      key: 'leavingReason',
+      header: t('employmentStatus.leavingReason'),
+      cell: (period) =>
+        period.leftOn && period.leavingReason && reasons.includes(period.leavingReason)
+          ? t('separation.reasons.' + period.leavingReason)
+          : '—',
     },
   ];
   const columns: Column<Event>[] = [
@@ -152,7 +161,7 @@ function StatusForm() {
             );
           }}
         >
-          <QueryView query={employees}>
+          <QueryView query={employees} keepDataOnTransientError>
             {(options) => (
               <SelectField
                 label={t('employmentStatus.employee')}

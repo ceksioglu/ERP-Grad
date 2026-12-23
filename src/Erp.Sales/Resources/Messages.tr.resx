@@ -93,6 +93,7 @@
   <data name="sales_invoice_correction_has_return" xml:space="preserve"><value>Bu düzeltme mevcut bir stok iadesini etkiler. İadeyi ayrı olarak düzeltin.</value></data>
   <data name="sales_credit_reversal_unavailable" xml:space="preserve"><value>Bu alacak notu zaten ters kaydedilmiş veya kendisi bir ters kayıttır.</value></data>
   <data name="sales_credit_reversal_leaves_refund" xml:space="preserve"><value>Bu alacak notunu ters kaydetmek mevcut müşteri geri ödemesini karşılıksız bırakır.</value></data>
+  <data name="sales_credit_reversal_leaves_return_short" xml:space="preserve"><value>Bu alacak notunu ters kaydetmek mevcut müşteri iadesinin alacak tutarını eksik bırakır.</value></data>
   <data name="sales_cancellation_requires_confirmed_order" xml:space="preserve"><value>Yalnızca onaylanmış satış siparişi iptal edilebilir.</value></data>
   <data name="sales_cancellation_shipment_exists" xml:space="preserve"><value>Bu satış siparişinde ters kaydı yapılmamış sevkiyat veya fatura geçmişi olduğu için sipariş iptal edilemez.</value></data>
   <data name="sales_cancellation_production_plan" xml:space="preserve"><value>{0} numaralı üretim planı hâlâ bu satış siparişine bağlı. Bağlantıyı taslak plandan kaldırın veya mal kabulü yoksa planı kapatın.</value></data>

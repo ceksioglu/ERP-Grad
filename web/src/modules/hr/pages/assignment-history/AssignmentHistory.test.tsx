@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
@@ -249,4 +250,89 @@ it('redirects the retired assignments bookmark to the shared page without writin
   await screen.findByRole('heading', { name: 'Assignment history' });
   expect(router.state.location.pathname).toBe('/hr/assignment-history');
   expect(api.writes()).toEqual([]);
+});
+
+it('keeps the assignment draft on a failed focus read, blocks stale writes, and restores the same draft after Retry', async () => {
+  const user = userEvent.setup();
+  let fail = false;
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': (call) =>
+      fail && !call.query.get('startsOn')
+        ? problem(503, 'server_error', 'Options temporarily unavailable')
+        : json(200, fullOptions),
+    'GET /api/hr/assignments/history/7': () => json(200, []),
+  });
+  renderApp(`${path}?employeeId=7`, [Roles.HR]);
+  const department = await screen.findByRole('combobox', { name: 'Department' });
+  const position = screen.getByRole('combobox', { name: 'Position' });
+  const supervisor = screen.getByRole('combobox', { name: 'Supervisor' });
+  await user.selectOptions(department, '1');
+  await user.selectOptions(position, '4');
+  await waitFor(() => expect(supervisor).toBeEnabled());
+  await user.selectOptions(supervisor, 'none');
+  const save = screen.getByRole('button', { name: 'Save assignment' });
+  expect(save).toBeEnabled();
+  try {
+    fail = true;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(await screen.findByText('Options temporarily unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Department' })).toBe(department);
+    expect(department).toHaveValue('1');
+    expect(position).toHaveValue('4');
+    expect(supervisor).toHaveValue('none');
+    expect(save).toBeDisabled();
+    await user.click(save);
+    expect(api.writes()).toHaveLength(0);
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(department).toHaveValue('1');
+    expect(position).toHaveValue('4');
+    expect(supervisor).toHaveValue('none');
+    expect(api.writes()).toHaveLength(0);
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
+
+it('shows an initial options failure and Retry without rendering unavailable assignment data', async () => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': [
+      problem(503, 'server_error', 'Options temporarily unavailable'),
+      json(200, fullOptions),
+    ],
+  });
+  renderApp(path, [Roles.HR]);
+  expect(await screen.findByText('Options temporarily unavailable')).toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Employee' })).not.toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('combobox', { name: 'Employee' })).toBeInTheDocument();
+  expect(api.writes()).toHaveLength(0);
+});
+
+it('does not expose cached assignment choices after an authorization refusal', async () => {
+  let refused = false;
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': (call) =>
+      refused && !call.query.get('startsOn') ? problem(403, 'forbidden', 'Options refused') : json(200, fullOptions),
+    'GET /api/hr/assignments/history/7': () => json(200, []),
+  });
+  renderApp(`${path}?employeeId=7`, [Roles.HR]);
+  expect(await screen.findByRole('combobox', { name: 'Department' })).toBeInTheDocument();
+  try {
+    refused = true;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(await screen.findByText('Options refused')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Department' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Employee' })).not.toBeInTheDocument();
+    expect(api.writes()).toHaveLength(0);
+  } finally {
+    focusManager.setFocused(undefined);
+  }
 });

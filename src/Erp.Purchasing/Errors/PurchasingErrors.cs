@@ -20,7 +20,7 @@ public static class PurchasingErrors
     public static readonly ErpError PriceInvalid = Error("purchasing_price_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError AmountInvalid = Error("purchasing_amount_invalid", StatusCodes.Status400BadRequest);
 
-    /// <summary>An amount with more than two decimals, which the database would round. Arguments: the amount.</summary>
+    /// <summary>An amount, price or VAT rate with more than two decimals, which the database would round. Arguments: the figure.</summary>
     public static readonly ErpError AmountTooPrecise = Error("purchasing_amount_too_precise", StatusCodes.Status400BadRequest);
     public static readonly ErpError TaxRateInvalid = Error("purchasing_tax_rate_invalid", StatusCodes.Status400BadRequest);
     public static readonly ErpError CurrencyInvalid = Error("purchasing_currency_invalid", StatusCodes.Status400BadRequest);
@@ -142,7 +142,7 @@ public static class PurchasingErrors
             ["purchasing.order_matches_requisition"] = OrderItemDiffersFromRequisition, // PUR-2
 
             // Invoices and credit notes (PUR-9, PUR-11)
-            ["purchasing.supplier_invoice_supplier_id_invoice_no_key"] = InvoiceNumberTaken,
+            ["purchasing.supplier_invoice_number_used_once"] = InvoiceNumberTaken, // PUR-9, among invoices that aren't cancelled
             ["purchasing.due_after_issue"] = InvoiceDueBeforeIssue,
             ["purchasing.supplier_invoice_line_quantity_check"] = QuantityInvalid,
             ["purchasing.supplier_invoice_line_unit_price_check"] = PriceInvalid,
