@@ -142,6 +142,10 @@
     "email": "Work email",
     "phone": "Phone",
     "saved": "Employee details saved.",
+    "forbidden": "You do not have permission to save these details. Nothing was saved.",
+    "reloadTitle": "Discard changes and reload?",
+    "reloadMessage": "Reloading replaces the details you entered with the current employee record.",
+    "reloadConfirm": "Discard and reload",
     "verify": "The change could not be confirmed. Reload employee details and check what was saved before editing again.",
     "save": "Save details",
     "reload": "Reload employee details"

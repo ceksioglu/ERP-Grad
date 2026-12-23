@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { sessionStore } from '@/shared/api/session-store';
@@ -118,4 +118,55 @@ it('requires fresh details after the API reports a concurrent edit', async () =>
   await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
   expect(await screen.findByDisplayValue('Wrong')).toBeInTheDocument();
   expect(server.writes()).toHaveLength(1);
+});
+
+it('reports a first 403 as a definite refusal and does not lose the edited value or resend', async () => {
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, person),
+    [writePath]: () => json(403, {}),
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.clear(screen.getByLabelText('First name'));
+  await user.type(screen.getByLabelText('First name'), 'Corrected');
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  expect(await screen.findByText(/nothing was saved/i)).toBeInTheDocument();
+  expect(screen.queryByText(/change could not be confirmed/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('First name')).toHaveValue('Corrected');
+  expect(screen.getByLabelText('First name')).toBeEnabled();
+  expect(server.writes()).toHaveLength(1);
+});
+
+it('cancels a dirty reload without a read or write, then deliberately reloads the fresh concurrency snapshot', async () => {
+  let current = person;
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, current),
+    [writePath]: () => new Response(null, { status: 204 }),
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.type(screen.getByLabelText('Work email'), 'unsaved@example.test');
+  await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
+  let dialog = screen.getByRole('dialog', { name: 'Discard changes and reload?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByLabelText('Work email')).toHaveValue('unsaved@example.test');
+  expect(server.to('GET', '/api/employees/17')).toHaveLength(1);
+  expect(server.writes()).toHaveLength(0);
+
+  current = { ...person, firstName: 'Updated' };
+  await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
+  dialog = screen.getByRole('dialog', { name: 'Discard changes and reload?' });
+  await user.click(within(dialog).getByRole('button', { name: 'Discard and reload' }));
+  expect(await screen.findByDisplayValue('Updated')).toBeInTheDocument();
+  expect(screen.getByLabelText('Work email')).toHaveValue('');
+  expect(server.writes()).toHaveLength(0);
+  await user.type(screen.getByLabelText('Work email'), 'verified@example.test');
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  await screen.findByText('Employee details saved.');
+  expect(server.writes()[0]?.body).toMatchObject({
+    expected: { firstName: 'Updated', lastName: 'Name', email: null, phone: null },
+    email: 'verified@example.test',
+  });
 });

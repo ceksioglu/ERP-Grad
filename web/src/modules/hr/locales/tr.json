@@ -142,6 +142,10 @@
     "email": "İş e-postası",
     "phone": "Telefon",
     "saved": "Çalışan bilgileri kaydedildi.",
+    "forbidden": "Bu bilgileri kaydetme yetkiniz yok. Değişiklikler kaydedilmedi.",
+    "reloadTitle": "Değişiklikleri bırakıp yeniden yüklensin mi?",
+    "reloadMessage": "Yeniden yüklediğinizde yazdığınız bilgilerin yerine güncel çalışan kaydı gösterilir.",
+    "reloadConfirm": "Değişiklikleri bırak ve yeniden yükle",
     "verify": "Değişiklik doğrulanamadı. Yeniden düzenlemeden önce çalışan bilgilerini yükleyip neyin kaydedildiğini kontrol edin.",
     "save": "Bilgileri kaydet",
     "reload": "Çalışan bilgilerini yeniden yükle"
