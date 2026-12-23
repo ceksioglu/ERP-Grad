@@ -102,7 +102,10 @@ as shipped. This endpoint does not guess shipment-to-invoice allocation: if the
 sales line has any billing or return history, use the applicable post-invoice flow
 or leave the ambiguous partial reversal for a separate workflow.
 
-Invoice cancellation/replacement and credit reversals are not added by these endpoints.
+Cancelling an invoice releases its billed quantity for replacement. It does not
+erase billing history or re-enable shipment reversal. If goods actually come back
+after cancellation, issue a replacement invoice for the goods first, then record
+the return and its credit against that invoice.
 
 ### Prepared shipment documents
 

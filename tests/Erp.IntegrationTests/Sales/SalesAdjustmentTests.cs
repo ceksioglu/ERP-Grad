@@ -316,7 +316,7 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
         using var returned = await client.PostWithKeyAsync(original + "/returns",
             new CustomerReturnInput(No("CN-"), Today, "Original unit returned", [new(sale.LineId, sale.LocationId, 1m)]));
         Assert.Equal(HttpStatusCode.Created, returned.StatusCode);
-        // Represent an imported cancellation; the new APIs do not cancel invoices.
+        // Simulate an imported cancellation with a linked stock return; SAL-15 rejects that combination.
         await api.ExecuteAsync("""
             WITH cancelled AS (
                 UPDATE sales.customer_invoice SET status='CANCELLED' WHERE invoice_id=$1 RETURNING invoice_id
@@ -459,6 +459,37 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.NotEqual(other.InvoiceId, replacement.InvoiceId);
         Assert.Equal(3m, await api.QueryAsync<decimal>(
             "SELECT invoiced_quantity FROM sales.sales_order_line WHERE order_line_id=$1", sale.LineId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-15"), Trait("Rule", "SAL-17")]
+    public async Task Cancelled_invoice_rejects_shipment_reversal_but_replacement_accepts_return()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Replace invoice", 100m, 20m));
+        await credit.ReadAsync<CreditPostingReceipt>();
+        using var cancel = await client.PostWithKeyAsync(path + "/cancel", new { });
+        Assert.Equal("CANCELLED", (await cancel.ReadAsync<InvoiceView>()).Status);
+        var before = await StateAsync(sale, invoice);
+        using var reversal = await client.PostWithKeyAsync(
+            $"{Orders}/{sale.OrderId}/shipments/{sale.ShipmentId}/reversal",
+            new ShipmentReversalInput("Return following invoice cancellation"));
+        await reversal.AssertProblemAsync(HttpStatusCode.Conflict, "sales_shipment_already_billed");
+        Assert.Equal(before, await StateAsync(sale, invoice));
+        var replacement = await BillAsync(sale, 1m);
+        var request = new CustomerReturnInput(No("CN-"), Today, "Returned after replacement",
+            [new(sale.LineId, sale.LocationId, 1m)]);
+        using var denied = await client.PostWithKeyAsync(path + "/returns", request);
+        await denied.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_invoice_not_issued");
+        using var posted = await client.PostWithKeyAsync(InvoicePath(sale, replacement) + "/returns", request);
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+        var result = await posted.ReadAsync<CreditPostingReceipt>();
+        Assert.Single(result.CreditNote.Returns);
+        Assert.Equal((replacement.InvoiceId, 100m, 20m), (result.CreditNote.InvoiceId,
+            result.CreditNote.SubtotalAmount, result.CreditNote.TaxAmount));
         await api.AssertConsistentAsync();
     }
 
