@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Erp.IntegrationTests.Infrastructure;
+using Erp.IntegrationTests.Sales;
 using Erp.Manufacturing.Features.Orders;
 using Erp.Manufacturing.Features.Plans;
 using Erp.Shared.Contracts.Sales;
@@ -218,4 +219,107 @@ public sealed class PlanOrderLineTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(3m, await api.PlannedForSaleAsync(factory.SalesOrderLineId!.Value)); // 10 when the line was added; 3 made
         await api.AssertConsistentAsync();
     }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task Goods_already_shipped_from_stock_are_not_planned_again()
+    {
+        var table = await admin.NewItemAsync(consumable: false);
+        await production.CountAsync(1, table.ItemId, 20);
+        var shipped = await SoldTodayAsync(table.ItemId, 5);
+        var partly = await SoldTodayAsync(table.ItemId, 5);
+        await ShipAsync(shipped, 5);
+        await ShipAsync(partly, 2);
+        var plan = await production.NewPlanAsync();
+
+        var offered = await OfferedAsync(table.ItemId);
+        var again = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 5, shipped);
+        var tooMany = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 4, partly);
+        var rest = await production.AddPlanLineAsync(plan.PlanId, table.ItemId, 3, partly);
+        var line = (await rest.ReadAsync<PlanDetails>()).Lines.Single();
+        var raised = await ChangeAsync(plan.PlanId, line.PlanLineId, table.ItemId, partly, 4);
+
+        Assert.Equal([(partly, 3m)], offered);
+        await again.AssertProblemAsync(HttpStatusCode.Conflict, "planned_beyond_left_to_ship");
+        await tooMany.AssertProblemAsync(HttpStatusCode.Conflict, "planned_beyond_left_to_ship");
+        await raised.AssertProblemAsync(HttpStatusCode.Conflict, "planned_beyond_left_to_ship");
+        Assert.Equal((0m, 3m), (await api.PlannedForSaleAsync(shipped), await api.PlannedForSaleAsync(partly)));
+        Assert.Empty(await OfferedAsync(table.ItemId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task A_draft_is_not_approved_for_goods_shipped_since_until_its_line_is_lowered()
+    {
+        var factory = await api.ApprovedPlanAsync(admin, production); // for the table's BOM and routing
+        var table = factory.Table.ItemId;
+        await production.CountAsync(1, table, 20);
+        var sale = await SoldTodayAsync(table, 5);
+        var plan = await production.NewPlanAsync();
+        var line = (await (await production.AddPlanLineAsync(plan.PlanId, table, 5, sale)).ReadAsync<PlanDetails>()).Lines.Single();
+        await ShipAsync(sale, 2);
+
+        var early = await ApproveAsync(plan.PlanId);
+        var stillTooMany = await ChangeAsync(plan.PlanId, line.PlanLineId, table, sale, 4); // planning less is always allowed
+        var stillEarly = await ApproveAsync(plan.PlanId);
+        var lowered = await ChangeAsync(plan.PlanId, line.PlanLineId, table, sale, 3);
+        var approved = await ApproveAsync(plan.PlanId);
+
+        await early.AssertProblemAsync(HttpStatusCode.Conflict, "planned_beyond_left_to_ship");
+        Assert.Equal(HttpStatusCode.OK, stillTooMany.StatusCode);
+        await stillEarly.AssertProblemAsync(HttpStatusCode.Conflict, "planned_beyond_left_to_ship");
+        Assert.Equal(HttpStatusCode.OK, lowered.StatusCode);
+        Assert.Equal("APPROVED", (await approved.ReadAsync<PlanDetails>()).Status);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "MFG-8")]
+    public async Task Goods_a_plan_made_and_shipped_are_not_counted_twice()
+    {
+        var factory = await api.ApprovedPlanAsync(admin, production, sold: 15); // plans 10 of the 15
+        var sale = factory.SalesOrderLineId!.Value;
+        var started = new DateOnly(2026, 12, 1);
+        await api.ExecuteAsync(
+            "UPDATE sales.sales_order SET ordered_on = $2 WHERE order_id = (SELECT order_id FROM sales.sales_order_line WHERE order_line_id = $1)", sale, started);
+        var order = await production.StartedOrderAsync(factory, 4, started);
+        await production.ReceiveAsync(order.ProductionOrderId, 4, started.AddDays(2));
+        var next = await production.NewPlanAsync();
+
+        await ShipAsync(sale, 4); // the 4 the plan made: 6 are still to be made, and 5 were never planned
+        var afterOwnGoods = await OfferedAsync(factory.Table.ItemId);
+        await production.CountAsync(1, factory.Table.ItemId, 3);
+        await ShipAsync(sale, 3); // 3 more from stock: 8 left to ship, 6 of them still to be made
+        var afterStock = await OfferedAsync(factory.Table.ItemId);
+        var tooMany = await production.AddPlanLineAsync(next.PlanId, factory.Table.ItemId, 3, sale);
+        var rest = await production.AddPlanLineAsync(next.PlanId, factory.Table.ItemId, 2, sale);
+
+        Assert.Equal([(sale, 5m)], afterOwnGoods);
+        Assert.Equal([(sale, 2m)], afterStock);
+        await tooMany.AssertProblemAsync(HttpStatusCode.Conflict, "planned_beyond_left_to_ship");
+        Assert.Equal(HttpStatusCode.Created, rest.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    /// <summary>A confirmed customer order line dated today, so its goods can ship today.</summary>
+    private Task<int> SoldTodayAsync(int itemId, decimal quantity) =>
+        api.NewSalesOrderLineAsync(itemId, quantity, orderedOn: DateOnly.FromDateTime(DateTime.Today));
+
+    /// <summary>Ships goods for the order line from DEPO-ANA today.</summary>
+    private async Task ShipAsync(int saleLine, decimal quantity)
+    {
+        var order = await api.QueryAsync<int>("SELECT order_id FROM sales.sales_order_line WHERE order_line_id = $1", saleLine);
+        await ShipmentApi.ShipAsync(api.LoginAs(ErpRoles.Sales), order, saleLine, 1, quantity, DateOnly.FromDateTime(DateTime.Today));
+    }
+
+    private async Task<IEnumerable<(int Line, decimal Left)>> OfferedAsync(int itemId) =>
+        (await production.GetFromJsonAsync<Paged<OrderLineToPlan>>($"/api/production-plans/order-lines?itemId={itemId}", Cancel))!
+            .Items.Select(line => (line.SalesOrderLineId, line.LeftToPlan));
+
+    private Task<HttpResponseMessage> ChangeAsync(int planId, int lineId, int itemId, int saleLine, decimal quantity) =>
+        production.PutAsJsonAsync($"/api/production-plans/{planId}/lines/{lineId}",
+            new PlanLineRequest(itemId, saleLine, quantity, new DateOnly(2027, 2, 1), new DateOnly(2027, 2, 10)), Cancel);
+
+    private Task<HttpResponseMessage> ApproveAsync(int planId) => production.PostWithKeyAsync($"/api/production-plans/{planId}/approve", new { });
 }
