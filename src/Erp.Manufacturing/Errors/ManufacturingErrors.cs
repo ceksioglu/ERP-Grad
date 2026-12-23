@@ -67,6 +67,7 @@ public static class ManufacturingErrors
     public static readonly ErpError PlanLineItemMismatch = Error("plan_line_item_mismatch", StatusCodes.Status409Conflict);
     public static readonly ErpError SalesOrderNotConfirmed = Error("sales_order_not_confirmed", StatusCodes.Status409Conflict);
     public static readonly ErpError PlanLineBeforeOrder = Error("plan_line_before_order", StatusCodes.Status409Conflict);
+    public static readonly ErpError PlannedBeyondLeftToShip = Error("planned_beyond_left_to_ship", StatusCodes.Status409Conflict);
 
     // Plan approval and closing (MFG-5, MFG-23)
     public static readonly ErpError PlanHasNoLines = Error("plan_has_no_lines", StatusCodes.Status409Conflict);

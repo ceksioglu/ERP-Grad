@@ -45,10 +45,10 @@ public sealed record OrderFromRequisitionRequest(
     [StringLength(500)] string? ShippingAddress = null);
 
 /// <param name="Quantity">The new quantity.</param>
-/// <param name="UnitPrice">The new price per unit before tax.</param>
+/// <param name="UnitPrice">The new price per unit before tax: required, so leaving it out can't make the line free. 0 is allowed.</param>
 public sealed record OrderLineChange(
     [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity,
-    [Range(typeof(decimal), "0", "9999999999.99")] decimal UnitPrice);
+    [Required, Range(typeof(decimal), "0", "9999999999.99")] decimal? UnitPrice);
 
 public sealed record OrderLineDetails(
     int OrderLineId, int LineNo, int? RequisitionLineId, int ItemId, string ItemCode, string ItemName,

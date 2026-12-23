@@ -62,7 +62,7 @@ public sealed record PlanSummary(
 /// <param name="UnitLabel">That unit, in the caller's language.</param>
 /// <param name="Quantity">How much was ordered.</param>
 /// <param name="PlannedQuantity">How much plan lines already make for it (MFG-8).</param>
-/// <param name="LeftToPlan">What plan lines can still take on: ordered minus planned.</param>
+/// <param name="LeftToPlan">What plan lines can still take on: no more than is ordered but not planned, or than is left to ship once plans have made what they still have to (MFG-8).</param>
 public sealed record OrderLineToPlan(
     int SalesOrderLineId, int SalesOrderId, string SalesOrderNo, DateOnly OrderedOn, int LineNo, int ItemId, string ItemCode, string ItemName,
     string UnitCode, string UnitLabel, decimal Quantity, decimal PlannedQuantity, decimal LeftToPlan);

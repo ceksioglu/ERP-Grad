@@ -159,7 +159,7 @@ internal sealed class PlanHandlers(ManufacturingDbContext db, PlanQueries querie
             return;
         }
 
-        // The order stays locked FOR SHARE until the command ends, so it can't be cancelled or redated meanwhile.
+        // The order stays locked FOR SHARE until the command ends, so it can't be cancelled or redated, and nothing ships, meanwhile.
         var order = (await db.SalesOrders
                 .FromSql($"SELECT o.* FROM sales.sales_order o JOIN sales.sales_order_line l ON l.order_id = o.order_id WHERE l.order_line_id = {saleId} FOR SHARE OF o")
                 .AsNoTracking()
@@ -183,6 +183,7 @@ internal sealed class PlanHandlers(ManufacturingDbContext db, PlanQueries querie
     /// <summary>
     /// MFG-8: moves planned quantity between customer order lines when a plan line's order or quantity changes. Sales
     /// changes the running total in SQL and refuses (409) going above the ordered quantity; then nothing here is saved.
+    /// Planning more for an order also stops at what's left to ship. Planning less is always allowed.
     /// </summary>
     private async Task AdjustOrdersAsync(int? before, decimal quantityBefore, int? after, decimal quantityAfter, CancellationToken cancellationToken)
     {
@@ -191,6 +192,10 @@ internal sealed class PlanHandlers(ManufacturingDbContext db, PlanQueries querie
             if (after is { } sale && quantityAfter != quantityBefore)
             {
                 await sales.AddPlannedQuantityAsync(sale, quantityAfter - quantityBefore, cancellationToken);
+                if (quantityAfter > quantityBefore)
+                {
+                    await db.EnsureLeftToShipAsync([sale], cancellationToken);
+                }
             }
             return;
         }
@@ -201,6 +206,7 @@ internal sealed class PlanHandlers(ManufacturingDbContext db, PlanQueries querie
         if (after is { } next)
         {
             await sales.AddPlannedQuantityAsync(next, quantityAfter, cancellationToken);
+            await db.EnsureLeftToShipAsync([next], cancellationToken);
         }
     }
 
