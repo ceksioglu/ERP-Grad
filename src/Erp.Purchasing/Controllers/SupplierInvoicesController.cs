@@ -24,7 +24,8 @@ public sealed class SupplierInvoicesController(ICommandRunner commands, InvoiceQ
 
     /// <summary>
     /// The three-way match (PUR-12): each line against its stored order line and receipt line, with quantity, price
-    /// and amount variances. 404 supplier_invoice_not_found.
+    /// and amount variances. Credit notes on the invoice can cover lines billed above the order price (P-10). 404
+    /// supplier_invoice_not_found.
     /// </summary>
     [HttpGet("{id:int}/three-way-match")]
     public Task<ThreeWayMatch> Match(int id, CancellationToken cancellationToken) => queries.MatchAsync(id, cancellationToken);
@@ -46,7 +47,8 @@ public sealed class SupplierInvoicesController(ICommandRunner commands, InvoiceQ
 
     /// <summary>
     /// Adds lines to an invoice that hasn't been approved, for example once the goods arrive (PUR-11). Lines can't be
-    /// changed or deleted afterwards (PUR-17). 409 supplier_invoice_not_open, and the line checks of Record.
+    /// changed or deleted afterwards (PUR-17). 409 supplier_invoice_not_open, posting_period_closed when its date is in a
+    /// closed period (CORE-7), and the line checks of Record.
     /// </summary>
     [HttpPost("{id:int}/lines")]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]
@@ -80,7 +82,8 @@ public sealed class SupplierInvoicesController(ICommandRunner commands, InvoiceQ
 
     /// <summary>
     /// Cancels an invoice nothing was paid or credited on; invoices are never deleted (PUR-17). Its receipt lines can be
-    /// billed again. 409 supplier_invoice_has_settlements, supplier_invoice_status_invalid.
+    /// billed again, and its number can be used again (PUR-9). 409 supplier_invoice_has_settlements,
+    /// supplier_invoice_status_invalid, posting_period_closed when it has lines and is dated in a closed period (CORE-7).
     /// </summary>
     [HttpPost("{id:int}/cancel")]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]

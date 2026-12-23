@@ -91,7 +91,8 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 // PUR-12: returned goods not yet credited, or a reversed credit note, can leave the order billed for more
                 // than was kept. Only approved invoices count here: one nobody approved yet doesn't hold up this one.
                 // A free line (0 on the order and the invoice) is owed nothing, so a returned free item holds nothing up.
-                var overbilled = (await invoiceQueries.MatchAsync(invoice.InvoiceId, cancellationToken, approvedOnly: true)).Lines
+                var match = await invoiceQueries.MatchAsync(invoice.InvoiceId, cancellationToken, approvedOnly: true);
+                var overbilled = match.Lines
                     .Where(l => l.OrderLineBilledQuantity > l.OrderLineKeptQuantity && !(l.OrderPrice == 0 && l.InvoicePrice == 0))
                     .Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.ItemCode} billed {l.OrderLineBilledQuantity} vs kept {l.OrderLineKeptQuantity}"))
                     .Distinct()
@@ -99,6 +100,14 @@ internal sealed class PaymentHandlers(PurchasingDbContext db, ICurrentUser user,
                 if (overbilled.Count > 0)
                 {
                     throw new ErpException(PurchasingErrors.InvoiceOrderLineOverbilled, invoice.InvoiceNo, string.Join("; ", overbilled));
+                }
+                // PUR-12: an invoice approved because a credit note corrected its price isn't paid once that note is reversed.
+                var overpriced = match.Lines.Where(l => !l.PriceMatched)
+                    .Select(l => string.Create(CultureInfo.InvariantCulture, $"line {l.LineNo} ({l.ItemCode}) {InvoiceHandlers.DescribePrice(match, l)}"))
+                    .ToList();
+                if (overpriced.Count > 0)
+                {
+                    throw new ErpException(PurchasingErrors.ThreeWayMatchFailed, invoice.InvoiceNo, string.Join("; ", overpriced));
                 }
                 var due = InvoiceQueries.BalanceDue(total, invoice.CreditedAmount, invoice.PaidAmount, invoice.RefundedAmount);
                 if (allocation.Amount > due)

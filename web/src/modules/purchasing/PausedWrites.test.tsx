@@ -221,7 +221,17 @@ it('blocks ordering from an approved requisition during a paused reread, includi
     approvedBy: 4,
     notes: null,
     lines: [
-      { requisitionLineId: 1, lineNo: 1, itemId: 3, itemCode: 'BL-0001', itemName: 'Drawer handle', quantity: 10 },
+      {
+        requisitionLineId: 1,
+        lineNo: 1,
+        itemId: 3,
+        itemCode: 'BL-0001',
+        itemName: 'Drawer handle',
+        quantity: 10,
+        estimatedUnitCost: null,
+        orderId: null,
+        orderNo: null,
+      },
     ],
   };
   const server = fakeApi({
@@ -249,7 +259,11 @@ it('blocks ordering from an approved requisition during a paused reread, includi
   expect(supplier).toHaveValue('6');
   await user.click(button);
   await waitFor(() => expect(server.to('POST', '/api/purchase-requisitions/9/purchase-orders')).toHaveLength(1));
-  expect(server.writes()[0]!.body).toEqual({ supplierId: 6, expectedOn: null });
+  expect(server.writes()[0]!.body).toEqual({
+    supplierId: 6,
+    expectedOn: null,
+    lines: [{ requisitionLineId: 1, unitPrice: null }],
+  });
   unmount();
   qc.clear();
 });

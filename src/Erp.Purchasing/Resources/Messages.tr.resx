@@ -14,7 +14,7 @@
   <data name="purchasing_quantity_invalid" xml:space="preserve"><value>Miktarlar sıfırdan büyük olmalıdır.</value></data>
   <data name="purchasing_price_invalid" xml:space="preserve"><value>Fiyatlar negatif olamaz.</value></data>
   <data name="purchasing_amount_invalid" xml:space="preserve"><value>Tutarlar sıfırdan büyük olmalıdır.</value></data>
-  <data name="purchasing_amount_too_precise" xml:space="preserve"><value>Tutarlar en fazla 2 ondalık basamaklı olabilir, bu yüzden tutar {0} olamaz.</value></data>
+  <data name="purchasing_amount_too_precise" xml:space="preserve"><value>Tutarlar, fiyatlar ve KDV oranları en fazla 2 ondalık basamaklı olabilir, bu yüzden {0} kullanılamaz.</value></data>
   <data name="purchasing_tax_rate_invalid" xml:space="preserve"><value>Vergi oranı 0 ile 100 arasında olmalıdır.</value></data>
   <data name="purchasing_currency_invalid" xml:space="preserve"><value>TRY gibi üç harfli bir para birimi kodu kullanın.</value></data>
   <data name="requisition_not_found" xml:space="preserve"><value>{0} numaralı satın alma talebi yok.</value></data>
@@ -57,7 +57,7 @@
   <data name="supplier_invoice_has_settlements" xml:space="preserve"><value>{0} tedarikçi faturasının ödemeleri veya alacak dekontları var; iptal edilemez.</value></data>
   <data name="invoice_line_not_on_order" xml:space="preserve"><value>Başka bir satın alma siparişinin kabul satırı bu faturada faturalanamaz.</value></data>
   <data name="invoice_exceeds_accepted" xml:space="preserve"><value>Faturalar bir kabul satırında kabul edilenden fazlasını faturalayamaz.</value></data>
-  <data name="three_way_match_failed" xml:space="preserve"><value>{0} tedarikçi faturası sipariş ve kabullerle eşleşmiyor: {1}. İtiraz edin veya düzeltin.</value></data>
+  <data name="three_way_match_failed" xml:space="preserve"><value>{0} tedarikçi faturası sipariş ve kabullerle eşleşmiyor: {1}. İtiraz edin ya da tedarikçinin düzeltilmiş faturasını veya alacak dekontunu kaydedin.</value></data>
   <data name="invoice_not_approved" xml:space="preserve"><value>Yalnızca onaylı faturalar ödenebilir.</value></data>
   <data name="invoice_disputed" xml:space="preserve"><value>{0} tedarikçi faturası itirazlı; ödenemez.</value></data>
   <data name="payment_supplier_mismatch" xml:space="preserve"><value>Her fatura ödemenin tedarikçisine ve para birimine ait olmalıdır.</value></data>
