@@ -105,6 +105,52 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Theory]
+    [InlineData("unitPrice", true)]
+    [InlineData("unitPrice", false)]
+    [InlineData("taxRate", true)]
+    [InlineData("taxRate", false)]
+    [Trait("Rule", "SAL-2")]
+    public async Task New_and_edited_order_lines_require_explicit_price_and_tax(string field, bool omit)
+    {
+        var order = await NewOrderAsync();
+        var input = await EligibleLineAsync();
+        var body = new Dictionary<string, object?>
+        {
+            ["itemId"] = input.ItemId, ["quantity"] = input.Quantity,
+            ["unitPrice"] = input.UnitPrice, ["taxRate"] = input.TaxRate,
+        };
+        if (omit) body.Remove(field);
+        else body[field] = null;
+        using var add = await client.PostAsJsonAsync($"{Orders}/{order.OrderId}/lines", body, Ct);
+        var addProblem = await add.AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_request");
+        Assert.True(addProblem.GetProperty("errors").TryGetProperty(field, out _));
+        Assert.Equal(0L, await api.QueryAsync<long>("SELECT count(*) FROM sales.sales_order_line WHERE order_id=$1", order.OrderId));
+        var line = await AddAsync(order.OrderId, input);
+        using var edit = await client.PutAsJsonAsync($"{Orders}/{order.OrderId}/lines/{line.OrderLineId}", body, Ct);
+        var editProblem = await edit.AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_request");
+        Assert.True(editProblem.GetProperty("errors").TryGetProperty(field, out _));
+        Assert.Equal(50m, await api.QueryAsync<decimal>("SELECT unit_price FROM sales.sales_order_line WHERE order_line_id=$1", line.OrderLineId));
+        Assert.Equal(20m, await api.QueryAsync<decimal>("SELECT tax_rate FROM sales.sales_order_line WHERE order_line_id=$1", line.OrderLineId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-2")]
+    public async Task Explicit_zero_price_and_tax_remain_valid_for_new_and_edited_lines()
+    {
+        var order = await NewOrderAsync();
+        var input = await EligibleLineAsync();
+        var added = await AddAsync(order.OrderId, input with { UnitPrice = 0, TaxRate = 0 });
+        Assert.Equal((0m, 0m), (added.UnitPrice, added.TaxRate));
+        var original = await AddAsync(order.OrderId, input);
+        using var edited = await client.PutAsJsonAsync($"{Orders}/{order.OrderId}/lines/{original.OrderLineId}", input with { UnitPrice = 0, TaxRate = 0 }, Ct);
+        var updated = await edited.ReadAsync<OrderLineView>();
+        Assert.Equal((0m, 0m), (updated.UnitPrice, updated.TaxRate));
+        Assert.Equal(0m, await api.QueryAsync<decimal>("SELECT unit_price FROM sales.sales_order_line WHERE order_line_id=$1", original.OrderLineId));
+        Assert.Equal(0m, await api.QueryAsync<decimal>("SELECT tax_rate FROM sales.sales_order_line WHERE order_line_id=$1", original.OrderLineId));
+        await api.AssertConsistentAsync();
+    }
+
     [Fact, Trait("Rule", "CORE-6")]
     public async Task Whole_unit_lines_refuse_fractions_on_create_and_edit_without_changing_the_order()
     {

@@ -78,9 +78,9 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
             .ExecuteUpdateAsync(update => update
                 .SetProperty(row => row.ItemId, input.ItemId)
                 .SetProperty(row => row.Quantity, input.Quantity)
-                .SetProperty(row => row.UnitPrice, input.UnitPrice)
-                .SetProperty(row => row.TaxRate, input.TaxRate), ct);
-        return new(line.OrderLineId, line.OrderId, line.LineNo, input.ItemId, input.Quantity, input.UnitPrice, input.TaxRate);
+                .SetProperty(row => row.UnitPrice, input.UnitPrice!.Value)
+                .SetProperty(row => row.TaxRate, input.TaxRate!.Value), ct);
+        return new(line.OrderLineId, line.OrderId, line.LineNo, input.ItemId, input.Quantity, input.UnitPrice!.Value, input.TaxRate!.Value);
     }
 
     public async Task<OrderLineView> HandleAsync(RemoveOrderLine command, CancellationToken ct)
@@ -255,8 +255,8 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
     private async Task CheckItemAsync(SalesOrder order, int? lineOrderId, OrderLineInput input, CancellationToken ct)
     {
         if (decimal.Round(input.Quantity, 3) != input.Quantity
-            || decimal.Round(input.UnitPrice, 2) != input.UnitPrice
-            || decimal.Round(input.TaxRate, 2) != input.TaxRate)
+            || decimal.Round(input.UnitPrice!.Value, 2) != input.UnitPrice!.Value
+            || decimal.Round(input.TaxRate!.Value, 2) != input.TaxRate!.Value)
             throw new ErpException(SalesErrors.InvalidPrecision);
         await CheckFlagsAsync(order, lineOrderId, input.ItemId, ct);
         await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(input.ItemId, input.Quantity)], ct); // CORE-6
@@ -283,8 +283,8 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
     {
         line.ItemId = input.ItemId;
         line.Quantity = input.Quantity;
-        line.UnitPrice = input.UnitPrice;
-        line.TaxRate = input.TaxRate;
+        line.UnitPrice = input.UnitPrice!.Value;
+        line.TaxRate = input.TaxRate!.Value;
     }
 
     private static OrderHeader Header(SalesOrder order) =>
