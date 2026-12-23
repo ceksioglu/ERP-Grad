@@ -272,6 +272,21 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task Changing_a_line_without_a_price_is_refused_and_a_free_line_is_said_so()
+    {
+        var order = await (await data.CreateOrderAsync(PurchasingData.BoardSupplier, Board, 2, 100)).ReadAsync<OrderDetails>();
+        var line = $"/api/purchase-orders/{order.OrderId}/lines/{order.Lines[0].OrderLineId}";
+
+        var noPrice = await data.Purchasing.PutAsJsonAsync(line, new { quantity = 3 }, Cancel);
+        var kept = await api.QueryAsync<decimal>("SELECT unit_price FROM purchasing.purchase_order_line WHERE order_line_id = $1", order.Lines[0].OrderLineId);
+        var free = await data.Purchasing.PutAsJsonAsync(line, new { quantity = 3, unitPrice = 0 }, Cancel);
+
+        Assert.Equal(HttpStatusCode.BadRequest, noPrice.StatusCode);
+        Assert.Equal(100m, kept);
+        Assert.Equal(0m, (await free.ReadAsync<OrderDetails>()).Lines[0].UnitPrice);
+    }
+
+    [Fact]
     [Trait("Rule", "PUR-17")]
     public async Task An_approved_order_can_no_longer_be_edited()
     {
