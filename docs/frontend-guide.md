@@ -192,7 +192,7 @@ The retry rules in section 6 are tested once, in the shared client.
 
 ## 8. The demo pages
 
-We have demo pages for Purchasing, HR and Sales. They stay until the new app replaces them, so we can keep rehearsing.
+We have demo pages for HR and Sales; the Purchasing ones are gone. They stay until the new app replaces them, so we can keep rehearsing.
 
 - **Finish the open ones:** fix the review findings and merge them.
 - **Don't start new ones.** New screens go into `web/`.

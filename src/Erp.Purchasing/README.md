@@ -53,7 +53,15 @@ The three-way match counts returns a credit note has settled as no longer billed
 
 **What an order line can be billed for (PUR-12).** Everything billed on the line by invoices that aren't cancelled, less returns a credit note has settled, can't exceed what the line's receipts kept (accepted minus returned). It's not compared with the ordered quantity: on a line that isn't fully delivered, that would let replacement goods be billed and paid twice. Approval checks this against every live invoice, so a replacement invoice is approved only once the return it replaces is credited. A failed match says `order line billed X vs kept Y`.
 
-**The payment hold.** Before a payment, the same check runs, but only invoices someone approved count as billed. A replacement invoice that is only recorded doesn't hold up paying the approved original. Returned goods that aren't credited yet do: the original is paid again once the credit note is in (`invoice_order_line_overbilled`). The same happens after a credit note for returned goods is reversed. A return counts as credited only when a credit note covering its full value is linked to it, both the net at the order price and the VAT at the rate it was billed at, rounded down to the cent per receipt line like the invoice, then added up, so rounding never asks for more than was billed: a note for less is refused with `credit_note_below_returns` if it names the return, and can be recorded without it, so a partial credit never lifts the hold. A free line (price 0 on the order and the invoice) is owed nothing, so a returned free item never holds up a payment.
+**The price tolerance (PUR-12, P-10).** A line passes the price check when its net amount differs from quantity × order price by no more than the lower of 1.00 TRY and 0.5% of that amount (`priceMatched` in the match). A larger difference is disputed, and the supplier corrects it with a corrected invoice or a credit note. There are no exchange rates, so on an order in another currency the amounts must be the same.
+
+**The payment hold.** Before a payment, the same check runs, but only invoices someone approved count as billed. A replacement invoice that is only recorded doesn't hold up paying the approved original. Returned goods that aren't credited yet do: the original is paid again once the credit note is in (`invoice_order_line_overbilled`). The same happens after a credit note for returned goods is reversed. A return counts as credited only when a credit note covering its full value is linked to it, both the net and the VAT as they were billed on any invoice that isn't cancelled, approved or not (goods not billed yet count at the order price). When a receipt line was billed at several prices or VAT rates, each quantity counts at its own price and rate together: the credited invoice's lines first, then the order's other invoices, the cheapest with VAT first. Each billed quantity is counted once, whichever invoices the notes are on, and a new note covers what the earlier ones left, so returning everything takes a credit for everything billed. Amounts are rounded down to the cent per invoice line, then added up, so rounding never asks for more than was billed: a note for less is refused with `credit_note_below_returns` if it names the return, and can be recorded without it, so a partial credit never lifts the hold. A free line (price 0 on the order and the invoice) is owed nothing, so a returned free item never holds up a payment.
+
+**Returns of goods the supplier hasn't billed in full.** The supplier owes a credit only for returned goods it billed. A return nobody billed needs no credit note and holds up no payment, as long as what's billed isn't more than what's kept.
+
+- When some of the goods going back were billed and some weren't, record **two returns**. Name only the billed one on the credit note. The other stays uncredited, and what was kept can be billed later.
+- A credit note settles whole returns. If one return holds both, a note that names it counts the billed goods first, at the billed price, and the rest at the order price with 20% VAT. That can be more than the invoice, and then no note can settle it. If nothing was paid or credited, cancel the invoice and record one for the goods that were kept.
+- When all of a receipt line was billed at one price and VAT rate, goods an earlier note settled don't lower the billed quantity here. The minimum can then be lower by the price difference, which is within the tolerance, on goods nobody billed.
 
 **Amounts.** Payments, allocations and credit notes take at most two decimals (`purchasing_amount_too_precise`), because the database would round a finer amount and leave the running totals off by a cent. A payment must be assigned to invoices in full (`payment_not_allocated`), because a payment never changes after it is recorded, so money left unassigned could never be applied. A refund must be assigned in full too (`refund_not_allocated`): it only pays back overpayments.
 
@@ -74,8 +82,7 @@ Every status change, receipt, invoice, credit note, return and payment needs an 
 | `Features/Common/` | Document numbers (`PR-`, `PO-`, `GR-`, `PAY-YYYY-NNNN`, under an advisory lock), master data checks (CORE-3, PUR-1), invoice rounding |
 | `Errors/PurchasingErrors.cs` | Error codes and the constraint catalogue; texts in `Resources/Messages.resx` and `Messages.tr.resx` |
 | `Demo/p2p-demo.sh` | The whole cycle through the running API |
-| `Demo/GoodsReceipts.html` | The goods receipt screen, at `/purchasing/goods-receipts` |
-| `Demo/Screens/` | The other screens (below), their shared `purchasing.js` and `purchasing.css`, and their tests |
+| `Demo/REHEARSAL.md` | The demo script, on the React screens |
 
 ### Demo
 
@@ -89,19 +96,18 @@ It raises a requisition for 10 HM-0002 boards, orders it from T-0002, receives 8
 
 ### Screens
 
-In Development only, with the API running, open **`/purchasing`** and sign in once as `purchasing` (or `admin`). Every screen uses the endpoints above.
+The screens are part of the React app: [web/src/modules/purchasing](../../web/src/modules/purchasing). Run it as [web/README.md](../../web/README.md) says, sign in as `purchasing` (or `admin`) and open **Purchasing** in the menu, or `/purchasing`. Each address also opens directly and survives a refresh, in Development and in Production.
 
-| Screen | Path | What it does |
-|---|---|---|
-| Home | `/purchasing` | The flow, with a link to each screen |
-| Requisitions | `/purchasing/requisitions` | Create a draft, add and remove lines, submit, approve, reject, cancel; order an approved one from a supplier |
-| Purchase orders | `/purchasing/orders` | Create a draft, add, change and remove lines, approve, send, close, cancel; the order's receipts and invoices |
-| Goods receipts | `/purchasing/goods-receipts` | Receive an approved or sent order (from #53) |
-| Invoices and matching | `/purchasing/invoices` | Record an invoice from the received lines, add lines, see the three-way match per line and for every invoice on the order, approve, dispute, resolve, cancel; record and reverse credit notes |
-| Returns | `/purchasing/returns` | Return accepted goods from a receipt line, with or without replacements; the list of returns and whether each is credited |
-| Payments | `/purchasing/payments` | Pay or refund one or more invoices of a supplier; reverse a payment |
+| Screen | Path |
+|---|---|
+| Requisitions | `/purchasing/requisitions` |
+| Purchase orders | `/purchasing/orders` |
+| Goods receipts, each with its row from the SQL report | `/purchasing/receipts` |
+| Supplier invoices, three-way match and credit notes | `/purchasing/invoices` |
+| Supplier payments and refunds | `/purchasing/payments` |
+| Returns | `/purchasing/returns` (a new one starts from its receipt) |
 
-Every write sends an `Idempotency-Key` and is kept in sessionStorage, for the account that sent it, until its whole answer is read (20 s at most). If the answer is lost, stalls or is unclear (no answer, unreadable, 408 or 5xx), the form keeps the values that were sent and **Retry** sends them again with the same key, so it is saved once, also after a reload or signing in again as the same account. Once a write is saved, its confirmation stays even if the lists fail to reload, and **Refresh** only reads again. A late answer for an earlier choice or filter is ignored. Tests: `node --test src/Erp.Purchasing/Demo/Screens/Screens.test.mjs`.
+Don't give a controller an address outside `/api`: it would win over the screen at the same address. `ScreenAddressTests` checks this.
 
 ### Documentation and report
 
@@ -114,4 +120,3 @@ Every write sends an `Idempotency-Key` and is kept in sessionStorage, for the ac
 - **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
 - **Reports:** the goods receipt report (`database/reports/p2p/goods-receipts.sql`) is also served by `GET /api/goods-receipts/report`; the weekly report above is SQL only. Supplier balances, or the weekly report itself, can become query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
 - **backend-rules.md:** the "Where enforced" column of the PUR rows predates the module and still says "Missing" for rules enforced now. The current state is in the P2P data dictionary. The file is shared, so the update is proposed to ceksioglu rather than made here.
-- **Frontend:** every Purchasing screen is in Development under `/purchasing` (see Screens above); [Demo/REHEARSAL.md](Demo/REHEARSAL.md) is the demo script. Next: Turkish labels (the API already sends `statusLabel` in the caller's language).

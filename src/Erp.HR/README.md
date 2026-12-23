@@ -1,6 +1,6 @@
 # Erp.HR: Hire to Retire
 
-Owner: **gmgunel**. Schema: `hr`. Writes need `ErpPolicies.WriteHR` (HR or Admin); salary reads need `ErpPolicies.ReadSalaries` (HR or Admin).
+Owner: **gmgunel**. Schema: `hr`. Writes need `ErpPolicies.WriteHR` (HR or Admin). No application API or screen reads or writes `hr.salary` in this release (CORE-8).
 
 This folder is yours, with `tests/Erp.IntegrationTests/HR/`. Don't change files outside them: [backend-guide.md, section 0](../../docs/backend-guide.md#0-your-module-and-the-foundation) says what's yours and what to do when you need something else.
 
@@ -23,7 +23,9 @@ The foundation already treats an employee as active only when `core.employee.is_
 
 ## Rules you test
 
-Every "Backend" rule starting with HR (HR-9 is already covered by the foundation's sign-in tests), plus CORE-8: only HR and Admin read salaries. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `HR` to `tests/complete-modules.txt` in your final pull request.
+The `HR` entry in `tests/complete-modules.txt` holds the delivered scope to the catalogue and tagged-backend-rule checks. It does not expand release scope. CORE-8 is outside this release. HR-5 supports departures only on the server's current day, including a same-day hire or transfer and no open assignment. Historical departures require an authoritative cross-cycle last-recorded-transaction rule and are not supported here.
+
+The catalogue explicitly lists `hr.position_position_code_key` and `hr.salary_monthly_salary_check` as constraints no application request can break: neither positions nor salaries have an application writer. Keep these exemptions only until the respective writer is added; then map its constraint and test the failure.
 
 ## Assignment and history slice
 

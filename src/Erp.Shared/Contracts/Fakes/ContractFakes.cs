@@ -95,6 +95,9 @@ internal sealed class FakeItemUnits(ContractCallLog log, ILogger<FakeItemUnits> 
 internal sealed class FakeProductionOrderQueries(ContractCallLog log, ILogger<FakeProductionOrderQueries> logger)
     : Fake<IProductionOrderQueries>(log, logger, "ceksioglu (Manufacturing)"), IProductionOrderQueries
 {
+    public Task<string?> FindSalesCancellationBlockAsync(int salesOrderId, CancellationToken cancellationToken)
+        => throw new InvalidOperationException("Sales cancellation requires real Manufacturing queries.");
+
     /// <summary>Returns no orders.</summary>
     public Task<IReadOnlyList<OpenProductionOrder>> OpenOrdersForAsync(int employeeId, CancellationToken cancellationToken)
     {

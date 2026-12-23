@@ -1,13 +1,14 @@
 using Erp.Sales.Data;
 using Erp.Sales.Errors;
 using Erp.Shared.Errors;
+using Erp.Shared.Contracts.Manufacturing;
 using Erp.Shared.Queries;
 using Erp.Shared.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvider time)
+public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvider time, IProductionOrderQueries productionOrders)
 {
     public Task<Paged<OrderHeader>> ListAsync(PageRequest paging, CancellationToken ct)
     {
@@ -75,6 +76,29 @@ public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvi
         return new(header.OrderId, header.OrderNo, header.CustomerId, header.OrderedOn, header.CurrencyCode, header.Status, lines);
     }
 
+    /// <summary>Advisory check for the cancellation screen. The command checks the same rules under the order lock.</summary>
+    public async Task<OrderCancellationEligibility> CancellationEligibilityAsync(int id, CancellationToken ct)
+    {
+        _ = user.EmployeeId;
+        var status = await db.SalesOrders.AsNoTracking().Where(order => order.OrderId == id)
+            .Select(order => order.Status).SingleOrDefaultAsync(ct) ?? throw new ErpException(SalesErrors.OrderNotFound);
+        var (error, planNo) = await FindCancellationBlockAsync(db, productionOrders, id, status, ct);
+        return new(error is null, error?.Code, planNo);
+    }
+
+    internal static async Task<(ErpError? Error, string? PlanNo)> FindCancellationBlockAsync(
+        SalesDbContext db, IProductionOrderQueries productionOrders, int id, string status, CancellationToken ct)
+    {
+        if (status != "CONFIRMED") return (SalesErrors.CancellationRequiresConfirmedOrder, null);
+        // A fully reversed unbilled shipment retains its audit row but no longer counts as shipped.
+        // Billing history stays a blocker; reversal already refuses invoiced/returned lines.
+        if (await db.SalesOrderLines.AnyAsync(line => line.OrderId == id && line.ShippedQuantity > 0, ct)
+            || await db.CustomerInvoices.AnyAsync(invoice => invoice.OrderId == id, ct))
+            return (SalesErrors.CancellationShipmentExists, null);
+        var planNo = await productionOrders.FindSalesCancellationBlockAsync(id, ct);
+        return planNo is null ? (null, null) : (SalesErrors.CancellationProductionPlan, planNo);
+    }
+
     public async Task<OrderLineView> GetLineAsync(int id, int lineId, CancellationToken ct)
     {
         _ = user.EmployeeId;
@@ -83,3 +107,6 @@ public sealed class OrderQueries(SalesDbContext db, ICurrentUser user, TimeProvi
             .SingleOrDefaultAsync(ct) ?? throw new ErpException(SalesErrors.LineNotFound);
     }
 }
+
+/// <summary>Current advisory cancellation result, with a stable reason code and the blocking plan when applicable.</summary>
+public sealed record OrderCancellationEligibility(bool CanCancel, string? ReasonCode, string? PlanNo);

@@ -36,6 +36,25 @@ An order without lines returns an empty array; an unknown order returns 404.
 
 Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
 
+### Order cancellation (SAL-2 / P-6)
+
+Sales and Admin may call `GET /api/sales-orders/{id}/cancellation-eligibility` for a
+read-only advisory result (`canCancel`, `reasonCode`, `planNo` when a plan blocks it).
+Use `POST /api/sales-orders/{id}/cancellation` with a UUID `Idempotency-Key` and
+an empty body to cancel. The POST locks the order and repeats every check; the
+earlier GET is not permission to cancel.
+
+Only a confirmed order with zero unreversed shipped quantity and no billing
+history is eligible. Reversing all unbilled shipments may restore eligibility;
+a partially reversed order, a billed return, and an invoice history remain
+blocked. The shipment and reversal audit records are never removed. Any open
+linked plan blocks cancellation; a closed linked plan blocks it if it received
+goods or still has unfinished orders. A closed empty plan or an absent link can
+permit it. The refusal includes the blocking plan number in EN/TR. A cancelled
+order cannot be shipped or newly planned. A repeated successful request with
+the same key returns its original result; a fresh-key second cancellation is
+refused. Cancellation posts no stock, invoice or payment.
+
 ### Customer invoices (normal sales shipments)
 
 `POST /api/sales-orders/{orderId}/invoices` requires Sales or Admin and a UUID
@@ -102,7 +121,10 @@ as shipped. This endpoint does not guess shipment-to-invoice allocation: if the
 sales line has any billing or return history, use the applicable post-invoice flow
 or leave the ambiguous partial reversal for a separate workflow.
 
-Invoice cancellation/replacement and credit reversals are not added by these endpoints.
+Cancelling an invoice releases its billed quantity for replacement. It does not
+erase billing history or re-enable shipment reversal. If goods actually come back
+after cancellation, issue a replacement invoice for the goods first, then record
+the return and its credit against that invoice.
 
 ### Prepared shipment documents
 

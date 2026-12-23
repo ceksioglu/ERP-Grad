@@ -14,6 +14,9 @@ internal static class SalesErrors
     internal static readonly ErpError ShipmentResponsibleOnly = new("sales_shipment_responsible_only", 403, typeof(Messages));
     internal static readonly ErpError ShipmentAlreadyCompleted = new("sales_shipment_already_completed", 409, typeof(Messages));
     internal static readonly ErpError ShipmentDocumentNotFound = new("sales_shipment_document_not_found", 404, typeof(Messages));
+    internal static readonly ErpError CancellationRequiresConfirmedOrder = new("sales_cancellation_requires_confirmed_order", 409, typeof(Messages));
+    internal static readonly ErpError CancellationShipmentExists = new("sales_cancellation_shipment_exists", 409, typeof(Messages));
+    internal static readonly ErpError CancellationProductionPlan = new("sales_cancellation_production_plan", 409, typeof(Messages));
     internal static readonly ErpError OrderNotFound = new("sales_order_not_found", 404, typeof(Messages));
     internal static readonly ErpError LineNotFound = new("sales_order_line_not_found", 404, typeof(Messages));
     internal static readonly ErpError CustomerNotFound = new("sales_customer_not_found", 404, typeof(Messages));
@@ -64,6 +67,12 @@ internal static class SalesErrors
     internal static readonly ErpError InvalidOrderLineRange = new("sales_order_line_invalid_range", 400, typeof(Messages));
     internal static readonly ErpError ShipmentPreparedQuantityInvalid = new("sales_shipment_prepared_quantity_invalid", 400, typeof(Messages));
 
+    internal static readonly ErpError InvoiceCancelRequiresFullCredit = new("sales_invoice_cancel_requires_full_credit", 409, typeof(Messages));
+    internal static readonly ErpError InvoiceCancelHasPayments = new("sales_invoice_cancel_has_payments", 409, typeof(Messages));
+    internal static readonly ErpError InvoiceCorrectionHasReturn = new("sales_invoice_correction_has_return", 409, typeof(Messages));
+    internal static readonly ErpError CreditReversalUnavailable = new("sales_credit_reversal_unavailable", 409, typeof(Messages));
+    internal static readonly ErpError CreditReversalLeavesRefund = new("sales_credit_reversal_leaves_refund", 409, typeof(Messages));
+
     internal static readonly ConstraintErrors Constraints = new(new Dictionary<string, ErpError>
     {
         ["sales.customer_invoice_invoice_no_key"] = InvoiceNoTaken,
@@ -79,6 +88,8 @@ internal static class SalesErrors
         ["sales.credited_within_total"] = CreditOverInvoice,
         ["sales.refunded_within_overpaid"] = RefundOverpaid,
         ["sales.due_after_issue"] = InvoiceDate,
+        ["sales.cancelled_invoice_is_credited"] = InvoiceCancelRequiresFullCredit,
+        ["sales.credit_note_reverses_credit_note_id_key"] = CreditReversalUnavailable,
         ["sales.customer_payment_reverses_payment_id_key"] = PaymentReversalUnavailable,
 
         // Request-owned input checks.

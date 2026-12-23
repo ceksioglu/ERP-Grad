@@ -24,17 +24,11 @@ Changes that are proposed but not agreed yet are in [rule-proposals.md](rule-pro
 
 ## Left out of this release
 
-Decided on 22 December 2026, to finish by the deadline. The database already has the tables for all three.
+Decided on 22 December 2026, to finish by the deadline. The database already has the salary table.
 
 | What | Rule | Now | Before it can be built |
 | --- | --- | --- | --- |
 | Salaries | CORE-8 | `hr.salary` has sample rows only. No API or screen reads or writes it, so nobody can see a salary through the app. | An API that allows only the roles in `ErpPolicies.ReadSalaries`, HR and Admin, with a test tagged CORE-8. Then CORE-8 goes back to "Backend". |
-| Cancelling a customer invoice | SAL-15 | A wrong invoice can be credited in full, but not cancelled and replaced. The database already refuses to cancel one that isn't fully credited (`cancelled_invoice_is_credited`). | The cancel step, which also lowers the order lines' invoiced quantity, and an error message for that constraint. |
-| Reversing a customer credit note | SAL-15 | A credit note can't be taken back. The database already allows only one reversal per note (`credit_note_reverses_credit_note_id_key`). | The reversal, and an error message for that constraint. |
-
-The rest of SAL-15 is in force: an issued invoice can't be changed or deleted.
-
-`Sales` stays out of `tests/complete-modules.txt` until the last two are built, because a listed module needs an error message for every constraint.
 
 ## Rules for Every Backend Write
 
@@ -82,7 +76,7 @@ The rest of SAL-15 is in force: an issued invoice can't be changed or deleted.
 | ID | Rule | Today | After rebuild | Must be rejected |
 | --- | --- | --- | --- | --- |
 | SAL-1 | An order starts as a draft and needs at least one line to be confirmed. | `sales.guard_order` | Backend | Direct confirmed insert; Empty order confirmation |
-| SAL-2 | A confirmed order can't be edited or deleted. It can be cancelled if nothing has shipped. | `sales.guard_order`. Cancelling is missing. | Backend | Confirmed header change; Confirmed header deletion |
+| SAL-2 | A confirmed order cannot be edited or deleted. It may be cancelled only when net unreversed shipped quantity is zero, no billing history exists, and no linked production blocks cancellation (P-6). Reversed unbilled shipments remain in the audit trail. | Backend cancellation command and advisory GET; order row is locked for the command, while new linked planning takes a shared lock. | Backend | Confirmed header change/deletion; live shipment or billing history; open production plan or a closed plan with receipts/unfinished orders; second cancellation; unauthorized cancellation; racing new production link or shipment |
 | SAL-3 | Lines can be added, changed or deleted only on a draft, and can't move to another order. | `sales.guard_order_line` | Backend | Confirmed line change; Move line to another order |
 | SAL-4 | Ordered items are active and sellable. | `sales.guard_order_line` | Backend | Non-sellable item; Inactive item |
 | SAL-5 | Line numbers are positive and unique in the order, quantities are positive and prices aren't negative. Currency is a three-letter code. | Check and unique constraints | Constraint | Repeated line number; Zero line number; Zero line quantity; Negative unit price; Invalid currency format |
@@ -95,7 +89,7 @@ The rest of SAL-15 is in force: an issued invoice can't be changed or deleted.
 | SAL-12 | A payment is positive, belongs to an existing invoice and isn't dated before it. | `sales.guard_payment`, constraints | Constraint. Backend for the date. | Payment without invoice; Payment dated before invoice; Zero payment |
 | SAL-13 | Payments can't exceed the invoice total. | `sales.guard_payment` | Constraint + backend | Overpayment by one cent; `o2c-demo.sql`: overpayment |
 | SAL-14 | Payments, shipments, returns and credit notes can't be changed, deleted or truncated. Reversing a payment adds a row for the same amount and lowers the invoice's paid amount. | `sales.guard_posted_record`, except truncate | DB function. Backend for the paid amount. | Posted payment change |
-| SAL-15 | An issued invoice can't be changed or deleted, apart from its running totals and status. To replace a wrong invoice, credit it in full, cancel it, lower the order lines' invoiced quantity, and issue a new one. | `sales.guard_posted_record` | DB function | Posted invoice change |
+| SAL-15 | An issued invoice cannot be edited or deleted. A fully credited invoice with no effective collections, refunds or stock returns can be cancelled while its original posting period remains open; its billed quantities become available for replacement. A financial credit can be reversed once with a matching append-only record unless it covers a stock return or would leave an unsupported refund. No automatic cash or stock movement occurs. | `sales.guard_posted_record`, `cancelled_invoice_is_credited`, unique credit reversals, and Sales command handlers | DB function, constraint and backend | Posted invoice change; uncredited, paid, or returned invoice cancellation; reversing a returned or already reversed credit |
 | SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. A return names the units that come back, each shipped on that order line and not returned yet. | Missing | Constraint for the link. Backend for updating the unit. | |
 | SAL-17 | Returned goods are covered by a credit note for the same order, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
 | SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |
@@ -146,7 +140,7 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | PUR-9 | An invoice has the same supplier and currency as its order, and each supplier's invoice numbers are unique. | Unique key. The rest is missing. | Constraint |
 | PUR-10 | Invoice totals equal the sum of the lines plus tax. | Missing | Backend |
 | PUR-11 | Each invoice line bills one receipt line, and the billed quantity can't exceed the accepted quantity. If the invoice arrives before the goods, record it without lines and add them later. | Missing | Constraint + backend |
-| PUR-12 | Three-way matching compares the stored order, receipt and invoice. Nobody types in the figures. | Missing | Backend |
+| PUR-12 | Three-way matching compares the stored order, receipt and invoice. Nobody types in the figures. An invoice line passes the price check when its net amount differs from quantity × order price by no more than the lower of 1.00 TRY and 0.5% of that amount. | Missing | Backend |
 | PUR-13 | Only approved invoices can be paid, and disputed ones can't. | Missing | Constraint for the approver. Backend for disputes. |
 | PUR-14 | A payment has the same supplier and currency as the invoices it pays, and isn't dated before them. | `purchasing.guard_payment_allocation`, for the date only | Constraint. Backend for the date. |
 | PUR-15 | Payments can't exceed the invoice total, and the amounts assigned to invoices can't exceed the payment. | `purchasing.guard_payment_allocation`, unsafe with simultaneous payments | Constraint + backend |
@@ -250,7 +244,7 @@ These are the 49 issues from the 4 December 2026 review and the rules that resol
 | 34 | Changing a BOM's item bypasses the loop check | MFG-2 |
 | 35 | Approved BOMs can overlap or be edited | MFG-3, MFG-4 |
 | 36 | Materials can be issued before the order starts | MFG-14 |
-| 37 | No order cancellation, returns or stock corrections | SAL-2, SAL-17, SAL-18, SAL-19, INV-8 |
+| 37 | Original gap: no order cancellation, returns or stock corrections; cancellation now guarded under SAL-2/P-6 (see rule above). | SAL-2, SAL-17, SAL-18, SAL-19, INV-8 |
 | 38 | `TRUNCATE` can erase customer payments | SAL-14 |
 | 39 | Free orders can't be invoiced | SAL-11 |
 | 40 | A manual movement number can block a later receipt | Rebuild |
