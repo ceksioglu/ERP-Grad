@@ -1,6 +1,7 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
+import { i18n } from '@/shared/i18n';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
@@ -12,6 +13,8 @@ const employees = [
 ];
 const row = {
   assignmentId: 19,
+  departmentCode: 'WORK',
+  positionCode: 'TECH',
   department: 'Workshop',
   position: 'Technician',
   supervisor: null,
@@ -175,4 +178,75 @@ it('reloads supervisors when an unchanged date becomes valid after switching emp
   expect(screen.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('');
   expect(screen.getByRole('button', { name: 'Save assignment' })).toBeDisabled();
   expect(api.writes()).toHaveLength(0);
+});
+
+it('translates only recognized seed display labels and keeps selected IDs and custom labels on language change', async () => {
+  const user = userEvent.setup();
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () =>
+      json(200, {
+        ...fullOptions,
+        departments: [
+          { id: 6, code: 'DEP', label: 'Depo ve Sevkiyat' },
+          { id: 12, code: 'CUSTOM', label: 'Özel Ekip' },
+          { id: 18, code: 'URT', label: 'Yeni Bölüm' },
+        ],
+        positions: [
+          { id: 9, code: 'POS-09', label: 'Depo Sorumlusu' },
+          { id: 15, code: 'CUSTOM-P', label: 'Depo Sorumlusu' },
+        ],
+      }),
+    'GET /api/hr/assignments/history/7': () =>
+      json(200, [
+        {
+          ...row,
+          departmentCode: 'DEP',
+          positionCode: 'POS-09',
+          department: 'Depo ve Sevkiyat',
+          position: 'Depo Sorumlusu',
+        },
+        {
+          ...row,
+          assignmentId: 20,
+          departmentCode: 'URT',
+          positionCode: 'CUSTOM-P',
+          department: 'Yeni Bölüm',
+          position: 'Depo Sorumlusu',
+        },
+      ]),
+  });
+  renderApp(`${path}?employeeId=7`, [Roles.HR]);
+  const department = await screen.findByRole('combobox', { name: 'Department' });
+  const position = screen.getByRole('combobox', { name: 'Position' });
+  await user.selectOptions(department, '6');
+  await user.selectOptions(position, '9');
+  expect(within(department).getByRole('option', { name: 'DEP · Warehouse & Dispatch' })).toHaveValue('6');
+  expect(within(position).getByRole('option', { name: 'POS-09 · Warehouse Supervisor' })).toHaveValue('9');
+  expect(within(department).getByRole('option', { name: 'CUSTOM · Özel Ekip' })).toHaveValue('12');
+  const table = await screen.findByRole('table', { name: 'Assignment history' });
+  expect(within(table).getByRole('cell', { name: 'Warehouse & Dispatch' })).toBeInTheDocument();
+  expect(within(table).getByRole('cell', { name: 'Depo Sorumlusu' })).toBeInTheDocument();
+  expect(within(position).getByRole('option', { name: 'CUSTOM-P · Depo Sorumlusu' })).toHaveValue('15');
+  expect(within(department).getByRole('option', { name: 'URT · Yeni Bölüm' })).toHaveValue('18');
+  expect(within(table).getByRole('cell', { name: 'Yeni Bölüm' })).toBeInTheDocument();
+  try {
+    await act(async () => i18n.changeLanguage('tr'));
+    expect(within(department).getByRole('option', { name: 'DEP · Depo ve Sevkiyat' })).toHaveValue('6');
+    expect(within(position).getByRole('option', { name: 'POS-09 · Depo Sorumlusu' })).toHaveValue('9');
+    expect(department).toHaveValue('6');
+    expect(position).toHaveValue('9');
+    expect(within(table).getByRole('cell', { name: 'Depo ve Sevkiyat' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: 'Yeni Bölüm' })).toBeInTheDocument();
+    expect(api.writes()).toEqual([]);
+  } finally {
+    await act(async () => i18n.changeLanguage('en'));
+  }
+});
+
+it('redirects the retired assignments bookmark to the shared page without writing', async () => {
+  const api = fakeApi({ 'GET /api/hr/assignments/options': () => json(200, { historyEmployees: employees }) });
+  const { router } = renderApp('/hr/assignments', [Roles.HR]);
+  await screen.findByRole('heading', { name: 'Assignment history' });
+  expect(router.state.location.pathname).toBe('/hr/assignment-history');
+  expect(api.writes()).toEqual([]);
 });

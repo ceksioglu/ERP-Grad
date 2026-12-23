@@ -2,9 +2,7 @@ using Erp.HR.Features;
 using Erp.Shared.Commands;
 using Erp.Shared.Users;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Hosting;
 
 namespace Erp.HR.Controllers;
 
@@ -28,16 +26,5 @@ public sealed class AssignmentsController(ICommandRunner commands, AssignmentQue
     {
         var saved = await commands.ExecuteAsync(new SaveAssignment(input), ct);
         return CreatedAtAction(nameof(History), new { employeeId = saved.EmployeeId }, saved);
-    }
-
-    /// <summary>Loads the development demonstration screen. Its data endpoints still require HR or Admin.</summary>
-    [AllowAnonymous]
-    [HttpGet("/hr/assignments")]
-    public IActionResult Demo([FromServices] IWebHostEnvironment environment)
-    {
-        if (!environment.IsDevelopment())
-            return NotFound();
-        var content = typeof(AssignmentsController).Assembly.GetManifestResourceStream("Erp.HR.Demo.Assignments.html");
-        return content is null ? NotFound() : File(content, "text/html; charset=utf-8");
     }
 }
