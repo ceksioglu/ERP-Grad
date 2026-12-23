@@ -145,6 +145,12 @@
     "refunded": "Given back"
   },
   "payments": {
+    "receiptTitle": "Payment receipt",
+    "receiptOrder": "Order ID",
+    "receiptInvoice": "Invoice ID",
+    "receiptId": "Payment ID",
+    "receiptInvalid": "Enter valid order, invoice and payment IDs.",
+    "receiptReverses": "Reverses payment",
     "title": "Payments",
     "description": "Record money after it has come in. Nothing is transferred from here.",
     "empty": "No payments yet.",
@@ -174,7 +180,16 @@
     "refundTitle": "Refund for {{number}}",
     "refundMessage": "For money you have already given back. Nothing is transferred from here, and a refund can't be changed.",
     "refundHint": "{{amount}} is owed to the customer.",
-    "overOwed": "No more than what is owed to the customer."
+    "overOwed": "No more than what is owed to the customer.",
+    "privacy": {
+      "foreign": "Another account has an unconfirmed payment for this invoice. Sign in with the original account to recover it.",
+      "unsafe": "Payment recovery could not be verified. Review fresh authorized invoice/payment history and keep any saved recovery key. Do not submit another payment until reconciled.",
+      "ambiguous": "Several payments are unconfirmed. Verify the exact invoice and payment numbers against fresh authorized history. Do not clear saved recovery keys or submit another payment.",
+      "mismatch": "These details do not match the original payment. Re-enter the original values exactly.",
+      "recover": "Recover payment",
+      "reenter": "An earlier payment is unconfirmed. Re-enter the exact original number, date and amount; the same idempotency key will be used.",
+      "verify": "The earlier write is still unconfirmed. Verify the exact invoice and payment numbers against fresh authorized history (and the database if needed). Do not start another payment or clear the saved recovery key."
+    }
   },
   "returns": {
     "issueFinancial": "Credit remaining amount",

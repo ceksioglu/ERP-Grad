@@ -1,9 +1,10 @@
+import { Link } from 'react-router';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { saveRequest } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { Button, DataTable, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
+import { Button, DataTable, Message, QueryView, SaveBar, Section, StatusBadge, type Column } from '@/shared/ui';
 import type { Order } from '../orders/values';
 import { useCreditNotes } from '../returns/queries';
 import { canRefund } from '../returns/values';
@@ -30,7 +31,8 @@ export function InvoicePayments({
   const canWrite = useCan('Write.Sales');
   const payments = usePayments(invoice.orderId, invoice.invoiceId);
   const saves = usePaymentSaves(invoice.orderId, invoice.invoiceId);
-  const blocked = saves.locked || reloading || payments.fetchStatus !== 'idle';
+  const recoverBlocked = reloading || payments.fetchStatus !== 'idle';
+  const blocked = saves.locked || recoverBlocked;
   const refund = canRefund(invoice);
 
   return (
@@ -50,9 +52,17 @@ export function InvoicePayments({
         )
       }
     >
+      {saves.notice && <Message tone="warning">{t(`sales:payments.privacy.${saves.notice}`)}</Message>}
       <QueryView query={payments}>
         {(rows) => (
-          <Payments invoice={invoice} today={apiToday(order) ?? ''} payments={rows} saves={saves} blocked={blocked} />
+          <Payments
+            invoice={invoice}
+            today={apiToday(order) ?? ''}
+            payments={rows}
+            saves={saves}
+            blocked={blocked}
+            recoverBlocked={recoverBlocked}
+          />
         )}
       </QueryView>
     </Section>
@@ -65,12 +75,14 @@ function Payments({
   payments,
   saves,
   blocked,
+  recoverBlocked,
 }: {
   invoice: Invoice;
   today: string;
   payments: Payment[];
   saves: ReturnType<typeof usePaymentSaves>;
   blocked: boolean;
+  recoverBlocked: boolean;
 }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -103,7 +115,13 @@ function Payments({
   }, [over, dismiss]);
 
   const columns: Column<Payment>[] = [
-    { key: 'number', header: t('sales:payments.number'), nowrap: true, cell: (row) => row.paymentNo },
+    {
+      key: 'number',
+      header: t('sales:payments.number'),
+      nowrap: true,
+      cell: (row) =>
+        row.paymentType === 'PAYMENT' ? <Link to={`payments/${row.paymentId}`}>{row.paymentNo}</Link> : row.paymentNo,
+    },
     {
       key: 'type',
       header: t('sales:payments.type'),
@@ -151,7 +169,7 @@ function Payments({
   ];
 
   const money = (value: number) => format.money(value, invoice.currencyCode);
-  const common = { today, blocked, onClose: saves.close };
+  const common = { today, blocked, recoverBlocked, recoveryNotice: saves.notice, onClose: saves.close };
   return (
     <>
       {payments.length === 0 ? (
@@ -196,6 +214,7 @@ function Payments({
           submitLabel={t('sales:payments.refund')}
           earliest={refundFrom}
           blocked={blocked || notes.fetchStatus !== 'idle'}
+          recoverBlocked={recoverBlocked || notes.fetchStatus !== 'idle'}
           most={-invoice.balanceDue}
           amountHint={t('sales:payments.refundHint', { amount: money(-invoice.balanceDue) })}
           overMost={t('sales:payments.overOwed')}
