@@ -96,6 +96,26 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
 
     [Fact]
     [Trait("Rule", "PUR-19")]
+    public async Task A_credit_note_without_its_tax_or_net_is_refused()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 1);
+        var invoice = await data.ApprovedInvoiceAsync(receipt);
+        var url = $"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes";
+
+        var noTax = await data.Purchasing.PostWithKeyAsync(url, new { creditNoteNo = NoteNo("CN-NOTAX"), issuedOn = Today, reason = "Price", subtotalAmount = 10 });
+        var noNet = await data.Purchasing.PostWithKeyAsync(url, new { creditNoteNo = NoteNo("CN-NONET"), issuedOn = Today, reason = "Price", taxAmount = 2 });
+        var untaxed = await data.Purchasing.PostWithKeyAsync(url,
+            new { creditNoteNo = NoteNo("CN-ZERO"), issuedOn = Today, reason = "Price", subtotalAmount = 10, taxAmount = 0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, noTax.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, noNet.StatusCode);
+        Assert.Equal(10m, (await untaxed.ReadAsync<CreditNoteDetails>()).TotalAmount);
+        Assert.Equal(10m, await api.QueryAsync<decimal>("SELECT credited_amount FROM purchasing.supplier_invoice WHERE invoice_id = $1", invoice.InvoiceId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-19")]
     public async Task A_credit_note_dated_before_its_invoice_is_refused()
     {
         var order = await PastOrderAsync(orderedOn: Today.AddDays(-5));

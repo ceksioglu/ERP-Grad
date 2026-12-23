@@ -49,6 +49,7 @@
   <data name="plan_line_item_mismatch" xml:space="preserve"><value>Bir satış siparişi satırı için plan satırı, siparişteki malzemeyi üretmelidir.</value></data>
   <data name="sales_order_not_confirmed" xml:space="preserve"><value>{0} satış siparişi onaylı değil; bu sipariş için üretim planlanamaz.</value></data>
   <data name="plan_line_before_order" xml:space="preserve"><value>{0} satış siparişinin tarihi {1}; bu sipariş için üretim daha önce başlayamaz.</value></data>
+  <data name="planned_beyond_left_to_ship" xml:space="preserve"><value>{0} satış siparişinde {1} sipariş edildi, {2} sevk edildi; planlar bu sipariş için {3} daha üretemez. Plan satırını azaltın veya kaldırın.</value></data>
   <data name="plan_has_no_lines" xml:space="preserve"><value>{0} üretim planında satır yok; onaylanamaz.</value></data>
   <data name="no_bom_in_effect" xml:space="preserve"><value>{0} için {1} tarihinde geçerli onaylı ürün ağacı yok; o tarihte üretilemez.</value></data>
   <data name="no_approved_routing" xml:space="preserve"><value>{0} için onaylı rota yok; üretilemez.</value></data>

@@ -27,8 +27,9 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         {
             throw new ErpException(PurchasingErrors.CreditNoteBeforeInvoice, Day(request.IssuedOn.Value), invoice.InvoiceNo, Day(invoice.IssuedOn)); // PUR-19
         }
-        Money.EnsureCents(request.SubtotalAmount, request.TaxAmount);
-        var amount = request.SubtotalAmount + request.TaxAmount;
+        var (subtotal, tax) = (request.SubtotalAmount!.Value, request.TaxAmount!.Value);
+        Money.EnsureCents(subtotal, tax);
+        var amount = subtotal + tax;
         if (amount <= 0)
         {
             throw new ErpException(PurchasingErrors.AmountInvalid);
@@ -44,10 +45,10 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             await db.Database.ExecuteSqlAsync(
                 $"SELECT 1 FROM purchasing.purchase_order WHERE order_id = {invoice.OrderId} FOR NO KEY UPDATE", cancellationToken);
             var (returnsNet, returnsTax) = await ReturnsValueAsync(invoice, returnIds, cancellationToken);
-            if (request.SubtotalAmount < returnsNet || request.TaxAmount < returnsTax)
+            if (subtotal < returnsNet || tax < returnsTax)
             {
                 throw new ErpException(PurchasingErrors.CreditNoteBelowReturns,
-                    Cents(request.SubtotalAmount), Cents(request.TaxAmount), Cents(returnsNet), Cents(returnsTax));
+                    Cents(subtotal), Cents(tax), Cents(returnsNet), Cents(returnsTax));
             }
         }
         var creditNoteNo = request.CreditNoteNo!.Trim();
@@ -71,8 +72,8 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             SupplierId = invoice.SupplierId,
             IssuedOn = request.IssuedOn!.Value,
             Reason = request.Reason!.Trim(),
-            SubtotalAmount = request.SubtotalAmount,
-            TaxAmount = request.TaxAmount,
+            SubtotalAmount = subtotal,
+            TaxAmount = tax,
             RecordedBy = user.EmployeeId,
         };
         db.SupplierCreditNotes.Add(note);
