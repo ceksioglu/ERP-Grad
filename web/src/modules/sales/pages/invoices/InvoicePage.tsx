@@ -164,7 +164,7 @@ function InvoiceDetails({ invoice, reloading }: { invoice: Invoice; reloading: b
         </dl>
       </Section>
       <CreditNotes invoice={invoice} order={order} reloading={reloading} />
-      <InvoicePayments invoice={invoice} order={order} reloading={reloading} />
+      <InvoicePayments key={invoice.invoiceId} invoice={invoice} order={order} reloading={reloading} />
     </div>
   );
 }
