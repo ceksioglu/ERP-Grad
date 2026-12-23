@@ -1,0 +1,78 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it } from 'vitest';
+import { Roles } from '@/shared/roles';
+import { fakeApi, json } from '@/test/fake-api';
+import { renderApp } from '@/test/render';
+
+const path = '/hr/employee-details';
+const writePath = 'PUT /api/hr/employees/{employeeId}/details';
+const person = {
+  employeeId: 17,
+  employeeNo: 'E-0017',
+  firstName: 'Wrong',
+  lastName: 'Name',
+  email: null,
+  phone: null,
+  isActive: false,
+};
+
+async function selectEmployee() {
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Employee number or name'), 'E-0017');
+  await user.click(screen.getByRole('button', { name: 'Find employee' }));
+  await user.click(await screen.findByRole('button', { name: /E-0017/ }));
+  await screen.findByText('Inactive employee');
+  return user;
+}
+
+it('edits only contact details for the selected employee and does not persist the input', async () => {
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, person),
+    [writePath]: () => new Response(null, { status: 204 }),
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.clear(screen.getByLabelText('First name'));
+  await user.type(screen.getByLabelText('First name'), 'Corrected');
+  await user.type(screen.getByLabelText('Work email'), 'private-rectify@example.test');
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  expect(await screen.findByText('Employee details saved.')).toBeInTheDocument();
+  expect(server.writes()).toHaveLength(1);
+  expect(server.writes()[0]?.path).toBe('/api/hr/employees/17/details');
+  expect(server.writes()[0]?.body).toEqual({
+    firstName: 'Corrected',
+    lastName: 'Name',
+    email: 'private-rectify@example.test',
+    phone: null,
+  });
+  expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('private-rectify@example.test');
+  await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
+  expect(await screen.findByDisplayValue('Wrong')).toBeInTheDocument();
+  expect(server.writes()).toHaveLength(1);
+});
+
+it('requires readback after an uncertain save, never automatically sends the details again', async () => {
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, person),
+    [writePath]: () => json(503, {}),
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  expect(await screen.findByText(/change could not be confirmed/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save details' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
+  expect(await screen.findByDisplayValue('Wrong')).toBeInTheDocument();
+  expect(server.writes()).toHaveLength(1);
+});
+
+it('does not query or edit employee details on the HR route as Sales', async () => {
+  const server = fakeApi({});
+  renderApp(path, [Roles.Sales]);
+  expect(screen.queryByText('Employee details')).not.toBeInTheDocument();
+  expect(server.to('GET', '/api/employees')).toHaveLength(0);
+  expect(server.writes()).toHaveLength(0);
+});

@@ -1,0 +1,182 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Navigate } from 'react-router';
+import { api, read, withTimeout } from '@/shared/api/client';
+import type { components } from '@/shared/api/generated/schema';
+import { fieldErrors, toProblem, type Problem } from '@/shared/api/problems';
+import { useCan } from '@/shared/api/session';
+import { sessionStore } from '@/shared/api/session-store';
+import { Button, Message, PageHeader, ProblemMessage, QueryView, Section, TextField } from '@/shared/ui';
+
+type Employee = components['schemas']['EmployeeView'];
+const people = ['core', 'employees'] as const;
+
+export function EmployeeDetailsPage() {
+  const canEdit = useCan('Write.HR');
+  const { t } = useTranslation('hr');
+  const [text, setText] = useState('');
+  const [search, setSearch] = useState('');
+  const [employeeId, setEmployeeId] = useState<number>();
+  const results = useQuery({
+    queryKey: [...people, 'hr-details-search', search],
+    enabled: canEdit && !!search,
+    queryFn: ({ signal }) =>
+      read(
+        (signal) =>
+          api.GET('/api/employees', { params: { query: { search, pageSize: 25, includeInactive: true } }, signal }),
+        signal,
+      ),
+  });
+  if (!canEdit) return <Navigate to="/" replace />;
+
+  return (
+    <div className="ui-stack">
+      <PageHeader title={t('employeeDetails.title')} description={t('employeeDetails.description')} />
+      <Section title={t('employeeDetails.find')}>
+        <form
+          className="ui-filters"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setEmployeeId(undefined);
+            setSearch(text.trim());
+          }}
+        >
+          <TextField label={t('employeeDetails.search')} value={text} onChange={(e) => setText(e.target.value)} />
+          <Button type="submit" disabled={!text.trim()}>
+            {t('employeeDetails.find')}
+          </Button>
+        </form>
+        {search && !employeeId && (
+          <QueryView query={results} isEmpty={(result) => result.items.length === 0}>
+            {(result) => (
+              <ul>
+                {result.items.map((employee) => (
+                  <li key={employee.employeeId}>
+                    <Button onClick={() => setEmployeeId(employee.employeeId)}>
+                      {employee.employeeNo} · {employee.firstName} {employee.lastName}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </QueryView>
+        )}
+      </Section>
+      {employeeId && <SelectedEmployee key={employeeId} id={employeeId} />}
+    </div>
+  );
+}
+
+function SelectedEmployee({ id }: { id: number }) {
+  const { t } = useTranslation('hr');
+  const [revision, setRevision] = useState(0);
+  const query = useQuery({
+    queryKey: [...people, 'hr-details', id, revision],
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      read((signal) => api.GET('/api/employees/{id}', { params: { path: { id } }, signal }), signal),
+  });
+  return (
+    <Section title={t('employeeDetails.details')}>
+      <QueryView query={query}>
+        {(employee) => <EditForm key={revision} employee={employee} onReload={() => setRevision((n) => n + 1)} />}
+      </QueryView>
+    </Section>
+  );
+}
+
+function EditForm({ employee, onReload }: { employee: Employee; onReload: () => void }) {
+  const { t } = useTranslation('hr');
+  const client = useQueryClient();
+  const [values, setValues] = useState({
+    firstName: employee.firstName,
+    lastName: employee.lastName,
+    email: employee.email ?? '',
+    phone: employee.phone ?? '',
+  });
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'verify'>('idle');
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const sending = useRef(false);
+  const errors = fieldErrors(problem);
+  const fields = ['firstName', 'lastName', 'email', 'phone'] as const;
+
+  async function save() {
+    if (sending.current || state !== 'idle' || !values.firstName.trim() || !values.lastName.trim()) return;
+    const token = sessionStore.token();
+    sending.current = true;
+    setState('saving');
+    setProblem(null);
+    const timer = withTimeout();
+    try {
+      const { response, error } = await api.PUT('/api/hr/employees/{employeeId}/details', {
+        params: { path: { employeeId: employee.employeeId } },
+        body: {
+          firstName: values.firstName.trim(),
+          lastName: values.lastName.trim(),
+          email: values.email.trim() || null,
+          phone: values.phone.trim() || null,
+        },
+        signal: timer.signal,
+      });
+      if (sessionStore.token() !== token) return;
+      if (!response.ok) {
+        if (![400, 404, 409, 422].includes(response.status)) {
+          setState('verify');
+        } else {
+          setProblem(toProblem(response.status, error));
+          setState('idle');
+        }
+        return;
+      }
+      setState('saved');
+      void client.invalidateQueries({ queryKey: people, refetchType: 'none' });
+      void client.invalidateQueries({ queryKey: ['hr'], refetchType: 'none' });
+    } catch {
+      if (sessionStore.token() === token) setState('verify');
+    } finally {
+      timer.done();
+      sending.current = false;
+    }
+  }
+
+  return (
+    <form
+      className="ui-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <p>{employee.employeeNo}</p>
+      <p>{t(employee.isActive ? 'employeeDetails.active' : 'employeeDetails.inactive')}</p>
+      <div className="ui-filters">
+        {fields.map((field, i) => (
+          <TextField
+            key={field}
+            label={t('employeeDetails.' + field)}
+            value={values[field]}
+            disabled={state !== 'idle'}
+            inputMode={field === 'email' ? 'email' : field === 'phone' ? 'tel' : 'text'}
+            required={i < 2}
+            maxLength={[50, 50, 120, 20][i]}
+            autoComplete="off"
+            error={errors[field]}
+            onChange={(e) => setValues((prior) => ({ ...prior, [field]: e.target.value }))}
+          />
+        ))}
+      </div>
+      {problem && <ProblemMessage problem={problem} />}
+      {state === 'saved' && <Message tone="success">{t('employeeDetails.saved')}</Message>}
+      {state === 'verify' && <Message tone="warning">{t('employeeDetails.verify')}</Message>}
+      <div className="ui-actions">
+        <Button type="submit" busy={state === 'saving'} disabled={state !== 'idle'}>
+          {t('employeeDetails.save')}
+        </Button>
+        <Button onClick={onReload} disabled={state === 'saving'}>
+          {t('employeeDetails.reload')}
+        </Button>
+      </div>
+    </form>
+  );
+}
