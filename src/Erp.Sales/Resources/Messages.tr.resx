@@ -88,4 +88,9 @@
   <data name="sales_shipment_not_found" xml:space="preserve"><value>Bu siparişe ait sevkiyat bulunamadı.</value></data>
   <data name="sales_shipment_already_billed" xml:space="preserve"><value>Faturalanmış veya daha önce iade edilmiş satış satırının sevki bu yöntemle ters kaydedilemez.</value></data>
   <data name="sales_shipment_document_required" xml:space="preserve"><value>Numaralı bir sevkiyat belgesi hazırlayın ve atanan çalışanın belgeyi tamamlamasını sağlayın.</value></data>
+  <data name="sales_invoice_cancel_requires_full_credit" xml:space="preserve"><value>Faturayı iptal etmeden önce toplam tutarın tamamı için alacak notu düzenleyin.</value></data>
+  <data name="sales_invoice_cancel_has_payments" xml:space="preserve"><value>Bu faturada tahsilat veya geri ödeme var; bu işlemle iptal edilemez.</value></data>
+  <data name="sales_invoice_correction_has_return" xml:space="preserve"><value>Bu düzeltme mevcut bir stok iadesini etkiler. İadeyi ayrı olarak düzeltin.</value></data>
+  <data name="sales_credit_reversal_unavailable" xml:space="preserve"><value>Bu alacak notu zaten ters kaydedilmiş veya kendisi bir ters kayıttır.</value></data>
+  <data name="sales_credit_reversal_leaves_refund" xml:space="preserve"><value>Bu alacak notunu ters kaydetmek mevcut müşteri geri ödemesini karşılıksız bırakır.</value></data>
 </root>
