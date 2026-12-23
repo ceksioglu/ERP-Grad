@@ -34,6 +34,13 @@ describe('one supplier invoice', () => {
     expect(screen.getByText('Differs')).toBeInTheDocument();
   });
 
+  it("shows what credit notes take off the invoice's prices", async () => {
+    const corrected = { ...match(true), priceCreditedAmount: 8 };
+    fakeApi({ ...invoiceApi(invoice), 'GET /api/supplier-invoices/{id}/three-way-match': () => json(200, corrected) });
+    renderApp('/purchasing/invoices/6', [Roles.Purchasing]);
+    expect(await screen.findByText(/Credit notes take ₺8\.00 off this invoice's prices/)).toBeInTheDocument();
+  });
+
   it("offers paying an approved invoice with a balance, and nothing to a role that can't write", async () => {
     const approved = { ...invoice, status: 'APPROVED', statusLabel: 'Approved' };
     fakeApi(invoiceApi(approved));

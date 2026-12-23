@@ -17,7 +17,10 @@ public sealed class RequisitionQueries(PurchasingDbContext db)
         var lines = await db.PurchaseRequisitionLines.AsNoTracking()
             .Where(l => l.RequisitionId == id)
             .OrderBy(l => l.LineNo)
-            .Select(l => new RequisitionLineDetails(l.RequisitionLineId, l.LineNo, l.ItemId, l.Item.ItemCode, l.Item.ItemName, l.Quantity, l.EstimatedUnitCost))
+            .Select(l => new RequisitionLineDetails(
+                l.RequisitionLineId, l.LineNo, l.ItemId, l.Item.ItemCode, l.Item.ItemName, l.Quantity, l.EstimatedUnitCost,
+                l.PurchaseOrderLines.Where(o => o.Order.Status != "CANCELLED").Select(o => (int?)o.OrderId).FirstOrDefault(),
+                l.PurchaseOrderLines.Where(o => o.Order.Status != "CANCELLED").Select(o => o.Order.OrderNo).FirstOrDefault()))
             .ToListAsync(cancellationToken);
         return new RequisitionDetails(
             requisition.RequisitionId, requisition.RequisitionNo, requisition.DepartmentId, requisition.ProductionPlanId,

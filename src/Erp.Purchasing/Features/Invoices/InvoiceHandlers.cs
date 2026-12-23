@@ -1,6 +1,7 @@
 using System.Globalization;
 using Erp.Purchasing.Data;
 using Erp.Purchasing.Errors;
+using Erp.Purchasing.Features.Common;
 using Erp.Shared.Commands;
 using Erp.Shared.Errors;
 using Erp.Shared.Rules;
@@ -41,9 +42,11 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
             throw new ErpException(PurchasingErrors.InvoiceDueBeforeIssue);
         }
         var invoiceNo = request.InvoiceNo!.Trim();
-        if (await db.SupplierInvoices.AnyAsync(i => i.SupplierId == order.SupplierId && i.InvoiceNo == invoiceNo, cancellationToken))
+        // PUR-9: a cancelled invoice's number can be used again, to record the supplier's document as it is after a mistake.
+        if (await db.SupplierInvoices.AnyAsync(
+                i => i.SupplierId == order.SupplierId && i.InvoiceNo == invoiceNo && i.Status != "CANCELLED", cancellationToken))
         {
-            throw new ErpException(PurchasingErrors.InvoiceNumberTaken); // PUR-9; the unique key catches a race
+            throw new ErpException(PurchasingErrors.InvoiceNumberTaken); // supplier_invoice_number_used_once catches a race
         }
         var invoice = new SupplierInvoice
         {
@@ -72,6 +75,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
         {
             throw new ErpException(PurchasingErrors.InvoiceNotOpen, invoice.InvoiceNo, invoice.Status); // PUR-17
         }
+        rules.EnsureNotInFuture(invoice.IssuedOn); // CORE-7: its lines are what it bills on that day
         await AddLinesAsync(invoice, command.Lines, cancellationToken);
         return await queries.GetAsync(invoice.InvoiceId, cancellationToken);
     }
@@ -120,6 +124,12 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
                 {
                     throw new ErpException(PurchasingErrors.InvoiceHasSettlements, invoice.InvoiceNo);
                 }
+                // CORE-7: cancelling takes what it billed out of its day. One without lines billed nothing, so it can
+                // still go once that day is closed.
+                if (await db.SupplierInvoiceLines.AnyAsync(l => l.InvoiceId == invoice.InvoiceId, cancellationToken))
+                {
+                    rules.EnsureNotInFuture(invoice.IssuedOn);
+                }
                 // A cancelled invoice bills nothing: its receipt lines can be billed again.
                 await db.Database.ExecuteSqlAsync(
                     $"""
@@ -137,6 +147,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
 
     private async Task AddLinesAsync(SupplierInvoice invoice, IReadOnlyList<InvoiceLineRequest> lines, CancellationToken cancellationToken)
     {
+        Money.EnsureCents([.. lines.SelectMany(line => new[] { line.UnitPrice, line.TaxRate }).OfType<decimal>()]);
         var last = await db.SupplierInvoiceLines.Where(l => l.InvoiceId == invoice.InvoiceId).MaxAsync(l => (int?)l.LineNo, cancellationToken) ?? 0;
         foreach (var line in lines)
         {
@@ -195,6 +206,11 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
         }
     }
 
+    /// <summary>Why a line's price doesn't match, with what credit notes have taken off prices if that isn't enough.</summary>
+    internal static string DescribePrice(ThreeWayMatch match, MatchLine line) =>
+        string.Create(CultureInfo.InvariantCulture, $"price {line.InvoicePrice} vs order {line.OrderPrice}")
+        + (match.PriceCreditedAmount > 0 ? string.Create(CultureInfo.InvariantCulture, $" with {match.PriceCreditedAmount:0.00} credited") : "");
+
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Describe(ThreeWayMatch match) => string.Join("; ", match.Lines.Where(l => !l.Matched).Select(l =>
@@ -202,7 +218,7 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
         var reasons = new List<string>();
         if (!l.PriceMatched)
         {
-            reasons.Add(string.Create(CultureInfo.InvariantCulture, $"price {l.InvoicePrice} vs order {l.OrderPrice}"));
+            reasons.Add(DescribePrice(match, l));
         }
         if (l.QuantityVariance > 0)
         {

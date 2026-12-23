@@ -58,10 +58,60 @@ order_line_totals AS (
     FROM purchasing.goods_receipt_line r
     GROUP BY r.order_line_id
 ),
+-- Returned goods each invoice's credit notes have settled, per receipt line. A reversed note settles none.
+settled AS (
+    SELECT c.invoice_id, pr.receipt_line_id, sum(pr.quantity) AS quantity
+    FROM purchasing.purchase_return pr
+    JOIN purchasing.supplier_credit_note c ON c.credit_note_id = pr.credit_note_id
+    GROUP BY c.invoice_id, pr.receipt_line_id
+),
+-- Each invoice line at both prices, with how much of it those returns took: the cheapest with VAT first.
+invoice_line AS (
+    SELECT il.invoice_line_id, il.invoice_id, il.receipt_line_id, il.quantity, il.unit_price, ol.unit_price AS order_price, i.currency_code,
+           greatest(least(il.quantity, coalesce(s.quantity, 0) - coalesce(sum(il.quantity) OVER (
+               PARTITION BY il.invoice_id, il.receipt_line_id
+               ORDER BY il.unit_price * (100 + il.tax_rate), il.unit_price, il.invoice_line_id
+               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)), 0) AS returned
+    FROM purchasing.supplier_invoice_line il
+    JOIN purchasing.supplier_invoice i ON i.invoice_id = il.invoice_id
+    JOIN purchasing.goods_receipt_line r ON r.receipt_line_id = il.receipt_line_id
+    JOIN purchasing.purchase_order_line ol ON ol.order_line_id = r.order_line_id
+    LEFT JOIN settled s ON s.invoice_id = il.invoice_id AND s.receipt_line_id = il.receipt_line_id
+    WHERE i.status <> 'CANCELLED'
+),
+-- What each invoice's credit notes take off its prices: their net amounts, less what the returns they settle were billed for.
+-- Returned goods the invoice didn't bill count at the highest price they're known by.
+price_credit AS (
+    SELECT c.invoice_id,
+           sum(c.subtotal_amount)
+             - coalesce((SELECT sum(trunc(l.returned * l.unit_price, 2)) FROM invoice_line l WHERE l.invoice_id = c.invoice_id), 0)
+             - coalesce((SELECT sum(round((s.quantity - x.on_invoice) * greatest(ol.unit_price, x.highest), 2))
+                         FROM settled s
+                         JOIN purchasing.goods_receipt_line r ON r.receipt_line_id = s.receipt_line_id
+                         JOIN purchasing.purchase_order_line ol ON ol.order_line_id = r.order_line_id
+                         CROSS JOIN LATERAL (
+                             SELECT coalesce(sum(l.returned) FILTER (WHERE l.invoice_id = s.invoice_id), 0) AS on_invoice, coalesce(max(l.unit_price), 0) AS highest
+                             FROM invoice_line l WHERE l.receipt_line_id = s.receipt_line_id) x
+                         WHERE s.invoice_id = c.invoice_id), 0) AS credited
+    FROM purchasing.supplier_credit_note c
+    WHERE c.reverses_credit_note_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM purchasing.supplier_credit_note reversal WHERE reversal.reverses_credit_note_id = c.credit_note_id)
+    GROUP BY c.invoice_id
+),
+-- How far each line is from its amount at the order price, and how much more than allowed it bills for goods that stayed.
+line_price AS (
+    SELECT l.invoice_line_id, l.invoice_id, l.unit_price > l.order_price AS above,
+           abs(round(l.quantity * l.unit_price, 2) - round(l.quantity * l.order_price, 2))
+               <= CASE WHEN l.currency_code = 'TRY' THEN least(1.00, l.quantity * l.order_price * 0.005) ELSE 0 END AS within_tolerance,
+           round((l.quantity - l.returned) * l.unit_price, 2) - round((l.quantity - l.returned) * l.order_price, 2)
+               - CASE WHEN l.currency_code = 'TRY' THEN least(1.00, (l.quantity - l.returned) * l.order_price * 0.005) ELSE 0 END AS too_much
+    FROM invoice_line l
+),
 -- Three-way match, as GET /api/supplier-invoices/{id}/three-way-match computes it (PUR-12). A line matches when its
 -- receipt line and its order line are billed no more than was accepted minus returned (returns settled by a credit note
 -- no longer count as billed), and its net amount is within the lower of 1.00 TRY and 0.5% of its amount at the order
--- line's price (the same amount in other currencies). A free line (0 on the order and the invoice) always matches.
+-- line's price (the same amount in other currencies), or the invoice's credit notes take off everything its lines billed
+-- above that. A free line (0 on the order and the invoice) always matches.
 match AS (
     SELECT i.order_id,
            bool_and((il.unit_price = 0 AND ol.unit_price = 0)
@@ -69,10 +119,12 @@ match AS (
                                                  WHERE pr.receipt_line_id = r.receipt_line_id AND pr.credit_note_id IS NOT NULL), 0)
                        <= r.accepted_quantity - r.returned_quantity
                    AND t.billed <= t.kept
-                   AND abs(round(il.quantity * il.unit_price, 2) - round(il.quantity * ol.unit_price, 2))
-                       <= CASE WHEN i.currency_code = 'TRY' THEN least(1.00, il.quantity * ol.unit_price * 0.005) ELSE 0 END)) AS all_matched
+                   AND (p.within_tolerance OR (p.above AND (p.too_much <= 0
+                       OR (SELECT sum(x.too_much) FILTER (WHERE x.too_much > 0) FROM line_price x WHERE x.invoice_id = i.invoice_id)
+                           <= coalesce((SELECT c.credited FROM price_credit c WHERE c.invoice_id = i.invoice_id), 0)))))) AS all_matched
     FROM purchasing.supplier_invoice i
     JOIN purchasing.supplier_invoice_line il ON il.invoice_id = i.invoice_id
+    JOIN line_price p ON p.invoice_line_id = il.invoice_line_id
     JOIN purchasing.goods_receipt_line r ON r.receipt_line_id = il.receipt_line_id
     JOIN purchasing.purchase_order_line ol ON ol.order_line_id = r.order_line_id
     JOIN order_line_totals t ON t.order_line_id = r.order_line_id

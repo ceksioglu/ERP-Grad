@@ -32,17 +32,28 @@ public sealed record OrderRequest(
     [StringLength(2000)] string? Notes = null,
     IReadOnlyList<OrderLineRequest>? Lines = null);
 
-/// <param name="SupplierId">An active supplier (CORE-3) who sells every item of the requisition, or give prices later.</param>
+/// <param name="RequisitionLineId">A line of the requisition that isn't on an order yet.</param>
+/// <param name="UnitPrice">Price per unit before tax. Leave it out to use the supplier's price list.</param>
+public sealed record RequisitionLineToOrder(
+    [Required] int? RequisitionLineId,
+    [Range(typeof(decimal), "0", "9999999999.99")] decimal? UnitPrice = null);
+
+/// <param name="SupplierId">An active supplier (CORE-3).</param>
 /// <param name="ExpectedOn">When the goods should arrive; the requisition's required-by date by default.</param>
 /// <param name="CurrencyCode">TRY by default.</param>
 /// <param name="PaymentTermsDays">Days to pay; the supplier's terms by default, else 30.</param>
 /// <param name="ShippingAddress">Where to deliver.</param>
+/// <param name="Lines">
+/// The requisition's lines to order from this supplier. Leave it out to order every line that isn't on an order yet, at
+/// the supplier's list prices.
+/// </param>
 public sealed record OrderFromRequisitionRequest(
     [Required] int? SupplierId,
     DateOnly? ExpectedOn = null,
     [RegularExpression("^[A-Z]{3}$")] string? CurrencyCode = null,
     [Range(0, 3650)] int? PaymentTermsDays = null,
-    [StringLength(500)] string? ShippingAddress = null);
+    [StringLength(500)] string? ShippingAddress = null,
+    [MinLength(1)] IReadOnlyList<RequisitionLineToOrder>? Lines = null);
 
 /// <param name="Quantity">The new quantity.</param>
 /// <param name="UnitPrice">The new price per unit before tax: required, so leaving it out can't make the line free. 0 is allowed.</param>
@@ -72,7 +83,10 @@ public sealed record OrderSummary(int OrderId, string OrderNo, int SupplierId, s
 /// <summary>Creates a DRAFT purchase order, created by the caller.</summary>
 public sealed record CreateOrder(OrderRequest Request) : ICreateCommand<OrderDetails>;
 
-/// <summary>Orders everything on an approved requisition from one supplier, and closes the requisition.</summary>
+/// <summary>
+/// Orders an approved requisition's lines from one supplier: the chosen ones, or every line not yet ordered. The
+/// requisition closes once all its lines are ordered, so the rest can go to other suppliers.
+/// </summary>
 public sealed record CreateOrderFromRequisition(int RequisitionId, OrderFromRequisitionRequest Request) : ICreateCommand<OrderDetails>;
 
 /// <summary>Adds a line to a draft order.</summary>

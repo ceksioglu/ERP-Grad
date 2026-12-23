@@ -14,7 +14,7 @@
   <data name="purchasing_quantity_invalid" xml:space="preserve"><value>Quantities must be greater than zero.</value></data>
   <data name="purchasing_price_invalid" xml:space="preserve"><value>Prices can't be negative.</value></data>
   <data name="purchasing_amount_invalid" xml:space="preserve"><value>Amounts must be greater than zero.</value></data>
-  <data name="purchasing_amount_too_precise" xml:space="preserve"><value>Amounts have at most 2 decimals, so the amount can't be {0}.</value></data>
+  <data name="purchasing_amount_too_precise" xml:space="preserve"><value>Amounts, prices and VAT rates have at most 2 decimals, so {0} can't be used.</value></data>
   <data name="purchasing_tax_rate_invalid" xml:space="preserve"><value>The tax rate must be between 0 and 100.</value></data>
   <data name="purchasing_currency_invalid" xml:space="preserve"><value>Use a three-letter currency code, such as TRY.</value></data>
   <data name="requisition_not_found" xml:space="preserve"><value>Purchase requisition {0} doesn't exist.</value></data>
@@ -57,7 +57,7 @@
   <data name="supplier_invoice_has_settlements" xml:space="preserve"><value>Supplier invoice {0} already has payments or credit notes, so it can't be cancelled.</value></data>
   <data name="invoice_line_not_on_order" xml:space="preserve"><value>A receipt line of another purchase order can't be billed on this invoice.</value></data>
   <data name="invoice_exceeds_accepted" xml:space="preserve"><value>Invoices can't bill more of a receipt line than was accepted.</value></data>
-  <data name="three_way_match_failed" xml:space="preserve"><value>Supplier invoice {0} doesn't match its order and receipts: {1}. Dispute it or correct it.</value></data>
+  <data name="three_way_match_failed" xml:space="preserve"><value>Supplier invoice {0} doesn't match its order and receipts: {1}. Dispute it, or record the supplier's corrected invoice or credit note.</value></data>
   <data name="invoice_not_approved" xml:space="preserve"><value>Only approved invoices can be paid.</value></data>
   <data name="invoice_disputed" xml:space="preserve"><value>Supplier invoice {0} is disputed, so it can't be paid.</value></data>
   <data name="payment_supplier_mismatch" xml:space="preserve"><value>Every invoice must belong to the payment's supplier and currency.</value></data>

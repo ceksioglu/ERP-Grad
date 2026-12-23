@@ -656,7 +656,7 @@ public partial class PurchasingDbContext : DbContext
 
             entity.HasIndex(e => new { e.InvoiceId, e.SupplierId, e.CurrencyCode }, "supplier_invoice_invoice_id_supplier_id_currency_code_key").IsUnique();
 
-            entity.HasIndex(e => new { e.SupplierId, e.InvoiceNo }, "supplier_invoice_supplier_id_invoice_no_key").IsUnique();
+            entity.HasIndex(e => new { e.SupplierId, e.InvoiceNo }, "supplier_invoice_number_used_once").HasFilter("((status)::text <> 'CANCELLED'::text)");
 
             entity.Property(e => e.InvoiceId)
                 .UseIdentityAlwaysColumn()

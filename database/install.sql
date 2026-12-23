@@ -27,6 +27,7 @@ BEGIN;
 \ir migrations/0009-item-unit-location.sql
 \ir migrations/0010-item-unit-return.sql
 \ir migrations/0011-recalculate-planned-totals.sql
+\ir migrations/0012-purchasing-cancelled-invoice-numbers.sql
 \if :{?schema_only}
 \else
 \ir seed/sample-data.sql

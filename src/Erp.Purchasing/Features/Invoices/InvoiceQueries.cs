@@ -50,8 +50,10 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
     /// A line matches when the receipt line isn't billed for more than was kept (returns settled by a credit note
     /// don't count as billed), the order line isn't billed for more
     /// than was received and kept on all its receipt lines (returns settled by a credit note don't count), and the
-    /// price is the order price, or within the tolerance of it (P-10). With <paramref name="approvedOnly"/>, only invoices someone approved count as billed
-    /// on the order line: the payment hold uses that, so an invoice nobody approved yet doesn't hold up one that was.
+    /// price is the order price, or within the tolerance of it (P-10), or the supplier's credit notes on this invoice take
+    /// off what it billed above that. With <paramref name="approvedOnly"/>, only invoices someone approved count as billed
+    /// on the order line, less the returns credited on those: the payment hold uses that, so an invoice nobody approved
+    /// yet neither holds up one that was, nor covers for goods that one billed and still has to credit.
     /// </summary>
     public async Task<ThreeWayMatch> MatchAsync(int id, CancellationToken cancellationToken, bool approvedOnly = false)
     {
@@ -77,6 +79,7 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
                 l.GoodsReceiptLine.BilledQuantity,
                 l.Quantity,
                 l.UnitPrice,
+                l.TaxRate,
             })
             .ToListAsync(cancellationToken);
 
@@ -97,7 +100,8 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
             .Select(g => new { OrderLineId = g.Key, Quantity = g.Sum(l => l.Quantity) })
             .ToDictionaryAsync(x => x.OrderLineId, x => x.Quantity, cancellationToken);
         var creditedReturns = await db.PurchaseReturns.AsNoTracking()
-            .Where(r => orderLineIds.Contains(r.GoodsReceiptLine.OrderLineId) && r.CreditNoteId != null)
+            .Where(r => orderLineIds.Contains(r.GoodsReceiptLine.OrderLineId) && r.CreditNoteId != null
+                && (!approvedOnly || r.SupplierCreditNote!.SupplierInvoice.ApprovedBy != null))
             .GroupBy(r => r.GoodsReceiptLine.OrderLineId)
             .Select(g => new { OrderLineId = g.Key, Quantity = g.Sum(r => r.Quantity) })
             .ToDictionaryAsync(x => x.OrderLineId, x => x.Quantity, cancellationToken);
@@ -111,6 +115,18 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
             .Select(g => new { ReceiptLineId = g.Key, Quantity = g.Sum(r => r.Quantity) })
             .ToDictionaryAsync(x => x.ReceiptLineId, x => x.Quantity, cancellationToken);
 
+        // PUR-12, P-10: the supplier can correct a price with a credit note. A line billed above the tolerance passes once
+        // the invoice's credit notes take off what all such lines billed too much, on the goods not already credited as
+        // returned. All of them or none: a note doesn't say which line it's for.
+        var (credited, creditedGoods) = await PriceCreditAsync(id,
+            [.. rows.Select(r => new BilledLine(r.InvoiceLineId, r.ReceiptLineId, r.Quantity, r.UnitPrice, r.TaxRate))], cancellationToken);
+        var tooMuch = rows.ToDictionary(r => r.InvoiceLineId, r =>
+        {
+            var quantity = r.Quantity - creditedGoods.GetValueOrDefault(r.InvoiceLineId);
+            return Money.Net(quantity, r.UnitPrice) - Money.Net(quantity, r.OrderPrice) - Money.PriceTolerance(quantity, r.OrderPrice, invoice.CurrencyCode);
+        });
+        var creditCoversPrices = credited > 0 && tooMuch.Values.Where(amount => amount > 0).Sum() <= credited;
+
         var lines = rows.Select(r =>
         {
             var billed = r.BilledQuantity - creditedOnReceiptLine.GetValueOrDefault(r.ReceiptLineId);
@@ -119,7 +135,8 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
             var quantityVariance = billed - (r.AcceptedQuantity - r.ReturnedQuantity);
             var priceVariance = r.UnitPrice - r.OrderPrice;
             var amountVariance = Money.Net(r.Quantity, r.UnitPrice) - Money.Net(r.Quantity, r.OrderPrice);
-            var priceMatched = Money.PriceWithinTolerance(r.Quantity, r.OrderPrice, r.UnitPrice, invoice.CurrencyCode);
+            var priceMatched = Math.Abs(amountVariance) <= Money.PriceTolerance(r.Quantity, r.OrderPrice, invoice.CurrencyCode)
+                || (priceVariance > 0 && (creditCoversPrices || tooMuch[r.InvoiceLineId] <= 0));
             // A free line (0 on the order and the invoice) costs nothing however much of it is billed or returned, so
             // only its price is checked: a returned free item never holds up paying the rest of the invoice.
             var free = r.OrderPrice == 0 && r.UnitPrice == 0;
@@ -127,7 +144,55 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
                 r.ReturnedQuantity, billed, r.Quantity, r.UnitPrice, quantityVariance, priceVariance, amountVariance,
                 orderLineBilled, orderLineKept, priceMatched, free || (quantityVariance <= 0 && priceMatched && orderLineBilled <= orderLineKept));
         }).ToList();
-        return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines);
+        return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines, credited);
+    }
+
+    private sealed record BilledLine(int InvoiceLineId, int ReceiptLineId, decimal Quantity, decimal UnitPrice, decimal TaxRate);
+
+    /// <summary>
+    /// What the credit notes on an invoice take off its prices: their net amounts, less what the returns they settle were
+    /// billed for. With how much of each invoice line those returns took: the cheapest with VAT first, as when a note
+    /// settles returns (<see cref="CreditNoteHandlers"/>). Goods this invoice didn't bill count at the highest price
+    /// they're known by, so a note for returned goods never passes for a price correction.
+    /// </summary>
+    private async Task<(decimal Credited, Dictionary<int, decimal> CreditedGoods)> PriceCreditAsync(
+        int invoiceId, IReadOnlyList<BilledLine> lines, CancellationToken cancellationToken)
+    {
+        // Neither a reversal nor the note it cancels takes anything off.
+        var notes = await db.SupplierCreditNotes.AsNoTracking()
+            .Where(c => c.InvoiceId == invoiceId && c.ReversesCreditNoteId == null
+                && !db.SupplierCreditNotes.Any(r => r.ReversesCreditNoteId == c.CreditNoteId))
+            .SumAsync(c => c.SubtotalAmount, cancellationToken);
+        var goods = new Dictionary<int, decimal>();
+        if (notes == 0)
+        {
+            return (0, goods);
+        }
+        var returns = await db.PurchaseReturns.AsNoTracking()
+            .Where(r => r.SupplierCreditNote!.InvoiceId == invoiceId)
+            .Select(r => new
+            {
+                r.ReceiptLineId,
+                r.Quantity,
+                OrderPrice = r.GoodsReceiptLine.PurchaseOrderLine.UnitPrice,
+                HighestBilled = r.GoodsReceiptLine.SupplierInvoiceLines.Where(l => l.SupplierInvoice.Status != "CANCELLED").Max(l => (decimal?)l.UnitPrice),
+            })
+            .ToListAsync(cancellationToken);
+        var returned = 0m;
+        foreach (var receiptLine in returns.GroupBy(r => (r.ReceiptLineId, Price: Math.Max(r.OrderPrice, r.HighestBilled ?? 0))))
+        {
+            var left = receiptLine.Sum(r => r.Quantity);
+            foreach (var line in lines.Where(l => l.ReceiptLineId == receiptLine.Key.ReceiptLineId)
+                .OrderBy(l => l.UnitPrice * (100 + l.TaxRate)).ThenBy(l => l.UnitPrice).ThenBy(l => l.InvoiceLineId))
+            {
+                var part = Math.Min(left, line.Quantity);
+                goods[line.InvoiceLineId] = part;
+                left -= part;
+                returned += decimal.Round(part * line.UnitPrice, 2, MidpointRounding.ToZero); // as the note's least amount is
+            }
+            returned += Money.Net(left, receiptLine.Key.Price);
+        }
+        return (Math.Max(notes - returned, 0), goods);
     }
 
     /// <summary>The invoice's credit notes and their reversals, oldest first.</summary>
