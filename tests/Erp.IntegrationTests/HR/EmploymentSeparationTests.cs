@@ -16,6 +16,8 @@ public sealed class EmploymentSeparationTests(ErpApi api) : IClassFixture<ErpApi
     [Theory, Trait("Rule", "HR-4"), Trait("Rule", "HR-5")]
     [InlineData(true, "RETIRED", "RETIRED")]
     [InlineData(false, "RESIGNED", "TERMINATED")]
+    [InlineData(false, "TERMINATED", "TERMINATED")]
+    [InlineData(false, "OTHER", "TERMINATED")]
     public async Task Same_day_departure_preserves_history_and_only_closes_the_existing_assignment(
         bool withAssignment, string reason, string status)
     {
@@ -27,6 +29,7 @@ public sealed class EmploymentSeparationTests(ErpApi api) : IClassFixture<ErpApi
             Assert.Equal(HttpStatusCode.Created, assigned.StatusCode);
         var assignmentId = assigned is null ? (int?)null : (await assigned.ReadAsync<AssignmentSaved>()).AssignmentId;
         var initial = await HistoryAsync(employeeId);
+        Assert.Null(initial.LeavingReason);
         var body = Request(initial, options.Today, reason);
 
         var key = Guid.NewGuid();
@@ -44,12 +47,43 @@ public sealed class EmploymentSeparationTests(ErpApi api) : IClassFixture<ErpApi
         var history = await HistoryAsync(employeeId);
         Assert.Equal((initial.EmploymentId, initial.HiredOn, options.Today, status, 0),
             (history.EmploymentId, history.HiredOn, history.LeftOn, history.Status, history.StatusEventId));
+        Assert.Equal(reason, history.LeavingReason);
         Assert.False(await api.QueryAsync<bool>("SELECT is_active FROM core.employee WHERE employee_id=$1", employeeId));
         Assert.Equal(reason, await api.QueryAsync<string>("SELECT leaving_reason FROM hr.employment WHERE employment_id=$1", initial.EmploymentId));
         Assert.Equal(withAssignment ? 1L : 0L, await api.QueryAsync<long>(
             "SELECT count(*) FROM hr.assignment WHERE employment_id=$1 AND ends_on=$2", initial.EmploymentId, options.Today));
         using var sameDayRehire = await hr.PostWithKeyAsync($"{Employments}/{employeeId}/rehire", new RehireRequest(options.Today));
         await sameDayRehire.AssertProblemAsync(HttpStatusCode.Conflict, "hr_employment_rehire_date");
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    public async Task History_keeps_a_leaving_reason_on_its_own_period_and_requires_the_HR_policy()
+    {
+        var today = (await OptionsAsync()).Today;
+        var employeeId = await api.CreateEmployeeAsync(hiredOn: today.AddDays(-10));
+        var prior = await HistoryAsync(employeeId);
+        await api.ExecuteAsync(
+            """
+            WITH period AS (
+                UPDATE hr.employment SET left_on = $2, status = 'TERMINATED', leaving_reason = 'RESIGNED'
+                WHERE employment_id = $1 RETURNING employee_id
+            )
+            UPDATE core.employee SET is_active = FALSE
+            WHERE employee_id IN (SELECT employee_id FROM period)
+            """, prior.EmploymentId, today.AddDays(-1));
+
+        using var rehire = await hr.PostWithKeyAsync($"{Employments}/{employeeId}/rehire", new RehireRequest(today));
+        Assert.Equal(HttpStatusCode.Created, rehire.StatusCode);
+        var current = await rehire.ReadAsync<EmploymentSaved>();
+        var route = $"{Employments}/{employeeId}/history";
+        using var read = await hr.GetAsync(route, Ct);
+        Assert.Collection(await read.ReadAsync<EmploymentPeriod[]>(),
+            open => Assert.Equal((current.EmploymentId, (string?)null), (open.EmploymentId, open.LeavingReason)),
+            closed => Assert.Equal((prior.EmploymentId, (string?)"RESIGNED"), (closed.EmploymentId, closed.LeavingReason)));
+        using var sales = api.LoginAs(ErpRoles.Sales);
+        using var denied = await sales.GetAsync(route, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         await api.AssertConsistentAsync();
     }
 

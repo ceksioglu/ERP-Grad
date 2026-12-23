@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import type { components } from '@/shared/api/generated/schema';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
-import { useFormat } from '@/shared/format';
+import { parseDecimal, useFormat } from '@/shared/format';
 import {
   Button,
+  CheckboxField,
   DataTable,
   DateField,
+  Message,
+  NumberField,
   PageHeader,
   QueryView,
   SaveBar,
@@ -64,6 +68,12 @@ function RequisitionDetails({ details, blocked }: { details: Requisition; blocke
       header: t('purchasing:requisitions.fields.estimatedUnitCost'),
       align: 'end',
       cell: (row) => format.money(row.estimatedUnitCost),
+    },
+    {
+      key: 'order',
+      header: t('purchasing:fields.order'),
+      nowrap: true,
+      cell: (row) => row.orderId && <Link to={`/purchasing/orders/${row.orderId}`}>{row.orderNo}</Link>,
     },
   ];
 
@@ -154,23 +164,36 @@ function RequisitionDetails({ details, blocked }: { details: Requisition; blocke
         />
       </Section>
       {canWrite && (
-        <OrderFromRequisition requisitionId={id} approved={details.status === 'APPROVED'} blocked={blocked} />
+        <OrderFromRequisition
+          requisitionId={id}
+          lines={details.lines.filter((line) => line.orderId === null)}
+          approved={details.status === 'APPROVED'}
+          blocked={blocked}
+        />
       )}
     </div>
   );
 }
 
-/** Orders every line of an approved requisition from one supplier, at its prices; the requisition closes. */
+type OrderFromRequisitionRequest = components['schemas']['OrderFromRequisitionRequest'];
+
+/**
+ * Orders an approved requisition's lines from one supplier. Every line not ordered yet is ticked; untick what another
+ * supplier gets. The requisition stays open until all its lines are ordered.
+ */
 function OrderFromRequisition({
   requisitionId,
+  lines,
   approved,
   blocked,
 }: {
   requisitionId: number;
+  lines: readonly Line[];
   approved: boolean;
   blocked: boolean;
 }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const navigate = useNavigate();
   const suppliers = useSuppliers();
   const save = useSave({
@@ -178,10 +201,28 @@ function OrderFromRequisition({
     refresh: [purchasingKeys.all],
     onSaved: (order: { orderId: number }) => void navigate(`/purchasing/orders/${order.orderId}`),
   });
-  const pending = save.pending?.body as { supplierId?: number; expectedOn?: string } | undefined;
+  const pending = save.pending?.body as OrderFromRequisitionRequest | undefined;
   const [supplierId, setSupplierId] = useState(pending?.supplierId ? String(pending.supplierId) : '');
   const [expectedOn, setExpectedOn] = useState(pending?.expectedOn ?? '');
-  const [error, setError] = useState<string>();
+  // What was unticked, not what's ticked: a line that comes free while the page is open starts ticked like the others.
+  const [leftOut, setLeftOut] = useState<ReadonlySet<number>>(
+    () =>
+      new Set(
+        pending?.lines
+          ? lines
+              .map((line) => line.requisitionLineId)
+              .filter((lineId) => !pending.lines!.some((sent) => sent.requisitionLineId === lineId))
+          : [],
+      ),
+  );
+  const [prices, setPrices] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      (pending?.lines ?? []).map((line) => [line.requisitionLineId, format.numberInput(line.unitPrice)]),
+    ),
+  );
+  const [errors, setErrors] = useState<{ supplier?: string; lines?: string; prices: Record<number, string> }>({
+    prices: {},
+  });
 
   // Once ordered, the requisition is closed: only a save still waiting for its answer (Retry) is left to show.
   if (!approved) return save.status === 'idle' ? null : <SaveBar save={save} />;
@@ -189,12 +230,31 @@ function OrderFromRequisition({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (blocked || save.locked) return;
-    if (!supplierId) return setError(t('shared:fields.required'));
-    setError(undefined);
+    const chosen = lines.filter((line) => !leftOut.has(line.requisitionLineId));
+    const wrong: Record<number, string> = {};
+    for (const line of chosen) {
+      if (Number.isNaN(parseDecimal(prices[line.requisitionLineId] ?? ''))) {
+        wrong[line.requisitionLineId] = t('shared:fields.number');
+      }
+    }
+    const found = {
+      supplier: supplierId ? undefined : t('shared:fields.required'),
+      lines: chosen.length > 0 ? undefined : t('purchasing:requisitions.noLines'),
+      prices: wrong,
+    };
+    setErrors(found);
+    if (found.supplier || found.lines || Object.keys(wrong).length > 0) return;
     void save.save(
       saveRequest('post', '/api/purchase-requisitions/{requisitionId}/purchase-orders', {
         params: { path: { requisitionId } },
-        body: { supplierId: Number(supplierId), expectedOn: expectedOn || null },
+        body: {
+          supplierId: Number(supplierId),
+          expectedOn: expectedOn || null,
+          lines: chosen.map((line) => ({
+            requisitionLineId: line.requisitionLineId,
+            unitPrice: parseDecimal(prices[line.requisitionLineId] ?? ''),
+          })),
+        },
       }),
     );
   }
@@ -214,7 +274,7 @@ function OrderFromRequisition({
             options={(suppliers.data?.items ?? [])
               .filter((supplier) => supplier.isActive)
               .map((supplier) => ({ value: String(supplier.supplierId), label: supplier.supplierName }))}
-            error={error ?? save.fieldErrors.supplierId}
+            error={errors.supplier ?? save.fieldErrors.supplierId}
           />
           <DateField
             label={t('purchasing:orders.fields.expectedOn')}
@@ -224,6 +284,45 @@ function OrderFromRequisition({
             error={save.fieldErrors.expectedOn}
           />
         </fieldset>
+        <fieldset disabled={save.locked} className="ui-stack">
+          <legend>{t('purchasing:requisitions.orderLines')}</legend>
+          {lines.map((line) => {
+            const ticked = !leftOut.has(line.requisitionLineId);
+            return (
+              <div
+                key={line.requisitionLineId}
+                role="group"
+                className="ui-row"
+                aria-label={t('purchasing:lines.line', { number: line.lineNo })}
+              >
+                <CheckboxField
+                  label={`${line.itemCode} – ${line.itemName} (${format.quantity(line.quantity)})`}
+                  checked={ticked}
+                  onChange={(event) =>
+                    setLeftOut((previous) => {
+                      const next = new Set(previous);
+                      if (event.target.checked) next.delete(line.requisitionLineId);
+                      else next.add(line.requisitionLineId);
+                      return next;
+                    })
+                  }
+                />
+                {ticked && (
+                  <NumberField
+                    label={t('purchasing:orders.fields.unitPrice')}
+                    value={prices[line.requisitionLineId] ?? ''}
+                    onChange={(event) =>
+                      setPrices((previous) => ({ ...previous, [line.requisitionLineId]: event.target.value }))
+                    }
+                    optional
+                    error={errors.prices[line.requisitionLineId]}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
+        {errors.lines && <Message tone="danger">{errors.lines}</Message>}
         <SaveBar save={save}>
           <Button type="submit" variant="primary" disabled={save.locked || blocked}>
             {t('purchasing:requisitions.order')}

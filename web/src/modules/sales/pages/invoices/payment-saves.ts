@@ -4,10 +4,11 @@ import { usePrivatePayments } from './use-private-payments';
 import { orderKeys } from '../orders/queries';
 
 /** The payment dialog that's open: for a new payment, a refund, or taking a payment back. */
-export type PaymentDialog = { kind: 'record' } | { kind: 'refund' } | { kind: 'takeBack'; paymentId: number };
+export type PaymentDialog =
+  { kind: 'record' } | { kind: 'refund' } | { kind: 'takeBack' | 'takeBackRefund'; paymentId: number };
 
 /**
- * The three things done to an invoice's payments. One without a clear answer reopens its own dialog after a reload, with
+ * The actions done to an invoice's payments. One without a clear answer reopens its own dialog after a reload, with
  * Retry. After a refusal everything is read again: someone else may have recorded a payment meanwhile.
  */
 export function usePaymentSaves(orderId: number, invoiceId: number) {
@@ -15,8 +16,8 @@ export function usePaymentSaves(orderId: number, invoiceId: number) {
   const client = useQueryClient();
   const onSaved = () => setDialog(null);
   const privateSaves = usePrivatePayments(orderId, invoiceId, onSaved);
-  const { record, takeBack, refund } = privateSaves;
-  const saves = [record, takeBack, refund];
+  const { record, takeBack, refund, takeBackRefund } = privateSaves;
+  const saves = [record, takeBack, refund, takeBackRefund];
 
   const refused = saves.some((save) => save.status === 'refused');
   useEffect(() => {
@@ -29,11 +30,14 @@ export function usePaymentSaves(orderId: number, invoiceId: number) {
       ? { kind: 'refund' }
       : takeBack.pending
         ? { kind: 'takeBack', paymentId: Number(takeBack.pending.params?.path?.paymentId) }
-        : null;
+        : takeBackRefund.pending
+          ? { kind: 'takeBackRefund', paymentId: Number(takeBackRefund.pending.params?.path?.refundId) }
+          : null;
 
   return {
     record,
     takeBack,
+    takeBackRefund,
     refund,
     dialog: dialog ?? waiting,
     open(next: PaymentDialog) {

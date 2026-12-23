@@ -51,7 +51,7 @@ WRITTEN_BY = {
         "`POST /api/purchase-requisitions/{id}/submit`, `/approve`, `/reject`, `/cancel` change `status`",
         "`POST /api/production-plans/{id}/close` cancels the plan's requisition while it isn't approved",
         "`IRequisitionService` (used by Manufacturing, MFG-23) creates a `SUBMITTED` one with `production_plan_id`",
-        "Creating an order from it sets `CLOSED`",
+        "Ordering its last line sets `CLOSED`; a line coming off its last live order sets `APPROVED` again",
     ],
     "purchasing.purchase_requisition_line": [
         "`POST /api/purchase-requisitions` and `POST /api/purchase-requisitions/{id}/lines` add lines",
@@ -135,7 +135,7 @@ RULES = {
     "PUR-7": (["received_within_ordered"], ["Receipts/ReceiptHandlers.cs"]),
     "PUR-8": (["accepted_goods_have_movement", "receipt_line_matches_movement", "goods_receipt_line_movement_id_key"],
               ["Receipts/ReceiptHandlers.cs (IStockPosting)"]),
-    "PUR-9": (["invoice_matches_order", "supplier_invoice_supplier_id_invoice_no_key"], ["Invoices/InvoiceHandlers.cs"]),
+    "PUR-9": (["invoice_matches_order", "supplier_invoice_number_used_once"], ["Invoices/InvoiceHandlers.cs"]),
     "PUR-10": ([], ["Invoices/InvoiceHandlers.cs"]),
     "PUR-11": (["invoice_line_matches_receipt", "billed_within_accepted"], ["Invoices/InvoiceHandlers.cs"]),
     "PUR-12": ([], ["Invoices/InvoiceQueries.cs (MatchAsync)", "Invoices/InvoiceHandlers.cs"]),

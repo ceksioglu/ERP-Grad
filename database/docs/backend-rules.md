@@ -93,7 +93,7 @@ Decided on 22 December 2026, to finish by the deadline. The database already has
 | SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. A return names the units that come back, each shipped on that order line and not returned yet. | Missing | Constraint for the link. Backend for updating the unit. | |
 | SAL-17 | Returned goods are covered by a credit note for the same order, and can't exceed what was shipped. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
 | SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |
-| SAL-19 | A refund can't exceed what the customer has overpaid. New payments can't exceed the balance due: total - credited - paid + refunded. | Missing | Constraint + backend for refunds. Backend for payments after a credit note. | |
+| SAL-19 | A refund cannot exceed the current overpayment. Its recording can be reversed once with a same-invoice, same-type, same-amount ledger entry in an open period, restoring only refund headroom. New payments cannot exceed the balance due: total - credited - paid + refunded. | Refunded amount constraint and backend handlers | Constraint + backend | Excess refund; duplicate, cross-invoice, non-refund or closed-period refund reversal |
 
 ## Plan to Manufacture (`engineering`, `planning`, `production`)
 
@@ -137,10 +137,10 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 | PUR-6 | The received quantity is accepted plus rejected, so it isn't stored. Rejections need a reason. | Check constraints | Constraint |
 | PUR-7 | The accepted quantity can't exceed the ordered quantity. | Missing | Constraint + backend |
 | PUR-8 | Each receipt line with accepted goods posts one stock movement, for the accepted quantity only. | `inventory.post_goods_receipt_line`, for O2C receipts only | Constraint |
-| PUR-9 | An invoice has the same supplier and currency as its order, and each supplier's invoice numbers are unique. | Unique key. The rest is missing. | Constraint |
+| PUR-9 | An invoice has the same supplier and currency as its order, and each supplier's invoice numbers are unique among its invoices that aren't cancelled. | Unique key. The rest is missing. | Constraint |
 | PUR-10 | Invoice totals equal the sum of the lines plus tax. | Missing | Backend |
 | PUR-11 | Each invoice line bills one receipt line, and the billed quantity can't exceed the accepted quantity. If the invoice arrives before the goods, record it without lines and add them later. | Missing | Constraint + backend |
-| PUR-12 | Three-way matching compares the stored order, receipt and invoice. Nobody types in the figures. An invoice line passes the price check when its net amount differs from quantity × order price by no more than the lower of 1.00 TRY and 0.5% of that amount. | Missing | Backend |
+| PUR-12 | Three-way matching compares the stored order, receipt and invoice. Nobody types in the figures. An invoice line passes the price check when its net amount differs from quantity × order price by no more than the lower of 1.00 TRY and 0.5% of that amount, or when the invoice's credit notes take off everything its lines billed above that, and the VAT on it. Payments check it again, in case the credit note was reversed. | Missing | Backend |
 | PUR-13 | Only approved invoices can be paid, and disputed ones can't. | Missing | Constraint for the approver. Backend for disputes. |
 | PUR-14 | A payment has the same supplier and currency as the invoices it pays, and isn't dated before them. | `purchasing.guard_payment_allocation`, for the date only | Constraint. Backend for the date. |
 | PUR-15 | Payments can't exceed the invoice total, and the amounts assigned to invoices can't exceed the payment. | `purchasing.guard_payment_allocation`, unsafe with simultaneous payments | Constraint + backend |

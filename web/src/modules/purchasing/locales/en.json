@@ -68,8 +68,10 @@
     "cancelTitle": "Cancel {{no}}?",
     "cancelMessage": "A cancelled requisition can't be reopened.",
     "orderTitle": "Order from a supplier",
-    "orderDescription": "Orders every line from one supplier at its list prices, as a draft order. The requisition closes.",
-    "order": "Create purchase order"
+    "orderDescription": "Orders the ticked lines from one supplier as a draft order. Untick what another supplier gets: the requisition stays open until every line is ordered. Without a price, a line takes the supplier's list price.",
+    "order": "Create purchase order",
+    "orderLines": "Lines to order",
+    "noLines": "Tick at least one line to order."
   },
   "orders": {
     "title": "Purchase orders",
@@ -230,7 +232,8 @@
     "invoicePrice": "Invoice price",
     "quantityVariance": "Quantity difference",
     "priceVariance": "Price difference",
-    "result": "Result"
+    "result": "Result",
+    "priceCredited": "Credit notes take {{amount}} and {{tax}} VAT off this invoice's prices. That covers a price above the order's once both reach the difference."
   },
   "creditNotes": {
     "title": "Credit notes",

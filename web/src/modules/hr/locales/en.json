@@ -115,6 +115,7 @@
     "status": "Status",
     "hiredOn": "Hire date",
     "leftOn": "End date",
+    "leavingReason": "Departure reason",
     "openPeriod": "Open",
     "noPeriods": "No employment periods recorded.",
     "history": "Status history",
@@ -127,5 +128,22 @@
     "noEvents": "No status changes recorded.",
     "previous": "Previous page",
     "next": "Next page"
+  },
+  "employeeDetails": {
+    "title": "Employee details",
+    "description": "Correct a name, work email or phone. This does not change employment or account access.",
+    "find": "Find employee",
+    "search": "Employee number or name",
+    "details": "Edit employee details",
+    "active": "Active employee",
+    "inactive": "Inactive employee",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "email": "Work email",
+    "phone": "Phone",
+    "saved": "Employee details saved.",
+    "verify": "The change could not be confirmed. Reload employee details and check what was saved before editing again.",
+    "save": "Save details",
+    "reload": "Reload employee details"
   }
 }

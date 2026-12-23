@@ -234,6 +234,46 @@ public sealed class RequisitionAndOrderTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    [Trait("Rule", "PUR-2")]
+    public async Task A_requisitions_lines_can_be_ordered_from_different_suppliers_at_prices_of_their_own()
+    {
+        const int Screws = 4; // SM-0001, sold by supplier 3 at 90
+        const int ScrewSupplier = 3;
+        var draft = await (await data.Purchasing.PostAsJsonAsync("/api/purchase-requisitions", new
+        {
+            departmentId = PurchasingDepartment,
+            requiredBy = Today.AddDays(10),
+            lines = new[] { new { itemId = Board, quantity = 5m }, new { itemId = Screws, quantity = 2m } },
+        }, Cancel)).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{draft.RequisitionId}/submit", new { })).ReadAsync<RequisitionDetails>();
+        await (await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{draft.RequisitionId}/approve", new { })).ReadAsync<RequisitionDetails>();
+        var (boards, screws) = (draft.Lines[0].RequisitionLineId, draft.Lines[1].RequisitionLineId);
+        Task<HttpResponseMessage> OrderAsync(int supplierId, params object[] lines) => data.Purchasing.PostWithKeyAsync(
+            $"/api/purchase-requisitions/{draft.RequisitionId}/purchase-orders", new { supplierId, lines });
+        async Task<RequisitionDetails> NowAsync() =>
+            await (await data.Purchasing.GetAsync($"/api/purchase-requisitions/{draft.RequisitionId}", Cancel)).ReadAsync<RequisitionDetails>();
+
+        var all = await data.Purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{draft.RequisitionId}/purchase-orders", new { supplierId = BoardSupplier });
+        var none = await OrderAsync(BoardSupplier);
+        var stranger = await OrderAsync(BoardSupplier, new { requisitionLineId = (await ApprovedRequisitionAsync()).Lines[0].RequisitionLineId });
+        var boardOrder = await (await OrderAsync(BoardSupplier, new { requisitionLineId = boards })).ReadAsync<OrderDetails>();
+        var half = await NowAsync();
+        var again = await OrderAsync(ScrewSupplier, new { requisitionLineId = boards, unitPrice = 1000m }, new { requisitionLineId = screws });
+        var screwOrder = await (await OrderAsync(ScrewSupplier, new { requisitionLineId = screws, unitPrice = 84.50m })).ReadAsync<OrderDetails>();
+        var done = await NowAsync();
+
+        await all.AssertProblemAsync(HttpStatusCode.BadRequest, "purchase_order_price_required"); // this supplier doesn't sell the screws
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        await stranger.AssertProblemAsync(HttpStatusCode.NotFound, "requisition_line_not_found");
+        await again.AssertProblemAsync(HttpStatusCode.Conflict, "requisition_line_already_ordered");
+        Assert.Equal((Board, 5m, BoardPrice), (Assert.Single(boardOrder.Lines).ItemId, boardOrder.Lines[0].Quantity, boardOrder.Lines[0].UnitPrice));
+        Assert.Equal((Screws, 2m, 84.50m), (Assert.Single(screwOrder.Lines).ItemId, screwOrder.Lines[0].Quantity, screwOrder.Lines[0].UnitPrice));
+        Assert.Equal(("APPROVED", boardOrder.OrderNo, null), (half.Status, half.Lines[0].OrderNo, half.Lines[1].OrderNo));
+        Assert.Equal(("CLOSED", screwOrder.OrderId), (done.Status, done.Lines[1].OrderId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "PUR-1")]
     public async Task Items_that_are_not_purchasable_or_inactive_are_refused()
     {

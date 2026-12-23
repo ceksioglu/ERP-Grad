@@ -1,7 +1,9 @@
 import type { SaveRequest } from '@/shared/api/pending';
 import { sha256Hex } from '@/shared/api/request-fingerprint';
 
-export type PaymentKind = 'record' | 'refund' | 'takeBack';
+export type PaymentKind = 'record' | 'refund' | 'takeBack' | 'takeBackRefund';
+
+export const isReversal = (kind: PaymentKind) => kind === 'takeBack' || kind === 'takeBackRefund';
 
 export interface PaymentRecovery {
   account: number;
@@ -26,7 +28,7 @@ const storageKey = (record: PaymentRecovery) => prefix + record.invoiceId + '.' 
 
 export function paymentRequestTarget(request: SaveRequest) {
   const { path, method, params } = request;
-  const { orderId, invoiceId, paymentId } = params?.path ?? {};
+  const { orderId, invoiceId, paymentId, refundId } = params?.path ?? {};
   const base = '/api/sales-orders/{orderId}/invoices/{invoiceId}';
   const kind =
     path === base + '/payments'
@@ -35,21 +37,34 @@ export function paymentRequestTarget(request: SaveRequest) {
         ? 'refund'
         : path === base + '/payments/{paymentId}/reverse'
           ? 'takeBack'
-          : null;
+          : path === base + '/refunds/{refundId}/reverse'
+            ? 'takeBackRefund'
+            : null;
   if (
     method !== 'post' ||
     !kind ||
     !positive(orderId) ||
     !positive(invoiceId) ||
     (kind === 'takeBack' ? !positive(paymentId) : paymentId !== undefined) ||
+    (kind === 'takeBackRefund' ? !positive(refundId) : refundId !== undefined) ||
     params?.query !== undefined ||
     Object.keys(params?.path ?? {})
       .sort()
-      .join(',') !== (kind === 'takeBack' ? 'invoiceId,orderId,paymentId' : 'invoiceId,orderId')
+      .join(',') !==
+      (kind === 'takeBack'
+        ? 'invoiceId,orderId,paymentId'
+        : kind === 'takeBackRefund'
+          ? 'invoiceId,orderId,refundId'
+          : 'invoiceId,orderId')
   ) {
     throw new Error('Invalid payment recovery target');
   }
-  return { kind, orderId, invoiceId, ...(kind === 'takeBack' ? { paymentId: paymentId as number } : {}) } as const;
+  return {
+    kind,
+    orderId,
+    invoiceId,
+    ...(isReversal(kind) ? { paymentId: (kind === 'takeBack' ? paymentId : refundId) as number } : {}),
+  } as const;
 }
 
 export function paymentRequestBody(request: SaveRequest) {
@@ -59,19 +74,18 @@ export function paymentRequestBody(request: SaveRequest) {
     !body ||
     typeof body.paymentNo !== 'string' ||
     !body.paymentNo.trim() ||
-    Object.keys(body).sort().join(',') !==
-      (target.kind === 'takeBack' ? 'paidOn,paymentNo' : 'amount,paidOn,paymentNo') ||
+    Object.keys(body).sort().join(',') !== (isReversal(target.kind) ? 'paidOn,paymentNo' : 'amount,paidOn,paymentNo') ||
     typeof body.paidOn !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}$/.test(body.paidOn) ||
-    (target.kind !== 'takeBack' &&
+    (!isReversal(target.kind) &&
       (typeof body.amount !== 'number' || !Number.isFinite(body.amount) || body.amount <= 0)) ||
-    (target.kind === 'takeBack' && body.amount !== undefined)
+    (isReversal(target.kind) && body.amount !== undefined)
   )
     throw new Error('Invalid payment recovery body');
   return {
     paymentNo: body.paymentNo,
     paidOn: body.paidOn,
-    ...(target.kind === 'takeBack' ? {} : { amount: body.amount as number }),
+    ...(isReversal(target.kind) ? {} : { amount: body.amount as number }),
   };
 }
 
@@ -97,8 +111,8 @@ function parse(value: string): PaymentRecovery {
     !positive(r.account) ||
     !positive(r.orderId) ||
     !positive(r.invoiceId) ||
-    !['record', 'refund', 'takeBack'].includes(r.kind) ||
-    (r.kind === 'takeBack' ? !positive(r.paymentId) : r.paymentId !== undefined) ||
+    !['record', 'refund', 'takeBack', 'takeBackRefund'].includes(r.kind) ||
+    (isReversal(r.kind) ? !positive(r.paymentId) : r.paymentId !== undefined) ||
     !uuid.test(r.key) ||
     !fp.test(r.fingerprint)
   )
@@ -185,12 +199,23 @@ export function scopedPaymentRequest(r: PaymentRecovery): SaveRequest {
   return {
     method: 'post',
     path:
-      base + (r.kind === 'record' ? '/payments' : r.kind === 'refund' ? '/refunds' : '/payments/{paymentId}/reverse'),
+      base +
+      (r.kind === 'record'
+        ? '/payments'
+        : r.kind === 'refund'
+          ? '/refunds'
+          : r.kind === 'takeBackRefund'
+            ? '/refunds/{refundId}/reverse'
+            : '/payments/{paymentId}/reverse'),
     params: {
       path: {
         orderId: r.orderId,
         invoiceId: r.invoiceId,
-        ...(r.paymentId === undefined ? {} : { paymentId: r.paymentId }),
+        ...(r.paymentId === undefined
+          ? {}
+          : r.kind === 'takeBackRefund'
+            ? { refundId: r.paymentId }
+            : { paymentId: r.paymentId }),
       },
     },
   };

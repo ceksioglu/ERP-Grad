@@ -98,7 +98,9 @@ export function PaymentForm({
             if (!recoverBlocked) submit();
           }}
         >
-          <Message tone="warning">{t('sales:payments.privacy.reenter')}</Message>
+          <Message tone="warning">
+            {t(most === undefined ? 'sales:payments.privacy.reenterReversal' : 'sales:payments.privacy.reenter')}
+          </Message>
           {recoveryNotice && <Message tone="warning">{t(`sales:payments.privacy.${recoveryNotice}`)}</Message>}
           <TextField
             label={t('sales:payments.number')}

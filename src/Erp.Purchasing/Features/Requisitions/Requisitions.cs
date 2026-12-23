@@ -24,7 +24,10 @@ public sealed record RequisitionRequest(
     [StringLength(2000)] string? Notes = null,
     IReadOnlyList<RequisitionLineRequest>? Lines = null);
 
-public sealed record RequisitionLineDetails(int RequisitionLineId, int LineNo, int ItemId, string ItemCode, string ItemName, decimal Quantity, decimal? EstimatedUnitCost);
+/// <summary>A requisition line, with the order it's on: one that isn't cancelled, or empty while the line can be ordered.</summary>
+public sealed record RequisitionLineDetails(
+    int RequisitionLineId, int LineNo, int ItemId, string ItemCode, string ItemName, decimal Quantity, decimal? EstimatedUnitCost,
+    int? OrderId, string? OrderNo);
 
 public sealed record RequisitionDetails(
     int RequisitionId,

@@ -124,9 +124,11 @@ export function useHireSave({
         if (!response.ok) {
           // The API serializes identical keys and replays a committed success first.
           // An unknown/conflicting 409 is not proof that the original hire was refused.
+          // A first 403 is definitive, but a retry 403 can mask an earlier committed request.
           const problem = toProblem(response.status, error);
           const definitive =
             [400, 404, 422].includes(problem.status) ||
+            (problem.status === 403 && !own && !wasPending) ||
             (problem.status === 409 && !['idempotency_key_conflict', 'error'].includes(problem.code));
           if (definitive) {
             forgetHire(record);

@@ -263,6 +263,14 @@ function Match({ invoiceId, currency }: { invoiceId: number; currency: string })
                 tone={found.matched ? 'success' : 'danger'}
               />
             </div>
+            {found.priceCreditedAmount > 0 && (
+              <p>
+                {t('purchasing:match.priceCredited', {
+                  amount: money(found.priceCreditedAmount),
+                  tax: money(found.priceCreditedTax),
+                })}
+              </p>
+            )}
             <DataTable
               caption={t('purchasing:match.title')}
               columns={columns}
