@@ -289,8 +289,9 @@ function OrderFromRequisition({
           {lines.map((line) => {
             const ticked = !leftOut.has(line.requisitionLineId);
             return (
-              <fieldset
+              <div
                 key={line.requisitionLineId}
+                role="group"
                 className="ui-row"
                 aria-label={t('purchasing:lines.line', { number: line.lineNo })}
               >
@@ -317,7 +318,7 @@ function OrderFromRequisition({
                     error={errors.prices[line.requisitionLineId]}
                   />
                 )}
-              </fieldset>
+              </div>
             );
           })}
         </fieldset>
