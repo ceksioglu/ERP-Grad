@@ -233,7 +233,7 @@
     "quantityVariance": "Quantity difference",
     "priceVariance": "Price difference",
     "result": "Result",
-    "priceCredited": "Credit notes take {{amount}} off this invoice's prices, before VAT. That covers a price above the order's once it reaches the difference."
+    "priceCredited": "Credit notes take {{amount}} and {{tax}} VAT off this invoice's prices. That covers a price above the order's once both reach the difference."
   },
   "creditNotes": {
     "title": "Credit notes",

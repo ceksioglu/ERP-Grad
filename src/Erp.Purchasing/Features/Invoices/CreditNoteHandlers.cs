@@ -98,7 +98,7 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
     /// invoice that isn't cancelled, approved or not. Goods nobody billed yet count at the order price and the default VAT.
     /// Once credit notes have corrected this invoice's prices (P-10), the supplier credits what comes back at the corrected
     /// price, so its goods count at the order price where that's lower. The match still adds up all its notes, so they
-    /// have to cover both.
+    /// have to cover both, and the last goods to go back take whatever the correction left.
     /// </summary>
     private async Task<(decimal Net, decimal Tax)> ReturnsValueAsync(SupplierInvoice invoice, List<int> returnIds, CancellationToken cancellationToken)
     {
@@ -186,7 +186,15 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             .Where(c => notes.Contains(c.CreditNoteId))
             .Select(c => new { c.SubtotalAmount, c.TaxAmount })
             .ToListAsync(cancellationToken);
-        return (Math.Max(net - credited.Sum(c => c.SubtotalAmount), 0), Math.Max(tax - credited.Sum(c => c.TaxAmount), 0));
+        (net, tax) = (Math.Max(net - credited.Sum(c => c.SubtotalAmount), 0), Math.Max(tax - credited.Sum(c => c.TaxAmount), 0));
+        if (corrected)
+        {
+            // The price stays corrected for what is kept. When nothing is, this takes in what the correction left within the
+            // tolerance too, so nothing stays payable for goods that all went back.
+            var price = await queries.PriceCreditAsync(invoice.InvoiceId, returnIds, cancellationToken);
+            (net, tax) = (Math.Max(net, price.NeededNet - price.Net), Math.Max(tax, price.NeededTax - price.Tax));
+        }
+        return (net, tax);
     }
 
     public async Task<CreditNoteDetails> HandleAsync(ReverseCreditNote command, CancellationToken cancellationToken)

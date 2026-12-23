@@ -209,7 +209,8 @@ internal sealed class InvoiceHandlers(PurchasingDbContext db, ICurrentUser user,
     /// <summary>Why a line's price doesn't match, with what credit notes have taken off prices if that isn't enough.</summary>
     internal static string DescribePrice(ThreeWayMatch match, MatchLine line) =>
         string.Create(CultureInfo.InvariantCulture, $"price {line.InvoicePrice} vs order {line.OrderPrice}")
-        + (match.PriceCreditedAmount > 0 ? string.Create(CultureInfo.InvariantCulture, $" with {match.PriceCreditedAmount:0.00} credited") : "");
+        + (match.PriceCreditedAmount > 0
+            ? string.Create(CultureInfo.InvariantCulture, $" with {match.PriceCreditedAmount:0.00} plus {match.PriceCreditedTax:0.00} VAT credited") : "");
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

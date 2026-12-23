@@ -35,10 +35,12 @@ describe('one supplier invoice', () => {
   });
 
   it("shows what credit notes take off the invoice's prices", async () => {
-    const corrected = { ...match(true), priceCreditedAmount: 8 };
+    const corrected = { ...match(true), priceCreditedAmount: 8, priceCreditedTax: 1.6 };
     fakeApi({ ...invoiceApi(invoice), 'GET /api/supplier-invoices/{id}/three-way-match': () => json(200, corrected) });
     renderApp('/purchasing/invoices/6', [Roles.Purchasing]);
-    expect(await screen.findByText(/Credit notes take ₺8\.00 off this invoice's prices/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Credit notes take ₺8\.00 and ₺1\.60 VAT off this invoice's prices/),
+    ).toBeInTheDocument();
   });
 
   it("offers paying an approved invoice with a balance, and nothing to a role that can't write", async () => {

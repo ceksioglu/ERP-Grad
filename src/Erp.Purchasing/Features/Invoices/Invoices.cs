@@ -68,10 +68,11 @@ public sealed record MatchLine(
 
 /// <summary>
 /// The three-way match of a supplier invoice: matched when every line is. PriceCreditedAmount is what the invoice's credit
-/// notes take off its prices before VAT: what they credit beyond the returned goods they settle.
+/// notes take off its prices before VAT, and PriceCreditedTax the VAT: what they credit beyond the returned goods they settle.
 /// </summary>
 public sealed record ThreeWayMatch(
-    int InvoiceId, string InvoiceNo, string OrderNo, bool Matched, IReadOnlyList<MatchLine> Lines, decimal PriceCreditedAmount);
+    int InvoiceId, string InvoiceNo, string OrderNo, bool Matched, IReadOnlyList<MatchLine> Lines, decimal PriceCreditedAmount,
+    decimal PriceCreditedTax);
 
 /// <summary>Records a supplier invoice in RECEIVED status, recorded by the caller.</summary>
 public sealed record RecordInvoice(InvoiceRequest Request) : ICreateCommand<InvoiceDetails>;

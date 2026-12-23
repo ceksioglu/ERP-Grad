@@ -233,7 +233,7 @@
     "quantityVariance": "Miktar farkı",
     "priceVariance": "Fiyat farkı",
     "result": "Sonuç",
-    "priceCredited": "Alacak dekontları bu faturanın fiyatlarından KDV hariç {{amount}} düşüyor. Bu tutar farka ulaşınca sipariş fiyatının üstündeki fiyat kabul edilir."
+    "priceCredited": "Alacak dekontları bu faturanın fiyatlarından {{amount}} ve {{tax}} KDV düşüyor. İkisi de farka ulaşınca sipariş fiyatının üstündeki fiyat kabul edilir."
   },
   "creditNotes": {
     "title": "Alacak dekontları",

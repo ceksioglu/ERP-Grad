@@ -264,7 +264,12 @@ function Match({ invoiceId, currency }: { invoiceId: number; currency: string })
               />
             </div>
             {found.priceCreditedAmount > 0 && (
-              <p>{t('purchasing:match.priceCredited', { amount: money(found.priceCreditedAmount) })}</p>
+              <p>
+                {t('purchasing:match.priceCredited', {
+                  amount: money(found.priceCreditedAmount),
+                  tax: money(found.priceCreditedTax),
+                })}
+              </p>
             )}
             <DataTable
               caption={t('purchasing:match.title')}

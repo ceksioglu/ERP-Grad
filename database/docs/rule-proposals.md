@@ -172,7 +172,7 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **Built** (P2P, 22 December), with PUR-12 in [backend-rules.md](backend-rules.md) updated. The limit is in lira and there are no exchange rates, so on an order in another currency the amounts must be the same.
 
-**Credit notes** (23 December). The audit of 23 December found that an invoice corrected with a credit note could not be approved, paid or cancelled, because the price check ignored the note. PUR-12 now counts it: an invoice above the tolerance passes once its credit notes take off everything it billed too much. A credit for returned goods doesn't count toward the price.
+**Credit notes** (23 December). The audit of 23 December found that an invoice corrected with a credit note could not be approved, paid or cancelled, because the price check ignored the note. PUR-12 now counts it: an invoice above the tolerance passes once its credit notes take off everything it billed too much, with the VAT on it: the tolerance itself is still on the net amount. A credit for returned goods doesn't count toward the price.
 
 ## P-11. Purchase to Pay gaps found in the review of PR #63
 

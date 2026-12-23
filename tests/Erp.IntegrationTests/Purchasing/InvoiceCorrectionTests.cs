@@ -71,7 +71,7 @@ public sealed class InvoiceCorrectionTests(ErpApi api) : IClassFixture<ErpApi>
 
         Assert.Equal((false, false, 998.99m), (uncovered.Matched, uncovered.Lines[0].PriceMatched, uncovered.PriceCreditedAmount));
         var refused = await tooEarly.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
-        Assert.Contains("price 1300.00 vs order 1200.00 with 998.99 credited", refused.GetProperty("title").GetString());
+        Assert.Contains("price 1300.00 vs order 1200.00 with 998.99 plus 199.80 VAT credited", refused.GetProperty("title").GetString());
         Assert.Equal((true, true, 999.00m, 100m), (covered.Matched, covered.Lines[0].PriceMatched, covered.PriceCreditedAmount, covered.Lines[0].PriceVariance));
         Assert.Equal(("APPROVED", 14401.20m), (approved.Status, approved.BalanceDue)); // 15,600 less 1,198.80
         Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
@@ -148,6 +148,74 @@ public sealed class InvoiceCorrectionTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal((true, 800m), (match.Matched, match.PriceCreditedAmount));
         Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
         await api.AssertConsistentAsync();
+    }
+
+    private Task<HttpResponseMessage> NoteAsync(InvoiceDetails invoice, decimal net, decimal tax, params int[] returnIds) =>
+        data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes", new
+        {
+            creditNoteNo = NewNo("CN"),
+            issuedOn = Today,
+            reason = "Correction",
+            subtotalAmount = net,
+            taxAmount = tax,
+            returnIds,
+        });
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    [Trait("Rule", "PUR-19")]
+    public async Task Once_everything_a_corrected_invoice_billed_went_back_nothing_is_left_to_pay()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 10);
+        var invoice = await RecordedAsync(receipt, 10, TooHigh);
+        await CreditAsync(invoice, 999); // within the tolerance of the 1,000 too much
+        await (await ActAsync(invoice, "approve")).ReadAsync<InvoiceDetails>();
+        await CreditAsync(invoice, 8 * BoardPrice, await ReturnAsync(receipt, 8));
+        var last = await ReturnAsync(receipt, 2);
+
+        var short1 = await NoteAsync(invoice, 2 * BoardPrice, 480, last); // leaves the tolerated 1.00 and its VAT
+        var short2 = await NoteAsync(invoice, (2 * BoardPrice) + 1, 480, last);
+        var settled = await NoteAsync(invoice, (2 * BoardPrice) + 1, 480.20m, last);
+        var paid = await data.PayAsync(invoice.InvoiceId, 0.01m);
+
+        await short1.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        await short2.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal(HttpStatusCode.Created, settled.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task A_price_is_only_corrected_once_its_VAT_is_credited_too()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 10);
+        var invoice = await RecordedAsync(receipt, 10, TooHigh);
+
+        await (await NoteAsync(invoice, 1000, 0)).ReadAsync<CreditNoteDetails>();
+        var tooEarly = await ActAsync(invoice, "approve");
+        await (await NoteAsync(invoice, 0, 200)).ReadAsync<CreditNoteDetails>();
+        var approved = await (await ActAsync(invoice, "approve")).ReadAsync<InvoiceDetails>();
+
+        await tooEarly.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
+        Assert.Equal(10 * BoardPrice * 1.2m, approved.BalanceDue);
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Reversing_a_price_correction_holds_the_payment_also_when_the_goods_went_back_at_the_corrected_price()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 10);
+        var invoice = await RecordedAsync(receipt, 10, TooHigh);
+        var correction = await CreditAsync(invoice, 1000);
+        await (await ActAsync(invoice, "approve")).ReadAsync<InvoiceDetails>();
+        await CreditAsync(invoice, 10 * BoardPrice, await ReturnAsync(receipt, 10));
+        await (await data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes/{correction.CreditNoteId}/reverse", new { }))
+            .ReadAsync<CreditNoteDetails>();
+
+        var held = await data.PayAsync(invoice.InvoiceId, 1200); // nothing was kept
+
+        await held.AssertProblemAsync(HttpStatusCode.Conflict, "three_way_match_failed");
     }
 
     [Fact]

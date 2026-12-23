@@ -189,6 +189,7 @@ export const match = (matched: boolean) => ({
     },
   ],
   priceCreditedAmount: 0,
+  priceCreditedTax: 0,
 });
 
 /** The master data every Purchasing form reads. */
