@@ -7,10 +7,21 @@ import type { components } from '@/shared/api/generated/schema';
 import { fieldErrors, toProblem, type Problem } from '@/shared/api/problems';
 import { useCan } from '@/shared/api/session';
 import { sessionStore } from '@/shared/api/session-store';
-import { Button, ConfirmButton, Message, PageHeader, ProblemMessage, QueryView, Section, TextField } from '@/shared/ui';
+import {
+  Button,
+  ConfirmButton,
+  Dialog,
+  Message,
+  PageHeader,
+  ProblemMessage,
+  QueryView,
+  Section,
+  TextField,
+} from '@/shared/ui';
 
 type Employee = components['schemas']['EmployeeView'];
 const people = ['core', 'employees'] as const;
+type FindGuard = 'clean' | 'dirty' | 'locked';
 
 export function EmployeeDetailsPage() {
   const canEdit = useCan('Write.HR');
@@ -18,6 +29,13 @@ export function EmployeeDetailsPage() {
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
   const [employeeId, setEmployeeId] = useState<number>();
+  const [findGuard, setFindGuard] = useState<FindGuard>('clean');
+  const [asking, setAsking] = useState<string>();
+  function find(term: string) {
+    setAsking(undefined);
+    setEmployeeId(undefined);
+    setSearch(term);
+  }
   const results = useQuery({
     queryKey: [...people, 'hr-details-search', search],
     enabled: canEdit && !!search,
@@ -38,12 +56,14 @@ export function EmployeeDetailsPage() {
           className="ui-filters"
           onSubmit={(event) => {
             event.preventDefault();
-            setEmployeeId(undefined);
-            setSearch(text.trim());
+            const term = text.trim();
+            if (!term || asking || findGuard === 'locked') return;
+            if (findGuard === 'dirty') setAsking(term);
+            else find(term);
           }}
         >
           <TextField label={t('employeeDetails.search')} value={text} onChange={(e) => setText(e.target.value)} />
-          <Button type="submit" disabled={!text.trim()}>
+          <Button type="submit" disabled={!text.trim() || findGuard === 'locked'}>
             {t('employeeDetails.find')}
           </Button>
         </form>
@@ -63,12 +83,28 @@ export function EmployeeDetailsPage() {
           </QueryView>
         )}
       </Section>
-      {employeeId && <SelectedEmployee key={employeeId} id={employeeId} />}
+      {employeeId && <SelectedEmployee key={employeeId} id={employeeId} onFindGuard={setFindGuard} />}
+      {asking && (
+        <Dialog
+          title={t('employeeDetails.findDiscardTitle')}
+          onClose={() => setAsking(undefined)}
+          actions={
+            <>
+              <Button onClick={() => setAsking(undefined)}>{t('shared:actions.cancel')}</Button>
+              <Button disabled={findGuard === 'locked'} onClick={() => find(asking)}>
+                {t('employeeDetails.findDiscardConfirm')}
+              </Button>
+            </>
+          }
+        >
+          {t('employeeDetails.findDiscardMessage')}
+        </Dialog>
+      )}
     </div>
   );
 }
 
-function SelectedEmployee({ id }: { id: number }) {
+function SelectedEmployee({ id, onFindGuard }: { id: number; onFindGuard: (guard: FindGuard) => void }) {
   const { t } = useTranslation('hr');
   const [revision, setRevision] = useState(0);
   const query = useQuery({
@@ -80,13 +116,28 @@ function SelectedEmployee({ id }: { id: number }) {
   return (
     <Section title={t('employeeDetails.details')}>
       <QueryView query={query}>
-        {(employee) => <EditForm key={revision} employee={employee} onReload={() => setRevision((n) => n + 1)} />}
+        {(employee) => (
+          <EditForm
+            key={revision}
+            employee={employee}
+            onReload={() => setRevision((n) => n + 1)}
+            onFindGuard={onFindGuard}
+          />
+        )}
       </QueryView>
     </Section>
   );
 }
 
-function EditForm({ employee, onReload }: { employee: Employee; onReload: () => void }) {
+function EditForm({
+  employee,
+  onReload,
+  onFindGuard,
+}: {
+  employee: Employee;
+  onReload: () => void;
+  onFindGuard: (guard: FindGuard) => void;
+}) {
   const { t } = useTranslation('hr');
   const client = useQueryClient();
   const [snapshot] = useState(() => ({
@@ -116,6 +167,11 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
   const fields = ['firstName', 'lastName', 'email', 'phone'] as const;
 
   const dirty = state !== 'saved' && fields.some((field) => values[field] !== (snapshot[field] ?? ''));
+  const findGuard: FindGuard = state === 'saving' || state === 'verify' ? 'locked' : dirty ? 'dirty' : 'clean';
+  useEffect(() => {
+    onFindGuard(findGuard);
+    return () => onFindGuard('clean');
+  }, [findGuard, onFindGuard]);
 
   async function save() {
     if (sending.current || state !== 'idle' || !values.firstName.trim() || !values.lastName.trim()) return;
