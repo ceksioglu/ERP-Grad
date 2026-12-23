@@ -9,8 +9,8 @@ public interface IEmployees
     /// <summary>Adds an active employee, numbered E-0001, E-0002, ... 409 employee_email_taken.</summary>
     Task<CreatedEmployee> CreateAsync(EmployeeDetails details, CancellationToken cancellationToken);
 
-    /// <summary>Replaces the employee's name and contact details. 404 employee_not_found, 409 employee_email_taken.</summary>
-    Task UpdateAsync(int employeeId, EmployeeDetails details, CancellationToken cancellationToken);
+    /// <summary>Replaces the employee's name and contact details. 404 employee_not_found, 409 employee_email_taken or employee_details_changed for a stale expected snapshot.</summary>
+    Task UpdateAsync(int employeeId, EmployeeDetails details, CancellationToken cancellationToken, EmployeeDetails? expected = null);
 
     /// <summary>
     /// Makes the employee inactive: they can no longer sign in or record anything (CORE-2). First the CORE-9 check,

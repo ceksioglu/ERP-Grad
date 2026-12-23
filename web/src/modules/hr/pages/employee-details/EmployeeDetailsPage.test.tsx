@@ -1,6 +1,7 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
+import { sessionStore } from '@/shared/api/session-store';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json } from '@/test/fake-api';
 import { renderApp } from '@/test/render';
@@ -42,6 +43,7 @@ it('edits only contact details for the selected employee and does not persist th
   expect(server.writes()).toHaveLength(1);
   expect(server.writes()[0]?.path).toBe('/api/hr/employees/17/details');
   expect(server.writes()[0]?.body).toEqual({
+    expected: { firstName: 'Wrong', lastName: 'Name', email: null, phone: null },
     firstName: 'Corrected',
     lastName: 'Name',
     email: 'private-rectify@example.test',
@@ -75,4 +77,45 @@ it('does not query or edit employee details on the HR route as Sales', async () 
   expect(screen.queryByText('Employee details')).not.toBeInTheDocument();
   expect(server.to('GET', '/api/employees')).toHaveLength(0);
   expect(server.writes()).toHaveLength(0);
+});
+
+it('rejects the prior session’s late save response and never retries or refreshes for a replacement session', async () => {
+  let reply!: (response: Response) => void;
+  const deferred = new Promise<Response>((resolve) => {
+    reply = resolve;
+  });
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, person),
+    [writePath]: () => deferred,
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  expect(server.writes()).toHaveLength(1);
+  sessionStore.clear();
+  sessionStore.save({ accessToken: 'replacement-session', expiresAt: '2099-01-01T00:00:00Z' });
+  await act(async () => {
+    reply(new Response(null, { status: 204 }));
+    await deferred;
+  });
+  expect(screen.queryByText('Employee details saved.')).not.toBeInTheDocument();
+  expect(server.to('GET', '/api/employees/17')).toHaveLength(1);
+  expect(server.writes()).toHaveLength(1);
+});
+
+it('requires fresh details after the API reports a concurrent edit', async () => {
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, person),
+    [writePath]: () => json(409, { code: 'employee_details_changed', title: 'Employee details changed.' }),
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  await screen.findByText('Employee details changed.');
+  expect(screen.getByRole('button', { name: 'Save details' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
+  expect(await screen.findByDisplayValue('Wrong')).toBeInTheDocument();
+  expect(server.writes()).toHaveLength(1);
 });

@@ -19,7 +19,7 @@ public sealed class EmployeeDetailsEditTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var id = await api.QueryAsync<int>("SELECT e.employee_id FROM core.employee e JOIN auth.\"user\" u ON u.employee_id=e.employee_id WHERE e.employee_no='E-0002'");
         var before = await ProtectedState(id);
-        var input = new EmployeeDetailsEditRequest("  Corrected  ", "Surname", " details-qa@example.test ", " 12345 ");
+        var input = new EmployeeDetailsEditRequest("  Corrected  ", "Surname", " details-qa@example.test ", " 12345 ", await Expected(id));
         using var first = await hr.PutAsJsonAsync(Route(id), input, Ct);
         Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
         using var again = await hr.PutAsJsonAsync(Route(id), input, Ct);
@@ -36,7 +36,7 @@ public sealed class EmployeeDetailsEditTests(ErpApi api) : IClassFixture<ErpApi>
         var id = await api.CreateEmployeeAsync(isActive: false);
         await api.ExecuteAsync("UPDATE hr.employment SET status='TERMINATED', left_on=CURRENT_DATE-1, leaving_reason='RESIGNED' WHERE employee_id=$1", id);
         var before = await ProtectedState(id);
-        using var response = await admin.PutAsJsonAsync(Route(id), new EmployeeDetailsEditRequest("Former", "Employee", "  ", ""), Ct);
+        using var response = await admin.PutAsJsonAsync(Route(id), new EmployeeDetailsEditRequest("Former", "Employee", "  ", "", await Expected(id)), Ct);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal("Former|Employee|<null>|<null>", await ContactState(id));
         Assert.Equal(before, await ProtectedState(id));
@@ -49,10 +49,10 @@ public sealed class EmployeeDetailsEditTests(ErpApi api) : IClassFixture<ErpApi>
         var before = await ContactState(id);
         using var hr = api.LoginAs(ErpRoles.HR);
         using var sales = api.LoginAs(ErpRoles.Sales);
-        var valid = new EmployeeDetailsEditRequest("First", "Last", null, null);
+        var valid = new EmployeeDetailsEditRequest("First", "Last", null, null, await Expected(id));
         using var forbidden = await sales.PutAsJsonAsync(Route(id), valid, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        using var invalid = await hr.PutAsJsonAsync(Route(id), new EmployeeDetailsEditRequest("  ", "Last", "not-an-email", new string('4', 21)), Ct);
+        using var invalid = await hr.PutAsJsonAsync(Route(id), valid with { FirstName = "  ", Email = "not-an-email", Phone = new string('4', 21) }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         using var missing = await hr.PutAsJsonAsync(Route(int.MaxValue), valid, Ct);
         await missing.AssertProblemAsync(HttpStatusCode.NotFound, "employee_not_found");
@@ -61,6 +61,35 @@ public sealed class EmployeeDetailsEditTests(ErpApi api) : IClassFixture<ErpApi>
         using var duplicate = await hr.PutAsJsonAsync(Route(id), valid with { Email = other }, Ct);
         await duplicate.AssertProblemAsync(HttpStatusCode.Conflict, "employee_email_taken");
         Assert.Equal(before, await ContactState(id));
+    }
+
+    [Fact]
+    public async Task Two_editors_with_the_same_snapshot_cannot_overwrite_one_another()
+    {
+        var id = await api.CreateEmployeeAsync();
+        var expected = await Expected(id);
+        using var hr = api.LoginAs(ErpRoles.HR);
+        using var admin = api.LoginAs(ErpRoles.Admin);
+        using var startHr = await hr.GetAsync("/api/auth/me", Ct);
+        using var startAdmin = await admin.GetAsync("/api/auth/me", Ct);
+        var a = new EmployeeDetailsEditRequest("ParallelA", expected.LastName, expected.Email, expected.Phone, expected);
+        var b = a with { FirstName = "ParallelB" };
+        var pair = await Task.WhenAll(hr.PutAsJsonAsync(Route(id), a, Ct), admin.PutAsJsonAsync(Route(id), b, Ct));
+        using var first = pair[0];
+        using var second = pair[1];
+        Assert.Equal(new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict }, pair.Select(r => r.StatusCode).Order().ToArray());
+        await (pair[0].StatusCode == HttpStatusCode.Conflict ? pair[0] : pair[1])
+                .AssertProblemAsync(HttpStatusCode.Conflict, "employee_details_changed");
+        Assert.Equal(pair[0].StatusCode == HttpStatusCode.NoContent ? "ParallelA" : "ParallelB",
+                await api.QueryAsync<string>("SELECT first_name FROM core.employee WHERE employee_id=$1", id));
+        await api.AssertConsistentAsync();
+    }
+
+    private async Task<ExpectedEmployeeDetails> Expected(int id)
+    {
+        using var hr = api.LoginAs(ErpRoles.HR);
+        using var response = await hr.GetAsync($"/api/employees/{id}", Ct);
+        return await response.ReadAsync<ExpectedEmployeeDetails>();
     }
 
     private Task<string> ContactState(int id) => api.QueryAsync<string>(

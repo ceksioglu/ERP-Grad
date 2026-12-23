@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import { api, read, withTimeout } from '@/shared/api/client';
@@ -89,6 +89,12 @@ function SelectedEmployee({ id }: { id: number }) {
 function EditForm({ employee, onReload }: { employee: Employee; onReload: () => void }) {
   const { t } = useTranslation('hr');
   const client = useQueryClient();
+  const [snapshot] = useState(() => ({
+    firstName: employee.firstName,
+    lastName: employee.lastName,
+    email: employee.email,
+    phone: employee.phone,
+  }));
   const [values, setValues] = useState({
     firstName: employee.firstName,
     lastName: employee.lastName,
@@ -98,12 +104,22 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'verify'>('idle');
   const [problem, setProblem] = useState<Problem | null>(null);
   const sending = useRef(false);
+  const mounted = useRef(false);
+  const [loadedToken] = useState(() => sessionStore.token());
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const errors = fieldErrors(problem);
   const fields = ['firstName', 'lastName', 'email', 'phone'] as const;
 
   async function save() {
     if (sending.current || state !== 'idle' || !values.firstName.trim() || !values.lastName.trim()) return;
-    const token = sessionStore.token();
+    const token = loadedToken;
+    const isCurrent = () => mounted.current && sessionStore.token() === token;
+    if (!token || !isCurrent()) return;
     sending.current = true;
     setState('saving');
     setProblem(null);
@@ -111,7 +127,9 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
     try {
       const { response, error } = await api.PUT('/api/hr/employees/{employeeId}/details', {
         params: { path: { employeeId: employee.employeeId } },
+        headers: { Authorization: `Bearer ${token}` },
         body: {
+          expected: snapshot,
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
           email: values.email.trim() || null,
@@ -119,21 +137,22 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
         },
         signal: timer.signal,
       });
-      if (sessionStore.token() !== token) return;
+      if (!isCurrent()) return;
       if (!response.ok) {
         if (![400, 404, 409, 422].includes(response.status)) {
           setState('verify');
         } else {
-          setProblem(toProblem(response.status, error));
-          setState('idle');
+          const next = toProblem(response.status, error);
+          setProblem(next);
+          setState(next.code === 'employee_details_changed' ? 'verify' : 'idle');
         }
         return;
       }
       setState('saved');
-      void client.invalidateQueries({ queryKey: people, refetchType: 'none' });
+      void client.invalidateQueries({ queryKey: people });
       void client.invalidateQueries({ queryKey: ['hr'], refetchType: 'none' });
     } catch {
-      if (sessionStore.token() === token) setState('verify');
+      if (isCurrent()) setState('verify');
     } finally {
       timer.done();
       sending.current = false;
@@ -168,7 +187,7 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
       </div>
       {problem && <ProblemMessage problem={problem} />}
       {state === 'saved' && <Message tone="success">{t('employeeDetails.saved')}</Message>}
-      {state === 'verify' && <Message tone="warning">{t('employeeDetails.verify')}</Message>}
+      {state === 'verify' && !problem && <Message tone="warning">{t('employeeDetails.verify')}</Message>}
       <div className="ui-actions">
         <Button type="submit" busy={state === 'saving'} disabled={state !== 'idle'}>
           {t('employeeDetails.save')}

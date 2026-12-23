@@ -24,9 +24,13 @@ internal sealed class EmployeeRegistry(CoreDbContext core, AuthDbContext auth, U
         return new CreatedEmployee(employee.EmployeeId, employee.EmployeeNo);
     }
 
-    public async Task UpdateAsync(int employeeId, EmployeeDetails details, CancellationToken cancellationToken)
+    public async Task UpdateAsync(int employeeId, EmployeeDetails details, CancellationToken cancellationToken, EmployeeDetails? expected = null)
     {
-        Apply(details, await LockAsync(employeeId, cancellationToken));
+        var employee = await LockAsync(employeeId, cancellationToken);
+        var current = new EmployeeDetails(employee.FirstName, employee.LastName, employee.Email, employee.Phone);
+        if (current == details) return; // Replaying an already-applied PUT changes nothing.
+        if (expected is not null && current != expected) throw new ErpException(CoreErrors.EmployeeDetailsChanged);
+        Apply(details, employee);
         await core.SaveChangesAsync(cancellationToken);
     }
 
