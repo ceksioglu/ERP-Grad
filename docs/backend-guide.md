@@ -257,7 +257,7 @@ Modules never reference each other. Where one cycle needs another's data changed
 | `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9, CORE-10 |
 | `IShipmentCompletionEligibility.CanCompleteAsync(employeeId)` | ceksioglu (Core) | Sales | CORE-2: who may be given a shipment to complete |
 | `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 |
-| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)`, `WithdrawForPlanAsync(planId, planNo)` | ceksioglu (Purchasing) | P2M | MFG-23 |
+| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)`, `WithdrawForPlanAsync(planId, planNo)` | ceksioglu (Purchasing) | P2M | MFG-23: only a requisition that isn't approved yet is withdrawn |
 | `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)`, `UndoShipmentAsync(shipmentId)` | ceksioglu (Manufacturing) | Sales | SAL-16, INV-9 |
 | `IItemUnits.MarkReturnedAsync(returnId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16, SAL-17, INV-9 |
 | `IItemUnits.MoveAsync(transferId, serialNumbers)`, `UndoMoveAsync(transferId)` | ceksioglu (Manufacturing) | Inventory | INV-9 |

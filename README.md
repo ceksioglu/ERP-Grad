@@ -41,20 +41,20 @@ As of 23 December 2026, all four cycles are on `main`, each with its API and its
 
 | Part | What's there |
 | --- | --- |
-| Database | One shared database: 58 business tables in 8 schemas, plus the API's own. Constraints protect the data even if the application has a bug, and posted records can't be changed, only reversed |
+| Database | One shared database: 58 business tables in 8 schemas, plus the API's own. Constraints protect the data even if the application has a bug. Posted stock and financial records can't be edited or deleted; where a correction is supported, it's a separate reversing record |
 | Shared foundation | Sign-in and roles, user accounts, master data (items, customers, suppliers, departments, locations), stock, and closing a period |
 | Order to Cash | Orders, shipments with or without serial numbers, invoices, payments, returns, credit notes, refunds and cancelling, with a weekly sales report |
 | Plan to Manufacture | Bills of materials, routings, work centres, production plans, production orders with materials, operations and receipts, and three reports |
-| Purchase to Pay | Requisitions, purchase orders, goods receipts, returns, supplier invoices with the three-way match, credit notes, payments and refunds, with two reports |
+| Purchase to Pay | Requisitions, purchase orders, goods receipts, returns, supplier invoices with the three-way match, credit notes, payments and refunds, with a goods receipts report in the app and a weekly purchasing report in SQL |
 | Hire to Retire | Hiring, assignments and supervisors, employee details, leave and suspension, departure and rehiring, with their history |
 
 **What it does well**
 
 - **One story from start to end:** a customer order leads to a production plan, the plan asks Purchasing for what's missing, and the finished table is shipped, billed and paid. A test runs this whole story on every change.
-- **Sign-in and roles:** Admin, Sales, Purchasing, Production and HR. Each account belongs to an employee, and someone who leaves loses access at once.
+- **Sign-in and roles:** Admin, Sales, Purchasing, Production and HR. Each account belongs to an employee. Once someone's departure is saved, their next request is refused, even if they were still signed in.
 - **Stock:** counts, transfers, reversals, stock on a past date and items to reorder. Stock can't go below zero, even when many people post at the same time. Each unit of a serial-numbered product can be followed from production to the customer.
-- **Safe retries:** sending the same posting twice, for example after a lost connection, saves it only once.
-- **Reports in SQL:** you can run the same SQL files in psql and compare them with the screens ([database/reports](database/reports)).
+- **Safe retries:** when the same user sends a posting again with the same key, as **Retry** does after a lost connection, it's saved only once.
+- **Reports in SQL:** the reports on screen have SQL files you can run in psql and compare ([database/reports](database/reports)). The weekly purchasing report is in SQL only.
 - **English and Turkish,** light and dark, throughout the app.
 
 **Not in this release**
@@ -95,7 +95,7 @@ scripts/dev-secrets.sh                            # once: stores a token signing
 dotnet run --project src/Erp.Api                  # then open http://localhost:5080/swagger
 ```
 
-**Sign in from Swagger:** call `POST /api/auth/login` as `admin`, `sales`, `production`, `purchasing` or `hr` with the password you chose. Click **Authorize** and paste the `accessToken`.
+**Sign in from Swagger:** call `POST /api/auth/login` as `admin`, `sales`, `production`, `purchasing` or `hr` with the password you chose. Click **Authorize** and paste the `accessToken`. Swagger is on in Development; elsewhere only if `Swagger:Enabled` is set.
 
 **The app:** with the API running, and [Node.js](https://nodejs.org) 22 or later:
 

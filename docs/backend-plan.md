@@ -27,7 +27,7 @@ How the backend is designed, the conventions every module follows, and why. It w
 | `Erp.Inventory` | `inventory` |
 
 - **One database, one transaction per request,** shared across modules.
-- **The frontend is one React app** for all cycles, in `web/`; [frontend-guide.md](frontend-guide.md) lists the screens and their owners. Try endpoints in **Swagger UI** at `/swagger`.
+- **The frontend is one React app** for all cycles, in `web/`; [frontend-guide.md](frontend-guide.md) lists the screens and their owners. Try endpoints in **Swagger UI** at `/swagger`, which is on in Development, or elsewhere if `Swagger:Enabled` is set.
 
 Module layout (P2M shown; yours looks the same):
 
@@ -54,7 +54,7 @@ Contracts that other modules call live in `src/Erp.Shared/Contracts/<Module>/`, 
 - **Every write runs through `ICommandRunner`,** which handles the transaction, retries and idempotency.
 - **In a handler: lock first, then check, then write.** Lock the parent document with raw SQL (`SELECT … FOR NO KEY UPDATE`), then its lines in id order.
 - **Running totals change in SQL** with `ExecuteUpdateAsync(s => s.SetProperty(x => x.Total, x => x.Total + n))`. Never compute the new value in C# and save it.
-- **Banned, as build errors (RS0030, with the reason in your IDE):** `DbContext.Update`, `Attach`, `UpdateRange` and the `DbSet` versions; starting or committing a transaction (the command runner does it); `DateTime.Now`, `Today`, `UtcNow` and `DateTimeOffset.Now` (inject `TimeProvider`). The list is `src/BannedSymbols.txt`. Posted records are never changed; correct them with reversing records.
+- **Banned, as build errors (RS0030, with the reason in your IDE):** `DbContext.Update`, `Attach`, `UpdateRange` and the `DbSet` versions; starting or committing a transaction (the command runner does it); `DateTime.Now`, `Today`, `UtcNow` and `DateTimeOffset.Now` (inject `TimeProvider`). The list is `src/BannedSymbols.txt`. Posted stock and financial records are never changed; correct them with reversing records.
 - **Reads:** `AsNoTracking()`, projected into response objects. Never return entities.
 - **Types:**
   - `NUMERIC` → `decimal`. Round with `MidpointRounding.AwayFromZero`, as PostgreSQL does.
@@ -106,7 +106,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
   - Salaries aren't in this release. `ErpPolicies.ReadSalaries` (`HR` and `Admin`) is ready for them (CORE-8).
 - **Who did it:** take the employee from `ICurrentUser.EmployeeId`, never from the request body.
 - **Inactive employees** (inactive, on leave, suspended, gone, or not started yet) can't sign in, and the command runner refuses their writes with 403 `employee_not_active` (CORE-2, HR-9). You don't check this yourself.
-- **Changes take effect at once:** locking an account, resetting its password or changing its roles ends the tokens it already has.
+- **Changes take effect at once:** locking an account, resetting its password or changing its roles ends the tokens it already has: the next request with one is refused. A request that was already let in still finishes.
 - **Requests that contain a password** are marked `[NoIdempotencyKey]`: the command runner would store a hash of the request with the key.
 
 ## Local setup (Docker required)

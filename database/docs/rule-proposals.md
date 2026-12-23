@@ -60,7 +60,7 @@ Open purchase orders aren't counted, which would need a contract from Purchasing
 
 **Not in this release** (20 December), because it needs a reversal in each cycle and there was no time for it. What exists today:
 
-- **Shipments** can be reversed before they're invoiced (SAL-17), with or without serial numbers.
+- **Shipments** can be reversed while nothing on their order line has been invoiced (SAL-17), with or without serial numbers.
 - **Goods receipts** are corrected with a purchase return (PUR-18).
 - **Production receipts** can't be corrected.
 

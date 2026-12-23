@@ -8,7 +8,7 @@ This folder and `tests/Erp.IntegrationTests/Purchasing/` hold the whole module. 
 
 | | Contract | What for |
 |---|---|---|
-| Built here | `IRequisitionService` | MFG-23: P2M turns a production plan's material shortages into one purchase requisition, linked by `production_plan_id`, and withdraws it when the plan closes. This module chooses its number, department, priority and status. |
+| Built here | `IRequisitionService` | MFG-23: P2M turns a production plan's material shortages into one purchase requisition, linked by `production_plan_id`, and cancels it when the plan closes if it's still `DRAFT` or `SUBMITTED`. An approved or ordered one stays. This module chooses its number, department, priority and status. |
 | Called | `IStockPosting` | Goods receipts (`Receipt`) and returns to suppliers (`PurchaseReturn`). The receipt line or return row goes in the same command (INV-2), with the movement's date (INV-3). |
 | Called | `IPostingRules` | CORE-7 (no posting dates in the future or in a closed period) and CORE-6 (whole quantities) on order lines, invoices and payments that post no stock |
 

@@ -54,7 +54,7 @@ All screens in section 2 are on `main`, in English and Turkish. Until 26 Decembe
 | User accounts | `/admin/users` | `/api/users` |
 | Closed period | `/admin/closed-period` | `/api/closed-period` |
 
-Salaries have no screen in this release (CORE-8). Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors.
+Salaries have no screen in this release (CORE-8). Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors. It's on in Development; elsewhere only if `Swagger:Enabled` is set.
 
 ## 3. The shell
 
@@ -146,7 +146,7 @@ Always call the API through the shared client, never with `fetch`. It handles th
 | Situation | What happens |
 |---|---|
 | Any request | Sends your sign-in and your language |
-| Any save | Sends a new `Idempotency-Key`, so the same save is never recorded twice. Requests with a password don't get one, because the API refuses it there. |
+| Any save | Sends an `Idempotency-Key`, and **Retry** sends the same one, so a retried save is recorded only once. Saving the form again later is a new save with a new key. Requests with a password don't get one, because the API refuses it there. |
 | No clear answer: nothing within 20 seconds, a 408 or 5xx error, or a success that can't be read | It may or may not be saved. The form stays locked with its values, and **Retry** sends the same request with the same key. |
 | The page reloads or the session ends during a save | Retry is still there after signing in again, but only for the same user |
 | The API refuses (other 4xx errors) | Nothing was saved. The form unlocks and shows the API's message. |
