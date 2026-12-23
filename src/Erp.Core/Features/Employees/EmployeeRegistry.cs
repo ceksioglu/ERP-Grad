@@ -39,6 +39,11 @@ internal sealed class EmployeeRegistry(CoreDbContext core, AuthDbContext auth, U
         await admins.EnsureEmployeeCanLeaveAsync(employeeId, cancellationToken); // locks the employee, then the Admin role
         (await LockAsync(employeeId, cancellationToken)).IsActive = false;
         await core.SaveChangesAsync(cancellationToken);
+        if (await AccountIdAsync(employeeId, cancellationToken) is { } id)
+        {
+            // Their writes are refused anyway (CORE-2). This also stops them reading with a session that's still open.
+            (await users.UpdateSecurityStampAsync(await auth.LockAccountAsync(id, cancellationToken))).ThrowIfFailed();
+        }
     }
 
     public async Task ReactivateAsync(int employeeId, CancellationToken cancellationToken)
@@ -74,15 +79,17 @@ internal sealed class EmployeeRegistry(CoreDbContext core, AuthDbContext auth, U
     /// </summary>
     private async Task LockAccountOfAsync(int employeeId, CancellationToken cancellationToken)
     {
-        var userId = await auth.Users
-            .Where(user => user.EmployeeId == employeeId)
-            .Select(user => (int?)user.Id)
-            .SingleOrDefaultAsync(cancellationToken);
-        if (userId is { } id)
+        if (await AccountIdAsync(employeeId, cancellationToken) is { } id)
         {
             await users.LockUntilUnlockedAsync(await auth.LockAccountAsync(id, cancellationToken));
         }
     }
+
+    private Task<int?> AccountIdAsync(int employeeId, CancellationToken cancellationToken) =>
+        auth.Users
+            .Where(user => user.EmployeeId == employeeId)
+            .Select(user => (int?)user.Id)
+            .SingleOrDefaultAsync(cancellationToken);
 
     private static void Apply(EmployeeDetails details, Employee employee)
     {

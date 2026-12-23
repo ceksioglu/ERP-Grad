@@ -13,7 +13,8 @@ public interface IEmployees
     Task UpdateAsync(int employeeId, EmployeeDetails details, CancellationToken cancellationToken, EmployeeDetails? expected = null);
 
     /// <summary>
-    /// Makes the employee inactive: they can no longer sign in or record anything (CORE-2). First the CORE-9 check,
+    /// Makes the employee inactive: they can no longer sign in or record anything (CORE-2), and sessions they still
+    /// have open end at once, so they can't read anything either. First the CORE-9 check,
     /// as IAdminAccounts does: 409 last_admin if their account is the last Admin who can sign in. 404 employee_not_found.
     /// Changing only an hr.employment status (on leave, suspended) still needs IAdminAccounts.EnsureEmployeeCanLeaveAsync.
     /// </summary>
