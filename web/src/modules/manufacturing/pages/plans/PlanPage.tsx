@@ -49,8 +49,18 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
   // Approving makes the lines final, so it waits until every change is settled and what's shown is current.
   const unsettled = busy || lines.locked || reloading;
   const requisitions = usePlanRequisitions(plan).data?.items ?? [];
-  // Closing withdrew the requisition unless Purchasing had approved it: then only Purchasing can leave it unordered.
-  const stillBought = plan.status === 'CLOSED' ? requisitions.filter((one) => one.status === 'APPROVED') : [];
+  // Closing withdrew the requisition unless Purchasing had approved it: then only Purchasing can leave it unordered, or
+  // cancel an order it already placed. A requisition is CLOSED once everything on it is ordered. That's also how a plan
+  // that went well ends, so it's information, not a warning.
+  const numbersOf = (state: string) =>
+    plan.status === 'CLOSED'
+      ? requisitions
+          .filter((one) => one.status === state)
+          .map((one) => one.requisitionNo)
+          .join(', ')
+      : '';
+  const stillBought = numbersOf('APPROVED');
+  const ordered = numbersOf('CLOSED');
   const pendingEdit = edit.pending?.body as PlanRequest | undefined;
 
   const actions = (
@@ -113,11 +123,10 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
       />
       {status.status !== 'idle' && <SaveBar save={status} />}
       {remove.status !== 'idle' && <SaveBar save={remove} />}
-      {stillBought.length > 0 && (
-        <Message tone="warning">
-          {t('manufacturing:plans.stillBought', { numbers: stillBought.map((one) => one.requisitionNo).join(', ') })}
-        </Message>
+      {stillBought && (
+        <Message tone="warning">{t('manufacturing:plans.stillBought', { numbers: stillBought })}</Message>
       )}
+      {ordered && <Message tone="info">{t('manufacturing:plans.alreadyOrdered', { numbers: ordered })}</Message>}
       <dl className="ui-card ui-details">
         {!editable && (
           <>

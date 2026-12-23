@@ -35,7 +35,7 @@
     "approveMessage": "Its lines can't change after this. Approval adds lines for the sub-assemblies the plan is short of, saves its requirements and the stock on hand, and asks Purchasing for one requisition for what has to be bought.",
     "close": "Close",
     "closeTitle": "Close {{number}}?",
-    "closeMessage": "A closed plan takes no new production orders. Every production order from it must be finished first. If Purchasing hasn't approved the plan's purchase requisition yet, it's withdrawn.",
+    "closeMessage": "A closed plan takes no new production orders. Every production order from it must be finished first. If Purchasing hasn't approved the plan's purchase requisition yet, it's withdrawn. What it has approved or ordered still gets bought.",
     "lines": {
       "title": "Lines",
       "draftNote": "What the plan makes. Every line starts and finishes inside the plan's period.",
@@ -79,7 +79,8 @@
       "linesToAdd": "Lines approval adds for short sub-assemblies"
     },
     "orders": "Production orders",
-    "stillBought": "Purchasing had already approved {{numbers}} when this plan was closed, so it still stands. Tell them what isn't needed any more."
+    "stillBought": "Purchasing had already approved {{numbers}} when this plan was closed, so it still stands. Tell them what isn't needed any more.",
+    "alreadyOrdered": "Purchasing has ordered everything on {{numbers}}. Closing the plan doesn't cancel those orders: if something that hasn't arrived isn't needed any more, tell Purchasing."
   },
   "orders": {
     "title": "Production orders",

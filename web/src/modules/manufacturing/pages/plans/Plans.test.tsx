@@ -364,6 +364,26 @@ describe("a draft plan's page", () => {
     });
     renderApp(`${list}/4`, [Roles.Production]);
     expect(await screen.findByText(/Purchasing had already approved PR-2027-0009/)).toBeInTheDocument();
+    expect(screen.queryByText(/has ordered everything/)).not.toBeInTheDocument();
+  });
+
+  it('says on a closed plan that what Purchasing ordered is still coming, and nothing while the plan is open', async () => {
+    const ordered = { ...requisition, status: 'CLOSED', statusLabel: 'Closed' };
+    const show = (plan: object) => {
+      fakeApi({
+        ...planRoutes(plan as typeof approved),
+        'GET /api/purchase-requisitions': () => json(200, page([ordered])),
+      });
+      return renderApp(`${list}/4`, [Roles.Production]);
+    };
+    const { unmount } = show({ ...approved, status: 'CLOSED', statusLabel: 'Closed' });
+    expect(await screen.findByText(/Purchasing has ordered everything on PR-2027-0009/)).toBeInTheDocument();
+    expect(screen.queryByText(/had already approved/)).not.toBeInTheDocument();
+    unmount();
+
+    show(approved);
+    await screen.findByRole('link', { name: 'PR-2027-0009' });
+    expect(screen.queryByText(/has ordered everything/)).not.toBeInTheDocument();
   });
 
   it("drops the lines' old messages once the plan is approved", async () => {

@@ -1,9 +1,11 @@
 using System.Net;
+using System.Net.Http.Json;
 using Erp.Core.Features.Items;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Inventory.Features.Stock;
 using Erp.Manufacturing.Features.Orders;
 using Erp.Manufacturing.Features.Plans;
+using Erp.Purchasing.Features.Orders;
 using Erp.Purchasing.Features.Requisitions;
 using Erp.Shared.Contracts.Purchasing;
 using Erp.Shared.Queries;
@@ -612,6 +614,7 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
     [InlineData(null, "CANCELLED")]
     [InlineData("reject", "REJECTED")]
     [InlineData("approve", "APPROVED")] // Purchasing may be ordering it already
+    [InlineData("order", "CLOSED")] // all of it is on a purchase order, which stands
     [Trait("Rule", "MFG-23")]
     public async Task Closing_a_plan_withdraws_its_requisition_unless_Purchasing_has_dealt_with_it(string? action, string expected)
     {
@@ -623,7 +626,17 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         var requisition = await RequisitionAsync(factory.PlanId);
         if (action is not null)
         {
-            await (await purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/{action}", new { })).ReadAsync<RequisitionDetails>();
+            var decision = action == "order" ? "approve" : action;
+            var decided = await (await purchasing.PostWithKeyAsync($"/api/purchase-requisitions/{requisition.RequisitionId}/{decision}", new { })).ReadAsync<RequisitionDetails>();
+            if (action == "order")
+            {
+                await (await purchasing.PostAsJsonAsync("/api/purchase-orders", new
+                {
+                    supplierId = await api.QueryAsync<int>("SELECT min(supplier_id) FROM core.supplier WHERE is_active"),
+                    expectedOn = decided.RequiredBy,
+                    lines = decided.Lines.Select(line => new { requisitionLineId = line.RequisitionLineId, quantity = line.Quantity, unitPrice = 10m }),
+                }, Cancel)).ReadAsync<OrderDetails>();
+            }
         }
 
         var closed = await (await CloseAsync(factory.PlanId)).ReadAsync<PlanDetails>();
@@ -632,6 +645,13 @@ public sealed class PlanApprovalTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(("SUBMITTED", expected), (requisition.Status, after.Status));
         Assert.Equal(action is null, after.Notes!.EndsWith($". Withdrawn: production plan {closed.PlanNo} was closed", StringComparison.Ordinal));
         Assert.Equal("SUBMITTED", (await RequisitionAsync(other.PlanId)).Status);
+        Assert.Equal(action == "order" ? 1L : 0L, await api.QueryAsync<long>(
+            """
+            SELECT count(DISTINCT o.order_id) FROM purchasing.purchase_order o
+            JOIN purchasing.purchase_order_line l USING (order_id)
+            JOIN purchasing.purchase_requisition_line r USING (requisition_line_id)
+            WHERE r.requisition_id = $1 AND o.status <> 'CANCELLED'
+            """, requisition.RequisitionId));
         await api.AssertConsistentAsync();
     }
 
