@@ -465,6 +465,72 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Returned_goods_nobody_billed_need_no_credit_note()
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(10);
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 6, 1200)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+
+        // The 4 returned were never billed: 6 billed, 6 kept.
+        await (await ReturnAsync(receipt, 4, replacement: false)).ReadAsync<ReturnDetails>();
+        var paid = await data.PayAsync(invoice.InvoiceId, 1000);
+
+        // One more: 6 billed, 5 kept, so the supplier owes a credit for that one.
+        var billedOne = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+        var held = await data.PayAsync(invoice.InvoiceId, 100);
+        await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-ONE"), 1200, 240, billedOne.ReturnId)).ReadAsync<CreditNoteDetails>();
+        var rest = await data.PayAsync(invoice.InvoiceId, 6200); // 5 x 1440 - 1000
+
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await held.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_order_line_overbilled");
+        Assert.Equal(HttpStatusCode.Created, rest.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Billed_and_unbilled_goods_returned_separately_are_credited_for_the_billed_ones_only()
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(10);
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 6, 1199.90m)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var billed = await (await ReturnAsync(receipt, 6, replacement: false)).ReadAsync<ReturnDetails>();
+        await (await ReturnAsync(receipt, 2, replacement: false)).ReadAsync<ReturnDetails>();
+
+        // The billed 6 at the billed price, then the 2 kept are billed and paid.
+        await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-BILLED"), 7199.40m, 1439.88m, billed.ReturnId)).ReadAsync<CreditNoteDetails>();
+        var kept = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 2, 1200)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{kept.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var paid = await data.PayAsync(kept.InvoiceId, 2880);
+
+        var credited = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}", Cancel)).ReadAsync<InvoiceDetails>();
+        Assert.Equal(0m, credited.BalanceDue);
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task A_return_of_more_than_was_billed_is_settled_by_a_new_invoice_for_what_was_kept()
+    {
+        var (order, receipt, _) = await data.ReceivedOrderAsync(10);
+        var invoice = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 6, 1200)])).ReadAsync<InvoiceDetails>();
+        var returned = await (await ReturnAsync(receipt, 8, replacement: false)).ReadAsync<ReturnDetails>();
+
+        // Naming the return asks for all 8, and the invoice only has 6 to credit.
+        var billedOnly = await CreditAsync(invoice.InvoiceId, NoteNo("CN-SIX"), 7200, 1440, returned.ReturnId);
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/cancel")).ReadAsync<InvoiceDetails>();
+        var kept = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 2, 1200)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{kept.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var paid = await data.PayAsync(kept.InvoiceId, 2880);
+
+        await billedOnly.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
     /// <summary>One approved invoice for the 10 received: 1 at 1199 and 9 at 1200.</summary>
     private async Task<InvoiceDetails> BilledAtTwoPricesAsync(ReceiptDetails receipt)
     {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { RouteObject } from 'react-router';
+import { Navigate, type RouteObject } from 'react-router';
 import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import en from './locales/en.json';
@@ -52,6 +52,7 @@ const purchasing: ModuleManifest = {
     { path: 'returns', label: 'returns.title' },
   ],
   routes: [
+    { index: true, element: <Navigate to="requisitions" replace /> }, // /purchasing: the flow starts there
     screen('requisitions', <RequisitionsPage />, <RequisitionPage />, <NewRequisitionPage />),
     screen('orders', <OrdersPage />, <OrderPage />, <NewOrderPage />),
     screen('receipts', <ReceiptsPage />, <ReceiptPage />, <NewReceiptPage />),

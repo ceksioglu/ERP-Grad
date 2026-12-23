@@ -41,6 +41,13 @@ describe('requisitions', () => {
     expect(await screen.findByText('DEP – Warehouse')).toBeInTheDocument();
   });
 
+  it('opens at the module address', async () => {
+    fakeApi({ ...masterData, 'GET /api/purchase-requisitions': () => json(200, page([requisition])) });
+    const { router } = renderApp('/purchasing', [Roles.Purchasing]);
+    expect(await screen.findByRole('link', { name: 'PR-2026-0009' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/purchasing/requisitions');
+  });
+
   it('saves a new draft with its lines', async () => {
     const user = userEvent.setup();
     const server = fakeApi({
