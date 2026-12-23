@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import type { components } from '@/shared/api/generated/schema';
 import { Button, DateField, QueryView, SaveBar, Section, SelectField } from '@/shared/ui';
+import { assignmentLabel } from './seed-labels';
 import { assignmentKeys, useAssignmentOptions, type AssignmentOptions } from './queries';
 
 type Request = components['schemas']['AssignmentRequest'];
@@ -24,7 +25,7 @@ export function AssignmentForm({
   startsOn: string;
   onDateChange: (date: string) => void;
 }) {
-  const { t } = useTranslation('hr');
+  const { t, i18n } = useTranslation('hr');
   const [department, setDepartment] = useState('');
   const [position, setPosition] = useState('');
   const [supervisor, setSupervisor] = useState('');
@@ -101,7 +102,12 @@ export function AssignmentForm({
           <SelectField
             label={t('assignmentHistory.department')}
             value={selectedDepartment}
-            options={choices(options.departments)}
+            options={choices(
+              options.departments.map((row) => ({
+                ...row,
+                label: assignmentLabel('department', row.code, row.label, i18n.language),
+              })),
+            )}
             placeholder={t('assignmentHistory.choose')}
             disabled={locked}
             required
@@ -111,7 +117,12 @@ export function AssignmentForm({
           <SelectField
             label={t('assignmentHistory.position')}
             value={selectedPosition}
-            options={choices(options.positions)}
+            options={choices(
+              options.positions.map((row) => ({
+                ...row,
+                label: assignmentLabel('position', row.code, row.label, i18n.language),
+              })),
+            )}
             placeholder={t('assignmentHistory.choose')}
             disabled={locked}
             required

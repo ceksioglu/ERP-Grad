@@ -3,6 +3,7 @@ import { Roles } from '@/shared/roles';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { InvoicePage } from './pages/invoices/InvoicePage';
+import { PaymentReceiptPage } from './pages/invoices/PaymentReceiptPage';
 import { NewInvoicePage } from './pages/invoices/NewInvoicePage';
 import { NewReturnPage } from './pages/returns/NewReturnPage';
 import { NewOrderPage } from './pages/orders/NewOrderPage';
@@ -45,6 +46,7 @@ const sales: ModuleManifest = {
               children: [
                 { index: true, element: <InvoicePage /> },
                 { path: 'return', element: <NewReturnPage /> },
+                { path: 'payments/:paymentId', element: <PaymentReceiptPage /> },
               ],
             },
           ],

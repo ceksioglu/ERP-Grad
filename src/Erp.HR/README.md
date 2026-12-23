@@ -29,13 +29,13 @@ The catalogue explicitly lists `hr.position_position_code_key` and `hr.salary_mo
 
 ## Assignment and history slice
 
-In a development environment, open `/hr/assignments` and sign in with a development HR or Admin account. Use a disposable database for the demo. The original assignment/trace layout now calls the same-origin .NET API, not the Python demo database. No salaries are queried or displayed.
+Open the shared React application at `/hr/assignment-history` and sign in as HR or Admin. The retired standalone `/hr/assignments` bookmark redirects to this page. Use a disposable database for any rehearsal. No salaries are queried or displayed.
 
 - `GET /api/hr/assignments/options?startsOn=YYYY-MM-DD`: active employees, departments and positions for data entry, supervisors available on the selected date (today if omitted), and a separate history list that includes former employees.
 - `POST /api/hr/assignments`: create an assignment with an Idempotency-Key; the prior row ends the previous day. Validates dates, active employee/department/position and supervision, in one transaction.
 - `GET /api/hr/assignments/history/{employeeId}`: SQL-backed history of all assignment periods for that employee, newest first. This is the HR report for this slice.
 
-### Rehearse the English preview locally
+### Rehearse the shared HR application locally
 
 Use the exact revision under review, the .NET 10 SDK and a fresh Docker Compose project with no real employee data. From the repository root in Bash, run:
 
@@ -45,6 +45,7 @@ export ERP_DB_PORT=55433
 docker compose -p "$demo_project" up -d --wait db
 export ConnectionStrings__Erp="Host=127.0.0.1;Port=${ERP_DB_PORT};Database=erp;Username=erp;Password=erp_local"
 ERP_DB_CONNECTION="$ConnectionStrings__Erp" dotnet run --project src/Erp.Migrator -- --seed
+(cd web && npm ci && npm run api:types && npm run build)
 (
   read -r -s -p "Rehearsal-only password (8+ characters, upper/lowercase and a digit): " DevelopmentUsers__Password
   printf '\n'
@@ -54,11 +55,9 @@ ERP_DB_CONNECTION="$ConnectionStrings__Erp" dotnet run --project src/Erp.Migrato
 )
 ```
 
-If either port is busy, choose a free local port and use it consistently. The example sets API credentials only for the rehearsal process; it does not overwrite existing user secrets. Open `http://127.0.0.1:55840/hr/assignments` on the same computer and sign in as `hr` with the rehearsal password. Use a sample employee with a current assignment that started before today. Pick a new department and position, use today's date, and save. The selected employee's history should show the new assignment and the previous assignment ending yesterday. Use **Refresh history** to re-read without writing; the history selector may also include former employees. If a save outcome is unknown, retry the same save only while still signed in to the same session. After a sign-out or reload, check history before submitting again.
+If either port is busy, choose a free local port and use it consistently. The example sets API credentials only for the rehearsal process; it does not overwrite existing user secrets. Open `http://127.0.0.1:55840/hr/assignment-history` on the same computer and sign in as `hr` with the rehearsal password. Use a sample employee with a current assignment that started before today. Pick a new department and position, use today's date, and save. The selected employee's history should show the new assignment and the previous assignment ending yesterday. Use **Refresh** to re-read without writing; the history selector may also include former employees. If a save outcome is unknown, use Retry with the same account and verify history before starting another write.
 
-The preview times out individual requests after 10 seconds. An unconfirmed save is retried only with the same request and key in the current session. To run the deterministic timeout checks for the preview script: `node --test src/Erp.HR/Demo/Assignments.test.mjs`.
-
-Stop the API with Ctrl+C, then run `docker compose -p "$demo_project" down -v` in the same shell to remove only the rehearsal project. This is a standalone Development preview, not proof of an integrated jury build.
+Stop the API with Ctrl+C, then run `docker compose -p "$demo_project" down -v` in the same shell to remove only the rehearsal project. This is an isolated synthetic rehearsal, not proof of a released build.
 
 Physical relationship map (see [shared dictionary](../../database/docs/data-dictionary.md#hr) for columns):
 
@@ -74,7 +73,7 @@ erDiagram
 
 This assignment slice covers HR-2, HR-3, and assignment supervision under HR-10. The workspace also includes hire, rehire and temporary status actions described below. The departure API below is a separate slice. Salary screens are outside scope.
 
-The English preview translates the seven known sample department names and nine known sample position titles in selectors and assignment history. Unrecognized names are shown as stored; employee names, codes, dates, API payloads and PostgreSQL values are unchanged. To check the English display locally, open Employee records on the synthetic rehearsal database and select İbrahim Aydın: the two example assignment rows should show **Warehouse & Dispatch / Warehouse Supervisor** and **Quality Control / Quality Control Specialist**, with the same dates as the stored records. This read-only display check does not verify assignment writes or a merged release.
+The shared English assignment screen translates the known synthetic seed department and position labels only when both the business code and original name match. Turkish mode, renamed/custom labels, employee names, codes, dates, API payloads and PostgreSQL values are unchanged.
 
 ## Hire and rehire slice
 
@@ -86,21 +85,21 @@ These HR/Admin API actions record employment periods. They do not provision an E
 | `POST /api/hr/employments/{employeeId}/rehire` | Reactivate the same employee, preserve earlier periods and open a new ACTIVE period. Input: hiredOn (ISO date), after the previous period's inclusive last day and no later than today. |
 | `GET /api/hr/employments/{employeeId}/history` | Read recorded employment periods newest first, with stable status codes and localized labels. |
 
-Both actions are available in the **Hire and rehire** panel of the same English preview and require an `Idempotency-Key`. If an outcome is unresolved, retry the same save rather than starting another operation. For a hire interrupted by sign-out or reload, sign in with the **same account in the same browser tab**, re-enter the **same name, date and contact values**, then select **Hire employee** to recover the original request; no write is retried automatically. The tab keeps an opaque recovery record until the period is verified. If a rehire was interrupted and its original session is gone, verify the employee's existing records before entering another operation.
+The separate shared `/hr/hire` and `/hr/rehire` screens both require an `Idempotency-Key`. If an outcome is unresolved, recover the same save rather than starting another operation. An opaque pending hire from the retired preview is still recoverable in the same browser tab and account; use the Hire page and re-enter the original values exactly. No write is retried automatically.
 
 The shared React hire page (`/hr/hire`) keeps only the account, idempotency key and salted request fingerprint in its tab recovery record; it does not persist the raw hire details. After reload or re-login, re-enter the original details exactly and recover using the same key. A different account or different details cannot start another hire while the earlier one is unconfirmed. The receipt stays until the matching employment period is read back, or the API definitively refuses the hire. An unresolved response, session/permission failure or idempotency conflict retains the receipt. Opening the shared hire page in a supported browser converts recognized earlier raw React pending records to fingerprints without discarding their keys; it does not purge every historical storage location. If a record cannot be safely verified, no new hire is sent.
 
 Hire recovery uses the same SHA-256 fingerprint on Web Crypto and a pinned SHA-256 browser fallback for the plain-HTTP prototype. The page still refuses the write without browser secure randomness for its request key. Use only synthetic data on HTTP; use HTTPS for real HR data. A fingerprint is a request-matching safeguard, not encryption or transport protection.
 
-To rehearse on the isolated database as HR or Admin, hire a synthetic employee and verify the new period under **Employee records**. Then select a separately prepared, eligible former employee, rehire them and check that the old period is still present. Do not simulate separation on the live database.
+To rehearse on the isolated database as HR or Admin, hire a synthetic employee and verify the new period on the employment status page. Then select a separately prepared, eligible former employee, rehire them and check that the old period is still present. Do not simulate separation on the live database.
 
 ## Temporary employment status timeline
 
-The Employee records selector shows both employment and assignment history, including employees who do not yet have assignments, plus the temporary status timeline. Putting an active employee on leave or suspension and returning them to active updates the existing period; no new period or assignment is created. Hire, rehire and separation are distinct actions.
+The employment status screen shows employment periods and temporary status history, and the separate assignment history screen includes employees who do not yet have assignments. Putting an active employee on leave or suspension and returning them to active updates the existing period; no new period or assignment is created. Hire, rehire and separation are distinct actions.
 
 `POST /api/hr/employments/{employeeId}/status` requires the usual `Idempotency-Key` and `status`, `expectedEmploymentId`, `expectedStatus` and `expectedStatusEventId` from the selected record. Employment history returns `statusEventId` alongside the status in the same database query, and a successful status change returns the new event ID. Explicit `0` means no recorded event; omitting the field or passing null is a 400, so legacy clients must refresh and send it before writing. A stale period, status or event revision returns 409 before updates, even if the status has since changed back to the same name. A successful request appends a single `hr.employment_status_event` row in the same transaction, with the authenticated employee as actor and a UTC timestamp. PostgreSQL rejects direct updates, deletions and truncation of this log. Replays do not append; existing history is not backfilled.
 
-`GET /api/hr/employments/{employeeId}/status-history?page=1&pageSize=20` is an HR/Admin-only SQL-backed list of those events, newest first. The same list drives the preview timeline and renders the employee number of the actor, not their contact details. If the outcome of a write cannot be verified, only retry the same request, or check the refreshed records before entering a new one.
+`GET /api/hr/employments/{employeeId}/status-history?page=1&pageSize=20` is an HR/Admin-only SQL-backed list of those events, newest first. The same list drives the shared application timeline and renders the employee number of the actor, not their contact details. If the outcome of a write cannot be verified, only retry the same request, or check the refreshed records before entering a new one.
 
 ```mermaid
 erDiagram

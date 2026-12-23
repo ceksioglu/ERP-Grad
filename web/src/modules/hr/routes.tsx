@@ -1,3 +1,4 @@
+import { Navigate } from 'react-router';
 import type { ModuleManifest } from '@/shared/modules';
 import { Roles } from '@/shared/roles';
 import { RehirePage } from './pages/rehire/RehirePage';
@@ -31,6 +32,7 @@ const hr: ModuleManifest = {
     { path: 'rehire', element: <RehirePage /> },
     { path: 'employments/status', element: <EmploymentStatusPage /> },
     { path: 'assignment-history', element: <AssignmentHistoryPage /> },
+    { path: 'assignments', element: <Navigate to="../assignment-history" replace /> }, // retired development preview bookmark
     { path: 'separation', element: <SeparationPage /> },
   ],
   texts: { en, tr },

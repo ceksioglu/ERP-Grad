@@ -145,6 +145,12 @@
     "refunded": "Geri ödenen"
   },
   "payments": {
+    "receiptTitle": "Tahsilat makbuzu",
+    "receiptOrder": "Sipariş kimliği",
+    "receiptInvoice": "Fatura kimliği",
+    "receiptId": "Tahsilat kimliği",
+    "receiptInvalid": "Geçerli sipariş, fatura ve tahsilat kimlikleri girin.",
+    "receiptReverses": "Ters kaydedilen tahsilat",
     "title": "Ödemeler",
     "description": "Parayı aldıktan sonra kaydedin. Buradan para aktarılmaz.",
     "empty": "Henüz ödeme yok.",
@@ -174,7 +180,16 @@
     "refundTitle": "{{number}} için geri ödeme",
     "refundMessage": "Zaten geri verdiğiniz para içindir. Buradan para aktarılmaz ve geri ödeme değiştirilemez.",
     "refundHint": "Müşteriye borç: {{amount}}.",
-    "overOwed": "Müşteriye olan borçtan fazla olamaz."
+    "overOwed": "Müşteriye olan borçtan fazla olamaz.",
+    "privacy": {
+      "foreign": "Bu fatura için başka bir hesabın onaylanmamış ödemesi var. Kurtarmak için ilk hesapla giriş yapın.",
+      "unsafe": "Ödeme kurtarma kaydı doğrulanamadı. Güncel yetkili fatura/ödeme geçmişini kontrol edin ve kayıtlı kurtarma anahtarını saklayın. Mutabakat olmadan yeni ödeme göndermeyin.",
+      "ambiguous": "Birden fazla ödeme onaylanmamış. Fatura ve ödeme numaralarını güncel yetkili geçmişten doğrulayın. Kurtarma anahtarlarını silmeyin veya yeni ödeme göndermeyin.",
+      "mismatch": "Bu bilgiler ilk ödeme ile eşleşmiyor. İlk değerleri aynen tekrar girin.",
+      "recover": "Ödemeyi kurtar",
+      "reenter": "Önceki ödeme onaylanmadı. İlk numara, tarih ve tutarı aynen girin; aynı işlem anahtarı kullanılacak.",
+      "verify": "Önceki kayıt hâlâ doğrulanmadı. Fatura ve ödeme numaralarını güncel yetkili geçmişten, gerekirse veri tabanından doğrulayın. Yeni ödeme başlatmayın veya kayıtlı kurtarma anahtarını silmeyin."
+    }
   },
   "returns": {
     "issueFinancial": "Kalan tutarı alacak kaydet",
