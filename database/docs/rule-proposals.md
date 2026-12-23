@@ -170,6 +170,8 @@ The P2M audit also changed five rules that only Plan to Manufacture uses. They a
 
 **Decided by P2P** (19 December). Tolerance only, no separate approval. PUR-12: "An invoice line passes the price check when its net amount differs from quantity × order price by no more than the lower of 1.00 TRY and 0.5% of that amount." A larger difference doesn't pass: the invoice is disputed, and the supplier corrects it with a corrected invoice or a credit note. We don't record it again at the order price, because the recorded invoice must match the supplier's document.
 
+**Built** (P2P, 22 December), with PUR-12 in [backend-rules.md](backend-rules.md) updated. The limit is in lira and there are no exchange rates, so on an order in another currency the amounts must be the same.
+
 ## P-11. Purchase to Pay gaps found in the review of PR #63
 
 These were posted to PR #63. Each needs a rule so the fix has something to follow:
