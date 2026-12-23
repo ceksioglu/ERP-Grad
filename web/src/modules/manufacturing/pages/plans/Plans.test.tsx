@@ -131,8 +131,20 @@ function planRoutes(plan: object | object[] = draft) {
     'GET /api/production-plans/{id}/requirements': () => json(200, preview),
     'GET /api/employees/{id}': () => json(200, employee),
     'GET /api/items': () => json(200, items),
+    'GET /api/purchase-requisitions': () => json(200, page([])),
   };
 }
+const requisition = {
+  requisitionId: 9,
+  requisitionNo: 'PR-2027-0009',
+  departmentId: 2,
+  requestedOn: '2027-01-02',
+  requiredBy: '2027-01-11',
+  priority: 'HIGH',
+  priorityLabel: 'High',
+  status: 'CANCELLED',
+  statusLabel: 'Cancelled',
+};
 
 describe('the plan list', () => {
   it('shows each plan with its period and status, and keeps the status filter in the address', async () => {
@@ -329,6 +341,29 @@ describe("a draft plan's page", () => {
     const [post] = server.writes();
     expect(post!.path).toBe('/api/production-plans/4/approve');
     expect(post!.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it("shows a closed plan's withdrawn requisition, and warns about one Purchasing had approved", async () => {
+    const closed = { ...approved, status: 'CLOSED', statusLabel: 'Closed' };
+    const server = fakeApi({
+      ...planRoutes(closed),
+      'GET /api/purchase-requisitions': () => json(200, page([requisition])),
+    });
+    const { unmount } = renderApp(`${list}/4`, [Roles.Production]);
+    const link = await screen.findByRole('link', { name: 'PR-2027-0009' });
+    expect(link).toHaveAttribute('href', '/purchasing/requisitions/9');
+    expect(link.closest('dd')).toHaveTextContent('PR-2027-0009 (Cancelled)');
+    expect(screen.queryByText(/had already approved/)).not.toBeInTheDocument();
+    expect(server.to('GET', '/api/purchase-requisitions')[0]!.query.get('productionPlanId')).toBe('4');
+    unmount();
+
+    fakeApi({
+      ...planRoutes(closed),
+      'GET /api/purchase-requisitions': () =>
+        json(200, page([{ ...requisition, status: 'APPROVED', statusLabel: 'Approved' }])),
+    });
+    renderApp(`${list}/4`, [Roles.Production]);
+    expect(await screen.findByText(/Purchasing had already approved PR-2027-0009/)).toBeInTheDocument();
   });
 
   it("drops the lines' old messages once the plan is approved", async () => {

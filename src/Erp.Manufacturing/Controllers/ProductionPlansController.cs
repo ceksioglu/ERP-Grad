@@ -119,8 +119,9 @@ public sealed class ProductionPlansController(ICommandRunner commands, PlanQueri
 
     /// <summary>
     /// Closes an approved plan: it takes no new production orders, and its orders no more receipts. What its lines planned
-    /// for customer order lines but its orders didn't receive goes back to those order lines (MFG-8). 409
-    /// plan_not_approved, or plan_has_open_orders while one is unfinished.
+    /// for customer order lines but its orders didn't receive goes back to those order lines (MFG-8), and its purchase
+    /// requisition is withdrawn if Purchasing hasn't approved it yet (MFG-23). 409 plan_not_approved, or
+    /// plan_has_open_orders while one is unfinished.
     /// </summary>
     [HttpPost("{id:int}/close")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]

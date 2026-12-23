@@ -277,6 +277,48 @@ describe('the order list', () => {
 });
 
 describe('a new order', () => {
+  it('keeps what was typed when it is refused, opened from a plan line', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      'POST /api/production-orders': () => problem(409, 'order_outside_plan_period', 'Outside the plan period.'),
+      'GET /api/production-plans': () => json(200, page([{ ...plan, lineCount: 1 }])),
+      'GET /api/production-plans/{id}': () => json(200, plan),
+      ...orderRoutes(),
+    });
+    renderApp(`${list}/new?planId=4&lineId=11`, [Roles.Production]);
+    const quantity = await screen.findByLabelText('Quantity');
+    await user.clear(quantity);
+    await user.type(quantity, '1');
+    await user.click(screen.getByRole('button', { name: 'Create order' }));
+
+    expect(await screen.findByText('Outside the plan period.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Quantity')).toHaveValue('1');
+    await user.click(screen.getByRole('button', { name: 'Create order' }));
+    await waitFor(() => expect(server.writes()).toHaveLength(2));
+    expect(server.writes()[1]!.body).toMatchObject({ productionPlanLineId: 11, plannedQuantity: 1 });
+  });
+
+  it('keeps the plan and line chosen in the empty form when it is refused', async () => {
+    const user = userEvent.setup();
+    fakeApi({
+      'POST /api/production-orders': () => problem(409, 'order_outside_plan_period', 'Outside the plan period.'),
+      'GET /api/production-plans': () => json(200, page([{ ...plan, lineCount: 1 }])),
+      'GET /api/production-plans/{id}': () => json(200, plan),
+      ...orderRoutes(),
+    });
+    renderApp(`${list}/new`, [Roles.Production]);
+    await screen.findByRole('option', { name: /PP-2027-0004/ });
+    await user.selectOptions(screen.getByLabelText('Plan'), '4');
+    await screen.findByRole('option', { name: /TBL-OAK/ });
+    await user.selectOptions(screen.getByLabelText('Plan line'), '11');
+    await user.click(screen.getByRole('button', { name: 'Create order' }));
+
+    expect(await screen.findByText('Outside the plan period.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Plan')).toHaveValue('4');
+    expect(screen.getByLabelText('Plan line')).toHaveValue('11');
+    expect(screen.getByLabelText('Quantity')).toHaveValue('3');
+  });
+
   it("opens from a plan line with what's left of it, and sends the line, quantity and dates", async () => {
     const user = userEvent.setup();
     const server = fakeApi({

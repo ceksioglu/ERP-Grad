@@ -25,9 +25,10 @@ public sealed class RequisitionQueries(PurchasingDbContext db)
             requisition.ApprovedBy, requisition.Notes, lines);
     }
 
-    public Task<Paged<RequisitionSummary>> ListAsync(string? status, PageRequest paging, CancellationToken cancellationToken) =>
+    public Task<Paged<RequisitionSummary>> ListAsync(string? status, int? productionPlanId, PageRequest paging, CancellationToken cancellationToken) =>
         db.PurchaseRequisitions.AsNoTracking()
             .Where(r => status == null || r.Status == status)
+            .Where(r => productionPlanId == null || r.ProductionPlanId == productionPlanId)
             .OrderByDescending(r => r.RequisitionId)
             .Select(r => new RequisitionSummary(r.RequisitionId, r.RequisitionNo, r.DepartmentId, r.RequestedOn, r.RequiredBy, r.Priority, r.Status))
             .ToPageAsync(paging, cancellationToken);

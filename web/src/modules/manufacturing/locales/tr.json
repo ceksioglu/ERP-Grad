@@ -24,7 +24,8 @@
       "status": "Durum",
       "lineCount": "Satır",
       "createdBy": "Oluşturan",
-      "approvedBy": "Onaylayan"
+      "approvedBy": "Onaylayan",
+      "requisition": "Satın alma talebi"
     },
     "delete": "Sil",
     "deleteTitle": "{{number}} silinsin mi?",
@@ -34,7 +35,7 @@
     "approveMessage": "Bundan sonra satırları değiştirilemez. Onay, planın eksik kaldığı yarı mamuller için satır ekler, ihtiyaçları ve eldeki stoku kaydeder ve satın alınacaklar için Satın Alma'dan tek bir talep ister.",
     "close": "Kapat",
     "closeTitle": "{{number}} kapatılsın mı?",
-    "closeMessage": "Kapalı bir plandan yeni üretim emri açılmaz. Önce plandan açılan her üretim emri bitmiş olmalı.",
+    "closeMessage": "Kapalı bir plandan yeni üretim emri açılmaz. Önce plandan açılan her üretim emri bitmiş olmalı. Satın Alma, planın satın alma talebini henüz onaylamadıysa talep geri çekilir.",
     "lines": {
       "title": "Satırlar",
       "draftNote": "Planın ürettikleri. Her satır planın dönemi içinde başlar ve biter.",
@@ -77,7 +78,8 @@
       "toBuy": "Satın alınacak",
       "linesToAdd": "Eksik yarı mamuller için onayın ekleyeceği satırlar"
     },
-    "orders": "Üretim emirleri"
+    "orders": "Üretim emirleri",
+    "stillBought": "Bu plan kapatıldığında Satın Alma {{numbers}} talebini onaylamıştı, bu yüzden talep hâlâ geçerli. Artık gerekmeyenleri onlara bildirin."
   },
   "orders": {
     "title": "Üretim emirleri",
@@ -254,7 +256,7 @@
     "approveMessage": "Bundan sonra bileşenleri değişemez. Malzemenin daha önce onaylanmış bir revizyonu varsa, o revizyon bu revizyonun başladığı günden bir gün önce sona erer.",
     "obsolete": "Kullanımdan kaldır",
     "obsoleteTitle": "{{name}} kullanımdan kaldırılsın mı?",
-    "obsoleteMessage": "Üretim artık onu kullanmaz ve yeniden onaylanamaz. Bitmemiş bir üretim emri onu kullanıyorsa reddedilir.",
+    "obsoleteMessage": "Üretim artık onu kullanmaz ve yeniden onaylanamaz. Bitmemiş bir üretim emri onu kullanıyorsa ya da onaylı bir plan malzemeyi hâlâ onunla üretecekse reddedilir.",
     "newRevision": "Yeni revizyon",
     "revisionTitle": "{{item}} için yeni bir revizyon başlatılsın mı?",
     "revisionMessage": "Yeni taslak, {{name}} bileşenleriyle ve bugünden itibaren yürürlükte başlar. Yeni revizyon onaylanana kadar {{name}} olduğu gibi kalır.",

@@ -107,7 +107,7 @@ Decided on 22 December 2026, to finish by the deadline. The database already has
 | MFG-6 | A plan line for a customer order has the same item as the order line. | Composite foreign key | Constraint | Plan line item differs from sales order line item |
 | MFG-7 | That customer order is confirmed and dated on or before the planned start. | `planning.guard_plan_line` | Backend | Plan line for a draft sales order; Plan line starts before the order date |
 | MFG-8 | The quantity planned for an order line can't exceed the quantity ordered, and what plans still have to make for it can't exceed what's left to ship: checked when planning more for it and when approving the plan. Closing a plan gives back to each order line what its plan lines planned but their production orders didn't receive. | `planning.guard_plan_line` | Constraint + backend | Plan line above ordered quantity; Plan line for goods already shipped |
-| MFG-9 | A production order is created with the item's approved routing and a BOM that is approved and in effect on the planned start. Check the BOM again if it changes. The routing can be replaced or retired, because the order keeps the operations it copied. | `production.guard_production_order` | Backend | Production order with a draft BOM |
+| MFG-9 | A production order is created with the item's approved routing and a BOM that is approved and in effect on the planned start. Check the BOM again if it changes: it isn't ended or retired while an unfinished production order needs it, or while an approved plan's line planned with it has quantity left to order. The routing can be replaced or retired, because the order keeps the operations it copied. | `production.guard_production_order` | Backend | Production order with a draft BOM |
 | MFG-10 | Production orders that aren't cancelled can't exceed the plan line quantity, counting a completed order at what it received, and the line can't be cut below them. Completing an order short gives the rest back to its plan line. | `production.guard_production_order`, for orders only | Constraint + backend | Production orders above plan line quantity |
 | MFG-11 | Components and operations come from the order's own BOM and routing. | Composite foreign keys | Constraint | Operation from another item routing; Component not in the order BOM; Switch BOM of an order that has components |
 | MFG-12 | Production starts only from an approved plan. A production order's dates are inside the plan's period, and the BOM in effect on its start is the one in effect on its plan line's start, so it uses the material the plan was planned with. | Missing | Backend | |
@@ -121,7 +121,7 @@ Decided on 22 December 2026, to finish by the deadline. The database already has
 | MFG-20 | Posted issues and receipts can't be changed or deleted. | `sales.guard_posted_record` | DB function | Posted material issue changed; Posted production receipt deleted |
 | MFG-21 | Cancelling an order returns its unused materials to stock. | Missing | Backend, using `PROD_RETURN` movements. Set `movement_type = 'PROD_RETURN'` on the material movement too: it defaults to `PROD_ISSUE`. | |
 | MFG-22 | Quantities are positive and can't be `NaN`. | Check constraints | Constraint | NaN planned quantity; NaN issue quantity; NaN receipt quantity |
-| MFG-23 | Material shortages create purchase requisitions, linked by `production_plan_id`. | Missing | Constraint for the link. Backend for creating them. | |
+| MFG-23 | Material shortages create purchase requisitions, linked by `production_plan_id`. Closing the plan cancels its requisition if Purchasing hasn't approved it yet. | Missing | Constraint for the link. Backend for creating and withdrawing them. | |
 
 ## Purchase to Pay (`purchasing`)
 
@@ -170,8 +170,8 @@ The current P2P script doesn't install, so none of its rules are active yet. It 
 
 | Value | Formula |
 | --- | --- |
-| Material needed per plan line | `planned_quantity / base_quantity * quantity_per * (1 + scrap_percent / 100)`, rounded to 4 decimals. Uses the approved BOM in effect on the planned start, which is also the needed-by date. |
-| Material required per production order | The same formula, rounded to 3 decimals, using the order's own BOM. |
+| Material needed per plan line | `planned_quantity * quantity_per * (1 + scrap_percent / 100) / base_quantity`, rounded up: to whole units, or to 3 decimals where the unit has fractions. That's what one production order for the whole line requires. Uses the approved BOM in effect on the planned start, which is also the needed-by date. |
+| Material required per production order | The same formula and rounding, using the order's own BOM. Later orders of the same plan line take what's left of the need of all its orders together, so splitting a line doesn't need more than the plan bought: 20 tables at 1.05 panels need 21, as 11 and then 10. A completed order counts at what it received. An order never requires less than its own need rounded down, or than one unit. |
 | Operation minutes | Setup minutes are copied from the routing. Run minutes are `run_minutes_per_unit * planned_quantity`. |
 | Stock used for planning | The total on hand across all locations, less what other approved plans and their unfinished production orders still need of it and haven't been issued. A plan that makes some of what it needs for stock claims only the rest; what it makes for a customer order doesn't lower its claim. Saved once per plan and item, with the claim. Open purchase orders aren't counted. |
 

@@ -1,14 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { ConfirmButton, LinkButton, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { ConfirmButton, LinkButton, Message, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
 import { useLineSaves } from '../../line-saves';
 import { PlanForm } from './PlanForm';
 import { PlanLines, type EditingPlanLine } from './PlanLines';
 import { PlanRequirementsSection } from './PlanRequirements';
-import { planKeys, useEmployee, usePlan } from './queries';
+import { planKeys, useEmployee, usePlan, usePlanRequisitions } from './queries';
 import { planValues, statusTone, type Plan, type PlanRequest } from './values';
 
 /**
@@ -48,6 +48,9 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
   const busy = edit.locked || status.locked || remove.locked;
   // Approving makes the lines final, so it waits until every change is settled and what's shown is current.
   const unsettled = busy || lines.locked || reloading;
+  const requisitions = usePlanRequisitions(plan).data?.items ?? [];
+  // Closing withdrew the requisition unless Purchasing had approved it: then only Purchasing can leave it unordered.
+  const stillBought = plan.status === 'CLOSED' ? requisitions.filter((one) => one.status === 'APPROVED') : [];
   const pendingEdit = edit.pending?.body as PlanRequest | undefined;
 
   const actions = (
@@ -110,6 +113,11 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
       />
       {status.status !== 'idle' && <SaveBar save={status} />}
       {remove.status !== 'idle' && <SaveBar save={remove} />}
+      {stillBought.length > 0 && (
+        <Message tone="warning">
+          {t('manufacturing:plans.stillBought', { numbers: stillBought.map((one) => one.requisitionNo).join(', ') })}
+        </Message>
+      )}
       <dl className="ui-card ui-details">
         {!editable && (
           <>
@@ -127,6 +135,17 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
             <dd>
               <EmployeeName id={plan.approvedBy} />
             </dd>
+          </>
+        )}
+        {requisitions.length > 0 && (
+          <>
+            <dt>{t('manufacturing:plans.fields.requisition')}</dt>
+            {requisitions.map((one) => (
+              <dd key={one.requisitionId}>
+                <Link to={`/purchasing/requisitions/${one.requisitionId}`}>{one.requisitionNo}</Link> ({one.statusLabel}
+                )
+              </dd>
+            ))}
           </>
         )}
       </dl>

@@ -24,7 +24,8 @@
       "status": "Status",
       "lineCount": "Lines",
       "createdBy": "Created by",
-      "approvedBy": "Approved by"
+      "approvedBy": "Approved by",
+      "requisition": "Purchase requisition"
     },
     "delete": "Delete",
     "deleteTitle": "Delete {{number}}?",
@@ -34,7 +35,7 @@
     "approveMessage": "Its lines can't change after this. Approval adds lines for the sub-assemblies the plan is short of, saves its requirements and the stock on hand, and asks Purchasing for one requisition for what has to be bought.",
     "close": "Close",
     "closeTitle": "Close {{number}}?",
-    "closeMessage": "A closed plan takes no new production orders. Every production order from it must be finished first.",
+    "closeMessage": "A closed plan takes no new production orders. Every production order from it must be finished first. If Purchasing hasn't approved the plan's purchase requisition yet, it's withdrawn.",
     "lines": {
       "title": "Lines",
       "draftNote": "What the plan makes. Every line starts and finishes inside the plan's period.",
@@ -77,7 +78,8 @@
       "toBuy": "To buy",
       "linesToAdd": "Lines approval adds for short sub-assemblies"
     },
-    "orders": "Production orders"
+    "orders": "Production orders",
+    "stillBought": "Purchasing had already approved {{numbers}} when this plan was closed, so it still stands. Tell them what isn't needed any more."
   },
   "orders": {
     "title": "Production orders",
@@ -254,7 +256,7 @@
     "approveMessage": "Its components can't change after this. If the item has an earlier approved revision, that one ends the day before this one starts.",
     "obsolete": "Make obsolete",
     "obsoleteTitle": "Make {{name}} obsolete?",
-    "obsoleteMessage": "Production stops using it, and it can't be approved again. It's refused while an unfinished production order uses it.",
+    "obsoleteMessage": "Production stops using it, and it can't be approved again. It's refused while an unfinished production order uses it, or an approved plan still has to make the item with it.",
     "newRevision": "New revision",
     "revisionTitle": "Start a new revision of {{item}}?",
     "revisionMessage": "A new draft starts with the components of {{name}}, in effect from today. {{name}} stays as it is until the new revision is approved.",

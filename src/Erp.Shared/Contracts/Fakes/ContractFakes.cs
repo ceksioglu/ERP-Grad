@@ -48,13 +48,19 @@ internal sealed class FakeSalesPlanning(ContractCallLog log, ILogger<FakeSalesPl
 }
 
 internal sealed class FakeRequisitionService(ContractCallLog log, ILogger<FakeRequisitionService> logger)
-    : Fake<IRequisitionService>(log, logger, "ziyad-21 (Purchasing)"), IRequisitionService
+    : Fake<IRequisitionService>(log, logger, "ceksioglu (Purchasing)"), IRequisitionService
 {
     /// <summary>Returns 0: no requisition was made.</summary>
     public Task<int> CreateForShortagesAsync(int productionPlanId, IReadOnlyList<ShortageLine> lines, DateOnly requiredBy, CancellationToken cancellationToken)
     {
         Record(nameof(CreateForShortagesAsync), productionPlanId, lines, requiredBy);
         return Task.FromResult(0);
+    }
+
+    public Task WithdrawForPlanAsync(int productionPlanId, string planNo, CancellationToken cancellationToken)
+    {
+        Record(nameof(WithdrawForPlanAsync), productionPlanId, planNo);
+        return Task.CompletedTask;
     }
 }
 

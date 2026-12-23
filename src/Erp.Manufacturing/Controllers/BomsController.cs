@@ -107,7 +107,8 @@ public sealed class BomsController(ICommandRunner commands, BomQueries queries) 
     /// Approves a draft; the signed-in employee is its approver. An earlier approved revision of the item ends the day
     /// before this one starts (MFG-3). 409 bom_not_draft, bom_has_no_lines, item_inactive, item_not_manufacturable or
     /// component_not_consumable (MFG-1), bom_overlap when an approved revision starts on or after it, or bom_in_use when
-    /// an unfinished production order starting later still needs the earlier revision (MFG-9).
+    /// an unfinished production order starting later still needs the earlier revision, or bom_needed_by_plan when an
+    /// approved plan's line starting later still has quantity to order (MFG-9).
     /// </summary>
     [HttpPost("{id:int}/approve")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
@@ -116,8 +117,8 @@ public sealed class BomsController(ICommandRunner commands, BomQueries queries) 
         commands.ExecuteAsync(new ApproveBom(id), cancellationToken);
 
     /// <summary>
-    /// Takes an approved BOM out of use: it becomes OBSOLETE. 409 bom_not_approved, or bom_in_use while an unfinished
-    /// production order uses it (MFG-9).
+    /// Takes an approved BOM out of use: it becomes OBSOLETE. 409 bom_not_approved, bom_in_use while an unfinished
+    /// production order uses it, or bom_needed_by_plan while an approved plan still has to make its item with it (MFG-9).
     /// </summary>
     [HttpPost("{id:int}/obsolete")]
     [Authorize(Policy = ErpPolicies.WriteManufacturing)]
