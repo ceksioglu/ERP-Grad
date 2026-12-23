@@ -11,6 +11,7 @@ export const planKeys = {
   list: (query: PlanListQuery) => [...planKeys.lists(), query] as const,
   one: (id: number) => [...planKeys.all, 'one', id] as const,
   requirements: (id: number) => [...planKeys.all, 'requirements', id] as const,
+  requisitions: (id: number) => [...planKeys.all, 'requisitions', id] as const,
   orderLines: (itemId: number) => [...planKeys.all, 'order-lines', itemId] as const,
 };
 
@@ -57,6 +58,23 @@ export function usePlanRequirements(id: number) {
         throw error;
       }
     },
+  });
+}
+
+/** The purchase requisitions Purchasing got for the plan's shortages: at most one, made when it was approved (MFG-23). */
+export function usePlanRequisitions(plan: { planId: number; status: string }) {
+  return useQuery({
+    queryKey: planKeys.requisitions(plan.planId),
+    queryFn: ({ signal }) =>
+      read(
+        (signal) =>
+          api.GET('/api/purchase-requisitions', {
+            params: { query: { productionPlanId: plan.planId, page: 1, pageSize: 20 } },
+            signal,
+          }),
+        signal,
+      ),
+    enabled: plan.status !== 'DRAFT',
   });
 }
 

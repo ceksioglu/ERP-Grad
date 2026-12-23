@@ -12,10 +12,13 @@ namespace Erp.Purchasing.Controllers;
 [Route("api/purchase-requisitions")]
 public sealed class PurchaseRequisitionsController(ICommandRunner commands, RequisitionQueries queries) : ControllerBase
 {
-    /// <summary>Requisitions, newest first, optionally with one status (DRAFT, SUBMITTED, APPROVED, REJECTED, CLOSED, CANCELLED).</summary>
+    /// <summary>
+    /// Requisitions, newest first, optionally with one status (DRAFT, SUBMITTED, APPROVED, REJECTED, CLOSED, CANCELLED) or
+    /// for one production plan.
+    /// </summary>
     [HttpGet]
-    public Task<Paged<RequisitionSummary>> List([FromQuery] PageRequest paging, CancellationToken cancellationToken, string? status = null) =>
-        queries.ListAsync(status, paging, cancellationToken);
+    public Task<Paged<RequisitionSummary>> List([FromQuery] PageRequest paging, CancellationToken cancellationToken, string? status = null, int? productionPlanId = null) =>
+        queries.ListAsync(status, productionPlanId, paging, cancellationToken);
 
     /// <summary>One requisition with its lines. 404 requisition_not_found.</summary>
     [HttpGet("{id:int}")]

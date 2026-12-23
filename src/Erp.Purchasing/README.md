@@ -34,7 +34,7 @@ Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modu
 | Step | Endpoints | Rules |
 |---|---|---|
 | Purchase requisitions | `GET/POST /api/purchase-requisitions`, `GET /{id}`, `POST/DELETE /{id}/lines`, `POST /{id}/submit`, `/approve`, `/reject`, `/cancel` | PUR-1, PUR-3, CORE-6 |
-| Shortages from P2M | `IRequisitionService` (`Features/Requisitions/RequisitionService.cs`): one SUBMITTED, HIGH priority requisition for the production department (URT) | MFG-23 |
+| Shortages from P2M | `IRequisitionService` (`Features/Requisitions/RequisitionService.cs`): one SUBMITTED, HIGH priority requisition for the production department (URT). Closing the plan cancels it if it isn't approved yet | MFG-23 |
 | Purchase orders | `GET/POST /api/purchase-orders`, `POST /api/purchase-requisitions/{id}/purchase-orders`, `POST/PUT/DELETE /{id}/lines`, `POST /{id}/approve`, `/send`, `/cancel`, `/close` | CORE-3, PUR-1, PUR-2, PUR-3, PUR-17 |
 | Goods receipts | `POST /api/purchase-orders/{id}/receipts`, `GET /api/goods-receipts`, `GET /{id}` | PUR-1, PUR-5 to PUR-8, CORE-7 |
 | Supplier invoices | `GET/POST /api/supplier-invoices`, `POST /{id}/lines`, `/approve`, `/dispute`, `/resolve`, `/cancel` | PUR-9 to PUR-11, PUR-17 |

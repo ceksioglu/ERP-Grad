@@ -8,7 +8,8 @@ namespace Erp.Purchasing.Features.Requisitions;
 
 /// <summary>
 /// MFG-23: P2M turns a production plan's material shortages into one purchase requisition. It's raised by the
-/// production department (URT), HIGH priority and already SUBMITTED, so purchasing only has to approve it.
+/// production department (URT), HIGH priority and already SUBMITTED, so purchasing only has to approve it. Closing the
+/// plan withdraws it again if purchasing hasn't.
 /// Runs in the caller's command; errors roll the caller back.
 /// </summary>
 internal sealed class RequisitionService(PurchasingDbContext db, RequisitionHandlers handlers, TimeProvider time) : IRequisitionService
@@ -35,5 +36,23 @@ internal sealed class RequisitionService(PurchasingDbContext db, RequisitionHand
             [.. lines.GroupBy(line => line.ItemId).Select(group => new RequisitionLineRequest(group.Key, group.Sum(line => line.Quantity)))],
             cancellationToken);
         return requisition.RequisitionId;
+    }
+
+    public async Task WithdrawForPlanAsync(int productionPlanId, string planNo, CancellationToken cancellationToken)
+    {
+        // The lock waits for an approval under way, and then leaves the requisition it approved alone.
+        var waiting = await db.PurchaseRequisitions
+            .FromSql($"""
+                SELECT * FROM purchasing.purchase_requisition
+                WHERE production_plan_id = {productionPlanId} AND status IN ('DRAFT', 'SUBMITTED')
+                ORDER BY requisition_id FOR NO KEY UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+        foreach (var requisition in waiting)
+        {
+            requisition.Status = "CANCELLED";
+            requisition.Notes = string.Join(". ", new[] { requisition.Notes, $"Withdrawn: production plan {planNo} was closed" }.Where(note => !string.IsNullOrEmpty(note)));
+        }
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

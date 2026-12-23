@@ -1,6 +1,9 @@
 namespace Erp.Shared.Contracts.Purchasing;
 
-/// <summary>Turns material shortages into purchase requisitions. Owner: ziyad-21 (Purchasing). Used by Manufacturing (MFG-23).</summary>
+/// <summary>
+/// Turns material shortages into purchase requisitions, and withdraws them when their plan closes. Owner: ceksioglu
+/// (Purchasing). Used by Manufacturing (MFG-23).
+/// </summary>
 public interface IRequisitionService
 {
     /// <summary>
@@ -12,6 +15,15 @@ public interface IRequisitionService
     /// <param name="requiredBy">When production needs the material.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     Task<int> CreateForShortagesAsync(int productionPlanId, IReadOnlyList<ShortageLine> lines, DateOnly requiredBy, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Cancels a closed plan's requisitions Purchasing hasn't approved yet, with a note saying why: what they ask for isn't
+    /// needed any more. Approved ones stay as they are, because Purchasing may already be ordering them.
+    /// </summary>
+    /// <param name="productionPlanId">The plan being closed.</param>
+    /// <param name="planNo">Its number, for the note.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    Task WithdrawForPlanAsync(int productionPlanId, string planNo, CancellationToken cancellationToken);
 }
 
 /// <summary>How much more of an item a production plan needs than there is.</summary>

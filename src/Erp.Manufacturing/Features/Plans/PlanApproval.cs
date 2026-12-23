@@ -171,6 +171,7 @@ internal sealed class PlanApprovalHandlers(
         }
         plan.Status = PlanStatus.Closed;
         await db.SaveChangesAsync(cancellationToken);
+        await requisitions.WithdrawForPlanAsync(plan.ProductionPlanId, plan.PlanNo, cancellationToken); // MFG-23: it buys nothing more
         return await queries.GetAsync(plan.ProductionPlanId, cancellationToken);
     }
 }

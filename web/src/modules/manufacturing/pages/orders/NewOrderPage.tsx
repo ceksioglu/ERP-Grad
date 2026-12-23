@@ -28,14 +28,17 @@ export function NewOrderPage() {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const canWrite = useCan('Write.Manufacturing');
+  const format = useFormat();
   const save = useSave<{ productionOrderId: number }>({
     id: 'manufacturing.order.new',
     refresh: [orderKeys.lists(), planKeys.all],
     onSaved: (created) => void navigate(`../${created.productionOrderId}`, { replace: true }),
   });
+  // A pending save from an earlier visit. Decided once: this visit's own save must not swap the form for a new one, which
+  // would lose what was typed when the API refuses it.
+  const [resumed] = useState(() => save.pending?.body as NewOrderRequest | undefined);
 
   if (!canWrite) return <Navigate to=".." replace />;
-  const pending = save.pending?.body as NewOrderRequest | undefined;
   const header = (
     <PageHeader
       title={t('manufacturing:orders.newTitle')}
@@ -51,11 +54,11 @@ export function NewOrderPage() {
     />
   );
   // A pending save comes back with its own request; its plan isn't in it, so the plan list starts empty.
-  if (pending) {
+  if (resumed) {
     return (
       <div className="ui-stack">
         {header}
-        {form(newOrderValues(pending, ''))}
+        {form(newOrderValues(resumed, '', format))}
       </div>
     );
   }
@@ -82,7 +85,7 @@ function FromAddress({
   const format = useFormat();
   const id = Number(planId) > 0 && lineId ? Number(planId) : 0;
   const plan = useChosenPlan(id);
-  const blank = newOrderValues(undefined, Number(planId) > 0 ? planId : '');
+  const blank = newOrderValues(undefined, Number(planId) > 0 ? planId : '', format);
   if (!id) return <>{children(blank)}</>;
   return (
     <QueryView query={plan}>

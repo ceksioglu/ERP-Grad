@@ -17,6 +17,7 @@
   <data name="bom_has_no_lines" xml:space="preserve"><value>Revision {1} of the BOM for {0} has no lines, so it can't be approved.</value></data>
   <data name="bom_overlap" xml:space="preserve"><value>Another approved revision of this item's BOM is in effect on some of these dates. Approved revisions of one item can't overlap.</value></data>
   <data name="bom_in_use" xml:space="preserve"><value>Revision {1} of the BOM for {0} can't be ended or retired: production order {2} still needs it.</value></data>
+  <data name="bom_needed_by_plan" xml:space="preserve"><value>Revision {1} of the BOM for {0} can't be ended or retired: production plan {2} still has to make {0} with it, from {3}. Make its production orders or close the plan first.</value></data>
   <data name="bom_component_duplicate" xml:space="preserve"><value>The BOM already has a line for this component. Change that line instead.</value></data>
   <data name="invalid_bom_dates" xml:space="preserve"><value>A BOM can't stop being in effect before it starts.</value></data>
   <data name="date_too_early" xml:space="preserve"><value>{0} is too early. Use a date from {1} on.</value></data>

@@ -49,6 +49,7 @@ WRITTEN_BY = {
     "purchasing.purchase_requisition": [
         "`POST /api/purchase-requisitions` creates a `DRAFT`",
         "`POST /api/purchase-requisitions/{id}/submit`, `/approve`, `/reject`, `/cancel` change `status`",
+        "`POST /api/production-plans/{id}/close` cancels the plan's requisition while it isn't approved",
         "`IRequisitionService` (used by Manufacturing, MFG-23) creates a `SUBMITTED` one with `production_plan_id`",
         "Ordering its last line sets `CLOSED`; a line coming off its last live order sets `APPROVED` again",
     ],

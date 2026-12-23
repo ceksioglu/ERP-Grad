@@ -88,11 +88,15 @@ export interface NewOrderValues {
   responsibleId: string;
 }
 
-export function newOrderValues(source: Partial<NewOrderRequest> | undefined, planId: string): NewOrderValues {
+export function newOrderValues(
+  source: Partial<NewOrderRequest> | undefined,
+  planId: string,
+  format: Formatters,
+): NewOrderValues {
   return {
     planId,
     planLineId: source?.productionPlanLineId ? String(source.productionPlanLineId) : '',
-    quantity: source?.plannedQuantity != null ? String(source.plannedQuantity) : '',
+    quantity: format.numberInput(source?.plannedQuantity),
     start: source?.plannedStartDate ?? '',
     finish: source?.plannedFinishDate ?? '',
     responsibleId: source?.responsibleEmployeeId ? String(source.responsibleEmployeeId) : '',
