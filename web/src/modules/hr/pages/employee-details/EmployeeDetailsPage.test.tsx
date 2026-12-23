@@ -170,3 +170,67 @@ it('cancels a dirty reload without a read or write, then deliberately reloads th
     email: 'verified@example.test',
   });
 });
+
+it.each(['button', 'Enter'])(
+  'asks before Find with unsaved details via %s without a new read on Cancel',
+  async (via) => {
+    const second = { ...person, employeeId: 18, employeeNo: 'E-0018', firstName: 'Different' };
+    const server = fakeApi({
+      'GET /api/employees': ({ query }) => {
+        const match = query.get('search') === 'E-0018' ? second : person;
+        return json(200, { items: [match], page: 1, pageSize: 25, total: 1 });
+      },
+      'GET /api/employees/{id}': () => json(200, person),
+    });
+    renderApp(path, [Roles.HR]);
+    const user = await selectEmployee();
+    await user.clear(screen.getByLabelText('First name'));
+    await user.type(screen.getByLabelText('First name'), 'Unsaved');
+    const field = screen.getByLabelText('Employee number or name');
+    await user.clear(field);
+    await user.type(field, 'E-0018');
+    const find = () =>
+      via === 'Enter' ? user.type(field, '{enter}') : user.click(screen.getByRole('button', { name: 'Find employee' }));
+    await find();
+    const dialog = screen.getByRole('dialog', { name: 'Discard unsaved details?' });
+    expect(server.to('GET', '/api/employees')).toHaveLength(1);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('First name')).toHaveValue('Unsaved');
+    expect(server.to('GET', '/api/employees')).toHaveLength(1);
+    expect(server.writes()).toHaveLength(0);
+    await find();
+    await user.click(screen.getByRole('button', { name: 'Discard and find employee' }));
+    expect(await screen.findByRole('button', { name: /E-0018/ })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Unsaved')).not.toBeInTheDocument();
+    expect(server.to('GET', '/api/employees')).toHaveLength(2);
+    expect(server.writes()).toHaveLength(0);
+  },
+);
+
+it('blocks Find during an in-flight edit and until uncertain save readback', async () => {
+  let reply!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => {
+    reply = resolve;
+  });
+  const server = fakeApi({
+    'GET /api/employees': () => json(200, { items: [person], page: 1, pageSize: 25, total: 1 }),
+    'GET /api/employees/{id}': () => json(200, person),
+    [writePath]: () => response,
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await selectEmployee();
+  await user.click(screen.getByRole('button', { name: 'Save details' }));
+  const find = screen.getByRole('button', { name: 'Find employee' });
+  expect(find).toBeDisabled();
+  const field = screen.getByLabelText('Employee number or name');
+  await user.clear(field);
+  await user.type(field, 'E-0018{enter}');
+  expect(server.to('GET', '/api/employees')).toHaveLength(1);
+  await act(async () => reply(json(503, {})));
+  expect(await screen.findByText(/change could not be confirmed/)).toBeInTheDocument();
+  expect(find).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Reload employee details' }));
+  await screen.findByDisplayValue('Wrong');
+  expect(find).toBeEnabled();
+  expect(server.writes()).toHaveLength(1);
+});
