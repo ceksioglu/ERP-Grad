@@ -115,6 +115,7 @@
     "status": "Status",
     "hiredOn": "Hire date",
     "leftOn": "End date",
+    "leavingReason": "Departure reason",
     "openPeriod": "Open",
     "noPeriods": "No employment periods recorded.",
     "history": "Status history",
