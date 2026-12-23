@@ -93,6 +93,7 @@
   <data name="sales_invoice_correction_has_return" xml:space="preserve"><value>This correction would affect an existing stock return. Correct the return separately.</value></data>
   <data name="sales_credit_reversal_unavailable" xml:space="preserve"><value>This credit note has already been reversed, or is itself a reversal.</value></data>
   <data name="sales_credit_reversal_leaves_refund" xml:space="preserve"><value>Reversing this credit would leave an unsupported customer refund.</value></data>
+  <data name="sales_credit_reversal_leaves_return_short" xml:space="preserve"><value>Reversing this credit would leave an existing customer return undercredited.</value></data>
   <data name="sales_cancellation_requires_confirmed_order" xml:space="preserve"><value>Only a confirmed sales order can be cancelled.</value></data>
   <data name="sales_cancellation_shipment_exists" xml:space="preserve"><value>This sales order has an unreversed shipment or billing history and cannot be cancelled.</value></data>
   <data name="sales_cancellation_production_plan" xml:space="preserve"><value>Production plan {0} still depends on this sales order. Remove the link from its draft plan or close the plan if no goods were received.</value></data>

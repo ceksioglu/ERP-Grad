@@ -101,13 +101,22 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   order line's available shipped quantity. A serial-numbered item needs `serialNumbers`:
   one for each unit, each shipped on that order line and still with the customer
   (`GET /api/item-units?orderLineId=…` lists them). A prior
-  standalone credit is not allocated to particular items: if it leaves insufficient
-  subtotal or tax for the new return credit, the entire return is refused.
+  standalone credit is not allocated to particular items. The return credits its
+  rounded billed net and VAT only up to the corresponding amounts still available
+  on the invoice. Each posted return takes the available amounts in posting order;
+  earlier credits are never reassigned. If both amounts are exhausted, a zero-value
+  credit note still links the physical return and stock entries for audit. A return
+  does not record a cash refund.
 - `POST /credit-notes` takes `creditNoteNo`, `issuedOn`, `reason`, `subtotalAmount`
   and `taxAmount`. This is an independent price/amount correction with no inventory posting.
   Remaining subtotal, tax and invoice total limit the credit. Read either kind of
   credit and its linked stock rows at the returned Location, or all of the invoice's
   with `GET /credit-notes` (newest first).
+- `POST /credit-notes/{creditNoteId}/reversal` reverses an eligible standalone
+  credit with an immutable matching ledger entry. The command refuses reversal
+  if the remaining credits would not cover the cumulative billed net or VAT of
+  goods already returned, or if it would leave an unsupported refund. It never
+  rewrites a posted return or moves cash or inventory.
 - `POST /refunds` takes `paymentNo`, `paidOn`, and `amount`. Record only money
   already given back; the ERP never transfers funds. The maximum is the positive
   remainder of paid plus credited minus total minus already refunded. The date

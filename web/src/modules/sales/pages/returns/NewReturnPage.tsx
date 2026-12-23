@@ -28,7 +28,7 @@ import { returnable, type ReturnRequest } from './values';
 
 type InvoiceLine = Invoice['lines'][number];
 
-/** Goods a customer sends back from one invoice. They go in stock, and the customer is credited at the invoice's prices. */
+/** Returned goods go back in stock and are credited only up to the remaining billed net and tax. */
 export function NewReturnPage() {
   const { t } = useTranslation();
   const params = useParams();
