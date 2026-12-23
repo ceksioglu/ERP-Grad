@@ -45,6 +45,24 @@ public sealed class SalesAdjustmentsController(ICommandRunner commands, Adjustme
     public Task<CreditNoteView> GetCredit(int orderId, int invoiceId, int creditNoteId, CancellationToken ct)
         => queries.GetCreditAsync(orderId, invoiceId, creditNoteId, ct);
 
+    /// <summary>Cancels a fully credited invoice eligible for replacement, without moving money or stock.</summary>
+    [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpPost("cancel")]
+    [RequiresIdempotencyKey]
+    public Task<Erp.Sales.Features.Invoices.InvoiceView> Cancel(int orderId, int invoiceId, CancellationToken ct)
+        => commands.ExecuteAsync(new CancelCustomerInvoice(orderId, invoiceId), ct);
+
+    /// <summary>Reverses an eligible financial credit with an immutable compensating record.</summary>
+    [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpPost("credit-notes/{creditNoteId:int}/reversal")]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<CreditPostingReceipt>> ReverseCredit(int orderId, int invoiceId, int creditNoteId,
+        ReverseCreditNoteInput input, CancellationToken ct)
+    {
+        var receipt = await commands.ExecuteAsync(new ReverseCustomerCreditNote(orderId, invoiceId, creditNoteId, input), ct);
+        return CreatedAtAction(nameof(GetCredit), new { orderId, invoiceId, creditNoteId = receipt.CreditNote.CreditNoteId }, receipt);
+    }
+
     /// <summary>Records money already returned to the customer; does not transfer money.</summary>
     [Authorize(Policy = ErpPolicies.WriteSales)]
     [HttpPost("refunds")]
