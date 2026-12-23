@@ -4,9 +4,15 @@ Owner: **gmgunel**. Schema: `sales`. Writes need `ErpPolicies.WriteSales` (Sales
 
 This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change files outside them: [backend-guide.md, section 0](../../docs/backend-guide.md#0-your-module-and-the-foundation) says what's yours and what to do when you need something else.
 
+## Released screens
+
+The shared React application on `main` includes `/sales/orders`, `/sales/shipment-documents` and `/sales/weekly-report`. From an order, use its shipment, invoice, return, credit and payment screens, including the numbered shipment label and payment receipt. The old standalone Sales preview is retired. The weekly report measures confirmed order intake (net of tax), not invoices, revenue or cash; see [its SQL report](../../database/reports/o2c/README.md).
+
+The physical-return confirmation warns about earlier active financial-only credits that may cap the credit in net or VAT. If a check fails or is slow, the generic warning can be acknowledged for that exact return without repeatedly asking; newly found positive credits or changed known evidence still require confirmation. It is advisory, not an exact quote: the server validates and posts the return. Correct a mistaken prior financial-only credit before recording the physical return where the reversal rules permit it.
+
 ## Start
 
-1. Work from `cycle/o2c`: branch each feature from it and open a pull request into it (guide, section 0).
+1. Work from current `main`: branch each feature from it and open a pull request into `main` (guide, section 0).
 2. Read [docs/backend-guide.md](../../docs/backend-guide.md) and the Order to Cash section of [backend-rules.md](../../database/docs/backend-rules.md).
 3. In `Data/tables.txt`, list `schema sales` and the shared tables you read (`table core.customer`, `table core.item`, …), then run `scripts/scaffold.sh Sales`.
 4. Register your context, errors, handlers, queries and `ISalesPlanning` in `SalesModule.AddServices` (guide, section 2).
