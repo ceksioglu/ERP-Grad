@@ -80,6 +80,7 @@
     },
     "orders": "Production orders",
     "stillBought": "Purchasing had already approved {{numbers}} when this plan was closed, so it still stands. Tell them what isn't needed any more.",
+    "requisitionUnknown": "The plan's purchase requisition couldn't be read, so this page can't say whether Purchasing is still buying for the plan.",
     "alreadyOrdered": "Purchasing has ordered everything on {{numbers}}. Closing the plan doesn't cancel those orders: if something that hasn't arrived isn't needed any more, tell Purchasing."
   },
   "orders": {

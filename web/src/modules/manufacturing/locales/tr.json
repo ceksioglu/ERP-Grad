@@ -80,6 +80,7 @@
     },
     "orders": "Üretim emirleri",
     "stillBought": "Bu plan kapatıldığında Satın Alma {{numbers}} talebini onaylamıştı, bu yüzden talep hâlâ geçerli. Artık gerekmeyenleri onlara bildirin.",
+    "requisitionUnknown": "Planın satın alma talebi okunamadı, bu yüzden Satın Alma'nın bu plan için hâlâ alım yapıp yapmadığı bilinmiyor.",
     "alreadyOrdered": "Satın Alma {{numbers}} talebindeki her şeyi sipariş etti. Planın kapanması bu siparişleri iptal etmez: henüz gelmemiş bir şey artık gerekmiyorsa Satın Alma'ya bildirin."
   },
   "orders": {

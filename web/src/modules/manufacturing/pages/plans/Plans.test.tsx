@@ -386,6 +386,24 @@ describe("a draft plan's page", () => {
     expect(screen.queryByText(/has ordered everything/)).not.toBeInTheDocument();
   });
 
+  it("says when a plan's requisition couldn't be read, instead of showing none, and reads it again on Retry", async () => {
+    const user = userEvent.setup();
+    let answers = false;
+    fakeApi({
+      ...planRoutes(approved),
+      'GET /api/purchase-requisitions': () => (answers ? json(200, page([requisition])) : json(503, {})),
+    });
+    renderApp(`${list}/4`, [Roles.Production]);
+
+    const unknown = (await screen.findByText(/requisition couldn't be read/, {}, { timeout: 5000 })).closest('div')!;
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    answers = true;
+    await user.click(within(unknown).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('link', { name: 'PR-2027-0009' })).toBeInTheDocument();
+    expect(screen.queryByText(/requisition couldn't be read/)).not.toBeInTheDocument();
+  });
+
   it("drops the lines' old messages once the plan is approved", async () => {
     const user = userEvent.setup();
     fakeApi({

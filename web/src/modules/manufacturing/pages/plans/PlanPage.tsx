@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { ConfirmButton, LinkButton, Message, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
+import { Button, ConfirmButton, LinkButton, Message, PageHeader, QueryView, SaveBar, StatusBadge } from '@/shared/ui';
 import { useLineSaves } from '../../line-saves';
 import { PlanForm } from './PlanForm';
 import { PlanLines, type EditingPlanLine } from './PlanLines';
@@ -48,7 +48,8 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
   const busy = edit.locked || status.locked || remove.locked;
   // Approving makes the lines final, so it waits until every change is settled and what's shown is current.
   const unsettled = busy || lines.locked || reloading;
-  const requisitions = usePlanRequisitions(plan).data?.items ?? [];
+  const requisitionsRead = usePlanRequisitions(plan);
+  const requisitions = requisitionsRead.data?.items ?? [];
   // Closing withdrew the requisition unless Purchasing had approved it: then only Purchasing can leave it unordered, or
   // cancel an order it already placed. A requisition is CLOSED once everything on it is ordered. That's also how a plan
   // that went well ends, so it's information, not a warning.
@@ -123,6 +124,18 @@ function PlanDetails({ plan, reloading }: { plan: Plan; reloading: boolean }) {
       />
       {status.status !== 'idle' && <SaveBar save={status} />}
       {remove.status !== 'idle' && <SaveBar save={remove} />}
+      {requisitionsRead.isError && (
+        <Message
+          tone="warning"
+          action={
+            <Button onClick={() => void requisitionsRead.refetch()} busy={requisitionsRead.isFetching}>
+              {t('shared:actions.retry')}
+            </Button>
+          }
+        >
+          {t('manufacturing:plans.requisitionUnknown')}
+        </Message>
+      )}
       {stillBought && (
         <Message tone="warning">{t('manufacturing:plans.stillBought', { numbers: stillBought })}</Message>
       )}
