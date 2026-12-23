@@ -63,6 +63,7 @@ function SeparationScreen() {
   const options = useQuery({
     queryKey: [...employmentKey, 'separation-options'],
     queryFn: ({ signal }) => read((signal) => api.GET('/api/hr/employments/separation-options', { signal }), signal),
+    refetchOnWindowFocus: 'always', // reconfirm a draft if the server day changed while the tab was away
   });
   const selected = options.data?.employees.find((employee) => employee.employeeId === employeeId);
   const candidates =

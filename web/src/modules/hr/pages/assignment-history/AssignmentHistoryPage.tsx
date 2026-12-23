@@ -26,6 +26,7 @@ export function AssignmentHistoryPage() {
       <PageHeader title={t('assignmentHistory.title')} description={t('assignmentHistory.description')} />
       <QueryView
         query={employeeOptions}
+        keepDataOnTransientError
         isEmpty={(options) => options.historyEmployees.length === 0}
         empty={t('assignmentHistory.noEmployees')}
       >
@@ -56,6 +57,7 @@ export function AssignmentHistoryPage() {
                   key={selected.id}
                   employeeId={selected.id}
                   options={options}
+                  optionsSettled={employeeOptions.isSuccess && employeeOptions.fetchStatus === 'idle'}
                   startsOn={startsOn ?? options.today}
                   onDateChange={setStartsOn}
                 />
@@ -75,11 +77,13 @@ export function AssignmentHistoryPage() {
 function EmployeeAssignments({
   employeeId,
   options,
+  optionsSettled,
   startsOn,
   onDateChange,
 }: {
   employeeId: number;
   options: AssignmentOptions;
+  optionsSettled: boolean;
   startsOn: string;
   onDateChange: (date: string) => void;
 }) {
@@ -91,6 +95,7 @@ function EmployeeAssignments({
         <AssignmentForm
           employee={employee}
           options={options}
+          optionsSettled={optionsSettled}
           startsOn={startsOn}
           onDateChange={onDateChange}
           onSaved={(saved) => setSavedId(saved.assignmentId)}
