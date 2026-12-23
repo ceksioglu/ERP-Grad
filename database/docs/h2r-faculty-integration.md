@@ -1,5 +1,7 @@
 # H2R faculty model + ERP compatibility
 
+> **Historical prototype note (3 December 2026).** This preserves the original faculty-model adaptation and source credit. Its `public.employee`, old PL/pgSQL functions and `database/sql/` scripts describe the earlier prototype, not the current install; do not run those historical instructions against main or a populated database. The released model uses `core.employee` with `hr` employment, assignment and status history. For current references, see the [generated HR dictionary](data-dictionary.md#hr), [HR schema](../schema/03-hr.sql), [status event migration](../migrations/0003-hr-employment-status-events.sql), [HR module guide](../../src/Erp.HR/README.md) and [assignment history report](../reports/h2r/assignment-history.sql). CORE-8 salary application access is outside this release.
+
 Source credit: Mehmet Murat Albayrakoğlu, “Term Project: H2R Tables, SQL Code, and Data Dictionary” (3 December 2026), SQL, implementation notes and data dictionary. This migration adapts the model without copying the incoming standalone attachments into the repository.
 
 | Faculty model | Integrated representation |

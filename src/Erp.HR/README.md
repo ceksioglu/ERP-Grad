@@ -27,6 +27,10 @@ The `HR` entry in `tests/complete-modules.txt` holds the delivered scope to the 
 
 The catalogue explicitly lists `hr.position_position_code_key` and `hr.salary_monthly_salary_check` as constraints no application request can break: neither positions nor salaries have an application writer. Keep these exemptions only until the respective writer is added; then map its constraint and test the failure.
 
+## Employee directory access in the prototype
+
+Use synthetic employee data for this classroom prototype. The shared Core employee directory (`GET /api/employees` and `GET /api/employees/{id}`) is readable by any authenticated role and returns email and phone when present, as well as names, employee codes and active status. The list can include former employees when `includeInactive=true`. Correcting employee details remains HR/Admin-only via `PUT /api/hr/employees/{employeeId}/details`; there is no salary API in this release. Review directory access and data minimization before introducing real employee information.
+
 ## Assignment and history slice
 
 Open the shared React application at `/hr/assignment-history` and sign in as HR or Admin. The retired standalone `/hr/assignments` bookmark redirects to this page. Use a disposable database for any rehearsal. No salaries are queried or displayed.
