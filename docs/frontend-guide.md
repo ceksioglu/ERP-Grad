@@ -1,80 +1,71 @@
 # Frontend guide
 
-Who builds which screens, in what order, and how. We build **one React app for all four cycles**, in the `web/` folder. It replaces the separate demo pages (section 8).
+Every screen of the app, who owns it, and how to build or change one. There is **one React app for all four cycles**, in the `web/` folder, and it's complete: every cycle works from start to end through it.
 
-It works like the backend: ceksioglu builds the shared part first, then each of us builds the screens of our own cycles in our own folder.
+It works like the backend: ceksioglu maintains the shared part, and each of us maintains the screens of our own cycles in our own folder.
 
-**`web/` doesn't exist yet.** It arrives on `main` with the first frontend pull request, the shell (section 3). The commands in this guide work from then on.
+## 1. Where it stands
 
-## 1. Schedule
+All screens in section 2 are on `main`, in English and Turkish. Until 26 December we only fix what the rehearsal finds; the final deadline is 27 December.
 
-| When | What |
-|---|---|
-| Wed 17 – Sat 19 Dec | ceksioglu builds the shell. Everyone else finishes their open API pull requests: a screen can only use endpoints that are on its branch. |
-| Sat 19 – Wed 23 Dec | Everyone builds their screens, the "First" ones before the "Then" ones (section 2) |
-| Sat 19 Dec | Every cycle's API is on `main` |
-| Thu 24 – Sat 26 Dec | We run the whole business through the screens together, fix what we find and delete the demo pages |
-| **Sun 27 Dec** | **Final deadline** |
+**The rehearsal** runs the full story through the screens. In each cycle we also save one new record from the screens, then find that exact record, by its id, in the cycle's SQL report in `database/reports/`, run with psql on the same database. This shows that the screens write to the database, not just read the sample data. For HR: save an assignment, then find it in `database/reports/h2r/assignment-history.sql`, filtered by the employee's id and the assignment's id.
 
-If you're running late, say so early and drop a "Then" screen, not a "First" one.
-
-**The rehearsal** runs the full story through the screens. In each cycle we also save one new record from the screens, then find that exact record, by its id, in the cycle's SQL report in `database/reports/`, run with psql on the same database. This shows that the screens write to the database, not just read the sample data. For HR: save an assignment, then find it in `database/reports/h2r/assignment-history.sql` (arriving with #67), filtered by the employee's id and the assignment's id.
-
-## 2. Who builds what
-
-**First** = needed to show the full story: buy wood, build a table, sell it, get paid. **Then** = the rest.
+## 2. The screens
 
 ### gmgunel: Sales and HR
 
-| Screen | | API |
+| Screen | Path | API |
 |---|---|---|
-| Sales orders: list, new order, lines, confirm | First | `/api/sales-orders` |
-| Ship an order: prepare a shipment document and complete it | First | `/api/sales-orders/{id}/shipment-documents` |
-| Customer invoices and payments | First | `/api/sales-orders/{id}/invoices`, `.../payments` |
-| Hire an employee, assign a department, position and supervisor, and their assignment history: a saved assignment shows in it | First | `/api/hr/employments`, `/api/hr/assignments`, `/api/hr/assignments/history/{employeeId}` |
-| Rehire, leave, suspension and status history | Then | `/api/hr/employments/{employeeId}/…` |
-| Customer returns, credit notes and refunds | Then | `/api/sales-orders/{id}/invoices/{invoiceId}/returns`, `.../credit-notes`, `.../refunds` |
-| Leaving the company, salaries | Then | Not built yet |
+| Sales orders: list, new order, lines, confirm, cancel | `/sales/orders` | `/api/sales-orders` |
+| Ship an order: prepare, hand over and complete a shipment document, print its label, reverse a shipment | on the order, and `/sales/shipment-documents` | `/api/sales-orders/{id}/shipment-documents` |
+| Customer invoices and payments, and their corrections | on the order | `/api/sales-orders/{id}/invoices`, `.../payments` |
+| Customer returns, credit notes and refunds | on the invoice | `.../returns`, `.../credit-notes`, `.../refunds` |
+| Weekly sales report | `/sales/weekly-report` | `/api/weekly-sales` |
+| Hire an employee | `/hr/hire` | `/api/hr/employments` |
+| Assign a department, position and supervisor, with the assignment history | `/hr/assignment-history` | `/api/hr/assignments`, `.../history/{employeeId}` |
+| Correct an employee's name, email or phone | `/hr/employee-details` | `/api/hr/employees/{employeeId}/details` |
+| Leave, suspension and return, with the status history | `/hr/employments/status` | `/api/hr/employments/{employeeId}/status`, `.../status-history` |
+| Leaving the company | `/hr/separation` | `/api/hr/employments/{employeeId}/separation` |
+| Rehire | `/hr/rehire` | `/api/hr/employments/{employeeId}/rehire` |
 
 ### ziyad-21: Purchasing
 
-| Screen | | API |
+| Screen | Path | API |
 |---|---|---|
-| Purchase requisitions | First | `/api/purchase-requisitions` |
-| Purchase orders | First | `/api/purchase-orders` |
-| Goods receipts | First | `/api/purchase-orders/{id}/receipts`, `/api/goods-receipts` |
-| Supplier invoices with the three-way match | First | `/api/supplier-invoices` |
-| Supplier payments | First | `/api/supplier-payments` |
-| Returns to suppliers and credit notes | Then | `/api/goods-receipts/{receiptId}/lines/{lineId}/returns` (new return), `/api/purchase-returns` (list and read), `/api/supplier-invoices/{id}/credit-notes` |
+| Purchase requisitions | `/purchasing/requisitions` | `/api/purchase-requisitions` |
+| Purchase orders | `/purchasing/orders` | `/api/purchase-orders` |
+| Goods receipts, each with its row from the SQL report | `/purchasing/receipts` | `/api/purchase-orders/{id}/receipts`, `/api/goods-receipts` |
+| Supplier invoices with the three-way match, and credit notes | `/purchasing/invoices` | `/api/supplier-invoices` |
+| Supplier payments and refunds | `/purchasing/payments` | `/api/supplier-payments` |
+| Returns to suppliers | `/purchasing/returns` | `/api/purchase-returns`, `/api/goods-receipts/{receiptId}/lines/{lineId}/returns` |
 
 ### ceksioglu: shell, Manufacturing, stock and master data
 
-| Screen | | API |
+| Screen | Path | API |
 |---|---|---|
-| The shell: sign-in, menu, language, shared components | First | `/api/auth` |
-| Production plans: lines, requirements, approve | First | `/api/production-plans` |
-| Production orders: release, materials, operations, receipts | First | `/api/production-orders` |
-| Stock balances and movements | First | `/api/stock` |
-| Bills of materials, routings, work centres | Then | `/api/boms`, `/api/routings`, `/api/work-centers` |
-| Items, customers, suppliers, departments, stock locations | Then | `/api/items`, `/api/customers`, … |
-| Stock counts and transfers, items to reorder | Then | `/api/stock/adjustments`, `/api/stock/transfers`, `/api/stock/below-reorder` |
-| User accounts | Then | `/api/users` |
-| Closed period | Then | `/api/closed-period` |
-| Reports: late production orders, weekly production, production receipts | Then | `/api/production-orders/late`, `/api/weekly-production`, `/api/production-receipts` |
+| The shell: sign-in, menu, language, theme, own password | `/` | `/api/auth` |
+| Production plans: lines, requirements, approve, close | `/manufacturing/plans` | `/api/production-plans` |
+| Production orders: release, materials, operations, receipts, hand over | `/manufacturing/orders` | `/api/production-orders` |
+| Bills of materials, routings, work centres | `/manufacturing/boms`, `/routings`, `/work-centers` | `/api/boms`, `/api/routings`, `/api/work-centers` |
+| Reports: late production orders, weekly production, production receipts | `/manufacturing/reports` | `/api/production-orders/late`, `/api/weekly-production`, `/api/production-receipts` |
+| Stock balances and movements | `/inventory/stock`, `/movements` | `/api/stock` |
+| Stock counts, transfers, items to reorder | `/inventory/count`, `/transfers`, `/below-reorder` | `/api/stock/adjustments`, `/api/stock/transfers`, `/api/stock/below-reorder` |
+| Items, customers, suppliers, departments, stock locations | `/core/items`, `/customers`, … | `/api/items`, `/api/customers`, … |
+| User accounts | `/admin/users` | `/api/users` |
+| Closed period | `/admin/closed-period` | `/api/closed-period` |
 
-Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors.
+Salaries have no screen in this release (CORE-8). Swagger (`http://localhost:5080/swagger`) has every endpoint with its fields and errors. It's on in Development; elsewhere only if `Swagger:Enabled` is set.
 
-## 3. The shell comes first
+## 3. The shell
 
-The shell is the part every screen uses. ceksioglu builds it in one pull request to `main`:
+The shell is the part every screen uses, maintained by ceksioglu:
 
 - **The app itself:** React, TypeScript and Vite, with sign-in, a menu that shows each role its own cycles, an English/Turkish switch and a light/dark switch.
 - **The API client,** which does everything in section 6 for you. Types for every request and response are generated from the API, so a wrong field name is a build error.
-- **Shared components:** tables with paging, forms, status badges, confirmation and error messages, and formatting for money, quantities and dates.
-- **One small example screen** to copy from.
-- **Project setup:** a CI job for `web/`, owners for each folder in `.github/CODEOWNERS`, and the API serving the finished app.
+- **Shared components:** tables with paging, forms, status badges, confirmation and error messages, and formatting for money, quantities and dates. [web/README.md](../web/README.md) lists them.
+- **An example screen** to copy from: work centres.
 
-Libraries: React Router (pages), TanStack Query (loading and refreshing data), react-i18next (languages), Vitest and Testing Library (tests). No UI component library: the shared components and CSS cover it. Please don't add others on your own; ask first (section 9).
+Libraries: React Router (pages), TanStack Query (loading and refreshing data), openapi-fetch (typed API calls), react-i18next (languages), Vitest and Testing Library (tests). No UI component library: the shared components and CSS cover it. Please don't add others on your own; ask first (section 9).
 
 ## 4. Where your code goes
 
@@ -107,14 +98,13 @@ modules/purchasing/
 
 ## 5. Building a screen
 
-**Once, when the shell is on `main`:** install [Node.js](https://nodejs.org) 22 or later.
+**Once:** install [Node.js](https://nodejs.org) 22 or later.
 
-**1. Start your branch.** Screens go into your cycle branch, like your API work. Name the branch `<cycle>/ui-<screen>`.
+**1. Start your branch** from `main`, like your API work. Name it `<cycle>/<what>`.
 
 ```
 git fetch origin
-git switch cycle/p2p && git merge origin/main && git push   # picks up the shell and its updates
-git switch -c p2p/ui-orders
+git switch -c p2p/order-filters origin/main
 ```
 
 **2. Run the API and the app,** in two terminals:
@@ -130,7 +120,7 @@ npm run api:types                    # when the API's endpoints have changed; it
 npm run dev                          # then open http://localhost:5173
 ```
 
-**3. Build the screen** by copying the example screen (`web/src/modules/manufacturing/pages/work-centers/`): first the list, then the details, then the actions. Follow the rules in section 6. [web/README.md](../web/README.md) lists the shared parts.
+**3. Build a new screen** by copying the example screen (`web/src/modules/manufacturing/pages/work-centers/`): first the list, then the details, then the actions. Follow the rules in section 6. [web/README.md](../web/README.md) lists the shared parts.
 
 **4. Check it yourself:**
 
@@ -138,27 +128,25 @@ npm run dev                          # then open http://localhost:5173
 - You've clicked through it on a freshly seeded database, in English and in Turkish.
 - You've signed in with a role that can't write, and its buttons are hidden.
 
-**5. Open a small pull request,** one screen each:
+**5. Open a small pull request** into `main`, one screen or fix each:
 
 ```
-git push -u origin p2p/ui-orders
-gh pr create --base cycle/p2p
+git push -u origin p2p/order-filters
+gh pr create --base main
 ```
 
 Add a screenshot and the steps to try it. One teammate tries it in their browser and approves. CI must be green.
-
-**6. Move it to `main`** with a pull request from your cycle branch whenever a group of screens works. Don't save it all for the end.
 
 ## 6. Rules for every screen
 
 ### What the shared client does for you
 
-Always call the API through the shared client, never with `fetch`. It handles the problems we kept finding in the demo pages:
+Always call the API through the shared client, never with `fetch`. It handles the problems we kept finding in the first demo pages:
 
 | Situation | What happens |
 |---|---|
 | Any request | Sends your sign-in and your language |
-| Any save | Sends a new `Idempotency-Key`, so the same save is never recorded twice. Requests with a password don't get one, because the API refuses it there. |
+| Any save | Sends an `Idempotency-Key`, and **Retry** sends the same one, so a retried save is recorded only once. Saving the form again later is a new save with a new key. Requests with a password don't get one, because the API refuses it there. |
 | No clear answer: nothing within 20 seconds, a 408 or 5xx error, or a success that can't be read | It may or may not be saved. The form stays locked with its values, and **Retry** sends the same request with the same key. |
 | The page reloads or the session ends during a save | Retry is still there after signing in again, but only for the same user |
 | The API refuses (other 4xx errors) | Nothing was saved. The form unlocks and shows the API's message. |
@@ -192,25 +180,19 @@ The retry rules in section 6 are tested once, in the shared client.
 
 ## 8. The demo pages
 
-We have demo pages for HR and Sales; the Purchasing ones are gone. They stay until the new app replaces them, so we can keep rehearsing.
-
-- **Finish the open ones:** fix the review findings and merge them.
-- **Don't start new ones.** New screens go into `web/`.
-- **Reuse them:** the steps, texts and test cases are already reviewed, so start from them when you build the real screen.
-- **Delete each one** in the pull request that adds the same screen to `web/`, along with the controller action that serves it and its tests. The last ones go by 26 December.
+The separate demo pages from before the app are all deleted, and nothing serves them any more. Don't add new ones: every screen belongs in `web/`.
 
 ## 9. When you need something shared
 
-Ask ceksioglu for a new shared component, a library, a change to the shell or a fix in the shared client: send a message, or open a GitHub issue that says what you need and why. It comes as a small pull request to `main`, and you merge `main` into your cycle branch to get it.
+Ask ceksioglu for a new shared component, a library, a change to the shell or a fix in the shared client: send a message, or open a GitHub issue that says what you need and why. It comes as a small pull request to `main`; merge `main` into your branch to get it.
 
 Until then, build what you need inside your own module. Don't change `app/` or `shared/` "for now": it would conflict with the next update.
 
 ## 10. Before you open a pull request
 
-- [ ] Only your own module folder changed, apart from a demo page you deleted
+- [ ] Only your own module folder changed
 - [ ] `npm run check` passes
 - [ ] Every text is in both languages
 - [ ] All calls go through the shared client
 - [ ] Tried in the browser on a freshly seeded database, in both languages, and with a role that can't write
 - [ ] The pull request has a screenshot and the steps to try it
-- [ ] The demo page it replaces is deleted

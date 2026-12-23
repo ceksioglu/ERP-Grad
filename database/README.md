@@ -40,9 +40,9 @@ Don't edit the files in `database/schema`: the migrator runs each file only once
 
 1. Add a new file, `database/migrations/NNNN-<what>.sql`, and its `\ir` line in `database/install.sql` (see [migrations/README.md](migrations/README.md)). Update the sample data if needed.
 2. Run the migrator, then `scripts/scaffold.sh <Module>` for each module whose tables changed, then the tests above.
-3. Update the data dictionary: `PGDATABASE=erp python3 database/docs/tools/gen_data_dictionary.py`
+3. Update the generated documents: `PGDATABASE=erp python3 database/docs/tools/gen_data_dictionary.py` writes the data dictionary and the P2M ERD. After a change to `purchasing`, or to a Purchase to Pay rule or test, run `gen_p2p_data_dictionary.py` too.
 
-Business rules belong in constraints or the backend, not in new database functions. There are only two: one updates stock balances and the other protects posted records.
+Business rules belong in constraints or the backend, not in new database functions. There are only three: `inventory.update_stock_balance` keeps the stock balances, `core.block_change` protects posted records, and `purchasing.credit_note_supplier` copies the invoice's supplier onto a credit note, so its number can be unique per supplier.
 
 ## Keeping a database you built with install.sql
 
@@ -75,6 +75,9 @@ Step 3 turns triggers off for its own session, so stock balances are copied rath
 | `migrations` | Schema changes made after the first release, one numbered file each |
 | `seed` | Sample data |
 | `tests` | Database tests |
+| `checks` | Read-only checks to run before upgrading a database that already has records |
+| `reports` | SQL reports per cycle, for psql and the API |
 | `docs/data-dictionary.md` | Every table, column and rule, with diagrams |
-| `docs/backend-rules.md` | Rules the backend must enforce. Read this before writing backend code. |
+| `docs/backend-rules.md` | Every business rule, and what enforces it. Read this before writing backend code. |
+| `docs/rule-proposals.md` | Rule changes the team discussed, and what was decided |
 | `archive` | Older scripts kept for reference. They don't run on this database. |
