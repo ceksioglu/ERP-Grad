@@ -46,7 +46,7 @@ export function useHireSave({
     shown.current = true;
     let cancelled = false;
     const token = sessionStore.token();
-    if (!crypto.subtle) {
+    if (typeof globalThis.crypto?.getRandomValues !== 'function') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the platform capability must gate the form
       setNotice('secure');
     } else {
@@ -75,7 +75,7 @@ export function useHireSave({
   }
 
   async function run(request: SaveRequest) {
-    if (sending.current || !userId || !crypto.subtle) return;
+    if (sending.current || !userId || typeof globalThis.crypto?.getRandomValues !== 'function') return;
     sending.current = true;
     setState({ status: 'saving', problem: null, pending: request });
     const wasPending = state.pending !== null;
@@ -122,16 +122,15 @@ export function useHireSave({
         });
         if (!current()) return;
         if (!response.ok) {
-          // A recovery cannot rule out an earlier commit merely from a later refusal.
-          if (
-            !own &&
-            !wasPending &&
-            response.status >= 400 &&
-            response.status < 500 &&
-            ![401, 408, 425, 429].includes(response.status)
-          ) {
+          // The API serializes identical keys and replays a committed success first.
+          // An unknown/conflicting 409 is not proof that the original hire was refused.
+          const problem = toProblem(response.status, error);
+          const definitive =
+            [400, 404, 422].includes(problem.status) ||
+            (problem.status === 409 && !['idempotency_key_conflict', 'error'].includes(problem.code));
+          if (definitive) {
             forgetHire(record);
-            setState({ status: 'refused', problem: toProblem(response.status, error), pending: null });
+            setState({ status: 'refused', problem, pending: null });
             return;
           }
           throw new Error('uncertain hire');

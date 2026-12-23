@@ -1,4 +1,5 @@
 import type { components } from '@/shared/api/generated/schema';
+import { sha256Hex } from '@/shared/api/request-fingerprint';
 
 export type HireRequest = components['schemas']['HireRequest'];
 export interface HireReceipt {
@@ -42,11 +43,9 @@ function canonical(request: HireRequest) {
   return JSON.stringify({ firstName, lastName, hiredOn, email: email ?? null, phone: phone ?? null });
 }
 
-/** Web Crypto hashes only the normalized hire; raw input is never written to persistent browser storage. */
-export async function fingerprint(key: string, request: HireRequest): Promise<string> {
-  if (!crypto.subtle) throw new Error('secure crypto unavailable');
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key + ':' + canonical(request)));
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+/** Hash the normalized hire; raw input is never written to persistent browser storage. */
+export function fingerprint(key: string, request: HireRequest): Promise<string> {
+  return sha256Hex(new TextEncoder().encode(key + ':' + canonical(request)));
 }
 
 function same(a: HireReceipt, b: HireReceipt) {
@@ -77,7 +76,6 @@ function records(): HireReceipt[] {
  * Preserve every key: if multiple old records exist, keep them separately and block ambiguous recovery.
  */
 export async function loadHireReceipts(): Promise<HireReceipt[]> {
-  if (!crypto.subtle) throw new Error('secure crypto unavailable');
   for (const key of keys()) {
     const actor = rawPattern.exec(key)?.[1];
     if (!actor) continue;

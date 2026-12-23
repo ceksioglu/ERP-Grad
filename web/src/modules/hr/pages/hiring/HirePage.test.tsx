@@ -257,6 +257,83 @@ it('migrates an old raw pending request, blocks a foreign account, then recovers
   expect(sessionStorage.getItem(opaqueKey)).toBeNull();
 });
 
+it.each([400, 404, 409, 422])(
+  'unlocks and clears an unconfirmed receipt after a definitive %s retry',
+  async (status) => {
+    const api = fakeApi({
+      'GET /api/hr/assignments/options': () => json(200, seed),
+      'POST /api/hr/employments': [
+        problem(503, 'server_error', 'Unavailable'),
+        problem(status, 'validation_failed', 'The email is not valid.'),
+      ],
+    });
+    renderApp(path, [Roles.HR]);
+    const user = await enterPrivateDetails();
+    const email = screen.getByLabelText(/Email/);
+    await user.clear(email);
+    await user.type(email, 'deniz@');
+    await user.click(screen.getByRole('button', { name: 'Save employee' }));
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(email).toBeEnabled());
+    expect(api.writes()).toHaveLength(2);
+    expect(api.writes()[1]?.headers.get('Idempotency-Key')).toBe(api.writes()[0]?.headers.get('Idempotency-Key'));
+    expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+    expect(screen.getByText('The email is not valid.')).toBeInTheDocument();
+  },
+);
+
+it.each([
+  [401, 'unauthorized'],
+  [403, 'forbidden'],
+  [409, 'idempotency_key_conflict'],
+  [503, 'server_error'],
+] as const)('keeps an unconfirmed receipt after ambiguous retry %s %s', async (status, code) => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), problem(status, code, 'Still uncertain')],
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  const record = sessionStorage.getItem(opaqueKey);
+  await user.click(retry);
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
+  expect(sessionStorage.getItem(opaqueKey)).toBe(record);
+});
+
+it('recovers the same opaque fingerprint on HTTP without subtle crypto', async () => {
+  const { fingerprint } = await import('./hire-recovery');
+  const original = await fingerprint(earlierKey, privateBody);
+  vi.stubGlobal('crypto', { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
+  expect(await fingerprint(earlierKey, privateBody)).toBe(original);
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
+    'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), json(201, saved)],
+  });
+  const view = renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  await screen.findByRole('button', { name: 'Retry' });
+  const stored = sessionStorage.getItem(opaqueKey)!;
+  expect(stored).not.toContain(privateBody.email);
+  view.unmount();
+  renderApp(path, [Roles.HR]);
+  await screen.findByText(/An earlier hire is unconfirmed/);
+  const again = await enterPrivateDetails('Wrong');
+  await again.click(screen.getByRole('button', { name: 'Recover hire' }));
+  await screen.findByText(/These details do not match/);
+  expect(api.writes()).toHaveLength(1);
+  await again.clear(screen.getByLabelText('First name'));
+  await again.type(screen.getByLabelText('First name'), privateBody.firstName);
+  await again.click(screen.getByRole('button', { name: 'Recover hire' }));
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
+  expect(api.writes()[1]?.headers.get('Idempotency-Key')).toBe(api.writes()[0]?.headers.get('Idempotency-Key'));
+  expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+});
+
 it('retains the opaque receipt after a successful hire whose exact period readback fails', async () => {
   const api = fakeApi({
     'GET /api/hr/assignments/options': () => json(200, seed),
@@ -275,12 +352,12 @@ it('retains the opaque receipt after a successful hire whose exact period readba
   expect(sessionStorage.getItem(opaqueKey)).toBeNull();
 });
 
-it('fails closed without secure cryptography', async () => {
+it('fails closed without a secure random key source', async () => {
   sessionStorage.setItem(
     priorRawKey,
     JSON.stringify({ key: earlierKey, request: { method: 'post', path: '/api/hr/employments', body: privateBody } }),
   );
-  vi.stubGlobal('crypto', { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
+  vi.stubGlobal('crypto', {});
   const api = fakeApi({ 'GET /api/hr/assignments/options': () => json(200, seed) });
   renderApp(path, [Roles.HR]);
   await screen.findByText(/Secure browser cryptography is required/);
