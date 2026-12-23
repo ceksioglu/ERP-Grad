@@ -120,6 +120,38 @@ public sealed class InvoiceCorrectionTests(ErpApi api) : IClassFixture<ErpApi>
 
     [Fact]
     [Trait("Rule", "PUR-12")]
+    [Trait("Rule", "PUR-19")]
+    public async Task Goods_returned_after_a_price_was_corrected_are_credited_at_the_corrected_price()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 10);
+        var invoice = await RecordedAsync(receipt, 10, TooHigh);
+        await CreditAsync(invoice, 1000);
+        await (await ActAsync(invoice, "approve")).ReadAsync<InvoiceDetails>();
+        var returned = await ReturnAsync(receipt, 2);
+        Task<HttpResponseMessage> SettleAsync(decimal net) => data.Purchasing.PostWithKeyAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes", new
+        {
+            creditNoteNo = NewNo("CN"),
+            issuedOn = Today,
+            reason = "Returned goods",
+            subtotalAmount = net,
+            taxAmount = decimal.Round(net * 0.2m, 2),
+            returnIds = new[] { returned },
+        });
+
+        var tooLittle = await SettleAsync((2 * BoardPrice) - 0.05m);
+        var settled = await SettleAsync(2 * BoardPrice);
+        var match = await MatchAsync(invoice);
+        var paid = await data.PayAsync(invoice.InvoiceId, 8 * BoardPrice * 1.2m); // all that's due for the 8 that stayed
+
+        await tooLittle.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal(HttpStatusCode.Created, settled.StatusCode);
+        Assert.Equal((true, 800m), (match.Matched, match.PriceCreditedAmount));
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
     public async Task One_note_can_settle_a_return_and_correct_the_price_of_what_stayed()
     {
         var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 10);

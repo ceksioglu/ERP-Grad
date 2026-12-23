@@ -96,6 +96,9 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
     /// <summary>
     /// The least a note on this invoice must credit to settle these returns: what was billed for the goods, on every
     /// invoice that isn't cancelled, approved or not. Goods nobody billed yet count at the order price and the default VAT.
+    /// Once credit notes have corrected this invoice's prices (P-10), the supplier credits what comes back at the corrected
+    /// price, so its goods count at the order price where that's lower. The match still adds up all its notes, so they
+    /// have to cover both.
     /// </summary>
     private async Task<(decimal Net, decimal Tax)> ReturnsValueAsync(SupplierInvoice invoice, List<int> returnIds, CancellationToken cancellationToken)
     {
@@ -117,6 +120,8 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
                 .Select(l => new { l.InvoiceLineId, l.ReceiptLineId, l.InvoiceId, l.Quantity, l.UnitPrice, l.TaxRate })
                 .ToListAsync(cancellationToken))
             .ToLookup(l => l.ReceiptLineId);
+        var match = await queries.MatchAsync(invoice.InvoiceId, cancellationToken);
+        var corrected = match.PriceCreditedAmount > 0 && match.Lines.All(l => l.PriceMatched);
 
         // When each receipt line was billed at one price and VAT rate, earlier notes make no difference to what these
         // returns are worth. Otherwise they do, so take in the notes that settled returns on the same receipt lines, whatever invoice they
@@ -170,8 +175,9 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
             tax += Cent(notBilled * receiptLine.Key.OrderPrice * InvoiceHandlers.DefaultTaxRate / 100);
             for (var i = 0; i < lines.Count; i++)
             {
-                net += Cent(taken[i] * lines[i].UnitPrice);
-                tax += Cent(taken[i] * lines[i].UnitPrice * lines[i].TaxRate / 100);
+                var price = corrected && lines[i].InvoiceId == invoice.InvoiceId ? Math.Min(lines[i].UnitPrice, receiptLine.Key.OrderPrice) : lines[i].UnitPrice;
+                net += Cent(taken[i] * price);
+                tax += Cent(taken[i] * price * lines[i].TaxRate / 100);
             }
         }
 
