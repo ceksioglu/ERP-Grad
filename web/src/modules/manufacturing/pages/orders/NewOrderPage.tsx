@@ -31,7 +31,7 @@ export function NewOrderPage() {
   const format = useFormat();
   const save = useSave<{ productionOrderId: number }>({
     id: 'manufacturing.order.new',
-    refresh: [orderKeys.lists(), planKeys.all],
+    refresh: [orderKeys.all, planKeys.all], // the line's other orders show what they all require together
     onSaved: (created) => void navigate(`../${created.productionOrderId}`, { replace: true }),
   });
   // A pending save from an earlier visit. Decided once: this visit's own save must not swap the form for a new one, which

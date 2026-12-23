@@ -62,6 +62,7 @@ public sealed class ProductionOrderQueries(ManufacturingDbContext db)
             })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(ManufacturingErrors.ProductionOrderNotFound, orderId);
+        var extra = order.Status == OrderStatus.Cancelled ? [] : await SplitExtraAsync(order.ProductionPlanLineId, order.BomId, cancellationToken);
         return new ProductionOrderDetails(
             order.ProductionOrderId, order.OrderNo, order.ProductionPlanId, order.PlanNo, order.PlanStatus, Plans.PlanStatus.Label(order.PlanStatus),
             order.ProductionPlanLineId, order.ItemId, order.ItemCode,
@@ -70,10 +71,25 @@ public sealed class ProductionOrderQueries(ManufacturingDbContext db)
             order.PlannedStartDate, order.PlannedFinishDate, order.ActualStartDate, order.ActualFinishDate, order.ResponsibleEmployeeId,
             [.. order.Components.Select(component => new OrderComponentDetails(
                 component.ComponentItemId, component.ItemCode, component.ItemName, component.UnitCode, Labels.Unit(component.UnitCode),
-                component.RequiredQuantity, component.IssuedQuantity))],
+                component.RequiredQuantity, component.IssuedQuantity, extra.GetValueOrDefault(component.ComponentItemId)))],
             [.. order.Operations.Select(operation => new OrderOperationDetails(
                 operation.ProductionOrderOperationId, operation.OperationNo, operation.OperationName, operation.WorkCenterCode,
                 operation.PlannedSetupMinutes, operation.PlannedRunMinutes, operation.Status, OrderStatus.OperationLabel(operation.Status), operation.OperatorId))]);
+    }
+
+    /// <summary>Per component, what splitting the plan line into its orders adds to what they require (MFG-15).</summary>
+    private async Task<Dictionary<int, decimal>> SplitExtraAsync(int planLineId, int bomId, CancellationToken cancellationToken)
+    {
+        var orders = await db.OrdersOfLineAsync(planLineId, bomId, cancellationToken);
+        if (orders.Count < 2)
+        {
+            return [];
+        }
+        var parts = await db.BomLines.AsNoTracking().Where(part => part.BomId == bomId)
+            .Include(part => part.ComponentItem).Include(part => part.Bom)
+            .ToListAsync(cancellationToken);
+        var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
+        return parts.ToDictionary(part => part.ComponentItemId, part => LineMaterial.Extra(orders, part, part.Bom.BaseQuantity, fractions));
     }
 }
 

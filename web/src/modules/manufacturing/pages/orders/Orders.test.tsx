@@ -38,6 +38,7 @@ const board = {
   unitLabel: 'm²',
   requiredQuantity: 7.5,
   issuedQuantity: 0,
+  splitExtraQuantity: 0,
 };
 const top = {
   ...board,
@@ -378,6 +379,23 @@ describe("an order's page", () => {
     // Planned: material and operations wait for release and start.
     expect(within(materials).queryByRole('button', { name: 'Issue' })).not.toBeInTheDocument();
     expect(within(operations).queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
+  });
+
+  it('warns when splitting the plan line takes more material than one order would, until the order is done', async () => {
+    const components = [board, { ...top, splitExtraQuantity: 14 }];
+    const routes = (order: object) => ({ ...orderRoutes(), 'GET /api/production-orders/{id}': () => json(200, order) });
+    fakeApi(routes({ ...planned, components }));
+    const open = renderApp(`${list}/5`, [Roles.Production]);
+    const warning = await screen.findByText(/require more material than one order/);
+    expect(warning).toHaveTextContent('Extra so far: 14 pcs of TOP-OAK – Oak top.');
+    expect(warning).toHaveTextContent('nothing received yet can be cancelled');
+    expect(warning).not.toHaveTextContent('OAK-BOARD');
+    open.unmount();
+
+    fakeApi(routes({ ...inProgress, status: 'COMPLETED', statusLabel: 'Completed', receivedQuantity: 3, components }));
+    renderApp(`${list}/5`, [Roles.Production]);
+    expect(await screen.findByRole('region', { name: 'Materials' })).toBeInTheDocument();
+    expect(screen.queryByText(/require more material than one order/)).not.toBeInTheDocument();
   });
 
   it('asks before releasing, releases with a key, and then offers Start and material issues', async () => {

@@ -125,14 +125,7 @@ internal sealed class OrderHandlers(
         var fractions = await db.UnitOfMeasures.AsNoTracking().ToDictionaryAsync(unit => unit.UnitCode, unit => unit.AllowsFractions, cancellationToken);
         // The plan line's other orders, for the material they take together. The update above locked the line, so none is
         // added, completed or cancelled meanwhile. A completed one counts at what it received, as on the line (MFG-10).
-        var others = await db.ProductionOrders.AsNoTracking()
-            .Where(other => other.ProductionPlanLineId == line.ProductionPlanLineId && other.BomId == bom.BomId && other.Status != OrderStatus.Cancelled)
-            .Include(other => other.ProductionOrderComponents)
-            .ToListAsync(cancellationToken);
-        static decimal Makes(ProductionOrder other) => other.Status == OrderStatus.Completed ? other.ReceivedQuantity : other.PlannedQuantity;
-        decimal OthersRequire(BomLine part) => others.Sum(other => Math.Min(
-            other.ProductionOrderComponents.Where(component => component.ComponentItemId == part.ComponentItemId).Sum(component => component.RequiredQuantity),
-            Quantities.RequiredFor(Makes(other), part, bom.BaseQuantity, part.ComponentItem, fractions)));
+        var others = await db.OrdersOfLineAsync(line.ProductionPlanLineId, bom.BomId, cancellationToken);
         var steps = await db.RoutingOperations.AsNoTracking().Where(step => step.RoutingId == routing.RoutingId).OrderBy(step => step.OperationNo)
             .ToListAsync(cancellationToken);
         var order = new ProductionOrder
@@ -152,7 +145,8 @@ internal sealed class OrderHandlers(
                 BomId = bom.BomId,
                 ComponentItemId = part.ComponentItemId,
                 RequiredQuantity = Quantities.RequiredForNext(
-                    request.PlannedQuantity, others.Sum(Makes), OthersRequire(part), part, bom.BaseQuantity, part.ComponentItem, fractions),
+                    request.PlannedQuantity, others.Sum(LineMaterial.Makes), LineMaterial.Requires(others, part, bom.BaseQuantity, fractions),
+                    part, bom.BaseQuantity, part.ComponentItem, fractions),
             })],
             ProductionOrderOperations = [.. steps.Select(step => new ProductionOrderOperation
             {
