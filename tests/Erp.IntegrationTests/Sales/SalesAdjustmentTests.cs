@@ -432,6 +432,196 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
     private static string InvoicePath(Sale sale, InvoiceView invoice)
         => $"{Orders}/{sale.OrderId}/invoices/{invoice.InvoiceId}";
 
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Cancelling_a_fully_credited_invoice_restores_only_its_quantity_once()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 2m);
+        var other = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var premature = await client.PostWithKeyAsync(path + "/cancel", new { });
+        await premature.AssertProblemAsync(HttpStatusCode.Conflict, "sales_invoice_cancel_requires_full_credit");
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Replace invoice", 200m, 40m));
+        await credit.ReadAsync<CreditPostingReceipt>();
+        var key = Guid.NewGuid();
+        using var cancel = await client.PostWithKeyAsync(path + "/cancel", new { }, key);
+        var cancelled = await cancel.ReadAsync<InvoiceView>();
+        Assert.Equal(("CANCELLED", 240m, 0m), (cancelled.Status, cancelled.CreditedAmount, cancelled.BalanceDue));
+        using var replay = await client.PostWithKeyAsync(path + "/cancel", new { }, key);
+        Assert.True(replay.Headers.Contains(IdempotencyKey.ReplayedHeaderName));
+        using var repeat = await client.PostWithKeyAsync(path + "/cancel", new { });
+        await repeat.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_invoice_not_issued");
+        Assert.Equal(1m, await api.QueryAsync<decimal>(
+            "SELECT invoiced_quantity FROM sales.sales_order_line WHERE order_line_id=$1", sale.LineId));
+        var replacement = await BillAsync(sale, 2m);
+        Assert.NotEqual(invoice.InvoiceId, replacement.InvoiceId);
+        Assert.NotEqual(other.InvoiceId, replacement.InvoiceId);
+        Assert.Equal(3m, await api.QueryAsync<decimal>(
+            "SELECT invoiced_quantity FROM sales.sales_order_line WHERE order_line_id=$1", sale.LineId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Credit_reversal_is_append_only_and_replays_without_changing_stock()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 2m);
+        var path = InvoicePath(sale, invoice);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Wrong financial credit", 100m, 20m));
+        var original = (await credit.ReadAsync<CreditPostingReceipt>()).CreditNote;
+        var request = new ReverseCreditNoteInput(No("CN-R-"), "Correct credit");
+        var key = Guid.NewGuid();
+        var reverse = path + $"/credit-notes/{original.CreditNoteId}/reversal";
+        using var response = await client.PostWithKeyAsync(reverse, request, key);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var result = await response.ReadAsync<CreditPostingReceipt>();
+        Assert.Equal((original.CreditNoteId, 100m, 20m, 0m, 240m),
+            (result.CreditNote.ReversesCreditNoteId, result.CreditNote.SubtotalAmount, result.CreditNote.TaxAmount,
+                result.CreditedAmount, result.BalanceDue));
+        using var replay = await client.PostWithKeyAsync(reverse, request, key);
+        Assert.True(replay.Headers.Contains(IdempotencyKey.ReplayedHeaderName));
+        Assert.Equal(result.CreditNote.CreditNoteId, (await replay.ReadAsync<CreditPostingReceipt>()).CreditNote.CreditNoteId);
+        using var duplicate = await client.PostWithKeyAsync(reverse, new ReverseCreditNoteInput(No("CN-R-"), "New key"));
+        await duplicate.AssertProblemAsync(HttpStatusCode.Conflict, "sales_credit_reversal_unavailable");
+        Assert.Equal((0m, 0m, 0m, 3m, 2m, 0m, 2L, 0L, 0L), await StateAsync(sale, invoice));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Corrections_cannot_unsettle_an_existing_stock_return()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var post = await client.PostWithKeyAsync(path + "/returns",
+            new CustomerReturnInput(No("RT-"), Today, "Returned", [new(sale.LineId, sale.LocationId, 1m)]));
+        var note = (await post.ReadAsync<CreditPostingReceipt>()).CreditNote;
+        var before = await StateAsync(sale, invoice);
+        using var cancel = await client.PostWithKeyAsync(path + "/cancel", new { });
+        await cancel.AssertProblemAsync(HttpStatusCode.Conflict, "sales_invoice_correction_has_return");
+        using var reverse = await client.PostWithKeyAsync(path + $"/credit-notes/{note.CreditNoteId}/reversal",
+            new ReverseCreditNoteInput(No("CN-R-"), "Correction"));
+        await reverse.AssertProblemAsync(HttpStatusCode.Conflict, "sales_invoice_correction_has_return");
+        Assert.Equal(before, await StateAsync(sale, invoice));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Cancel_and_reverse_do_not_change_cash_or_allow_an_unsupported_refund()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var payment = await client.PostWithKeyAsync(path + "/payments", new PaymentInput(No("PAY-"), Today, 120m));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Financial credit", 100m, 20m));
+        var id = (await credit.ReadAsync<CreditPostingReceipt>()).CreditNote.CreditNoteId;
+        using var refund = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 25m));
+        Assert.Equal(HttpStatusCode.Created, refund.StatusCode);
+        var before = await StateAsync(sale, invoice);
+        using var cancel = await client.PostWithKeyAsync(path + "/cancel", new { });
+        await cancel.AssertProblemAsync(HttpStatusCode.Conflict, "sales_invoice_cancel_has_payments");
+        using var reverse = await client.PostWithKeyAsync(path + $"/credit-notes/{id}/reversal",
+            new ReverseCreditNoteInput(No("CN-R-"), "Correction"));
+        await reverse.AssertProblemAsync(HttpStatusCode.Conflict, "sales_credit_reversal_leaves_refund");
+        Assert.Equal(before, await StateAsync(sale, invoice));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Closed_period_rejects_invoice_cancellation_and_rolls_back_line_restoration()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Financial credit", 100m, 20m));
+        await credit.ReadAsync<CreditPostingReceipt>();
+        var before = await StateAsync(sale, invoice);
+        // This synthetic cutoff exercises the commit check, since the real Admin API does not close today.
+        await api.ExecuteAsync("INSERT INTO core.closed_period (closed_through, closed_by) VALUES ($1, 1)", Today);
+        try
+        {
+            using var cancel = await client.PostWithKeyAsync(path + "/cancel", new { });
+            await cancel.AssertProblemAsync(HttpStatusCode.Conflict, "posting_period_closed");
+            Assert.Equal(before, await StateAsync(sale, invoice));
+            Assert.Equal("ISSUED", await api.QueryAsync<string>(
+                "SELECT status FROM sales.customer_invoice WHERE invoice_id=$1", invoice.InvoiceId));
+        }
+        finally
+        {
+            await api.ExecuteAsync("DELETE FROM core.closed_period WHERE closed_through=$1", Today);
+        }
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Twenty_distinct_cancel_keys_can_restore_the_same_invoice_quantity_only_once()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 2m);
+        var other = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Replace invoice", 200m, 40m));
+        await credit.ReadAsync<CreditPostingReceipt>();
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(_ => client.PostWithKeyAsync(path + "/cancel", new { }, Guid.NewGuid())));
+        try
+        {
+            var accepted = Assert.Single(attempts, reply => reply.IsSuccessStatusCode);
+            Assert.Equal("CANCELLED", (await accepted.ReadAsync<InvoiceView>()).Status);
+            foreach (var reply in attempts.Where(reply => reply != accepted))
+                await reply.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_invoice_not_issued");
+            Assert.Equal(1m, await api.QueryAsync<decimal>(
+                "SELECT invoiced_quantity FROM sales.sales_order_line WHERE order_line_id=$1", sale.LineId));
+            Assert.Equal("ISSUED", await api.QueryAsync<string>(
+                "SELECT status FROM sales.customer_invoice WHERE invoice_id=$1", other.InvoiceId));
+            await api.AssertConsistentAsync();
+        }
+        finally
+        {
+            foreach (var reply in attempts) reply.Dispose();
+        }
+    }
+
+    [Fact, Trait("Rule", "SAL-15")]
+    public async Task Twenty_distinct_reversal_keys_can_append_only_one_matching_credit_reversal()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 2m);
+        var path = InvoicePath(sale, invoice);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Mistaken financial credit", 100m, 20m));
+        var note = (await credit.ReadAsync<CreditPostingReceipt>()).CreditNote;
+        var before = await StateAsync(sale, invoice);
+        var reverse = path + $"/credit-notes/{note.CreditNoteId}/reversal";
+        var attempts = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(_ => client.PostWithKeyAsync(reverse, new ReverseCreditNoteInput(No("CN-R-"), "Correction"), Guid.NewGuid())));
+        try
+        {
+            var accepted = Assert.Single(attempts, reply => reply.IsSuccessStatusCode);
+            Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
+            foreach (var reply in attempts.Where(reply => reply != accepted))
+                await reply.AssertProblemAsync(HttpStatusCode.Conflict, "sales_credit_reversal_unavailable");
+            var result = await accepted.ReadAsync<CreditPostingReceipt>();
+            Assert.Equal((note.CreditNoteId, 0m, 240m),
+                (result.CreditNote.ReversesCreditNoteId, result.CreditedAmount, result.BalanceDue));
+            Assert.Equal(1L, await api.QueryAsync<long>(
+                "SELECT count(*) FROM sales.credit_note WHERE reverses_credit_note_id=$1", note.CreditNoteId));
+            Assert.Equal((0m, 0m, 0m, before.Shipped, before.Invoiced, 0m, before.Notes + 1, 0L, 0L),
+                await StateAsync(sale, invoice));
+            await api.AssertConsistentAsync();
+        }
+        finally
+        {
+            foreach (var reply in attempts) reply.Dispose();
+        }
+    }
+
     private async Task<InvoiceView> BillAsync(Sale sale, decimal quantity)
     {
         using var response = await client.PostWithKeyAsync($"{Orders}/{sale.OrderId}/invoices",

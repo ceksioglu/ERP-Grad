@@ -232,7 +232,7 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
 
     internal static CreditNoteView ToCredit(CreditNote row, string currency) => new(row.CreditNoteId, row.CreditNoteNo,
         row.InvoiceId, row.IssuedOn, row.Reason, row.SubtotalAmount, row.TaxAmount, currency,
-        [.. row.SalesReturns.OrderBy(r => r.ReturnId).Select(r => new ReturnLineView(r.ReturnId, r.OrderLineId, r.LocationId, r.Quantity, r.MovementId))]);
+        [.. row.SalesReturns.OrderBy(r => r.ReturnId).Select(r => new ReturnLineView(r.ReturnId, r.OrderLineId, r.LocationId, r.Quantity, r.MovementId))], row.ReversesCreditNoteId);
     internal static RefundReceipt ToRefund(CustomerPayment refund, string currency, decimal totalRefunded, decimal balance)
         => new(refund.PaymentId, refund.PaymentNo, refund.InvoiceId, refund.PaidOn, refund.Amount, currency, totalRefunded, balance);
     internal static decimal Balance(CustomerInvoice i) => Total(i) - i.CreditedAmount - i.PaidAmount + i.RefundedAmount;

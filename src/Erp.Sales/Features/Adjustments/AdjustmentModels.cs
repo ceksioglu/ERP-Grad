@@ -19,7 +19,7 @@ public sealed record RefundInput(
 public sealed record ShipmentReversalInput([Required, StringLength(500)] string Reason);
 public sealed record ReturnLineView(int ReturnId, int OrderLineId, int LocationId, decimal Quantity, int MovementId);
 public sealed record CreditNoteView(int CreditNoteId, string CreditNoteNo, int InvoiceId, DateOnly IssuedOn,
-    string Reason, decimal SubtotalAmount, decimal TaxAmount, string CurrencyCode, ReturnLineView[] Returns);
+    string Reason, decimal SubtotalAmount, decimal TaxAmount, string CurrencyCode, ReturnLineView[] Returns, int? ReversesCreditNoteId = null);
 public sealed record CreditPostingReceipt(CreditNoteView CreditNote, decimal CreditedAmount, decimal BalanceDue);
 public sealed record RefundReceipt(int PaymentId, string PaymentNo, int InvoiceId, DateOnly PaidOn,
     decimal Amount, string CurrencyCode, decimal RefundedAmount, decimal BalanceDue);
@@ -33,3 +33,10 @@ public sealed record RecordRefund(int OrderId, int InvoiceId, RefundInput Input)
     : ICreateCommand<RefundReceipt>;
 public sealed record ReverseUnbilledShipment(int OrderId, int ShipmentId, ShipmentReversalInput Input)
     : ICommand<ShipmentReversalView>;
+
+public sealed record ReverseCreditNoteInput(
+    [Required, StringLength(24)] string CreditNoteNo, [Required, StringLength(500)] string Reason);
+public sealed record CancelCustomerInvoice(int OrderId, int InvoiceId)
+    : ICommand<Erp.Sales.Features.Invoices.InvoiceView>;
+public sealed record ReverseCustomerCreditNote(int OrderId, int InvoiceId, int CreditNoteId, ReverseCreditNoteInput Input)
+    : ICreateCommand<CreditPostingReceipt>;

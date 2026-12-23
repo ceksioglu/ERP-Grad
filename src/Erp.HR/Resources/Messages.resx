@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="hr_employee_not_found" xml:space="preserve"><value>The employee was not found.</value></data>
+  <data name="hr_assignment_employee_date" xml:space="preserve"><value>Choose an active employee and a start date between hire and today.</value></data>
+  <data name="hr_assignment_inactive_selection" xml:space="preserve"><value>Choose an active department and position.</value></data>
+  <data name="hr_assignment_date_order" xml:space="preserve"><value>The new start must be later than the existing assignment dates.</value></data>
+  <data name="hr_assignment_supervisor_date" xml:space="preserve"><value>Choose a supervisor whose assignment is active on the start date.</value></data>
+  <data name="hr_assignment_supervisor_cycle" xml:space="preserve"><value>An employee cannot supervise themselves directly or indirectly.</value></data>
+  <data name="hr_assignment_supervisor_period_in_use" xml:space="preserve"><value>This transfer would end a supervisor assignment before an existing report started. Choose a later start date.</value></data>
+  <data name="hr_employment_hire_date" xml:space="preserve"><value>The hire date is required and must be on or after January 1, 1950 and no later than today.</value></data>
+  <data name="hr_employment_not_separated" xml:space="preserve"><value>Rehire is only available after termination or retirement.</value></data>
+  <data name="hr_employment_rehire_date" xml:space="preserve"><value>The rehire date must be after the previous employment’s last day.</value></data>
+  <data name="hr_employment_status_ACTIVE" xml:space="preserve"><value>Active</value></data>
+  <data name="hr_employment_status_ON_LEAVE" xml:space="preserve"><value>On leave</value></data>
+  <data name="hr_employment_status_SUSPENDED" xml:space="preserve"><value>Suspended</value></data>
+  <data name="hr_employment_status_TERMINATED" xml:space="preserve"><value>Terminated</value></data>
+  <data name="hr_employment_status_RETIRED" xml:space="preserve"><value>Retired</value></data>
+  <data name="hr_employment_invalid_transition" xml:space="preserve"><value>Only an active employment can be paused, and only leave or suspension can return to active.</value></data>
+  <data name="employment_status_stale" xml:space="preserve"><value>The employment period or its status changed. Refresh the employee records and choose the action again.</value></data>
+  <data name="hr_employment_separation_today" xml:space="preserve"><value>The last working day must be today ({0}). Historical separations are not available.</value></data>
+  <data name="hr_employment_separation_reason" xml:space="preserve"><value>Choose a valid reason for leaving.</value></data>
+  <data name="hr_employment_separation_state" xml:space="preserve"><value>This employment or one of its assignments cannot be closed on this date.</value></data>
+  <data name="hr_employment_open_production" xml:space="preserve"><value>Reassign the unfinished production orders before recording the departure: {0}.</value></data>
+  <data name="hr_assignment_invalid_dates" xml:space="preserve"><value>An assignment cannot end before it starts.</value></data>
+  <data name="hr_employment_invalid_status" xml:space="preserve"><value>Choose a valid employment status.</value></data>
+  <data name="hr_employment_invalid_dates" xml:space="preserve"><value>A last working day cannot precede the hire date.</value></data>
+  <data name="hr_employment_invalid_closure" xml:space="preserve"><value>The last working day, departure reason and employment status must agree. A retired employment must have retirement as its reason.</value></data>
+</root>
