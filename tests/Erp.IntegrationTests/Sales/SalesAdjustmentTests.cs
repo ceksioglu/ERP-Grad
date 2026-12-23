@@ -661,6 +661,89 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
         return await response.ReadAsync<InvoiceView>();
     }
 
+    [Fact, Trait("Rule", "SAL-17"), Trait("Rule", "SAL-18"), Trait("Rule", "SAL-19")]
+    public async Task Refunded_discount_leaves_only_the_uncredited_net_and_tax_for_the_return()
+    {
+        var sale = await CreateSaleAsync(1m);
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var paid = await client.PostWithKeyAsync(path + "/payments", new PaymentInput(No("PAY-"), Today, 120m));
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        using var discount = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Prior discount", 10m, 2m));
+        var credited = await discount.ReadAsync<CreditPostingReceipt>();
+        Assert.Equal(12m, credited.CreditedAmount);
+        using var discountRefund = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 12m));
+        var firstRefund = await discountRefund.ReadAsync<RefundReceipt>();
+        Assert.Equal((12m, 0m), (firstRefund.RefundedAmount, firstRefund.BalanceDue));
+
+        var request = new CustomerReturnInput(No("CN-"), Today, "Customer returned the goods",
+            [new(sale.LineId, sale.LocationId, 1m)]);
+        var key = Guid.NewGuid();
+        using var returned = await client.PostWithKeyAsync(path + "/returns", request, key);
+        Assert.Equal(HttpStatusCode.Created, returned.StatusCode);
+        var result = await returned.ReadAsync<CreditPostingReceipt>();
+        Assert.Equal((90m, 18m, 120m, -108m), (result.CreditNote.SubtotalAmount, result.CreditNote.TaxAmount,
+            result.CreditedAmount, result.BalanceDue));
+        var line = Assert.Single(result.CreditNote.Returns);
+        using var read = await client.GetAsync(returned.Headers.Location, Ct);
+        Assert.Equal(line, Assert.Single((await read.ReadAsync<CreditNoteView>()).Returns));
+        using var replay = await client.PostWithKeyAsync(path + "/returns", request, key);
+        Assert.True(replay.Headers.Contains(IdempotencyKey.ReplayedHeaderName));
+        Assert.Equal(line, Assert.Single((await replay.ReadAsync<CreditPostingReceipt>()).CreditNote.Returns));
+        Assert.Equal("SALE_RETURN", await api.QueryAsync<string>(
+            "SELECT movement_type FROM inventory.stock_movement WHERE movement_id=$1", line.MovementId));
+        Assert.Equal(10m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", sale.LocationId, sale.ItemId));
+        Assert.Equal((120m, 120m, 12m, 1m, 1m, 1m, 2L, 1L, 1L), await StateAsync(sale, invoice));
+
+        using var tooMuch = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 108.01m));
+        await tooMuch.AssertProblemAsync(HttpStatusCode.Conflict, "sales_refund_overpaid");
+        using var remaining = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 108m));
+        var refund = await remaining.ReadAsync<RefundReceipt>();
+        Assert.Equal((108m, 120m, 0m), (refund.Amount, refund.RefundedAmount, refund.BalanceDue));
+        Assert.Equal((120m, 120m, 120m, 1m, 1m, 1m, 2L, 1L, 2L), await StateAsync(sale, invoice));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-17"), Trait("Rule", "SAL-18")]
+    public async Task Partial_returns_cap_net_and_vat_separately_and_keep_zero_value_stock_auditable()
+    {
+        var sale = await CreateSaleAsync(3m, 100m);
+        var invoice = await BillAsync(sale, 3m);
+        var path = InvoicePath(sale, invoice);
+        using var discount = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Invoice allowance", 175m, 49m));
+        Assert.Equal(HttpStatusCode.Created, discount.StatusCode);
+
+        async Task<CreditPostingReceipt> ReturnUnit()
+        {
+            using var response = await client.PostWithKeyAsync(path + "/returns",
+                new CustomerReturnInput(No("CN-"), Today, "Partial physical return", [new(sale.LineId, sale.LocationId, 1m)]));
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return await response.ReadAsync<CreditPostingReceipt>();
+        }
+
+        var first = await ReturnUnit();
+        var second = await ReturnUnit();
+        var third = await ReturnUnit();
+        Assert.Equal((100m, 11m), (first.CreditNote.SubtotalAmount, first.CreditNote.TaxAmount));
+        Assert.Equal((25m, 0m), (second.CreditNote.SubtotalAmount, second.CreditNote.TaxAmount));
+        Assert.Equal((0m, 0m, 360m, 0m), (third.CreditNote.SubtotalAmount, third.CreditNote.TaxAmount,
+            third.CreditedAmount, third.BalanceDue));
+        var movementIds = new[] { first, second, third }.Select(row => Assert.Single(row.CreditNote.Returns).MovementId);
+        Assert.Equal(3, movementIds.Distinct().Count());
+        Assert.Equal((0m, 360m, 0m, 3m, 3m, 3m, 4L, 3L, 0L), await StateAsync(sale, invoice));
+        Assert.Equal(10m, await api.QueryAsync<decimal>(
+            "SELECT quantity_on_hand FROM inventory.stock_balance WHERE location_id=$1 AND item_id=$2", sale.LocationId, sale.ItemId));
+        using var over = await client.PostWithKeyAsync(path + "/returns",
+            new CustomerReturnInput(No("CN-"), Today, "Already returned", [new(sale.LineId, sale.LocationId, 1m)]));
+        await over.AssertProblemAsync(HttpStatusCode.Conflict, "sales_return_over_quantity");
+        using var noRefund = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 0.01m));
+        await noRefund.AssertProblemAsync(HttpStatusCode.Conflict, "sales_refund_overpaid");
+        await api.AssertConsistentAsync();
+    }
+
     private async Task<Sale> CreateSaleAsync(decimal quantity = 3m, decimal unitPrice = 100m, bool useWeight = false)
     {
         var customer = await api.QueryAsync<int>("SELECT customer_id FROM core.customer WHERE is_active ORDER BY customer_id LIMIT 1");

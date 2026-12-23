@@ -101,8 +101,12 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   order line's available shipped quantity. A serial-numbered item needs `serialNumbers`:
   one for each unit, each shipped on that order line and still with the customer
   (`GET /api/item-units?orderLineId=…` lists them). A prior
-  standalone credit is not allocated to particular items: if it leaves insufficient
-  subtotal or tax for the new return credit, the entire return is refused.
+  standalone credit is not allocated to particular items. The return credits its
+  rounded billed net and VAT only up to the corresponding amounts still available
+  on the invoice. Each posted return takes the available amounts in posting order;
+  earlier credits are never reassigned. If both amounts are exhausted, a zero-value
+  credit note still links the physical return and stock entries for audit. A return
+  does not record a cash refund.
 - `POST /credit-notes` takes `creditNoteNo`, `issuedOn`, `reason`, `subtotalAmount`
   and `taxAmount`. This is an independent price/amount correction with no inventory posting.
   Remaining subtotal, tax and invoice total limit the credit. Read either kind of
