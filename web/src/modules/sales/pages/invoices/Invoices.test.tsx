@@ -775,6 +775,75 @@ describe('a refund', () => {
     expect(screen.queryByRole('button', { name: 'Record refund' })).not.toBeInTheDocument();
   });
 
+  it('recovers a refund reversal opaquely and verifies its exact receipt and history', async () => {
+    const user = userEvent.setup();
+    const refund = {
+      ...paid,
+      paymentId: 7,
+      paymentNo: 'REF-7',
+      paymentType: 'REFUND',
+      paymentTypeLabel: 'Refund',
+      amount: 25,
+    };
+    const reversed = { ...refund, paymentId: 9, paymentNo: 'REF-R-9', paidOn: '2026-12-22', reversesPaymentId: 7 };
+    let rows: (typeof refund | typeof reversed)[] = [refund, paid];
+    let details = { ...owed, refundedAmount: 25, balanceDue: -335 };
+    let attempts = 0;
+    let detailReads = 0;
+    const server = salesApi({
+      [invoiceRoute]: () => json(200, details),
+      [paymentsRoute]: () => json(200, page(rows)),
+      ['GET /api/sales-orders/{orderId}/invoices/{invoiceId}/refunds/{refundId}']: () =>
+        json(200, ++detailReads === 1 ? { ...reversed, reversesPaymentId: 8 } : reversed),
+      ['POST /api/sales-orders/{orderId}/invoices/{invoiceId}/refunds/{refundId}/reverse']: () => {
+        if (++attempts === 1) return 'no answer';
+        details = { ...owed, refundedAmount: 0 };
+        rows = [reversed, refund, paid];
+        return json(201, reversed);
+      },
+    });
+    const view = open();
+    await user.click(await screen.findByRole('button', { name: 'Reverse refund' }));
+    const dialog = screen.getByRole('dialog', { name: 'Reverse refund REF-7' });
+    expect(within(dialog).queryByLabelText('Amount')).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Payment number'), 'REF-R-9');
+    await user.clear(within(dialog).getByLabelText('Date'));
+    await user.type(within(dialog).getByLabelText('Date'), '2026-12-22');
+    await user.click(within(dialog).getByRole('button', { name: 'Reverse refund' }));
+    await within(dialog).findByRole('button', { name: 'Retry' });
+    expect(server.to('POST', `${invoicesPath}/5/refunds/7/reverse`)[0]!.body).toEqual({
+      paymentNo: 'REF-R-9',
+      paidOn: '2026-12-22',
+    });
+    const opaqueKey = Object.keys(sessionStorage).find((key) => key.startsWith('erp.sales.payment.pending.v1.'))!;
+    expect(JSON.parse(sessionStorage.getItem(opaqueKey)!)).toMatchObject({ kind: 'takeBackRefund', paymentId: 7 });
+    expect(sessionStorage.getItem(opaqueKey)).not.toMatch(/REF-R-9|paidOn|amount/);
+    view.unmount();
+    open();
+    const reopened = await screen.findByRole('dialog', { name: 'Reverse refund REF-7' });
+    const number = within(reopened).getByLabelText('Payment number');
+    expect(number).toHaveValue('');
+    await user.type(number, 'WRONG');
+    await user.type(within(reopened).getByLabelText('Date'), '2026-12-22');
+    const recover = () => user.click(within(reopened).getByRole('button', { name: 'Recover payment' }));
+    await recover();
+    await within(reopened).findByText(/details do not match/);
+    expect(attempts).toBe(1);
+    await user.clear(number);
+    await user.type(number, 'REF-R-9');
+    await recover();
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(attempts).toBe(2);
+    expect(sessionStorage.getItem(opaqueKey)).not.toBeNull();
+    await user.click(retry);
+    expect(await screen.findByText('Reverses refund REF-7')).toBeInTheDocument();
+    await waitFor(() => expect(sessionStorage.getItem(opaqueKey)).toBeNull());
+    const writes = server.to('POST', `${invoicesPath}/5/refunds/7/reverse`);
+    expect(writes).toHaveLength(3);
+    expect(new Set(writes.map((one) => one.headers.get('Idempotency-Key'))).size).toBe(1);
+    expect(detailReads).toBe(2);
+  });
+
   it('is only shown to someone who may record it', async () => {
     salesApi({ [invoiceRoute]: () => json(200, owed), [paymentsRoute]: () => json(200, page([paid])) });
     open([Roles.Production]);

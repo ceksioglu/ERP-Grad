@@ -40,6 +40,8 @@ export const canPay = (invoice: Invoice) => invoice.status === 'ISSUED' && invoi
 export const takenBack = (payments: readonly Payment[]) =>
   new Set(payments.map((payment) => payment.reversesPaymentId).filter((id) => id != null));
 
-/** A payment recorded by mistake can be taken back once. A refund can't, and nor can taking one back. */
+/** A payment or refund can be corrected once. A reversal itself cannot be reversed. */
 export const canTakeBack = (payment: Payment, payments: readonly Payment[]) =>
-  payment.paymentType === 'PAYMENT' && payment.reversesPaymentId == null && !takenBack(payments).has(payment.paymentId);
+  (payment.paymentType === 'PAYMENT' || payment.paymentType === 'REFUND') &&
+  payment.reversesPaymentId == null &&
+  !takenBack(payments).has(payment.paymentId);

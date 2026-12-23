@@ -16,13 +16,14 @@ public sealed record CreditNoteInput(
     [Required, StringLength(500)] string Reason, [Required] decimal? SubtotalAmount, [Required] decimal? TaxAmount);
 public sealed record RefundInput(
     [Required, StringLength(32)] string PaymentNo, [Required] DateOnly? PaidOn, [Required] decimal? Amount);
+public sealed record RefundReversalInput([Required, StringLength(32)] string PaymentNo, [Required] DateOnly? PaidOn);
 public sealed record ShipmentReversalInput([Required, StringLength(500)] string Reason);
 public sealed record ReturnLineView(int ReturnId, int OrderLineId, int LocationId, decimal Quantity, int MovementId);
 public sealed record CreditNoteView(int CreditNoteId, string CreditNoteNo, int InvoiceId, DateOnly IssuedOn,
     string Reason, decimal SubtotalAmount, decimal TaxAmount, string CurrencyCode, ReturnLineView[] Returns, int? ReversesCreditNoteId = null);
 public sealed record CreditPostingReceipt(CreditNoteView CreditNote, decimal CreditedAmount, decimal BalanceDue);
 public sealed record RefundReceipt(int PaymentId, string PaymentNo, int InvoiceId, DateOnly PaidOn,
-    decimal Amount, string CurrencyCode, decimal RefundedAmount, decimal BalanceDue);
+    decimal Amount, string CurrencyCode, decimal RefundedAmount, decimal BalanceDue, int? ReversesPaymentId = null);
 public sealed record ShipmentReversalView(int ShipmentId, int ReversalMovementId, int OrderLineId, decimal Quantity);
 
 public sealed record RecordCustomerReturn(int OrderId, int InvoiceId, CustomerReturnInput Input)
@@ -30,6 +31,8 @@ public sealed record RecordCustomerReturn(int OrderId, int InvoiceId, CustomerRe
 public sealed record IssueCreditNote(int OrderId, int InvoiceId, CreditNoteInput Input)
     : ICreateCommand<CreditPostingReceipt>;
 public sealed record RecordRefund(int OrderId, int InvoiceId, RefundInput Input)
+    : ICreateCommand<RefundReceipt>;
+public sealed record ReverseCustomerRefund(int OrderId, int InvoiceId, int RefundId, RefundReversalInput Input)
     : ICreateCommand<RefundReceipt>;
 public sealed record ReverseUnbilledShipment(int OrderId, int ShipmentId, ShipmentReversalInput Input)
     : ICommand<ShipmentReversalView>;

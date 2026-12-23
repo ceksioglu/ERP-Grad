@@ -113,6 +113,11 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   remainder of paid plus credited minus total minus already refunded. The date
   cannot precede ledger entries supporting the refund. Signed-in users can read
   its Location or see the REFUND line in the payment history.
+- `POST /refunds/{refundId}/reverse` takes a new `paymentNo` and `paidOn`.
+  It corrects an incorrectly recorded refund with a linked entry for the exact
+  original amount, once, in an open period on or after the refund date. It
+  restores the amount available for a subsequent real refund and does not
+  move cash or stock. Both entries remain in history and have refund receipts.
 
 Before billing, `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`
 takes `reason` and reverses the entire original movement (not merely part of it).
