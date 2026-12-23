@@ -20,6 +20,7 @@ public static class CoreErrors
     public static readonly ErpError DepartmentOwnParent = Error("department_own_parent", StatusCodes.Status400BadRequest);
     public static readonly ErpError ParentDepartmentNotFound = Error("parent_department_not_found", StatusCodes.Status400BadRequest);
     public static readonly ErpError EmployeeNoTaken = Error("employee_no_taken", StatusCodes.Status409Conflict);
+    public static readonly ErpError EmployeeDetailsChanged = Error("employee_details_changed", StatusCodes.Status409Conflict);
     public static readonly ErpError EmployeeEmailTaken = Error("employee_email_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemCodeTaken = Error("item_code_taken", StatusCodes.Status409Conflict);
     public static readonly ErpError ItemNeedsRole = Error("item_needs_role", StatusCodes.Status400BadRequest);

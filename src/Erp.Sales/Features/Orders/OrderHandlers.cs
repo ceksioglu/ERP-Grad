@@ -28,15 +28,7 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         var input = command.Input;
         if (string.IsNullOrWhiteSpace(input.OrderNo) || input.OrderedOn == default)
             throw new ErpException(SalesErrors.InvalidOrder);
-        // Keep the customer active through commit if deactivation races with a new order (CORE-3).
-        var customerStates = await db.Database.SqlQuery<bool>($"""
-            SELECT is_active AS "Value" FROM core.customer
-            WHERE customer_id = {input.CustomerId} FOR SHARE
-            """).ToListAsync(ct);
-        if (customerStates.Count == 0)
-            throw new ErpException(SalesErrors.CustomerNotFound);
-        if (!customerStates[0])
-            throw new ErpException(SalesErrors.CustomerInactive);
+        await EnsureCustomerActiveAsync(input.CustomerId, ct);
         var order = new SalesOrder
         {
             OrderNo = input.OrderNo.Trim(),
@@ -78,9 +70,9 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
             .ExecuteUpdateAsync(update => update
                 .SetProperty(row => row.ItemId, input.ItemId)
                 .SetProperty(row => row.Quantity, input.Quantity)
-                .SetProperty(row => row.UnitPrice, input.UnitPrice)
-                .SetProperty(row => row.TaxRate, input.TaxRate), ct);
-        return new(line.OrderLineId, line.OrderId, line.LineNo, input.ItemId, input.Quantity, input.UnitPrice, input.TaxRate);
+                .SetProperty(row => row.UnitPrice, input.UnitPrice!.Value)
+                .SetProperty(row => row.TaxRate, input.TaxRate!.Value), ct);
+        return new(line.OrderLineId, line.OrderId, line.LineNo, input.ItemId, input.Quantity, input.UnitPrice!.Value, input.TaxRate!.Value);
     }
 
     public async Task<OrderLineView> HandleAsync(RemoveOrderLine command, CancellationToken ct)
@@ -100,6 +92,8 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         var order = await LockAsync(command.OrderId, ct);
         var hasLines = await db.SalesOrderLines.AnyAsync(line => line.OrderId == order.OrderId, ct);
         SalesErrors.Ensure(SalesOrderRules.CheckConfirmation(StatusOf(order), hasLines));
+        // A customer can be retired while an order is still a draft (CORE-3).
+        await EnsureCustomerActiveAsync(order.CustomerId, ct);
         // Items may have been deactivated while the document was a draft. Lock referenced
         // items in a stable order so the flags can't change between this check and commit.
         var itemIds = await db.SalesOrderLines.Where(line => line.OrderId == order.OrderId)
@@ -252,11 +246,24 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         await db.SalesOrderLines.SingleOrDefaultAsync(line => line.OrderId == id && line.OrderLineId == lineId, ct)
             ?? throw new ErpException(SalesErrors.LineNotFound);
 
+    private async Task EnsureCustomerActiveAsync(int customerId, CancellationToken ct)
+    {
+        // Customer deactivation takes FOR NO KEY UPDATE. Keep the customer active through this commit (CORE-3).
+        var states = await db.Database.SqlQuery<bool>($"""
+            SELECT is_active AS "Value" FROM core.customer
+            WHERE customer_id = {customerId} FOR SHARE
+            """).ToListAsync(ct);
+        if (states.Count == 0)
+            throw new ErpException(SalesErrors.CustomerNotFound);
+        if (!states[0])
+            throw new ErpException(SalesErrors.CustomerInactive);
+    }
+
     private async Task CheckItemAsync(SalesOrder order, int? lineOrderId, OrderLineInput input, CancellationToken ct)
     {
         if (decimal.Round(input.Quantity, 3) != input.Quantity
-            || decimal.Round(input.UnitPrice, 2) != input.UnitPrice
-            || decimal.Round(input.TaxRate, 2) != input.TaxRate)
+            || decimal.Round(input.UnitPrice!.Value, 2) != input.UnitPrice!.Value
+            || decimal.Round(input.TaxRate!.Value, 2) != input.TaxRate!.Value)
             throw new ErpException(SalesErrors.InvalidPrecision);
         await CheckFlagsAsync(order, lineOrderId, input.ItemId, ct);
         await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(input.ItemId, input.Quantity)], ct); // CORE-6
@@ -283,8 +290,8 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
     {
         line.ItemId = input.ItemId;
         line.Quantity = input.Quantity;
-        line.UnitPrice = input.UnitPrice;
-        line.TaxRate = input.TaxRate;
+        line.UnitPrice = input.UnitPrice!.Value;
+        line.TaxRate = input.TaxRate!.Value;
     }
 
     private static OrderHeader Header(SalesOrder order) =>

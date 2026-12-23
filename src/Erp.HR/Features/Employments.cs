@@ -33,7 +33,7 @@ public sealed record EmploymentStatusEventView(int StatusEventId, int Employment
     string PreviousStatusLabel, string NewStatusLabel);
 
 public sealed record EmploymentPeriod(int EmploymentId, DateOnly HiredOn, DateOnly? LeftOn, string Status, string StatusLabel,
-    int StatusEventId);
+    int StatusEventId, string? LeavingReason = null);
 
 public sealed record HireEmployee(HireRequest Request) : ICreateCommand<EmploymentSaved>;
 
@@ -162,11 +162,11 @@ public sealed class EmploymentQueries(HRDbContext db, IStringLocalizerFactory lo
 
         var records = await db.Employments.AsNoTracking().Where(e => e.EmployeeId == employeeId)
             .OrderByDescending(e => e.HiredOn).ThenByDescending(e => e.EmploymentId)
-            .Select(e => new { e.EmploymentId, e.HiredOn, e.LeftOn, e.Status,
+            .Select(e => new { e.EmploymentId, e.HiredOn, e.LeftOn, e.Status, e.LeavingReason,
                 StatusEventId = e.EmploymentStatusEvents.Max(ev => (int?)ev.StatusEventId) ?? 0 })
             .ToListAsync(cancellationToken);
         var labels = localizers.Create(typeof(Messages));
         return records.Select(e => new EmploymentPeriod(e.EmploymentId, e.HiredOn, e.LeftOn, e.Status,
-            labels["hr_employment_status_" + e.Status].Value, e.StatusEventId)).ToArray();
+            labels["hr_employment_status_" + e.Status].Value, e.StatusEventId, e.LeftOn.HasValue ? e.LeavingReason : null)).ToArray();
     }
 }

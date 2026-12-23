@@ -14,8 +14,8 @@ public sealed record NewOrder(
 public sealed record OrderLineInput(
     [Range(1, int.MaxValue)] int ItemId,
     [Range(typeof(decimal), "0.001", "999999999.999")] decimal Quantity,
-    [Range(typeof(decimal), "0", "9999999999.99")] decimal UnitPrice,
-    [Range(typeof(decimal), "0", "100")] decimal TaxRate);
+    [Required, Range(typeof(decimal), "0", "9999999999.99")] decimal? UnitPrice,
+    [Required, Range(typeof(decimal), "0", "100")] decimal? TaxRate);
 
 public sealed record OrderHeader(int OrderId, string OrderNo, int CustomerId, DateOnly OrderedOn, string CurrencyCode, string Status)
 {

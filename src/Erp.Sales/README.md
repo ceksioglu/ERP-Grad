@@ -34,7 +34,7 @@ An order without lines returns an empty array; an unknown order returns 404.
 
 ## Rules you test
 
-Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
+Every "Backend" rule starting with SAL, plus CORE-3: creating or confirming a customer order refuses an inactive customer; retiring a customer keeps confirmed history. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
 
 ### Order cancellation (SAL-2 / P-6)
 
@@ -113,6 +113,11 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   remainder of paid plus credited minus total minus already refunded. The date
   cannot precede ledger entries supporting the refund. Signed-in users can read
   its Location or see the REFUND line in the payment history.
+- `POST /refunds/{refundId}/reverse` takes a new `paymentNo` and `paidOn`.
+  It corrects an incorrectly recorded refund with a linked entry for the exact
+  original amount, once, in an open period on or after the refund date. It
+  restores the amount available for a subsequent real refund and does not
+  move cash or stock. Both entries remain in history and have refund receipts.
 
 Before billing, `POST /api/sales-orders/{orderId}/shipments/{shipmentId}/reversal`
 takes `reason` and reverses the entire original movement (not merely part of it).

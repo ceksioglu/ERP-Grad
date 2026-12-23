@@ -51,4 +51,7 @@
   <data name="employee_not_found" xml:space="preserve"><value>{0} numaralı çalışan yok.</value></data>
   <data name="closed_period_not_past" xml:space="preserve"><value>Kapanan dönem bugünden önce bitmeli; {0} ile kapatılamaz: bugünün kayıtları açık kalır.</value></data>
   <data name="closed_period_backwards" xml:space="preserve"><value>{1} dahil tüm günler zaten kapalı ve kapanan dönem yeniden açılamaz; dönem {0} ile bitemez.</value></data>
+  <data name="employee_details_changed" xml:space="preserve">
+    <value>Çalışanın bilgileri değişti. Kaydetmeden önce bilgileri yeniden yükleyin.</value>
+  </data>
 </root>
