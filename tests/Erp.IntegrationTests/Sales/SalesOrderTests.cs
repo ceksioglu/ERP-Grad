@@ -4,6 +4,7 @@ using Erp.IntegrationTests.Infrastructure;
 using Erp.Sales.Features.Orders;
 using Erp.Shared.Commands;
 using Erp.Shared.Users;
+using Npgsql;
 
 namespace Erp.IntegrationTests.Sales;
 
@@ -56,6 +57,61 @@ public sealed class SalesOrderTests(ErpApi api) : IClassFixture<ErpApi>
 
         using var unknown = await client.PostAsJsonAsync(Orders, next with { CustomerId = int.MaxValue }, Ct);
         await unknown.AssertProblemAsync(HttpStatusCode.NotFound, "sales_customer_not_found");
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "CORE-3")]
+    public async Task Draft_customer_must_be_active_when_confirmed_and_retirement_preserves_history()
+    {
+        using var created = await client.PostAsJsonAsync("/api/customers", new { CustomerName = "Draft customer retirement", CustomerType = "INDIVIDUAL" }, Ct);
+        var customer = await created.ReadAsync<Erp.Core.Features.Customers.CustomerDetails>();
+        using var response = await client.PostAsJsonAsync(Orders, (await NewOrderInputAsync()) with { CustomerId = customer.CustomerId }, Ct);
+        var draft = await response.ReadAsync<OrderHeader>();
+        await AddAsync(draft.OrderId, await EligibleLineAsync());
+        using var retired = await client.PostAsync($"/api/customers/{customer.CustomerId}/deactivate", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, retired.StatusCode);
+        using var refused = await ConfirmAsync(draft.OrderId);
+        await refused.AssertProblemAsync(HttpStatusCode.Conflict, "sales_customer_inactive");
+        Assert.Equal("DRAFT", await api.QueryAsync<string>("SELECT status FROM sales.sales_order WHERE order_id=$1", draft.OrderId));
+        using var reactivated = await client.PostAsync($"/api/customers/{customer.CustomerId}/activate", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, reactivated.StatusCode);
+        using var confirmed = await ConfirmAsync(draft.OrderId);
+        Assert.Equal("CONFIRMED", (await confirmed.ReadAsync<OrderHeader>()).Status);
+        using var retiredAgain = await client.PostAsync($"/api/customers/{customer.CustomerId}/deactivate", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, retiredAgain.StatusCode);
+        Assert.Equal("CONFIRMED", await api.QueryAsync<string>("SELECT status FROM sales.sales_order WHERE order_id=$1", draft.OrderId));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "CORE-3")]
+    public async Task Confirmation_waits_for_a_customer_retirement_and_then_refuses_it()
+    {
+        using var created = await client.PostAsJsonAsync("/api/customers", new { CustomerName = "Concurrent draft retirement", CustomerType = "INDIVIDUAL" }, Ct);
+        var customer = await created.ReadAsync<Erp.Core.Features.Customers.CustomerDetails>();
+        using var response = await client.PostAsJsonAsync(Orders, (await NewOrderInputAsync()) with { CustomerId = customer.CustomerId }, Ct);
+        var draft = await response.ReadAsync<OrderHeader>();
+        await AddAsync(draft.OrderId, await EligibleLineAsync());
+
+        // Reproduce the customer update's lock and uncommitted inactive flag; confirmation must wait and read the committed flag.
+        await using var connection = new NpgsqlConnection(api.ConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var retirement = await connection.BeginTransactionAsync(Ct);
+        await using (var command = new NpgsqlCommand("UPDATE core.customer SET is_active=false WHERE customer_id=$1", connection, retirement))
+        {
+            command.Parameters.Add(new NpgsqlParameter { Value = customer.CustomerId });
+            Assert.Equal(1, await command.ExecuteNonQueryAsync(Ct));
+        }
+        var confirming = ConfirmAsync(draft.OrderId);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (await api.QueryAsync<long>("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'") < 1)
+        {
+            Assert.False(confirming.IsCompleted || DateTime.UtcNow > deadline, "Confirmation didn't wait for the customer retirement.");
+            await Task.Delay(20, Ct);
+        }
+        await retirement.CommitAsync(Ct);
+        using var refused = await confirming;
+        await refused.AssertProblemAsync(HttpStatusCode.Conflict, "sales_customer_inactive");
+        Assert.Equal("DRAFT", await api.QueryAsync<string>("SELECT status FROM sales.sales_order WHERE order_id=$1", draft.OrderId));
         await api.AssertConsistentAsync();
     }
 
