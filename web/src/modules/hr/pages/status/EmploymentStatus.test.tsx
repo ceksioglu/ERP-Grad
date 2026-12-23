@@ -1,7 +1,8 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { expect, it } from 'vitest';
+import { setLanguage } from '@/shared/i18n';
 import { Roles, type Role } from '@/shared/roles';
 import { fakeApi, json, page, problem } from '@/test/fake-api';
 import { providers, signedIn, testQueryClient, testUser } from '@/test/render';
@@ -150,4 +151,52 @@ it('never accesses HR data for a Sales-only user', async () => {
   show(Roles.Sales);
   await waitFor(() => expect(screen.queryByText('Employment status')).not.toBeInTheDocument());
   expect(mock.calls).toHaveLength(0);
+});
+
+it('shows both historical and current periods in either language, with no additional writes', async () => {
+  const closed = { ...open, employmentId: 18, hiredOn: '2025-02-01', leftOn: '2026-11-30', status: 'TERMINATED' };
+  const mock = fakeApi({ ...generic, ['GET ' + historyPath]: () => json(200, [open, closed]) });
+  show();
+  await select();
+  const table = await screen.findByRole('table', { name: 'Employment history' });
+  expect(within(table).getByRole('row', { name: '19 Active Dec 1, 2026 Open' })).toBeInTheDocument();
+  expect(within(table).getByRole('row', { name: '18 Terminated Feb 1, 2025 Nov 30, 2026' })).toBeInTheDocument();
+  try {
+    await act(async () => setLanguage('tr'));
+    const translated = await screen.findByRole('table', { name: 'İstihdam geçmişi' });
+    expect(within(translated).getByRole('row', { name: '19 Aktif 1 Ara 2026 Açık' })).toBeInTheDocument();
+    expect(
+      within(translated).getByRole('row', { name: '18 İşten ayrıldı 1 Şub 2025 30 Kas 2026' }),
+    ).toBeInTheDocument();
+    expect(mock.writes()).toHaveLength(0);
+  } finally {
+    await act(async () => setLanguage('en'));
+  }
+});
+
+it('does not restore a previous employee history when their read finishes after switching selection', async () => {
+  let release!: (r: Response) => void;
+  const held = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  const mock = fakeApi({
+    ...generic,
+    'GET /api/hr/assignments/options': () =>
+      json(200, {
+        ...options,
+        historyEmployees: [...options.historyEmployees, { id: 10, code: 'E-0010', label: 'Other Employee' }],
+      }),
+    ['GET ' + historyPath]: () => held,
+    'GET /api/hr/employments/10/history': () => json(200, [{ ...open, employmentId: 20 }]),
+    'GET /api/hr/employments/10/status-history': () => json(200, page([])),
+  });
+  show();
+  const user = await select();
+  await waitFor(() => expect(mock.calls.some((call) => call.path === historyPath)).toBe(true));
+  await user.selectOptions(screen.getByLabelText('Employee'), '10');
+  const table = await screen.findByRole('table', { name: 'Employment history' });
+  expect(within(table).getByRole('row', { name: '20 Active Dec 1, 2026 Open' })).toBeInTheDocument();
+  await act(async () => release(json(200, [open])));
+  expect(within(table).queryByText('19')).not.toBeInTheDocument();
+  expect(mock.writes()).toHaveLength(0);
 });
