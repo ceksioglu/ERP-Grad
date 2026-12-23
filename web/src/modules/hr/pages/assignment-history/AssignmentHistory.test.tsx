@@ -242,3 +242,11 @@ it('translates only recognized seed display labels and keeps selected IDs and cu
     await act(async () => i18n.changeLanguage('en'));
   }
 });
+
+it('redirects the retired assignments bookmark to the shared page without writing', async () => {
+  const api = fakeApi({ 'GET /api/hr/assignments/options': () => json(200, { historyEmployees: employees }) });
+  const { router } = renderApp('/hr/assignments', [Roles.HR]);
+  await screen.findByRole('heading', { name: 'Assignment history' });
+  expect(router.state.location.pathname).toBe('/hr/assignment-history');
+  expect(api.writes()).toEqual([]);
+});
