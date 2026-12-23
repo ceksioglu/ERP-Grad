@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+beforeEach(() => vi.stubGlobal('crypto', webcrypto));
 import { Roles, type Role } from '@/shared/roles';
 import { fakeApi, json, page, problem, type Reply } from '@/test/fake-api';
 import { reconnect } from '@/test/reconnect';
@@ -143,6 +145,60 @@ describe("an order's invoices", () => {
     open([Roles.Sales]);
     expect(await screen.findByRole('heading', { name: 'SO-0012' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Invoices' })).not.toBeInTheDocument();
+  });
+});
+
+describe('a recorded payment receipt', () => {
+  const receiptRoute = 'GET /api/sales-orders/{orderId}/invoices/{invoiceId}/payments/{paymentId}';
+  const link = '/sales/orders/12/invoices/5/payments/8';
+
+  it('opens the exact receipt from the invoice and uses only GET on a fresh visit', async () => {
+    const server = salesApi({
+      [paymentsRoute]: () => json(200, page([payment])),
+      [receiptRoute]: () => json(200, payment),
+    });
+    const user = userEvent.setup();
+    const view = renderApp('/sales/orders/12/invoices/5', [Roles.Sales]);
+    const details = await screen.findByRole('link', { name: 'PAY-0008' });
+    expect(details).toHaveAttribute('href', link);
+    await user.click(details);
+    expect(await screen.findByRole('heading', { name: 'Payment receipt' })).toBeInTheDocument();
+    expect(await screen.findByText('PAY-0008')).toBeInTheDocument();
+    expect(screen.getByText('₺500.00')).toBeInTheDocument();
+    view.unmount();
+    renderApp(link, [Roles.Sales]);
+    expect(await screen.findByText('PAY-0008')).toBeInTheDocument();
+    expect(server.to('GET', invoicesPath + '/5/payments/8')).toHaveLength(2);
+    expect(server.writes()).toHaveLength(0);
+  });
+
+  it('uses all three IDs and never renders a receipt on a mismatched invoice', async () => {
+    const server = salesApi({
+      [receiptRoute]: () => problem(404, 'sales_payment_not_found', 'Payment not found.'),
+    });
+    renderApp('/sales/orders/12/invoices/6/payments/8', [Roles.Sales]);
+    expect(await screen.findByText('Payment not found.')).toBeInTheDocument();
+    expect(screen.queryByText('PAY-0008')).not.toBeInTheDocument();
+    expect(server.to('GET', invoicesPath + '/6/payments/8')).toHaveLength(1);
+    expect(server.writes()).toHaveLength(0);
+  });
+
+  it('does not show a late first response on a different receipt route', async () => {
+    let reply!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => (reply = resolve));
+    const server = salesApi({
+      [receiptRoute]: (call) =>
+        call.path.endsWith('/8') ? pending : json(200, { ...payment, paymentId: 9, paymentNo: 'PAY-0009' }),
+    });
+    const { router } = renderApp(link, [Roles.Sales]);
+    await waitFor(() => expect(server.to('GET', invoicesPath + '/5/payments/8')).toHaveLength(1));
+    await router.navigate('/sales/orders/12/invoices/5/payments/9');
+    expect(await screen.findByText('PAY-0009')).toBeInTheDocument();
+    reply(json(200, payment));
+    await pending;
+    expect(screen.queryByText('PAY-0008')).not.toBeInTheDocument();
+    expect(screen.getByText('PAY-0009')).toBeInTheDocument();
+    expect(server.writes()).toHaveLength(0);
   });
 });
 
@@ -395,15 +451,30 @@ describe('an invoice', () => {
     expect(screen.queryByRole('button', { name: /Record payment|Take back/ })).not.toBeInTheDocument();
   });
 
+  it('supports a prototype HTTP browser without Web Crypto subtle and still keeps pending payment opaque', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
+    const user = userEvent.setup();
+    const server = salesApi({ [payRoute]: ['no answer'] });
+    open();
+    const dialog = await record(user);
+    await user.type(within(dialog).getByLabelText('Payment number'), 'HTTP-SYNTH');
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+    await within(dialog).findByRole('button', { name: 'Retry' });
+    expect(server.to('POST', paymentsPath)).toHaveLength(1);
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith('erp.sales.payment.pending.v1.'))).toBe(true);
+    expect(JSON.stringify(sessionStorage)).not.toContain('HTTP-SYNTH');
+  });
+
   it('takes a payment of the whole balance, today, unless something else is typed', async () => {
     const user = userEvent.setup();
     let details = invoice;
     const server = salesApi({
       [invoiceRoute]: () => json(200, details),
-      [paymentsRoute]: () => json(200, page(details === invoice ? [] : [{ ...payment, amount: 1200 }])),
+      [paymentsRoute]: () =>
+        json(200, page(details === invoice ? [] : [{ ...payment, amount: 1200, paidOn: '2026-12-22' }])),
       [payRoute]: () => {
         details = { ...invoice, paidAmount: 1200, balanceDue: 0 };
-        return json(201, {});
+        return json(201, { payment: { ...payment, amount: 1200, paidOn: '2026-12-22' } });
       },
     });
     open();
@@ -477,7 +548,12 @@ describe('an invoice', () => {
   it('keeps a payment without an answer for Retry after a reload, though nothing is due by then', async () => {
     const user = userEvent.setup();
     let details = invoice;
-    const server = salesApi({ [invoiceRoute]: () => json(200, details), [payRoute]: ['no answer', json(201, {})] });
+    const recorded = { ...payment, amount: 1200, paidOn: '2026-12-22' };
+    const server = salesApi({
+      [invoiceRoute]: () => json(200, details),
+      [paymentsRoute]: () => json(200, page(details === invoice ? [] : [recorded])),
+      [payRoute]: ['no answer', json(201, { payment: recorded })],
+    });
     const { unmount } = open();
     const dialog = await record(user);
     await user.type(within(dialog).getByLabelText('Payment number'), 'PAY-0008');
@@ -488,12 +564,75 @@ describe('an invoice', () => {
     details = { ...invoice, paidAmount: 1200, balanceDue: 0 };
     open();
     const again = await screen.findByRole('dialog', { name: 'Payment for INV-0005' });
-    expect(within(again).getByLabelText('Payment number')).toHaveValue('PAY-0008');
-    expect(within(again).getByLabelText('Amount')).toHaveValue('1200');
-    await user.click(within(again).getByRole('button', { name: 'Retry' }));
+    expect(within(again).getByLabelText('Payment number')).toHaveValue('');
+    expect(within(again).getByLabelText('Amount')).toHaveValue('');
+    expect(JSON.stringify(sessionStorage)).not.toContain('PAY-0008');
+    await user.type(within(again).getByLabelText('Payment number'), 'WRONG');
+    await user.type(within(again).getByLabelText('Amount'), '1200');
+    await user.type(within(again).getByLabelText('Date'), '2026-12-22');
+    await user.click(within(again).getByRole('button', { name: 'Recover payment' }));
+    await within(again).findByText(/These details do not match/);
+    expect(server.to('POST', paymentsPath)).toHaveLength(1);
+    await user.clear(within(again).getByLabelText('Payment number'));
+    await user.type(within(again).getByLabelText('Payment number'), 'PAY-0008');
+    await user.click(within(again).getByRole('button', { name: 'Recover payment' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const [first, second] = server.to('POST', paymentsPath);
     expect(second!.body).toEqual(first!.body);
+    expect(second!.headers.get('Idempotency-Key')).toBe(first!.headers.get('Idempotency-Key'));
+  });
+
+  it('unlocks after a definite original-key rejection rather than stranding the payment', async () => {
+    const user = userEvent.setup();
+    const server = salesApi({
+      [payRoute]: ['no answer', problem(400, 'validation_error', 'Invalid original payment')],
+    });
+    open();
+    const dialog = await record(user);
+    await user.type(within(dialog).getByLabelText('Payment number'), 'PAY-INVALID');
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Retry' }));
+    await within(dialog).findByText('Invalid original payment');
+    expect(within(dialog).getByLabelText('Payment number')).toBeEnabled();
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith('erp.sales.payment.pending.v1.'))).toBe(false);
+    expect(server.to('POST', paymentsPath)).toHaveLength(2);
+  });
+
+  it('retains opaque original-key recovery on idempotency conflict', async () => {
+    const user = userEvent.setup();
+    const server = salesApi({ [payRoute]: ['no answer', problem(409, 'idempotency_key_conflict', 'Conflicting key')] });
+    open();
+    const dialog = await record(user);
+    await user.type(within(dialog).getByLabelText('Payment number'), 'PAY-CONFLICT');
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'Retry' }));
+    await within(dialog).findByText(/Do not start another payment/);
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith('erp.sales.payment.pending.v1.'))).toBe(true);
+    expect(JSON.stringify(sessionStorage)).not.toContain('PAY-CONFLICT');
+    expect(server.to('POST', paymentsPath)).toHaveLength(2);
+  });
+
+  it.each([
+    [403, 'forbidden'],
+    [400, 'error'],
+    [418, 'unknown_response'],
+  ])('retains first and retry opaque payment on ambiguous %i / %s', async (status, code) => {
+    const user = userEvent.setup();
+    const refusal = problem(status, code, 'Unresolved');
+    const server = salesApi({ [payRoute]: [refusal, refusal] });
+    open();
+    const dialog = await record(user);
+    await user.type(within(dialog).getByLabelText('Payment number'), 'PAY-AMBIGUOUS');
+    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+    await within(dialog).findByText(/Do not start another payment/);
+    const key = Object.keys(sessionStorage).find((k) => k.startsWith('erp.sales.payment.pending.v1.'));
+    expect(key).toBeDefined();
+    expect(JSON.stringify(sessionStorage)).not.toContain('PAY-AMBIGUOUS');
+    await user.click(await within(dialog).findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(server.to('POST', paymentsPath)).toHaveLength(2));
+    await within(dialog).findByText(/Do not start another payment/);
+    expect(sessionStorage.getItem(key!)).not.toBeNull();
+    const [first, second] = server.to('POST', paymentsPath);
     expect(second!.headers.get('Idempotency-Key')).toBe(first!.headers.get('Idempotency-Key'));
   });
 
@@ -505,8 +644,12 @@ describe('an invoice', () => {
       [invoiceRoute]: () => json(200, partlyPaid),
       [paymentsRoute]: () => json(200, page(rows)),
       [takeBackRoute]: () => {
-        rows = [{ ...payment, paymentId: 9, paymentNo: 'PAY-0009', reversesPaymentId: 8 as never }, payment, refund];
-        return json(201, {});
+        rows = [
+          { ...payment, paymentId: 9, paymentNo: 'PAY-0009', paidOn: '2026-12-22', reversesPaymentId: 8 as never },
+          payment,
+          refund,
+        ];
+        return json(201, { payment: rows[0] });
       },
     });
     open();
@@ -570,11 +713,30 @@ describe('a refund', () => {
     let details = owed;
     const server = salesApi({
       [invoiceRoute]: () => json(200, details),
-      [paymentsRoute]: () => json(200, page([paid])),
+      [paymentsRoute]: () =>
+        json(
+          200,
+          page(
+            details === owed
+              ? [paid]
+              : [
+                  {
+                    ...paid,
+                    paymentId: 10,
+                    paymentNo: 'REF-1',
+                    amount: 360,
+                    paidOn: '2026-12-22',
+                    paymentType: 'REFUND',
+                    paymentTypeLabel: 'Refund',
+                  },
+                  paid,
+                ],
+          ),
+        ),
       [creditNotesRoute]: () => json(200, page([note])),
       [refundRoute]: () => {
         details = { ...owed, refundedAmount: 360, balanceDue: 0 };
-        return json(201, {});
+        return json(201, { ...paid, paymentId: 10, paymentNo: 'REF-1', amount: 360, paidOn: '2026-12-22' });
       },
     });
     open();
