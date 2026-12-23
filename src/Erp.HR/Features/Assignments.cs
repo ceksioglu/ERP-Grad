@@ -22,7 +22,7 @@ public sealed record AssignmentOptions(DateOnly Today, IReadOnlyList<EmployeeOpt
     IReadOnlyList<AssignmentOption> Departments, IReadOnlyList<AssignmentOption> Positions,
     IReadOnlyList<SupervisorOption> Supervisors, IReadOnlyList<AssignmentOption> HistoryEmployees);
 public sealed record AssignmentHistoryRow(int AssignmentId, string Department, string Position, string? Supervisor,
-    DateOnly StartsOn, DateOnly? EndsOn);
+    DateOnly StartsOn, DateOnly? EndsOn, string DepartmentCode, string PositionCode);
 
 public sealed record SaveAssignment(AssignmentRequest Request) : ICreateCommand<AssignmentSaved>;
 
@@ -209,7 +209,7 @@ public sealed class AssignmentQueries(HRDbContext db, TimeProvider time)
             where j.EmployeeId == employeeId
             orderby a.StartsOn descending, a.AssignmentId descending
             select new AssignmentHistoryRow(a.AssignmentId, d.DepartmentName, p.PositionTitle,
-                a.SupervisorAssignmentId == null ? null : s.Name, a.StartsOn, a.EndsOn)
+                a.SupervisorAssignmentId == null ? null : s.Name, a.StartsOn, a.EndsOn, d.DepartmentCode, p.PositionCode)
         ).ToListAsync(ct);
     }
 }

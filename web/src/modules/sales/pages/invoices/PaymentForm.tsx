@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Save } from '@/shared/api/saves';
+import type { PrivatePaymentSave } from './use-private-payments';
 import { parseDecimal, useFormat } from '@/shared/format';
-import { DateField, NumberField, TextField } from '@/shared/ui';
+import { Button, DateField, Dialog, Message, NumberField, TextField } from '@/shared/ui';
 import { FormDialog } from '../shipments/FormDialog';
 import type { PaymentRequest } from './values';
 
@@ -18,6 +18,8 @@ export function PaymentForm({
   overMost,
   save,
   blocked,
+  recoverBlocked,
+  recoveryNotice,
   onSubmit,
   onClose,
 }: {
@@ -33,8 +35,10 @@ export function PaymentForm({
   amountHint?: string;
   /** The message for more than that. */
   overMost?: string;
-  save: Save<unknown>;
+  save: PrivatePaymentSave;
   blocked: boolean;
+  recoverBlocked: boolean;
+  recoveryNotice: 'foreign' | 'unsafe' | 'ambiguous' | 'mismatch' | 'verify' | null;
   onSubmit: (values: Omit<PaymentRequest, 'amount'> & { amount: number | undefined }) => void;
   onClose: () => void;
 }) {
@@ -48,22 +52,24 @@ export function PaymentForm({
     pending?.amount === undefined ? undefined : format.numberInput(pending.amount),
   );
   const [errors, setErrors] = useState<Partial<Record<keyof PaymentRequest, string>>>({});
-  const paidOn = typedDay ?? today;
-  const amount = typedAmount ?? format.numberInput(most);
+  const formId = useId();
+  const paidOn = typedDay ?? (save.reentry ? '' : today);
+  const amount = typedAmount ?? (save.reentry ? '' : format.numberInput(most));
 
   function submit() {
     const found: typeof errors = {};
     const required = t('shared:fields.required');
     if (!paymentNo.trim()) found.paymentNo = required;
     if (!paidOn) found.paidOn = required;
-    else if (paidOn < earliest) found.paidOn = t('sales:payments.tooEarly', { date: format.date(earliest) });
-    else if (today && paidOn > today) found.paidOn = t('sales:payments.future');
+    else if (!save.reentry && paidOn < earliest)
+      found.paidOn = t('sales:payments.tooEarly', { date: format.date(earliest) });
+    else if (!save.reentry && today && paidOn > today) found.paidOn = t('sales:payments.future');
     const value = most === undefined ? undefined : parseDecimal(amount);
     if (value === null) found.amount = required;
     else if (value !== undefined) {
       if (Number.isNaN(value)) found.amount = t('shared:fields.number');
       else if (value <= 0) found.amount = t('sales:payments.positive');
-      else if (value > most!) found.amount = overMost;
+      else if (!save.reentry && value > most!) found.amount = overMost;
       else if (!/^\d+(\.\d{1,2})?$/.test(String(value))) found.amount = t('sales:payments.cents');
     }
     setErrors(found);
@@ -72,6 +78,52 @@ export function PaymentForm({
 
   const api = save.fieldErrors;
   const taken = save.problem?.code === 'sales_payment_no_taken' ? t('sales:payments.numberTaken') : undefined;
+  if (save.reentry)
+    return (
+      <Dialog
+        title={title}
+        onClose={() => {}}
+        actions={
+          <Button type="submit" form={formId} variant="primary" disabled={recoverBlocked}>
+            {t('sales:payments.privacy.recover')}
+          </Button>
+        }
+      >
+        <form
+          id={formId}
+          className="ui-stack"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!recoverBlocked) submit();
+          }}
+        >
+          <Message tone="warning">{t('sales:payments.privacy.reenter')}</Message>
+          {recoveryNotice && <Message tone="warning">{t(`sales:payments.privacy.${recoveryNotice}`)}</Message>}
+          <TextField
+            label={t('sales:payments.number')}
+            value={paymentNo}
+            maxLength={32}
+            error={errors.paymentNo}
+            onChange={(event) => setPaymentNo(event.target.value)}
+          />
+          <DateField
+            label={t('sales:payments.paidOn')}
+            value={paidOn}
+            error={errors.paidOn}
+            onChange={(event) => setPaidOn(event.target.value)}
+          />
+          {most !== undefined && (
+            <NumberField
+              label={t('sales:payments.amount')}
+              value={amount}
+              error={errors.amount}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          )}
+        </form>
+      </Dialog>
+    );
   return (
     <FormDialog
       title={title}
@@ -82,6 +134,7 @@ export function PaymentForm({
       onClose={onClose}
     >
       <p>{message}</p>
+      {recoveryNotice && <Message tone="warning">{t(`sales:payments.privacy.${recoveryNotice}`)}</Message>}
       <TextField
         label={t('sales:payments.number')}
         hint={t('sales:payments.numberHint')}

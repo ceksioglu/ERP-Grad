@@ -4,7 +4,7 @@ import { api, read } from '@/shared/api/client';
 import { orderKeys } from '../orders/queries';
 
 /** Under the order's key: an invoice or a payment changes what the order still has to invoice, so all reload together. */
-const invoiceKeys = {
+export const invoiceKeys = {
   all: (orderId: number) => [...orderKeys.one(orderId), 'invoices'] as const,
   one: (orderId: number, invoiceId: number) => [...invoiceKeys.all(orderId), invoiceId] as const,
 };
