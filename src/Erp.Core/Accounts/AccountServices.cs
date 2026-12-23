@@ -63,8 +63,8 @@ internal static class AccountServices
     }
 
     /// <summary>
-    /// Changing an account's password or roles, or locking it, gives it a new security stamp. A token issued
-    /// before that carries the old stamp and stops working at once, instead of when it expires.
+    /// Changing an account's password or roles, locking it, or making its employee inactive gives it a new security
+    /// stamp. A token issued before that carries the old stamp and stops working at once, instead of when it expires.
     /// </summary>
     private static async Task RefuseOutdatedTokensAsync(TokenValidatedContext context)
     {
