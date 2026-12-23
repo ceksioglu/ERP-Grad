@@ -22,6 +22,11 @@ This folder is yours, with `tests/Erp.IntegrationTests/Sales/`. Don't change fil
 
 Customers are master data: Sales and Admin manage them through `/api/customers`, so you don't write `core.customer` yourself.
 
+## Sales application
+
+Use the shared ERP React app for new work. [Legacy loopback recovery](Demo/EnglishOrders/README.md)
+is retained for already-submitted operations only; reconcile the original tabs before retiring it.
+
 ## Read endpoints
 
 Signed-in users can list sales orders with `GET /api/sales-orders`. Results contain order headers, newest

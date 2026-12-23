@@ -35,3 +35,12 @@ export function retainPending(hadUncertainOutcome, status, code) {
   return hadUncertainOutcome || !Number.isInteger(status) || status === 401 || status === 408
     || status === 429 || status >= 500 || code === 'idempotency_key_conflict';
 }
+
+
+// Recovery-only legacy UI: never authorize a new attempt or a replacement connection.
+// The caller separately verifies the recognized legacy route and the account's write role.
+export function canRecoverLegacyPending(pending, userId, employeeId, context) {
+  return !!pending && pending.uncertain === true
+    && userId != null && pending.userId === userId && !!context && pending.context === context
+    && (pending.actorEmployeeId == null || pending.actorEmployeeId === employeeId);
+}
