@@ -60,8 +60,9 @@ public sealed class EmploymentStatusTests(ErpApi api) : IClassFixture<ErpApi>
         Assert.Equal(assignments, await AssignmentsAsync(employeeId));
         await (await anonymous.PostAsJsonAsync("/api/auth/login", new { userName = user.UserName, password = ErpApi.Password }, Ct))
             .AssertProblemAsync(HttpStatusCode.Forbidden, "employee_not_active");
-        await (await targetClient.PostWithKeyAsync(AssignmentPath, request with { StartsOn = options.Today }))
-            .AssertProblemAsync(HttpStatusCode.Forbidden, "employee_not_active");
+        // The session from before has ended, so its writes are refused before the employee's status is even checked.
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await targetClient.PostWithKeyAsync(AssignmentPath, request with { StartsOn = options.Today })).StatusCode);
 
         var resumeKey = Guid.NewGuid();
         var returned = await ChangeAsync(employeeId, "ACTIVE", pausedPeriod, resumeKey);
