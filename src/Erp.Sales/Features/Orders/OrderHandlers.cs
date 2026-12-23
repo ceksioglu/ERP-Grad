@@ -11,12 +11,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Sales.Features.Orders;
 
-internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments, IItemUnits itemUnits)
+internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStockPosting stock, TimeProvider time, IPostingRules rules, IShipmentCompletionEligibility shipmentEligibility, ShipmentDocumentQueries shipmentDocuments, IItemUnits itemUnits, IProductionOrderQueries productionOrders)
     : ICommandHandler<CreateOrder, OrderHeader>,
       ICommandHandler<AddOrderLine, OrderLineView>,
       ICommandHandler<EditOrderLine, OrderLineView>,
       ICommandHandler<RemoveOrderLine, OrderLineView>,
       ICommandHandler<ConfirmOrder, OrderHeader>,
+      ICommandHandler<CancelOrder, OrderHeader>,
       ICommandHandler<PrepareShipment, ShipmentDocumentView>,
       ICommandHandler<CompleteShipment, ShipmentDocumentView>,
       ICommandHandler<ReassignShipment, ShipmentDocumentView>
@@ -106,6 +107,18 @@ internal sealed class OrderHandlers(SalesDbContext db, ICurrentUser user, IStock
         foreach (var itemId in itemIds)
             await CheckFlagsAsync(order, order.OrderId, itemId, ct);
         order.Status = "CONFIRMED";
+        await db.SaveChangesAsync(ct);
+        return Header(order);
+    }
+
+    public async Task<OrderHeader> HandleAsync(CancelOrder command, CancellationToken ct)
+    {
+        // Shipment completion takes this same lock. Manufacturing validates new Sales links under FOR SHARE.
+        var order = await LockAsync(command.OrderId, ct);
+        var (error, planNo) = await OrderQueries.FindCancellationBlockAsync(db, productionOrders, order.OrderId, order.Status, ct);
+        if (error is not null)
+            throw new ErpException(error, planNo is null ? [] : [planNo]);
+        order.Status = "CANCELLED";
         await db.SaveChangesAsync(ct);
         return Header(order);
     }

@@ -540,3 +540,93 @@ describe('a confirmed order', () => {
     expect(await screen.findByText('The sales order does not exist.')).toBeInTheDocument();
   });
 });
+
+describe('order cancellation (P-6)', () => {
+  const eligible = { canCancel: true, reasonCode: null, planNo: null };
+  const blocked = { canCancel: false, reasonCode: 'sales_cancellation_production_plan', planNo: 'PLAN-42' };
+  const unshipped = { ...confirmed, lines: [line] };
+  const cancelled = { ...unshipped, status: 'CANCELLED', statusLabel: 'Cancelled' };
+  const checkRoute = 'GET /api/sales-orders/{id}/cancellation-eligibility';
+  const postRoute = 'POST /api/sales-orders/{id}/cancellation';
+  const check = () => screen.findByRole('button', { name: 'Check cancellation' });
+  const answer = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel order' }));
+
+  it('asks first, rechecks, cancels and refreshes the status', async () => {
+    const user = userEvent.setup();
+    let details = unshipped;
+    const server = fakeApi({
+      ...names,
+      'GET /api/sales-orders/{id}': () => json(200, details),
+      [checkRoute]: () => json(200, eligible),
+      [postRoute]: () => {
+        details = cancelled;
+        return json(200, cancelled);
+      },
+    });
+    renderApp(one, [Roles.Sales]);
+    await user.click(await check());
+    await screen.findByRole('dialog');
+    expect(server.writes()).toEqual([]);
+    await answer(user);
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    await screen.findByText('Cancelled');
+    expect(server.to('GET', '/api/sales-orders/12/cancellation-eligibility')).toHaveLength(2);
+    expect(server.writes()[0]?.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  it('names the blocking plan and never asks or posts', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...names,
+      'GET /api/sales-orders/{id}': () => json(200, unshipped),
+      [checkRoute]: () => json(200, blocked),
+    });
+    renderApp(one, [Roles.Sales]);
+    await user.click(await check());
+    await screen.findByText(/PLAN-42/);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('refuses stale consent when a plan was linked after the question opened', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...names,
+      'GET /api/sales-orders/{id}': () => json(200, unshipped),
+      [checkRoute]: [json(200, eligible), json(200, blocked)],
+    });
+    renderApp(one, [Roles.Sales]);
+    await user.click(await check());
+    await answer(user);
+    await screen.findByText(/PLAN-42/);
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('shows actual refusal when the command races a new plan, then allows a fresh check', async () => {
+    const user = userEvent.setup();
+    const server = fakeApi({
+      ...names,
+      'GET /api/sales-orders/{id}': () => json(200, unshipped),
+      [checkRoute]: [json(200, eligible), json(200, eligible), json(200, blocked)],
+      [postRoute]: () =>
+        problem(409, 'sales_cancellation_production_plan', 'Production plan PLAN-42 blocks cancellation.'),
+    });
+    renderApp(one, [Roles.Sales]);
+    await user.click(await check());
+    await answer(user);
+    await screen.findByText('Production plan PLAN-42 blocks cancellation.');
+    await waitFor(async () => expect(await check()).toBeEnabled());
+    await user.click(await check());
+    await screen.findByText(/Cancellation is blocked by production plan PLAN-42/);
+    expect(server.writes()).toHaveLength(1);
+  });
+
+  it('never offers a cancellation to a read-only role', async () => {
+    const server = fakeApi({ ...names, 'GET /api/sales-orders/{id}': () => json(200, unshipped) });
+    renderApp(one, [Roles.Production]);
+    await screen.findByText('SO-2026-0012');
+    expect(screen.queryByRole('button', { name: 'Check cancellation' })).not.toBeInTheDocument();
+    expect(server.to('GET', '/api/sales-orders/12/cancellation-eligibility')).toEqual([]);
+  });
+});

@@ -76,7 +76,7 @@ Decided on 22 December 2026, to finish by the deadline. The database already has
 | ID | Rule | Today | After rebuild | Must be rejected |
 | --- | --- | --- | --- | --- |
 | SAL-1 | An order starts as a draft and needs at least one line to be confirmed. | `sales.guard_order` | Backend | Direct confirmed insert; Empty order confirmation |
-| SAL-2 | A confirmed order can't be edited or deleted. It can be cancelled if nothing has shipped. | `sales.guard_order`. Cancelling is missing. | Backend | Confirmed header change; Confirmed header deletion |
+| SAL-2 | A confirmed order cannot be edited or deleted. It may be cancelled only when net unreversed shipped quantity is zero, no billing history exists, and no linked production blocks cancellation (P-6). Reversed unbilled shipments remain in the audit trail. | Backend cancellation command and advisory GET; order row is locked for the command, while new linked planning takes a shared lock. | Backend | Confirmed header change/deletion; live shipment or billing history; open production plan or a closed plan with receipts/unfinished orders; second cancellation; unauthorized cancellation; racing new production link or shipment |
 | SAL-3 | Lines can be added, changed or deleted only on a draft, and can't move to another order. | `sales.guard_order_line` | Backend | Confirmed line change; Move line to another order |
 | SAL-4 | Ordered items are active and sellable. | `sales.guard_order_line` | Backend | Non-sellable item; Inactive item |
 | SAL-5 | Line numbers are positive and unique in the order, quantities are positive and prices aren't negative. Currency is a three-letter code. | Check and unique constraints | Constraint | Repeated line number; Zero line number; Zero line quantity; Negative unit price; Invalid currency format |
@@ -244,7 +244,7 @@ These are the 49 issues from the 4 December 2026 review and the rules that resol
 | 34 | Changing a BOM's item bypasses the loop check | MFG-2 |
 | 35 | Approved BOMs can overlap or be edited | MFG-3, MFG-4 |
 | 36 | Materials can be issued before the order starts | MFG-14 |
-| 37 | No order cancellation, returns or stock corrections | SAL-2, SAL-17, SAL-18, SAL-19, INV-8 |
+| 37 | Original gap: no order cancellation, returns or stock corrections; cancellation now guarded under SAL-2/P-6 (see rule above). | SAL-2, SAL-17, SAL-18, SAL-19, INV-8 |
 | 38 | `TRUNCATE` can erase customer payments | SAL-14 |
 | 39 | Free orders can't be invoiced | SAL-11 |
 | 40 | A manual movement number can block a later receipt | Rebuild |

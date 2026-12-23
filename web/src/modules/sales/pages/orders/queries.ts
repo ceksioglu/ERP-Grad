@@ -31,6 +31,20 @@ export function useOrder(id: number) {
   });
 }
 
+/** Explicitly refreshed before asking and again before sending a cancellation. It is advisory, never a lock. */
+export function useOrderCancellationEligibility(id: number) {
+  return useQuery({
+    queryKey: [...orderKeys.one(id), 'cancellation-eligibility'],
+    queryFn: ({ signal }) =>
+      read(
+        (signal) => api.GET('/api/sales-orders/{id}/cancellation-eligibility', { params: { path: { id } }, signal }),
+        signal,
+      ),
+    enabled: false,
+    retry: false,
+  });
+}
+
 const minutes = 60_000;
 
 /** Every customer, retired ones too, so old orders show their names (200 is more than the company has). */
