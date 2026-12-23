@@ -11,6 +11,7 @@ import {
   type AssignmentOptions,
 } from './queries';
 import { AssignmentForm } from './AssignmentForm';
+import { assignmentLabel } from './seed-labels';
 
 export function AssignmentHistoryPage() {
   const { t } = useTranslation('hr');
@@ -101,14 +102,22 @@ function EmployeeAssignments({
 }
 
 function HistoryRows({ employeeId, savedId }: { employeeId: number; savedId?: number }) {
-  const { t } = useTranslation('hr');
+  const { t, i18n } = useTranslation('hr');
   const { t: shared } = useTranslation('shared');
   const format = useFormat();
   const history = useAssignmentHistory(employeeId);
   const columns: Column<AssignmentHistoryRow>[] = [
     { key: 'assignmentId', header: t('assignmentHistory.id'), cell: (row) => String(row.assignmentId) },
-    { key: 'department', header: t('assignmentHistory.department'), cell: (row) => row.department },
-    { key: 'position', header: t('assignmentHistory.position'), cell: (row) => row.position },
+    {
+      key: 'department',
+      header: t('assignmentHistory.department'),
+      cell: (row) => assignmentLabel('department', row.departmentCode, row.department, i18n.language),
+    },
+    {
+      key: 'position',
+      header: t('assignmentHistory.position'),
+      cell: (row) => assignmentLabel('position', row.positionCode, row.position, i18n.language),
+    },
     {
       key: 'supervisor',
       header: t('assignmentHistory.supervisor'),
