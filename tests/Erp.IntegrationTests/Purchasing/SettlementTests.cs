@@ -402,6 +402,69 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Rule", "PUR-12")]
+    public async Task Goods_billed_on_two_invoices_are_never_credited_twice_at_the_cheaper_price(bool reverseTheFirstNote)
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 4);
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 3)).ReadAsync<ReceiptDetails>();
+        var kept = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 1)).ReadAsync<ReceiptDetails>();
+        var x = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 1, 1199), Bill(receipt.Lines[0], 1, 1200)])).ReadAsync<InvoiceDetails>();
+        var y = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 1, 1200), Bill(kept.Lines[0], 1, 1200)])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{x.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{y.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var two = await (await ReturnAsync(receipt, 2, replacement: false)).ReadAsync<ReturnDetails>();
+        var one = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+
+        // Y's own unit and the cheaper one of X, so the last unit left is X's at 1200.
+        var onY = await (await CreditAsync(y.InvoiceId, NoteNo("CN-Y"), 2399, 479.80m, two.ReturnId)).ReadAsync<CreditNoteDetails>();
+        var cheaperAgain = await CreditAsync(x.InvoiceId, NoteNo("CN-X-LOW"), 1199, 239.80m, one.ReturnId);
+        var held = await data.PayAsync(x.InvoiceId, 100);
+        var onX = await (await CreditAsync(x.InvoiceId, NoteNo("CN-X"), 1200, 240, one.ReturnId)).ReadAsync<CreditNoteDetails>();
+
+        // A reversed note leaves exactly its own amount to credit again, whichever of the two it is.
+        var (invoiceId, note, returnId) = reverseTheFirstNote ? (y.InvoiceId, onY, two.ReturnId) : (x.InvoiceId, onX, one.ReturnId);
+        await (await PostAsync($"/api/supplier-invoices/{invoiceId}/credit-notes/{note.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
+        var heldAgain = await data.PayAsync(x.InvoiceId, 100);
+        var aLiraShort = await CreditAsync(invoiceId, NoteNo("CN-SHORT"), note.SubtotalAmount - 1, note.TaxAmount, returnId);
+        await (await CreditAsync(invoiceId, NoteNo("CN-AGAIN"), note.SubtotalAmount, note.TaxAmount, returnId)).ReadAsync<CreditNoteDetails>();
+        var xAfter = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{x.InvoiceId}", Cancel)).ReadAsync<InvoiceDetails>();
+        var yAfter = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{y.InvoiceId}", Cancel)).ReadAsync<InvoiceDetails>();
+        var paid = await data.PayAsync(x.InvoiceId, xAfter.BalanceDue);
+
+        await cheaperAgain.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        await held.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_order_line_overbilled");
+        await heldAgain.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_order_line_overbilled");
+        await aLiraShort.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        Assert.Equal(1440m, xAfter.BalanceDue + yAfter.BalanceDue); // the one unit kept
+        Assert.Equal(HttpStatusCode.Created, paid.StatusCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Simultaneous_credit_notes_on_two_invoices_never_both_take_the_cheaper_price()
+    {
+        var order = await data.ApprovedOrderAsync(quantity: 4);
+        var location = await data.NewLocationAsync();
+        var receipt = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 2)).ReadAsync<ReceiptDetails>();
+        var kept = await (await data.ReceiveAsync(order.OrderId, location, order.Lines[0].OrderLineId, 2)).ReadAsync<ReceiptDetails>();
+        var x = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(receipt.Lines[0], 1, 1199), Bill(receipt.Lines[0], 1, 1200)])).ReadAsync<InvoiceDetails>();
+        var y = await (await data.RecordInvoiceAsync(order.OrderId, [Bill(kept.Lines[0], 2, 1200)])).ReadAsync<InvoiceDetails>();
+        var first = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+        var second = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+
+        var both = await Task.WhenAll(
+            CreditAsync(x.InvoiceId, NoteNo("CN-SIM-X"), 1199, 239.80m, first.ReturnId),
+            CreditAsync(y.InvoiceId, NoteNo("CN-SIM-Y"), 1199, 239.80m, second.ReturnId));
+
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], both.Select(r => r.StatusCode).Order());
+        await api.AssertConsistentAsync();
+    }
+
     /// <summary>One approved invoice for the 10 received: 1 at 1199 and 9 at 1200.</summary>
     private async Task<InvoiceDetails> BilledAtTwoPricesAsync(ReceiptDetails receipt)
     {
