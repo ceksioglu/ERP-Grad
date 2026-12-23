@@ -31,31 +31,34 @@ public sealed class PlanQueries(ManufacturingDbContext db)
 
     /// <summary>
     /// Lines of confirmed customer orders with quantity left to plan, for active items the company makes: the ones a
-    /// plan line can be added for. The oldest order first. <paramref name="search"/> matches part of the order number or
+    /// plan line can be added for. What has shipped from stock isn't left to plan (MFG-8). The oldest order first. <paramref name="search"/> matches part of the order number or
     /// of the item's code or name, ignoring case.
     /// </summary>
     public async Task<Paged<OrderLineToPlan>> OrderLinesToPlanAsync(string? search, int? itemId, PageRequest paging, CancellationToken cancellationToken)
     {
         var pattern = Search.Contains(search);
-        var page = await db.SalesOrderLines.AsNoTracking()
-            .Where(line => line.Order.Status == "CONFIRMED" && line.PlannedQuantity < line.Quantity
-                           && line.Item.IsManufacturable && line.Item.IsActive
-                           && (itemId == null || line.ItemId == itemId)
+        var page = await db.SalesNeedsNow()
+            .Where(need => need.Line.Order.Status == "CONFIRMED"
+                           && need.Line.PlannedQuantity < need.Line.Quantity && need.Line.ShippedQuantity + need.StillToMake < need.Line.Quantity
+                           && need.Line.Item.IsManufacturable && need.Line.Item.IsActive
+                           && (itemId == null || need.Line.ItemId == itemId)
                            && (pattern == null
-                               || EF.Functions.ILike(line.Order.OrderNo, pattern, Search.Escape)
-                               || EF.Functions.ILike(line.Item.ItemCode, pattern, Search.Escape)
-                               || EF.Functions.ILike(line.Item.ItemName, pattern, Search.Escape)))
-            .OrderBy(line => line.Order.OrderedOn).ThenBy(line => line.Order.OrderNo).ThenBy(line => line.LineNo)
-            .Select(line => new
+                               || EF.Functions.ILike(need.Line.Order.OrderNo, pattern, Search.Escape)
+                               || EF.Functions.ILike(need.Line.Item.ItemCode, pattern, Search.Escape)
+                               || EF.Functions.ILike(need.Line.Item.ItemName, pattern, Search.Escape)))
+            .OrderBy(need => need.Line.Order.OrderedOn).ThenBy(need => need.Line.Order.OrderNo).ThenBy(need => need.Line.LineNo)
+            .Select(need => new
             {
-                line.OrderLineId, line.OrderId, line.Order.OrderNo, line.Order.OrderedOn, line.LineNo,
-                line.ItemId, line.Item.ItemCode, line.Item.ItemName, line.Item.UnitCode, line.Quantity, line.PlannedQuantity,
+                need.Line.OrderLineId, need.Line.OrderId, need.Line.Order.OrderNo, need.Line.Order.OrderedOn, need.Line.LineNo,
+                need.Line.ItemId, need.Line.Item.ItemCode, need.Line.Item.ItemName, need.Line.Item.UnitCode,
+                need.Line.Quantity, need.Line.PlannedQuantity, need.Line.ShippedQuantity, need.StillToMake,
             })
             .ToPageAsync(paging, cancellationToken);
         return new Paged<OrderLineToPlan>(
             [.. page.Items.Select(line => new OrderLineToPlan(
                 line.OrderLineId, line.OrderId, line.OrderNo, line.OrderedOn, line.LineNo, line.ItemId, line.ItemCode, line.ItemName,
-                line.UnitCode, Labels.Unit(line.UnitCode), line.Quantity, line.PlannedQuantity, line.Quantity - line.PlannedQuantity))],
+                line.UnitCode, Labels.Unit(line.UnitCode), line.Quantity, line.PlannedQuantity,
+                line.Quantity - Math.Max(line.PlannedQuantity, line.ShippedQuantity + line.StillToMake)))],
             page.Page, page.PageSize, page.Total);
     }
 
