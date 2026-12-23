@@ -1,5 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { saveRequest, useSave } from '@/shared/api/saves';
@@ -23,10 +23,22 @@ import { apiToday, type Invoice } from '../invoices/values';
 import { orderKeys, useItems, useOrder } from '../orders/queries';
 import { itemLabel, type Order } from '../orders/values';
 import { stockKey, useLocations } from '../shipments/queries';
-import { unitsWithCustomer } from './queries';
+import { unitsWithCustomer, useCreditNotes } from './queries';
 import { returnable, type ReturnRequest } from './values';
 
 type InvoiceLine = Invoice['lines'][number];
+
+type CreditNotes = NonNullable<ReturnType<typeof useCreditNotes>['data']>;
+type CreditEvidence = number[] | null; // null is unknown, not an empty history
+
+/** IDs are enough: notes are immutable, and a reversal is a new linked note. */
+function activeFinancialCreditIds(notes: CreditNotes) {
+  const reversed = new Set(notes.map((row) => row.reversesCreditNoteId));
+  return notes
+    .filter((row) => row.reversesCreditNoteId == null && row.returns.length === 0 && !reversed.has(row.creditNoteId))
+    .map((row) => row.creditNoteId)
+    .sort((a, b) => a - b);
+}
 
 /** Returned goods go back in stock and are credited only up to the remaining billed net and tax. */
 export function NewReturnPage() {
@@ -80,6 +92,7 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
   const client = useQueryClient();
   const items = useItems().data?.items;
   const locations = useLocations();
+  const creditNotes = useCreditNotes(order.orderId, invoice.invoiceId);
   const save = useSave({
     id: `sales.invoice.${invoice.invoiceId}.return`,
     refresh: [orderKeys.one(order.orderId), stockKey],
@@ -106,8 +119,22 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
   );
   const [errors, setErrors] = useState<Errors>({ line: {} });
   // The return the open question is about. Only that one is sent.
-  const [asking, setAsking] = useState<ReturnRequest>();
+  const [asking, setAsking] = useState<{ request: ReturnRequest; credits: CreditEvidence; unknown: boolean }>();
   const [changed, setChanged] = useState(false);
+  const [creditChanged, setCreditChanged] = useState(false);
+  const [checkingCredit, setCheckingCredit] = useState(false);
+  const review = useRef({ active: false, waiting: false, revision: 0 });
+  useEffect(() => {
+    const current = review.current;
+    current.active = true;
+    return () => {
+      current.active = false;
+      current.revision++;
+    };
+  }, []);
+  useEffect(() => {
+    review.current.revision++;
+  }, [order, invoice, reloading]);
 
   // A pending save's own lines stay listed: if it was saved, they may have nothing left to come back.
   const lines = invoice.lines.filter((line) => returnable(line) > 0 || pendingLine(line));
@@ -178,26 +205,72 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (save.locked || blocked) return;
+    if (save.locked || blocked || review.current.waiting) return;
     setChanged(false);
-    setAsking(check());
+    setCreditChanged(false);
+    const request = check();
+    const credits =
+      creditNotes.isSuccess && creditNotes.fetchStatus === 'idle' && creditNotes.data
+        ? activeFinancialCreditIds(creditNotes.data)
+        : null;
+    if (request) setAsking({ request, credits, unknown: credits === null });
   }
 
-  /**
-   * Checked once more: the invoice may have been read again while the question was open. If the return is another one now,
-   * it's shown first and asked again, not sent: nobody agreed to that one.
-   */
-  function send() {
-    const agreed = JSON.stringify(asking);
-    setAsking(undefined);
+  /** The customer must see the notice for the credit history actually checked before this write. */
+  async function send() {
+    const current = review.current;
+    if (!asking || current.waiting || blocked) return;
     const body = check();
-    if (!body) return;
-    if (JSON.stringify(body) !== agreed) {
-      setChanged(true);
+    if (!body || JSON.stringify(body) !== JSON.stringify(asking.request)) {
+      setAsking(undefined);
+      if (body) setChanged(true);
       return;
     }
-    const params = { path: { orderId: order.orderId, invoiceId: invoice.invoiceId } };
-    void save.save(saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/returns', { params, body }));
+
+    current.waiting = true;
+    const revision = current.revision;
+    setCheckingCredit(true);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // This extra read is advisory. A failed or slow history must not disable a valid physical return.
+      const evidence = await Promise.race([
+        creditNotes.refetch({ cancelRefetch: false }).then(
+          (fresh) => (fresh.isSuccess && fresh.data ? activeFinancialCreditIds(fresh.data) : null),
+          () => null,
+        ),
+        new Promise<null>((resolve) => {
+          timeout = setTimeout(() => resolve(null), 2000);
+        }),
+      ]);
+      if (!current.active) return;
+      if (current.revision !== revision) {
+        setAsking(undefined);
+        setChanged(true);
+        return;
+      }
+      // Keep the warnings already shown for this exact return. A slow check does not erase a known
+      // list, and a completed empty read does not invalidate an acknowledged unknown-history warning.
+      if (evidence === null && !asking.unknown) {
+        setAsking({ ...asking, unknown: true });
+        return;
+      }
+      if (
+        evidence !== null &&
+        JSON.stringify(evidence) !== JSON.stringify(asking.credits) &&
+        (evidence.length > 0 || (!asking.unknown && asking.credits !== null))
+      ) {
+        setCreditChanged(asking.credits !== null);
+        setAsking({ ...asking, credits: evidence });
+        return;
+      }
+      setAsking(undefined);
+      const params = { path: { orderId: order.orderId, invoiceId: invoice.invoiceId } };
+      void save.save(saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/returns', { params, body }));
+    } finally {
+      clearTimeout(timeout);
+      current.waiting = false;
+      if (current.active) setCheckingCredit(false);
+    }
   }
 
   if (invoice.status !== 'ISSUED' || (lines.length === 0 && save.status === 'idle'))
@@ -207,7 +280,7 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
   const taken = save.problem?.code === 'sales_credit_no_taken' ? t('sales:returns.numberTaken') : undefined;
   return (
     <form className="ui-card ui-stack" onSubmit={submit} noValidate>
-      <fieldset disabled={save.locked} className="ui-form">
+      <fieldset disabled={save.locked || checkingCredit} className="ui-form">
         <TextField
           label={t('sales:returns.number')}
           value={creditNoteNo}
@@ -310,24 +383,29 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
       )}
       {changed && <Message tone="warning">{t('sales:returns.changed')}</Message>}
       <SaveBar save={save}>
-        <Button type="submit" variant="primary" disabled={save.locked || blocked}>
+        <Button type="submit" variant="primary" disabled={save.locked || blocked || checkingCredit}>
           {t('sales:returns.record')}
         </Button>
       </SaveBar>
       {asking && (
         <Dialog
-          title={t('sales:returns.confirmTitle', { number: asking.creditNoteNo })}
-          onClose={() => setAsking(undefined)}
+          title={t('sales:returns.confirmTitle', { number: asking.request.creditNoteNo })}
+          onClose={() => !review.current.waiting && setAsking(undefined)}
           actions={
             <>
-              <Button onClick={() => setAsking(undefined)}>{t('shared:actions.cancel')}</Button>
-              <Button variant="primary" disabled={blocked} onClick={send}>
+              <Button disabled={checkingCredit} onClick={() => setAsking(undefined)}>
+                {t('shared:actions.cancel')}
+              </Button>
+              <Button variant="primary" disabled={blocked || checkingCredit} onClick={() => void send()}>
                 {t('sales:returns.record')}
               </Button>
             </>
           }
         >
-          {t('sales:returns.confirmMessage')}
+          <p>{t('sales:returns.confirmMessage')}</p>
+          {creditChanged && <Message tone="warning">{t('sales:returns.creditHistoryChanged')}</Message>}
+          {asking.unknown && <Message tone="warning">{t('sales:returns.creditHistoryUnavailable')}</Message>}
+          {!!asking.credits?.length && <Message tone="warning">{t('sales:returns.creditCapWarning')}</Message>}
         </Dialog>
       )}
     </form>

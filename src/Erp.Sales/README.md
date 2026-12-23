@@ -107,6 +107,12 @@ All POSTs require Sales or Admin and a UUID `Idempotency-Key`. With the base pat
   earlier credits are never reassigned. If both amounts are exhausted, a zero-value
   credit note still links the physical return and stock entries for audit. A return
   does not record a cash refund.
+  Before confirming a new return, the shared app warns if there is an active
+  standalone financial credit and checks that history again before posting.
+  This is a conservative notice, not a quote: review an incorrect allowance
+  before returning goods. If credit history is unavailable, the app gives an
+  explicit caution and still permits the confirmed return. The posting command
+  determines the amounts under its locks.
 - `POST /credit-notes` takes `creditNoteNo`, `issuedOn`, `reason`, `subtotalAmount`
   and `taxAmount`. This is an independent price/amount correction with no inventory posting.
   Remaining subtotal, tax and invoice total limit the credit. Read either kind of
