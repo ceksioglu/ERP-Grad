@@ -55,12 +55,31 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
         {
             throw new ErpException(PurchasingErrors.RequisitionNothingLeftToOrder, requisition.RequisitionNo);
         }
+        if (request.Lines is { } chosen)
+        {
+            lines = await ChosenLinesAsync(requisition, chosen, cancellationToken);
+        }
         var orderedOn = Today();
         var expectedOn = request.ExpectedOn ?? (requisition.RequiredBy > orderedOn ? requisition.RequiredBy : orderedOn);
         var order = await NewOrderAsync(request.SupplierId!.Value, orderedOn, expectedOn, request.CurrencyCode,
             request.PaymentTermsDays, request.ShippingAddress, $"From requisition {requisition.RequisitionNo}", cancellationToken);
-        await AddLinesAsync(order, 0, lines, cancellationToken); // closes the requisition: every line is now ordered
+        await AddLinesAsync(order, 0, lines, cancellationToken); // closes the requisition once every line is ordered
         return await queries.GetAsync(order.OrderId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The requisition's lines chosen for this supplier, each for its whole quantity. A line already on an order is
+    /// refused when it's added (requisition_line_already_ordered), so it isn't left out without a word here.
+    /// </summary>
+    private async Task<List<OrderLineRequest>> ChosenLinesAsync(
+        PurchaseRequisition requisition, IReadOnlyList<RequisitionLineToOrder> chosen, CancellationToken cancellationToken)
+    {
+        var lines = await db.PurchaseRequisitionLines.AsNoTracking()
+            .Where(l => l.RequisitionId == requisition.RequisitionId)
+            .ToDictionaryAsync(l => l.RequisitionLineId, cancellationToken);
+        return [.. chosen.Select(choice => lines.TryGetValue(choice.RequisitionLineId!.Value, out var line)
+            ? new OrderLineRequest(line.ItemId, line.Quantity, choice.UnitPrice, line.RequisitionLineId)
+            : throw new ErpException(PurchasingErrors.RequisitionLineNotFound, choice.RequisitionLineId.Value))];
     }
 
     public async Task<OrderDetails> HandleAsync(AddOrderLine command, CancellationToken cancellationToken)
@@ -76,10 +95,11 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
     {
         var order = await LockAsync(command.OrderId, cancellationToken);
         EnsureDraft(order); // PUR-17: only drafts change
+        Money.EnsureCents(command.Change.UnitPrice!.Value);
         var line = await LineAsync(order, command.OrderLineId, cancellationToken);
         await rules.EnsureWholeQuantitiesAsync([new ItemQuantity(line.ItemId, command.Change.Quantity)], cancellationToken);
         line.Quantity = command.Change.Quantity;
-        line.UnitPrice = command.Change.UnitPrice!.Value;
+        line.UnitPrice = command.Change.UnitPrice.Value;
         await db.SaveChangesAsync(cancellationToken);
         return await queries.GetAsync(order.OrderId, cancellationToken);
     }
@@ -205,6 +225,7 @@ internal sealed class OrderHandlers(PurchasingDbContext db, ICurrentUser user, T
 
     private async Task AddLinesAsync(PurchaseOrder order, int lastLineNo, IReadOnlyList<OrderLineRequest> lines, CancellationToken cancellationToken)
     {
+        Money.EnsureCents([.. lines.Select(line => line.UnitPrice).OfType<decimal>()]);
         var resolved = new List<(OrderLineRequest Line, int ItemId)>();
         foreach (var line in lines)
         {

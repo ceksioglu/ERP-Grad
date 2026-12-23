@@ -35,8 +35,10 @@ public sealed class PurchaseOrdersController(ICommandRunner commands, OrderQueri
     }
 
     /// <summary>
-    /// Orders every line of an APPROVED requisition from one supplier, at its list prices, and closes the requisition.
-    /// 409 requisition_not_approved, and the checks of Create.
+    /// Orders lines of an APPROVED requisition from one supplier: the ones sent, or every line not on an order yet. A line
+    /// without a price takes the supplier's list price. The requisition closes once all its lines are ordered. 409
+    /// requisition_not_approved, requisition_nothing_left_to_order, requisition_line_already_ordered, 404
+    /// requisition_line_not_found, 400 purchase_order_price_required, and the checks of Create.
     /// </summary>
     [HttpPost("~/api/purchase-requisitions/{requisitionId:int}/purchase-orders")]
     [Authorize(Policy = ErpPolicies.WritePurchasing)]

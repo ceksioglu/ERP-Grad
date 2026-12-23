@@ -1671,7 +1671,7 @@ Rules:
 - `supplier_invoice_tax_amount_check`: `CHECK (((tax_amount >= (0)::numeric) AND (tax_amount <> 'NaN'::numeric)))`
 - `supplier_invoice_invoice_id_order_id_key`: `UNIQUE (invoice_id, order_id)`
 - `supplier_invoice_invoice_id_supplier_id_currency_code_key`: `UNIQUE (invoice_id, supplier_id, currency_code)`
-- `supplier_invoice_supplier_id_invoice_no_key`: `UNIQUE (supplier_id, invoice_no)`
+- `supplier_invoice_number_used_once`: `EXCLUDE USING btree (supplier_id WITH =, invoice_no WITH =) WHERE (((status)::text <> 'CANCELLED'::text))`
 
 ### `purchasing.supplier_invoice_line`
 

@@ -15,7 +15,7 @@ Columns ending in `_this_week` cover the week only. The others show each order a
 | `accepted_this_week` | Accepted on receipts dated in the week |
 | `ordered_net` | Order value before tax |
 | `invoices` | Invoices that aren't cancelled |
-| `three_way_match` | `MATCHED` (every invoice has lines and they all match), `VARIANCE` (a line doesn't match), `INCOMPLETE` (the lines there match, but at least one invoice has no lines yet, so the API doesn't call it matched), `NO LINES YET` (no invoice has lines) or `NOT INVOICED`. Same rule as `GET /api/supplier-invoices/{id}/three-way-match` (PUR-12): billed no more than accepted minus returned (returns settled by a credit note no longer count as billed), at the order price or within the tolerance (the lower of 1.00 TRY and 0.5% of the line) |
+| `three_way_match` | `MATCHED` (every invoice has lines and they all match), `VARIANCE` (a line doesn't match), `INCOMPLETE` (the lines there match, but at least one invoice has no lines yet, so the API doesn't call it matched), `NO LINES YET` (no invoice has lines) or `NOT INVOICED`. Same rule as `GET /api/supplier-invoices/{id}/three-way-match` (PUR-12): billed no more than accepted minus returned (returns settled by a credit note no longer count as billed), at the order price or within the tolerance (the lower of 1.00 TRY and 0.5% of the line), or with credit notes that take off everything billed above that and the VAT on it |
 | `awaiting_approval`, `disputed` | Invoices in `RECEIVED` or `DISPUTED` status |
 | `invoiced_total` | Invoice totals including tax |
 | `paid_this_week` | Payments minus refunds dated in the week. A reversal in the week undoes the payment or refund it cancels |

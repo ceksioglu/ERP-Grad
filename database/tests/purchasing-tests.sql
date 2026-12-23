@@ -62,7 +62,9 @@ BEGIN
     PERFORM pg_temp.must_fail('invoice_matches_order', format(invoice_sql, 'TEST-X', purchase, seller, 'USD', person));
     INSERT INTO purchasing.supplier_invoice (invoice_no, order_id, supplier_id, currency_code, issued_on, due_on, subtotal_amount, tax_amount, recorded_by)
     VALUES ('TEST-1', purchase, seller, 'TRY', '2026-11-05', '2026-12-05', 800, 160, person) RETURNING invoice_id INTO invoice;
-    PERFORM pg_temp.must_fail('supplier_invoice_supplier_id_invoice_no_key', format(invoice_sql, 'TEST-1', purchase, seller, 'TRY', person));
+    PERFORM pg_temp.must_fail('supplier_invoice_number_used_once', format(invoice_sql, 'TEST-1', purchase, seller, 'TRY', person));
+    INSERT INTO purchasing.supplier_invoice (invoice_no, order_id, supplier_id, currency_code, issued_on, due_on, subtotal_amount, tax_amount, recorded_by, status)
+    VALUES ('TEST-1', purchase, seller, 'TRY', '2026-11-05', '2026-12-05', 0, 0, person, 'CANCELLED');  -- a cancelled one doesn't keep its number
     PERFORM pg_temp.must_fail('invoice_line_matches_receipt', format('INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_id, receipt_line_id, item_id, quantity, unit_price, tax_rate) VALUES (%s, 1, %s, %s, %s, 8, 100, 20)', invoice, purchase, receipt_line, handle));
     INSERT INTO purchasing.supplier_invoice_line (invoice_id, line_no, order_id, receipt_line_id, item_id, quantity, unit_price, tax_rate)
     VALUES (invoice, 1, purchase, receipt_line, board, 8, 100, 20);

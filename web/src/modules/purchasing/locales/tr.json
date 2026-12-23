@@ -68,8 +68,10 @@
     "cancelTitle": "{{no}} iptal edilsin mi?",
     "cancelMessage": "İptal edilen talep yeniden açılamaz.",
     "orderTitle": "Tedarikçiden sipariş et",
-    "orderDescription": "Tüm satırlar tek bir tedarikçiden, liste fiyatlarıyla taslak sipariş olarak verilir. Talep kapanır.",
-    "order": "Satın alma siparişi oluştur"
+    "orderDescription": "İşaretli satırları tek bir tedarikçiden taslak sipariş olarak sipariş eder. Başka tedarikçiden alınacakların işaretini kaldırın: her satır sipariş edilene kadar talep açık kalır. Fiyatı boş bırakılan satır tedarikçinin liste fiyatını alır.",
+    "order": "Satın alma siparişi oluştur",
+    "orderLines": "Sipariş edilecek satırlar",
+    "noLines": "Sipariş için en az bir satır işaretleyin."
   },
   "orders": {
     "title": "Satın alma siparişleri",
@@ -230,7 +232,8 @@
     "invoicePrice": "Fatura fiyatı",
     "quantityVariance": "Miktar farkı",
     "priceVariance": "Fiyat farkı",
-    "result": "Sonuç"
+    "result": "Sonuç",
+    "priceCredited": "Alacak dekontları bu faturanın fiyatlarından {{amount}} ve {{tax}} KDV düşüyor. İkisi de farka ulaşınca sipariş fiyatının üstündeki fiyat kabul edilir."
   },
   "creditNotes": {
     "title": "Alacak dekontları",
