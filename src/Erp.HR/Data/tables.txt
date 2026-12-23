@@ -1,0 +1,3 @@
+schema hr
+table core.employee
+table core.department

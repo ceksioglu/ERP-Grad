@@ -18,6 +18,7 @@ BEGIN;
 -- Later changes, one numbered file each in database/migrations, go here in order.
 \ir migrations/0001-stock-location-active.sql
 \ir migrations/0002-valid-sample-tax-numbers.sql
+\ir migrations/0003-hr-employment-status-events.sql
 \ir migrations/0004-closed-period.sql
 \ir migrations/0005-sales-shipment-document.sql
 \ir migrations/0006-purchasing-credit-note-numbers-per-supplier.sql

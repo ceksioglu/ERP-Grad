@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="hr_employee_not_found" xml:space="preserve"><value>Çalışan bulunamadı.</value></data>
+  <data name="hr_assignment_employee_date" xml:space="preserve"><value>Aktif bir çalışan ve işe giriş ile bugün arasında bir başlangıç tarihi seçin.</value></data>
+  <data name="hr_assignment_inactive_selection" xml:space="preserve"><value>Aktif bir departman ve pozisyon seçin.</value></data>
+  <data name="hr_assignment_date_order" xml:space="preserve"><value>Yeni başlangıç mevcut atama tarihlerinden sonra olmalıdır.</value></data>
+  <data name="hr_assignment_supervisor_date" xml:space="preserve"><value>Başlangıç tarihinde geçerli ataması olan bir yönetici seçin.</value></data>
+  <data name="hr_assignment_supervisor_cycle" xml:space="preserve"><value>Çalışan kendisinin doğrudan veya dolaylı yöneticisi olamaz.</value></data>
+  <data name="hr_assignment_supervisor_period_in_use" xml:space="preserve"><value>Bu transfer, bağlı bir atamanın başlangıcından önce yönetici atamasını sonlandırır. Daha ileri bir başlangıç tarihi seçin.</value></data>
+  <data name="hr_employment_hire_date" xml:space="preserve"><value>İşe giriş tarihi zorunludur ve 1 Ocak 1950 ile bugün arasında olmalıdır.</value></data>
+  <data name="hr_employment_not_separated" xml:space="preserve"><value>Yeniden işe alım yalnızca işten ayrılmış veya emekli olmuş çalışanlar için yapılabilir.</value></data>
+  <data name="hr_employment_rehire_date" xml:space="preserve"><value>Yeniden işe giriş tarihi önceki çalışma döneminin son gününden sonra olmalıdır.</value></data>
+  <data name="hr_employment_status_ACTIVE" xml:space="preserve"><value>Aktif</value></data>
+  <data name="hr_employment_status_ON_LEAVE" xml:space="preserve"><value>İzinli</value></data>
+  <data name="hr_employment_status_SUSPENDED" xml:space="preserve"><value>Askıda</value></data>
+  <data name="hr_employment_status_TERMINATED" xml:space="preserve"><value>İşten ayrılmış</value></data>
+  <data name="hr_employment_status_RETIRED" xml:space="preserve"><value>Emekli</value></data>
+  <data name="hr_employment_invalid_transition" xml:space="preserve"><value>Yalnızca aktif çalışma dönemi duraklatılabilir; yalnızca izin veya askı durumundan aktif çalışmaya dönülebilir.</value></data>
+  <data name="employment_status_stale" xml:space="preserve"><value>Çalışma dönemi veya durumu değişti. Çalışan kayıtlarını yenileyip işlemi yeniden seçin.</value></data>
+  <data name="hr_employment_separation_today" xml:space="preserve"><value>Son çalışma günü bugün ({0}) olmalı. Geçmiş tarihli ayrılış işlemleri yapılamaz.</value></data>
+  <data name="hr_employment_separation_reason" xml:space="preserve"><value>Geçerli bir ayrılış nedeni seçin.</value></data>
+  <data name="hr_employment_separation_state" xml:space="preserve"><value>Bu istihdam kaydı veya atamalarından biri bu tarihte kapatılamaz.</value></data>
+  <data name="hr_employment_open_production" xml:space="preserve"><value>Ayrılışı kaydetmeden önce tamamlanmamış üretim emirlerini devredin: {0}.</value></data>
+  <data name="hr_assignment_invalid_dates" xml:space="preserve"><value>Bir atama başlangıç tarihinden önce sona eremez.</value></data>
+  <data name="hr_employment_invalid_status" xml:space="preserve"><value>Geçerli bir istihdam durumu seçin.</value></data>
+  <data name="hr_employment_invalid_dates" xml:space="preserve"><value>Son çalışma günü işe giriş tarihinden önce olamaz.</value></data>
+  <data name="hr_employment_invalid_closure" xml:space="preserve"><value>Son çalışma günü, ayrılış nedeni ve istihdam durumu birbiriyle uyumlu olmalıdır. Emeklilik durumunda ayrılış nedeni emeklilik olmalıdır.</value></data>
+</root>
