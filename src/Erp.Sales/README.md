@@ -34,7 +34,7 @@ An order without lines returns an empty array; an unknown order returns 404.
 
 ## Rules you test
 
-Every "Backend" rule starting with SAL, plus CORE-3: a new order refuses an inactive customer. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
+Every "Backend" rule starting with SAL, plus CORE-3: creating or confirming a customer order refuses an inactive customer; retiring a customer keeps confirmed history. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Sales` to `tests/complete-modules.txt` in your final pull request.
 
 ### Order cancellation (SAL-2 / P-6)
 
