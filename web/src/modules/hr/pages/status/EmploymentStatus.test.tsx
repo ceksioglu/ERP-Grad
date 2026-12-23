@@ -154,19 +154,31 @@ it('never accesses HR data for a Sales-only user', async () => {
 });
 
 it('shows both historical and current periods in either language, with no additional writes', async () => {
-  const closed = { ...open, employmentId: 18, hiredOn: '2025-02-01', leftOn: '2026-11-30', status: 'TERMINATED' };
-  const mock = fakeApi({ ...generic, ['GET ' + historyPath]: () => json(200, [open, closed]) });
+  const closed = {
+    ...open,
+    employmentId: 18,
+    hiredOn: '2025-02-01',
+    leftOn: '2026-11-30',
+    status: 'TERMINATED',
+    leavingReason: 'RESIGNED',
+  };
+  const older = { ...closed, employmentId: 17, leavingReason: null };
+  const mock = fakeApi({ ...generic, ['GET ' + historyPath]: () => json(200, [open, closed, older]) });
   show();
   await select();
   const table = await screen.findByRole('table', { name: 'Employment history' });
-  expect(within(table).getByRole('row', { name: '19 Active Dec 1, 2026 Open' })).toBeInTheDocument();
-  expect(within(table).getByRole('row', { name: '18 Terminated Feb 1, 2025 Nov 30, 2026' })).toBeInTheDocument();
+  expect(within(table).getByRole('row', { name: '19 Active Dec 1, 2026 Open —' })).toBeInTheDocument();
+  expect(within(table).getByRole('columnheader', { name: 'Departure reason' })).toBeInTheDocument();
+  expect(
+    within(table).getByRole('row', { name: '18 Terminated Feb 1, 2025 Nov 30, 2026 Resigned' }),
+  ).toBeInTheDocument();
+  expect(within(table).getByRole('row', { name: '17 Terminated Feb 1, 2025 Nov 30, 2026 —' })).toBeInTheDocument();
   try {
     await act(async () => setLanguage('tr'));
     const translated = await screen.findByRole('table', { name: 'İstihdam geçmişi' });
-    expect(within(translated).getByRole('row', { name: '19 Aktif 1 Ara 2026 Açık' })).toBeInTheDocument();
+    expect(within(translated).getByRole('row', { name: '19 Aktif 1 Ara 2026 Açık —' })).toBeInTheDocument();
     expect(
-      within(translated).getByRole('row', { name: '18 İşten ayrıldı 1 Şub 2025 30 Kas 2026' }),
+      within(translated).getByRole('row', { name: '18 İşten ayrıldı 1 Şub 2025 30 Kas 2026 İstifa' }),
     ).toBeInTheDocument();
     expect(mock.writes()).toHaveLength(0);
   } finally {
@@ -195,7 +207,7 @@ it('does not restore a previous employee history when their read finishes after 
   await waitFor(() => expect(mock.calls.some((call) => call.path === historyPath)).toBe(true));
   await user.selectOptions(screen.getByLabelText('Employee'), '10');
   const table = await screen.findByRole('table', { name: 'Employment history' });
-  expect(within(table).getByRole('row', { name: '20 Active Dec 1, 2026 Open' })).toBeInTheDocument();
+  expect(within(table).getByRole('row', { name: '20 Active Dec 1, 2026 Open —' })).toBeInTheDocument();
   await act(async () => release(json(200, [open])));
   expect(within(table).queryByText('19')).not.toBeInTheDocument();
   expect(mock.writes()).toHaveLength(0);
