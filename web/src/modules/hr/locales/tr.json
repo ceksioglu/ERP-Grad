@@ -115,6 +115,7 @@
     "status": "Durum",
     "hiredOn": "İşe giriş tarihi",
     "leftOn": "Bitiş tarihi",
+    "leavingReason": "Ayrılış nedeni",
     "openPeriod": "Açık",
     "noPeriods": "Kaydedilmiş istihdam dönemi yok.",
     "history": "Durum geçmişi",
@@ -127,5 +128,22 @@
     "noEvents": "Kaydedilmiş durum değişikliği yok.",
     "previous": "Önceki sayfa",
     "next": "Sonraki sayfa"
+  },
+  "employeeDetails": {
+    "title": "Çalışan bilgileri",
+    "description": "Ad, iş e-postası veya telefonu düzeltin. Çalışma durumu ve hesap erişimi değişmez.",
+    "find": "Çalışan bul",
+    "search": "Çalışan numarası veya adı",
+    "details": "Çalışan bilgilerini düzenle",
+    "active": "Aktif çalışan",
+    "inactive": "Aktif olmayan çalışan",
+    "firstName": "Ad",
+    "lastName": "Soyad",
+    "email": "İş e-postası",
+    "phone": "Telefon",
+    "saved": "Çalışan bilgileri kaydedildi.",
+    "verify": "Değişiklik doğrulanamadı. Yeniden düzenlemeden önce çalışan bilgilerini yükleyip neyin kaydedildiğini kontrol edin.",
+    "save": "Bilgileri kaydet",
+    "reload": "Çalışan bilgilerini yeniden yükle"
   }
 }

@@ -93,7 +93,7 @@ Decided on 22 December 2026, to finish by the deadline. The database already has
 | SAL-16 | Shipping a serialized item marks its unit as shipped and links it to the shipment. A return names the units that come back, each shipped on that order line and not returned yet. | Missing | Constraint for the link. Backend for updating the unit. | |
 | SAL-17 | Returned goods are covered by a credit note for the same order, and can't exceed what was shipped. Cap the return credit at the remaining invoice net and VAT separately after earlier credits; zero-value return notes keep a stock audit link. Before the invoice exists, reverse the shipment's movement instead. | Missing | Constraint + backend | |
 | SAL-18 | Credit notes for an invoice can't exceed its total. | Missing | Constraint + backend | |
-| SAL-19 | A refund can't exceed what the customer has overpaid. New payments can't exceed the balance due: total - credited - paid + refunded. | Missing | Constraint + backend for refunds. Backend for payments after a credit note. | |
+| SAL-19 | A refund cannot exceed the current overpayment. Its recording can be reversed once with a same-invoice, same-type, same-amount ledger entry in an open period, restoring only refund headroom. New payments cannot exceed the balance due: total - credited - paid + refunded. | Refunded amount constraint and backend handlers | Constraint + backend | Excess refund; duplicate, cross-invoice, non-refund or closed-period refund reversal |
 
 ## Plan to Manufacture (`engineering`, `planning`, `production`)
 

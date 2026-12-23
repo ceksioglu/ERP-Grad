@@ -205,6 +205,99 @@ public sealed class SalesAdjustmentTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact, Trait("Rule", "SAL-19")]
+    public async Task Refund_reversal_preserves_the_ledger_and_restores_headroom_once()
+    {
+        var (sale, invoice, refund) = await SetupRefundReversalAsync();
+        var path = InvoicePath(sale, invoice);
+        var route = path + $"/refunds/{refund.PaymentId}/reverse";
+        var reversalInput = new RefundReversalInput(No("RF-R-"), Today);
+        var key = Guid.NewGuid();
+        using var response = await client.PostWithKeyAsync(route, reversalInput, key);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reversed = await response.ReadAsync<RefundReceipt>();
+        Assert.Equal((refund.PaymentId, 25m, 0m, -60m),
+            (reversed.ReversesPaymentId!.Value, reversed.Amount, reversed.RefundedAmount, reversed.BalanceDue));
+        Assert.Equal(reversed, await (await client.GetAsync(response.Headers.Location, Ct)).ReadAsync<RefundReceipt>());
+        using var replay = await client.PostWithKeyAsync(route, reversalInput, key);
+        Assert.Equal(reversed, await replay.ReadAsync<RefundReceipt>());
+        Assert.True(replay.Headers.Contains(IdempotencyKey.ReplayedHeaderName));
+        using var duplicate = await client.PostWithKeyAsync(route, reversalInput with { PaymentNo = No("RF-R-") });
+        await duplicate.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_reversal_unavailable");
+        using var reversalOfReversal = await client.PostWithKeyAsync(path + $"/refunds/{reversed.PaymentId}/reverse", reversalInput);
+        Assert.Equal(HttpStatusCode.NotFound, reversalOfReversal.StatusCode);
+        var data = await StateAsync(sale, invoice);
+        Assert.Equal((120m, 60m, 0m), (data.Item1, data.Item2, data.Item3));
+        Assert.Equal(1L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM sales.customer_payment WHERE payment_id=$1 AND payment_type='REFUND' AND amount=25 AND reverses_payment_id IS NULL", refund.PaymentId));
+        Assert.Equal(1L, await api.QueryAsync<long>(
+            "SELECT count(*) FROM sales.customer_payment WHERE reverses_payment_id=$1 AND payment_type='REFUND' AND amount=25", refund.PaymentId));
+        using var excessive = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 60.01m));
+        await excessive.AssertProblemAsync(HttpStatusCode.Conflict, "sales_refund_overpaid");
+        using var realRefund = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 60m));
+        Assert.Equal(0m, (await realRefund.ReadAsync<RefundReceipt>()).BalanceDue);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-19")]
+    public async Task Refund_reversal_refuses_wrong_scope_role_date_and_period_without_a_write()
+    {
+        var (sale, invoice, refund) = await SetupRefundReversalAsync();
+        var route = InvoicePath(sale, invoice) + $"/refunds/{refund.PaymentId}/reverse";
+        var input = new RefundReversalInput(No("RF-R-"), Today);
+        var before = await StateAsync(sale, invoice);
+        using var purchasing = api.LoginAs(ErpRoles.Purchasing);
+        using var refusedRole = await purchasing.PostWithKeyAsync(route, input);
+        Assert.Equal(HttpStatusCode.Forbidden, refusedRole.StatusCode);
+        using var wrongOrder = await client.PostWithKeyAsync(
+            $"{Orders}/{sale.OrderId + 1000}/invoices/{invoice.InvoiceId}/refunds/{refund.PaymentId}/reverse", input);
+        Assert.Equal(HttpStatusCode.NotFound, wrongOrder.StatusCode);
+        using var tooEarly = await client.PostWithKeyAsync(route, input with { PaidOn = Today.AddDays(-1) });
+        await tooEarly.AssertProblemAsync(HttpStatusCode.BadRequest, "sales_adjustment_date");
+        await api.ExecuteAsync("INSERT INTO core.closed_period (closed_through, closed_by) VALUES ($1, 1)", Today);
+        try
+        {
+            using var closed = await client.PostWithKeyAsync(route, input);
+            await closed.AssertProblemAsync(HttpStatusCode.Conflict, "posting_period_closed");
+        }
+        finally
+        {
+            await api.ExecuteAsync("DELETE FROM core.closed_period WHERE closed_through=$1", Today);
+        }
+        Assert.Equal(before, await StateAsync(sale, invoice));
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact, Trait("Rule", "SAL-19")]
+    public async Task Concurrent_refund_reversals_can_restore_the_same_headroom_only_once()
+    {
+        var (sale, invoice, refund) = await SetupRefundReversalAsync();
+        var route = InvoicePath(sale, invoice) + $"/refunds/{refund.PaymentId}/reverse";
+        var results = await Http.ParallelAsync(20,
+            _ => client.PostWithKeyAsync(route, new RefundReversalInput(No("RF-R-"), Today)));
+        Assert.Single(results, response => response.StatusCode == HttpStatusCode.Created);
+        foreach (var response in results)
+            using (response)
+                if (response.StatusCode != HttpStatusCode.Created)
+                    await response.AssertProblemAsync(HttpStatusCode.Conflict, "sales_payment_reversal_unavailable");
+        Assert.Equal(0m, (await StateAsync(sale, invoice)).Item3);
+        await api.AssertConsistentAsync();
+    }
+
+    private async Task<(Sale Sale, InvoiceView Invoice, RefundReceipt Refund)> SetupRefundReversalAsync()
+    {
+        var sale = await CreateSaleAsync();
+        var invoice = await BillAsync(sale, 1m);
+        var path = InvoicePath(sale, invoice);
+        using var payment = await client.PostWithKeyAsync(path + "/payments", new PaymentInput(No("PAY-"), Today, 120m));
+        Assert.Equal(HttpStatusCode.Created, payment.StatusCode);
+        using var credit = await client.PostWithKeyAsync(path + "/credit-notes",
+            new CreditNoteInput(No("CN-"), Today, "Financial credit", 50m, 10m));
+        Assert.Equal(HttpStatusCode.Created, credit.StatusCode);
+        using var refund = await client.PostWithKeyAsync(path + "/refunds", new RefundInput(No("RF-"), Today, 25m));
+        return (sale, invoice, await refund.ReadAsync<RefundReceipt>());
+    }
+
     [Fact, Trait("Rule", "SAL-17")]
     public async Task Unbilled_shipment_reversal_preserves_original_restock_once_and_blocks_billed_reversal()
     {

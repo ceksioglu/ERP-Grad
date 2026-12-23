@@ -12,6 +12,7 @@ import {
   forgetPaymentRecovery,
   loadPaymentRecoveries,
   makePaymentRecovery,
+  isReversal,
   paymentRequestBody,
   paymentRequestTarget,
   rememberPaymentRecovery,
@@ -143,6 +144,17 @@ export function usePrivatePayments(orderId: number, invoiceId: number, onSaved: 
               headers,
               signal,
             });
+          } else if (kind === 'takeBackRefund') {
+            if (target.paymentId === undefined) throw new Error('Missing refund reversal target');
+            response = await api.POST('/api/sales-orders/{orderId}/invoices/{invoiceId}/refunds/{refundId}/reverse', {
+              params: {
+                path: { orderId, invoiceId, refundId: target.paymentId },
+                header: { 'Idempotency-Key': r.key },
+              },
+              body: { paymentNo: body.paymentNo, paidOn: body.paidOn },
+              headers,
+              signal,
+            });
           } else {
             if (body.amount === undefined) throw new Error('Missing payment amount');
             const input = { paymentNo: body.paymentNo, paidOn: body.paidOn, amount: body.amount };
@@ -184,8 +196,9 @@ export function usePrivatePayments(orderId: number, invoiceId: number, onSaved: 
           return;
         }
         const data = response.data as { payment?: PaymentView } | PaymentView | undefined;
-        const receipt = (kind === 'refund' ? data : (data as { payment?: PaymentView })?.payment) as
-          PaymentView | undefined;
+        const receipt = (
+          kind === 'refund' || kind === 'takeBackRefund' ? data : (data as { payment?: PaymentView })?.payment
+        ) as PaymentView | undefined;
         const body = paymentRequestBody(request);
         if (
           !receipt ||
@@ -194,13 +207,36 @@ export function usePrivatePayments(orderId: number, invoiceId: number, onSaved: 
           receipt.invoiceId !== invoiceId ||
           receipt.paymentNo !== body.paymentNo ||
           receipt.paidOn !== body.paidOn ||
-          (kind !== 'takeBack' && receipt.amount !== body.amount) ||
-          (kind === 'takeBack' && receipt.reversesPaymentId !== target.paymentId)
+          (!isReversal(kind) && receipt.amount !== body.amount) ||
+          (isReversal(kind) && receipt.reversesPaymentId !== target.paymentId)
         ) {
           pending('verify');
           return;
         }
-        // The exact detail endpoint is payment-only. History includes refunds and reversal identity.
+        // For a reversed refund verify its dedicated receipt as well as the financial history.
+        if (kind === 'takeBackRefund') {
+          const verified = await read((signal) =>
+            api.GET('/api/sales-orders/{orderId}/invoices/{invoiceId}/refunds/{refundId}', {
+              params: { path: { orderId, invoiceId, refundId: receipt.paymentId } },
+              headers: { Authorization: 'Bearer ' + token },
+              signal,
+            }),
+          );
+          if (!current()) return;
+          if (
+            !verified ||
+            verified.paymentId !== receipt.paymentId ||
+            verified.invoiceId !== invoiceId ||
+            verified.paymentNo !== receipt.paymentNo ||
+            verified.paidOn !== receipt.paidOn ||
+            verified.amount !== receipt.amount ||
+            verified.reversesPaymentId !== target.paymentId
+          ) {
+            pending('verify');
+            return;
+          }
+        }
+        // History checks the exact operation type and its original document relation.
         const rows = await readAllPages((query) => {
           if (!current()) throw new Error('Session changed before receipt verification');
           return read((signal) =>
@@ -219,8 +255,8 @@ export function usePrivatePayments(orderId: number, invoiceId: number, onSaved: 
           exact.paymentNo !== receipt.paymentNo ||
           exact.paidOn !== receipt.paidOn ||
           exact.amount !== receipt.amount ||
-          exact.paymentType !== (kind === 'refund' ? 'REFUND' : 'PAYMENT') ||
-          (kind === 'takeBack' ? exact.reversesPaymentId !== target.paymentId : exact.reversesPaymentId != null)
+          exact.paymentType !== (kind === 'refund' || kind === 'takeBackRefund' ? 'REFUND' : 'PAYMENT') ||
+          (isReversal(kind) ? exact.reversesPaymentId !== target.paymentId : exact.reversesPaymentId != null)
         ) {
           pending('verify');
           return;
@@ -279,6 +315,7 @@ export function usePrivatePayments(orderId: number, invoiceId: number, onSaved: 
     record: view('record'),
     refund: view('refund'),
     takeBack: view('takeBack'),
+    takeBackRefund: view('takeBackRefund'),
     notice: state.notice,
     locked: !state.ready || state.status === 'saving' || state.status === 'pending',
   };

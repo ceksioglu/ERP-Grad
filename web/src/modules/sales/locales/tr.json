@@ -177,6 +177,10 @@
     "takesBack": "{{number}} ödemesini geri alır",
     "owed": "Müşteri borcundan fazla ödedi. Parayı geri verin, sonra geri ödemeyi buraya kaydedin.",
     "refund": "Geri ödeme kaydet",
+    "reverseRefund": "Geri ödemeyi ters kaydet",
+    "reverseRefundTitle": "{{number}} numaralı geri ödemeyi ters kaydet",
+    "reverseRefundMessage": "{{amount}} tutarındaki geri ödeme kaydını düzeltir. Ters kayıt oluşturur, para transferi yapmaz.",
+    "reversesRefund": "{{number}} numaralı geri ödemenin ters kaydı",
     "refundTitle": "{{number}} için geri ödeme",
     "refundMessage": "Zaten geri verdiğiniz para içindir. Buradan para aktarılmaz ve geri ödeme değiştirilemez.",
     "refundHint": "Müşteriye borç: {{amount}}.",
@@ -187,6 +191,7 @@
       "ambiguous": "Birden fazla ödeme onaylanmamış. Fatura ve ödeme numaralarını güncel yetkili geçmişten doğrulayın. Kurtarma anahtarlarını silmeyin veya yeni ödeme göndermeyin.",
       "mismatch": "Bu bilgiler ilk ödeme ile eşleşmiyor. İlk değerleri aynen tekrar girin.",
       "recover": "Ödemeyi kurtar",
+      "reenterReversal": "Önceki ters kayıt doğrulanmadı. Orijinal numarasını ve tarihini tekrar girin; aynı işlem anahtarı kullanılacak.",
       "reenter": "Önceki ödeme onaylanmadı. İlk numara, tarih ve tutarı aynen girin; aynı işlem anahtarı kullanılacak.",
       "verify": "Önceki kayıt hâlâ doğrulanmadı. Fatura ve ödeme numaralarını güncel yetkili geçmişten, gerekirse veri tabanından doğrulayın. Yeni ödeme başlatmayın veya kayıtlı kurtarma anahtarını silmeyin."
     }

@@ -244,7 +244,7 @@ internal sealed class AdjustmentHandlers(SalesDbContext db, ICurrentUser user, I
         row.InvoiceId, row.IssuedOn, row.Reason, row.SubtotalAmount, row.TaxAmount, currency,
         [.. row.SalesReturns.OrderBy(r => r.ReturnId).Select(r => new ReturnLineView(r.ReturnId, r.OrderLineId, r.LocationId, r.Quantity, r.MovementId))], row.ReversesCreditNoteId);
     internal static RefundReceipt ToRefund(CustomerPayment refund, string currency, decimal totalRefunded, decimal balance)
-        => new(refund.PaymentId, refund.PaymentNo, refund.InvoiceId, refund.PaidOn, refund.Amount, currency, totalRefunded, balance);
+        => new(refund.PaymentId, refund.PaymentNo, refund.InvoiceId, refund.PaidOn, refund.Amount, currency, totalRefunded, balance, refund.ReversesPaymentId);
     internal static decimal Balance(CustomerInvoice i) => Total(i) - i.CreditedAmount - i.PaidAmount + i.RefundedAmount;
     private static decimal Total(CustomerInvoice i) => i.SubtotalAmount + i.TaxAmount;
     private static bool ValidReason(string reason) => !string.IsNullOrWhiteSpace(reason) && reason.Length <= 500;

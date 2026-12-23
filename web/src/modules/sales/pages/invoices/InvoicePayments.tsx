@@ -90,15 +90,23 @@ function Payments({
   const notes = useCreditNotes(invoice.orderId, invoice.invoiceId);
   const path = { orderId: invoice.orderId, invoiceId: invoice.invoiceId };
   const reversed = takenBack(payments);
+  const canReverse = (one: Payment) => invoice.status === 'ISSUED' && canTakeBack(one, payments);
   const numberOf = (id: number) => payments.find((one) => one.paymentId === id)?.paymentNo ?? `#${id}`;
 
   const { dialog, dismiss } = saves;
   // An open dialog closes when it stops applying: someone else paid the rest, or took this payment back. While its
   // save waits for an answer it stays, for Retry.
   const about =
-    dialog?.kind === 'takeBack'
-      ? payments.find((one) => one.paymentId === dialog.paymentId && (saves.locked || canTakeBack(one, payments)))
+    dialog?.kind === 'takeBack' || dialog?.kind === 'takeBackRefund'
+      ? payments.find(
+          (one) =>
+            one.paymentId === dialog.paymentId &&
+            one.paymentType === (dialog.kind === 'takeBackRefund' ? 'REFUND' : 'PAYMENT') &&
+            (saves.locked || canReverse(one)),
+        )
       : undefined;
+  const reversingRefund = dialog?.kind === 'takeBackRefund';
+  const reversalSave = reversingRefund ? saves.takeBackRefund : saves.takeBack;
   const recording = dialog?.kind === 'record' && (saves.locked || canPay(invoice));
   const refunding = dialog?.kind === 'refund' && (saves.locked || canRefund(invoice));
   // A refund can't be dated before what it comes from: the last payment and the last credit.
@@ -137,7 +145,9 @@ function Payments({
             )}
           </>
         ) : (
-          t('sales:payments.takesBack', { number: numberOf(row.reversesPaymentId) })
+          t(row.paymentType === 'REFUND' ? 'sales:payments.reversesRefund' : 'sales:payments.takesBack', {
+            number: numberOf(row.reversesPaymentId),
+          })
         ),
     },
     { key: 'paidOn', header: t('sales:payments.paidOn'), nowrap: true, cell: (row) => format.date(row.paidOn) },
@@ -147,20 +157,25 @@ function Payments({
       align: 'end',
       cell: (row) => format.money(row.amount, row.currencyCode),
     },
-    ...(canWrite && payments.some((row) => canTakeBack(row, payments))
+    ...(canWrite && payments.some(canReverse)
       ? [
           {
             key: 'actions',
             header: <span className="visually-hidden">{t('sales:payments.actions')}</span>,
             align: 'end' as const,
             cell: (row: Payment) =>
-              canTakeBack(row, payments) && (
+              canReverse(row) && (
                 <Button
                   variant="ghost"
                   disabled={blocked}
-                  onClick={() => saves.open({ kind: 'takeBack', paymentId: row.paymentId })}
+                  onClick={() =>
+                    saves.open({
+                      kind: row.paymentType === 'REFUND' ? 'takeBackRefund' : 'takeBack',
+                      paymentId: row.paymentId,
+                    })
+                  }
                 >
-                  {t('sales:payments.takeBack')}
+                  {t(row.paymentType === 'REFUND' ? 'sales:payments.reverseRefund' : 'sales:payments.takeBack')}
                 </Button>
               ),
           },
@@ -183,7 +198,10 @@ function Payments({
         />
       )}
       {saves.record.status !== 'idle' && !recording && <SaveBar save={saves.record} />}
-      {saves.takeBack.status !== 'idle' && !about && <SaveBar save={saves.takeBack} />}
+      {saves.takeBack.status !== 'idle' && (!about || reversingRefund) && <SaveBar save={saves.takeBack} />}
+      {saves.takeBackRefund.status !== 'idle' && (!about || !reversingRefund) && (
+        <SaveBar save={saves.takeBackRefund} />
+      )}
       {saves.refund.status !== 'idle' && !refunding && <SaveBar save={saves.refund} />}
       {recording && (
         <PaymentForm
@@ -232,19 +250,28 @@ function Payments({
       {about && (
         <PaymentForm
           {...common}
-          title={t('sales:payments.takeBackTitle', { number: about.paymentNo })}
-          message={t('sales:payments.takeBackMessage', { amount: format.money(about.amount, about.currencyCode) })}
-          submitLabel={t('sales:payments.takeBack')}
+          title={t(reversingRefund ? 'sales:payments.reverseRefundTitle' : 'sales:payments.takeBackTitle', {
+            number: about.paymentNo,
+          })}
+          message={t(reversingRefund ? 'sales:payments.reverseRefundMessage' : 'sales:payments.takeBackMessage', {
+            amount: format.money(about.amount, about.currencyCode),
+          })}
+          submitLabel={t(reversingRefund ? 'sales:payments.reverseRefund' : 'sales:payments.takeBack')}
           earliest={about.paidOn}
-          save={saves.takeBack}
-          onSubmit={({ paymentNo, paidOn }) =>
-            void saves.takeBack.save(
-              saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/payments/{paymentId}/reverse', {
-                params: { path: { ...path, paymentId: about.paymentId } },
-                body: { paymentNo, paidOn },
-              }),
-            )
-          }
+          save={reversalSave}
+          onSubmit={({ paymentNo, paidOn }) => {
+            const body = { paymentNo, paidOn };
+            const request = reversingRefund
+              ? saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/refunds/{refundId}/reverse', {
+                  params: { path: { ...path, refundId: about.paymentId } },
+                  body,
+                })
+              : saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/payments/{paymentId}/reverse', {
+                  params: { path: { ...path, paymentId: about.paymentId } },
+                  body,
+                });
+            void reversalSave.save(request);
+          }}
         />
       )}
     </>
