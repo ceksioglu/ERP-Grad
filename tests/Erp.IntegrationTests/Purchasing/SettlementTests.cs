@@ -364,6 +364,44 @@ public sealed class SettlementTests(ErpApi api) : IClassFixture<ErpApi>
         await api.AssertConsistentAsync();
     }
 
+    [Fact]
+    [Trait("Rule", "PUR-12")]
+    public async Task Goods_billed_at_two_prices_and_vat_rates_are_credited_with_the_net_and_vat_of_the_same_units()
+    {
+        var (_, receipt, _) = await data.ReceivedOrderAsync(quantity: 2);
+        var line = receipt.Lines[0].ReceiptLineId;
+        var invoice = await (await data.RecordInvoiceAsync(receipt.OrderId,
+        [
+            new { receiptLineId = line, quantity = 1m, unitPrice = 1199m, taxRate = 20m }, // 1199.00 + 239.80
+            new { receiptLineId = line, quantity = 1m, unitPrice = 1200m, taxRate = 10m }, // 1200.00 + 120.00, the cheaper one
+        ])).ReadAsync<InvoiceDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/approve")).ReadAsync<InvoiceDetails>();
+        var one = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+
+        // The net of one unit with the VAT of the other covers neither.
+        var mixed = await CreditAsync(invoice.InvoiceId, NoteNo("CN-MIXED"), 1199, 120, one.ReturnId);
+        var heldAfterMixed = await data.PayAsync(invoice.InvoiceId, 100);
+        var first = await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-VAT-1"), 1200, 120, one.ReturnId)).ReadAsync<CreditNoteDetails>();
+        var paidForTheOneKept = await data.PayAsync(invoice.InvoiceId, 100);
+        await (await PostAsync($"/api/supplier-payments/{(await paidForTheOneKept.ReadAsync<PaymentDetails>()).PaymentId}/reverse")).ReadAsync<PaymentDetails>();
+
+        // With the first note in, the other unit is what is left to credit.
+        var two = await (await ReturnAsync(receipt, 1, replacement: false)).ReadAsync<ReturnDetails>();
+        var sameAgain = await CreditAsync(invoice.InvoiceId, NoteNo("CN-VAT-X"), 1200, 120, two.ReturnId);
+        var heldAgain = await data.PayAsync(invoice.InvoiceId, 100);
+        await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-VAT-2"), 1199, 239.80m, two.ReturnId)).ReadAsync<CreditNoteDetails>();
+        await (await PostAsync($"/api/supplier-invoices/{invoice.InvoiceId}/credit-notes/{first.CreditNoteId}/reverse")).ReadAsync<CreditNoteDetails>();
+        await (await CreditAsync(invoice.InvoiceId, NoteNo("CN-VAT-3"), 1200, 120, one.ReturnId)).ReadAsync<CreditNoteDetails>();
+        var after = await (await data.Purchasing.GetAsync($"/api/supplier-invoices/{invoice.InvoiceId}", Cancel)).ReadAsync<InvoiceDetails>();
+
+        await mixed.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        await heldAfterMixed.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_order_line_overbilled");
+        await sameAgain.AssertProblemAsync(HttpStatusCode.Conflict, "credit_note_below_returns");
+        await heldAgain.AssertProblemAsync(HttpStatusCode.Conflict, "invoice_order_line_overbilled");
+        Assert.Equal(0m, after.BalanceDue);
+        await api.AssertConsistentAsync();
+    }
+
     /// <summary>One approved invoice for the 10 received: 1 at 1199 and 9 at 1200.</summary>
     private async Task<InvoiceDetails> BilledAtTwoPricesAsync(ReceiptDetails receipt)
     {

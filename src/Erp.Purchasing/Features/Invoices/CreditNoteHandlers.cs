@@ -109,45 +109,47 @@ internal sealed class CreditNoteHandlers(PurchasingDbContext db, ICurrentUser us
         // Rounded down to the cent per invoice line, like the invoice rounds per line, then added up: suppliers work
         // out the VAT on the note's total, so rounding each return, or all of them at once, could ask for a cent
         // more than was billed and leave returns that no note can settle.
+        static decimal Cent(decimal amount) => decimal.Round(amount, 2, MidpointRounding.ToZero);
         (decimal Net, decimal Tax) Value(IEnumerable<int> ids)
         {
             var wanted = ids.ToHashSet();
-            var lines = returns.Where(r => wanted.Contains(r.ReturnId)).GroupBy(r => (r.ReceiptLineId, r.OrderPrice)).ToList();
-            return (lines.Sum(g => LineValue(g.Key.ReceiptLineId, g.Sum(r => r.Quantity), g.Key.OrderPrice, (price, _) => price)),
-                lines.Sum(g => LineValue(g.Key.ReceiptLineId, g.Sum(r => r.Quantity), g.Key.OrderPrice, (price, rate) => price * rate / 100)));
+            var parts = returns.Where(r => wanted.Contains(r.ReturnId))
+                .GroupBy(r => (r.ReceiptLineId, r.OrderPrice))
+                .SelectMany(g => Allocate(g.Key.ReceiptLineId, g.Sum(r => r.Quantity), g.Key.OrderPrice))
+                .ToList();
+            return (parts.Sum(p => Cent(p.Quantity * p.UnitPrice)), parts.Sum(p => Cent(p.Quantity * p.UnitPrice * p.TaxRate / 100)));
         }
 
-        // The goods this invoice billed come first, then the other invoices'. Which of them went back isn't recorded, so
-        // within an invoice the cheapest count first: a part of what was billed never needs more than was billed for it.
-        decimal LineValue(int receiptLineId, decimal quantity, decimal orderPrice, Func<decimal, decimal, decimal> perUnit)
+        // Which of the billed goods went back isn't recorded. The goods this invoice billed come first, then the other
+        // invoices', and within an invoice the cheapest with VAT. Each quantity keeps its own price and its own VAT rate:
+        // the net of one unit with the VAT of another would cover neither.
+        IEnumerable<(decimal Quantity, decimal UnitPrice, decimal TaxRate)> Allocate(int receiptLineId, decimal quantity, decimal orderPrice)
         {
-            decimal Cent(decimal amount) => decimal.Round(amount, 2, MidpointRounding.ToZero);
-            var value = 0m;
             foreach (var line in billed[receiptLineId]
-                .Select(l => (Own: l.InvoiceId == invoiceId, l.Quantity, PerUnit: perUnit(l.UnitPrice, l.TaxRate)))
-                .OrderByDescending(l => l.Own).ThenBy(l => l.PerUnit))
+                .OrderByDescending(l => l.InvoiceId == invoiceId)
+                .ThenBy(l => l.UnitPrice * (100 + l.TaxRate))
+                .ThenBy(l => l.UnitPrice))
             {
                 var taken = Math.Min(quantity, line.Quantity);
-                value += Cent(taken * line.PerUnit);
+                yield return (taken, line.UnitPrice, line.TaxRate);
                 quantity -= taken;
             }
-            return value + Cent(quantity * perUnit(orderPrice, InvoiceHandlers.DefaultTaxRate));
+            yield return (quantity, orderPrice, InvoiceHandlers.DefaultTaxRate);
         }
 
-        var value = Value(returnIds);
         var requested = returns.Where(r => returnIds.Contains(r.ReturnId)).Select(r => r.ReceiptLineId).ToHashSet();
         if (requested.All(id => billed[id].Where(l => l.InvoiceId == invoiceId).Select(l => (l.UnitPrice, l.TaxRate)).Distinct().Count() <= 1))
         {
-            return value;
+            return Value(returnIds);
         }
-        // Billed at several prices or VAT rates on this invoice: earlier notes may have taken the cheapest already, so
-        // this one also covers what they left of all the returns together.
+        // Billed at several prices or VAT rates on this invoice: earlier notes may have taken the first goods already, so
+        // this one covers what they left of all the returns together.
         var credited = await db.SupplierCreditNotes.AsNoTracking()
             .Where(c => c.InvoiceId == invoiceId && c.PurchaseReturns.Any())
             .Select(c => new { c.SubtotalAmount, c.TaxAmount })
             .ToListAsync(cancellationToken);
         var all = Value(returns.Select(r => r.ReturnId));
-        return (Math.Max(value.Net, all.Net - credited.Sum(c => c.SubtotalAmount)), Math.Max(value.Tax, all.Tax - credited.Sum(c => c.TaxAmount)));
+        return (Math.Max(all.Net - credited.Sum(c => c.SubtotalAmount), 0), Math.Max(all.Tax - credited.Sum(c => c.TaxAmount), 0));
     }
 
     public async Task<CreditNoteDetails> HandleAsync(ReverseCreditNote command, CancellationToken cancellationToken)
