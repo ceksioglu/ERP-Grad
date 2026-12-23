@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
@@ -44,6 +45,31 @@ async function select() {
   await user.selectOptions(list, choice);
   return user;
 }
+
+it('accepts the new server day after the overnight tab regains focus', async () => {
+  const tomorrow = '2026-12-23';
+  fakeApi({
+    [optionsPath]: [json(200, options), json(200, { ...options, today: tomorrow })],
+    [rehireChoices]: () => json(200, [former]),
+  });
+  try {
+    renderForm([Roles.HR]);
+    await select();
+    const date = screen.getByLabelText('Rehire date');
+    const submit = screen.getByRole('button', { name: 'Rehire employee' });
+    fireEvent.change(date, { target: { value: tomorrow } });
+    expect(submit).toBeDisabled();
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(date).toHaveAttribute('max', tomorrow));
+    expect(date).toHaveValue(tomorrow);
+    expect(submit).toBeEnabled();
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
 
 it('keeps employee identity, validates previous inclusive close, and confirms the new period', async () => {
   let created = false;

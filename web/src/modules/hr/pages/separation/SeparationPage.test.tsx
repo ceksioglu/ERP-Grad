@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
@@ -46,6 +47,27 @@ async function prepare() {
   expect(save()).toBeEnabled();
   return user;
 }
+
+it('refreshes the server day on return to an overnight tab and clears yesterday’s confirmation', async () => {
+  const tomorrow = '2026-12-23';
+  const api = fakeApi({
+    [options]: [json(200, { today, employees: [employee] }), json(200, { today: tomorrow, employees: [employee] })],
+  });
+  try {
+    renderApp(path, [Roles.HR]);
+    await prepare();
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(screen.getByLabelText('Last working day')).toHaveValue(tomorrow));
+    expect(confirm()).not.toBeChecked();
+    expect(save()).toBeDisabled();
+    expect(api.writes()).toHaveLength(0);
+  } finally {
+    focusManager.setFocused(undefined);
+  }
+});
 
 it('uses the open employment snapshot, server date and an explicit confirmation', async () => {
   let departed = false;
