@@ -1,13 +1,21 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
 import { MemoryRouter } from 'react-router';
 import { i18n } from '@/shared/i18n';
+import { sessionStore } from '@/shared/api/session-store';
 import { Roles } from '@/shared/roles';
 import { fakeApi, json, problem } from '@/test/fake-api';
 import { providers, renderApp, signedIn, testQueryClient, testUser } from '@/test/render';
 import { HirePage } from './HirePage';
 
+beforeEach(() => {
+  vi.stubGlobal('crypto', webcrypto);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 const path = '/hr/hire';
 const seed = {
   today: '2026-12-22',
@@ -18,6 +26,7 @@ const seed = {
   supervisors: [],
 };
 const saved = { employeeId: 25, employeeNo: 'E-0025', employmentId: 26, hiredOn: '2026-12-22', status: 'ACTIVE' };
+const period = { employmentId: 26, hiredOn: '2026-12-22', status: 'ACTIVE' };
 
 async function fill() {
   const user = userEvent.setup();
@@ -34,6 +43,7 @@ it('hires exactly once and offers assignment only after the exact new employee i
   const newEmployee = { id: 25, code: 'E-0025', label: 'Deniz Demo' };
   const api = fakeApi({
     'GET /api/hr/assignments/options': () => json(200, created ? { ...seed, historyEmployees: [newEmployee] } : seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
     'POST /api/hr/employments': () => {
       created = true;
       return json(201, saved);
@@ -67,6 +77,7 @@ it('hires exactly once and offers assignment only after the exact new employee i
 it('retry reuses the hire request and never enables assignments without the new employee', async () => {
   const api = fakeApi({
     'GET /api/hr/assignments/options': () => json(200, seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
     'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), json(201, saved)],
   });
   const queryClient = testQueryClient();
@@ -108,6 +119,7 @@ it('keeps the confirmed hire when options refresh fails and retries only the rea
       created && !recover
         ? problem(403, 'forbidden', 'Options refused')
         : json(200, created ? { ...seed, historyEmployees: [{ id: 25, code: 'E-0025', label: 'Deniz Demo' }] } : seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
     'POST /api/hr/employments': () => {
       created = true;
       return json(201, saved);
@@ -144,4 +156,249 @@ it('explains out-of-range dates at the field and allows the server date', async 
   expect(date).not.toHaveAttribute('aria-invalid');
   expect(save).toBeEnabled();
   expect(api.writes()).toHaveLength(0);
+});
+
+const opaqueKey = 'erp.hr.hire.pending.v1';
+const priorRawKey = 'erp.pending.7.hr.employment.hire';
+const earlierKey = '12345678-1234-4123-8123-123456789abc';
+const privateBody = {
+  firstName: 'Deniz',
+  lastName: 'Demo',
+  email: 'hire-test@example.invalid',
+  phone: '5551234567',
+  hiredOn: '2026-12-22',
+};
+
+async function enterPrivateDetails(name = 'Deniz') {
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText('First name'), name);
+  await user.type(screen.getByLabelText('Last name'), privateBody.lastName);
+  await user.type(screen.getByLabelText(/Email/), privateBody.email);
+  await user.type(screen.getByLabelText(/Phone/), privateBody.phone);
+  fireEvent.change(screen.getByLabelText('Hire date'), { target: { value: privateBody.hiredOn } });
+  return user;
+}
+
+it('stores only an opaque receipt on an uncertain hire; restores by exact reentry after remount', async () => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
+    'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), json(201, saved)],
+  });
+  const initial = renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  await screen.findByRole('button', { name: 'Retry' });
+  const stored = sessionStorage.getItem(opaqueKey)!;
+  expect(JSON.parse(stored)).toEqual({
+    account: 7,
+    key: api.writes()[0]?.headers.get('Idempotency-Key'),
+    fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+  expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain(privateBody.email);
+  expect(stored).not.toContain(privateBody.firstName);
+  expect(stored).not.toContain(privateBody.phone);
+  expect(sessionStorage.getItem(priorRawKey)).toBeNull();
+  initial.unmount();
+  renderApp(path, [Roles.HR]);
+  await screen.findByText(/An earlier hire is unconfirmed/);
+  expect(screen.getByLabelText('First name')).toHaveValue('');
+  const again = await enterPrivateDetails('Wrong');
+  await again.click(screen.getByRole('button', { name: 'Recover hire' }));
+  await screen.findByText(/These details do not match/);
+  expect(api.writes()).toHaveLength(1);
+  await again.clear(screen.getByLabelText('First name'));
+  await again.type(screen.getByLabelText('First name'), privateBody.firstName);
+  await again.click(screen.getByRole('button', { name: 'Recover hire' }));
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
+  expect(api.writes()).toHaveLength(2);
+  expect(api.writes()[1]?.headers.get('Idempotency-Key')).toBe(api.writes()[0]?.headers.get('Idempotency-Key'));
+  expect(api.writes()[1]?.body).toEqual(privateBody);
+  expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+});
+
+it('migrates an old raw pending request, blocks a foreign account, then recovers original key', async () => {
+  sessionStorage.setItem(
+    priorRawKey,
+    JSON.stringify({
+      key: earlierKey,
+      request: { method: 'post', path: '/api/hr/employments', params: {}, body: privateBody },
+      startedAt: '2026-12-22T01:00:00Z',
+    }),
+  );
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
+    'POST /api/hr/employments': () => json(201, saved),
+  });
+  const Foreign = providers(signedIn(testUser([Roles.HR], 8)));
+  const foreign = render(
+    <Foreign>
+      <MemoryRouter>
+        <HirePage />
+      </MemoryRouter>
+    </Foreign>,
+  );
+  await screen.findByText(/Another account has an unconfirmed hire/);
+  expect(screen.getByRole('button', { name: 'Save employee' })).toBeDisabled();
+  expect(screen.getByLabelText('First name')).toHaveValue('');
+  expect(sessionStorage.getItem(priorRawKey)).toBeNull();
+  expect(JSON.parse(sessionStorage.getItem(opaqueKey)!)).toMatchObject({ account: 7, key: earlierKey });
+  expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain(privateBody.email);
+  expect(api.writes()).toHaveLength(0);
+  foreign.unmount();
+  renderApp(path, [Roles.HR]);
+  await screen.findByText(/An earlier hire is unconfirmed/);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Recover hire' }));
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
+  expect(api.writes()[0]?.headers.get('Idempotency-Key')).toBe(earlierKey);
+  expect(api.writes()[0]?.body).toEqual(privateBody);
+  expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+});
+
+it.each([400, 404, 409, 422])(
+  'unlocks and clears an unconfirmed receipt after a definitive %s retry',
+  async (status) => {
+    const api = fakeApi({
+      'GET /api/hr/assignments/options': () => json(200, seed),
+      'POST /api/hr/employments': [
+        problem(503, 'server_error', 'Unavailable'),
+        problem(status, 'validation_failed', 'The email is not valid.'),
+      ],
+    });
+    renderApp(path, [Roles.HR]);
+    const user = await enterPrivateDetails();
+    const email = screen.getByLabelText(/Email/);
+    await user.clear(email);
+    await user.type(email, 'deniz@');
+    await user.click(screen.getByRole('button', { name: 'Save employee' }));
+    await user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(email).toBeEnabled());
+    expect(api.writes()).toHaveLength(2);
+    expect(api.writes()[1]?.headers.get('Idempotency-Key')).toBe(api.writes()[0]?.headers.get('Idempotency-Key'));
+    expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+    expect(screen.getByText('The email is not valid.')).toBeInTheDocument();
+  },
+);
+
+it.each([
+  [401, 'unauthorized'],
+  [403, 'forbidden'],
+  [409, 'idempotency_key_conflict'],
+  [503, 'server_error'],
+] as const)('keeps an unconfirmed receipt after ambiguous retry %s %s', async (status, code) => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), problem(status, code, 'Still uncertain')],
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  const record = sessionStorage.getItem(opaqueKey);
+  await user.click(retry);
+  await waitFor(() => expect(api.writes()).toHaveLength(2));
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
+  expect(sessionStorage.getItem(opaqueKey)).toBe(record);
+});
+
+it('recovers the same opaque fingerprint on HTTP without subtle crypto', async () => {
+  const { fingerprint } = await import('./hire-recovery');
+  const original = await fingerprint(earlierKey, privateBody);
+  vi.stubGlobal('crypto', { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
+  expect(await fingerprint(earlierKey, privateBody)).toBe(original);
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'GET /api/hr/employments/25/history': () => json(200, [period]),
+    'POST /api/hr/employments': [problem(503, 'server_error', 'Unavailable'), json(201, saved)],
+  });
+  const view = renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  await screen.findByRole('button', { name: 'Retry' });
+  const stored = sessionStorage.getItem(opaqueKey)!;
+  expect(stored).not.toContain(privateBody.email);
+  view.unmount();
+  renderApp(path, [Roles.HR]);
+  await screen.findByText(/An earlier hire is unconfirmed/);
+  const again = await enterPrivateDetails('Wrong');
+  await again.click(screen.getByRole('button', { name: 'Recover hire' }));
+  await screen.findByText(/These details do not match/);
+  expect(api.writes()).toHaveLength(1);
+  await again.clear(screen.getByLabelText('First name'));
+  await again.type(screen.getByLabelText('First name'), privateBody.firstName);
+  await again.click(screen.getByRole('button', { name: 'Recover hire' }));
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
+  expect(api.writes()[1]?.headers.get('Idempotency-Key')).toBe(api.writes()[0]?.headers.get('Idempotency-Key'));
+  expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+});
+
+it('retains the opaque receipt after a successful hire whose exact period readback fails', async () => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'GET /api/hr/employments/25/history': [problem(401, 'unauthorized', 'Session ended'), json(200, [period])],
+    'POST /api/hr/employments': [json(201, saved), json(201, saved)],
+  });
+  renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  await screen.findByRole('button', { name: 'Retry' });
+  expect(sessionStorage.getItem(opaqueKey)).not.toBeNull();
+  expect(screen.queryByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Employee E-0025 · Deniz Demo hired on Dec 22, 2026.')).toBeInTheDocument();
+  expect(api.writes()[1]?.headers.get('Idempotency-Key')).toBe(api.writes()[0]?.headers.get('Idempotency-Key'));
+  expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+});
+
+it('fails closed without a secure random key source', async () => {
+  sessionStorage.setItem(
+    priorRawKey,
+    JSON.stringify({ key: earlierKey, request: { method: 'post', path: '/api/hr/employments', body: privateBody } }),
+  );
+  vi.stubGlobal('crypto', {});
+  const api = fakeApi({ 'GET /api/hr/assignments/options': () => json(200, seed) });
+  renderApp(path, [Roles.HR]);
+  await screen.findByText(/Secure browser cryptography is required/);
+  expect(JSON.parse(sessionStorage.getItem(priorRawKey)!)).toMatchObject({ key: earlierKey });
+  expect(screen.getByRole('button', { name: 'Save employee' })).toBeDisabled();
+  expect(api.writes()).toHaveLength(0);
+});
+
+it('does not update a later session after the previous account receives a late network failure', async () => {
+  let fail!: (value: 'no answer') => void;
+  const previous = new Promise<'no answer'>((resolve) => {
+    fail = resolve;
+  });
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'POST /api/hr/employments': () => previous,
+  });
+  const old = renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  await waitFor(() => expect(api.writes()).toHaveLength(1));
+  const record = sessionStorage.getItem(opaqueKey);
+  expect(record).not.toBeNull();
+  sessionStore.save({ accessToken: 'later-session', expiresAt: new Date(Date.now() + 300_000).toISOString() });
+  await act(async () => {
+    fail('no answer');
+    await previous;
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  expect(sessionStorage.getItem(opaqueKey)).toEqual(record);
+  old.unmount();
+  const Foreign = providers(signedIn(testUser([Roles.HR], 8)));
+  render(
+    <Foreign>
+      <MemoryRouter>
+        <HirePage />
+      </MemoryRouter>
+    </Foreign>,
+  );
+  await screen.findByText(/Another account has an unconfirmed hire/);
+  expect(screen.getByLabelText('First name')).toHaveValue('');
+  expect(api.writes()).toHaveLength(1);
 });

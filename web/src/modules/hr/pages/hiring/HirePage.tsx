@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router';
 import { useCan } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
-import { saveRequest, useSave } from '@/shared/api/saves';
+import { saveRequest } from '@/shared/api/saves';
+import { useHireSave } from './useHireSave';
 import type { components } from '@/shared/api/generated/schema';
 import {
   Button,
@@ -35,8 +36,7 @@ function HireForm() {
   const [saved, setSaved] = useState<Saved>();
   const options = useAssignmentOptions();
   const [savedName, setSavedName] = useState('');
-  const save = useSave<Saved>({
-    id: 'hr.employment.hire',
+  const save = useHireSave({
     refresh,
     onSaved: (result) => {
       setSaved(result);
@@ -139,6 +139,9 @@ function HireForm() {
             />
           </div>
           <QueryView query={options}>{() => null}</QueryView>
+          {save.notice && save.notice !== 'checking' && (
+            <Message tone="warning">{t(`hire.recovery.${save.notice}`)}</Message>
+          )}
           <SaveBar save={save}>
             {!saved && (
               <Button
@@ -153,7 +156,7 @@ function HireForm() {
                   !draft.lastName.trim()
                 }
               >
-                {t('hire.save')}
+                {t(save.notice === 'reenter' || save.notice === 'mismatch' ? 'hire.recovery.save' : 'hire.save')}
               </Button>
             )}
           </SaveBar>

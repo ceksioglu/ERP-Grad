@@ -36,7 +36,15 @@
     "save": "Save employee",
     "confirmed": "Employee {{employeeNo}} · {{name}} hired on {{day}}.",
     "openAssignments": "Open assignment history",
-    "another": "Hire another employee"
+    "another": "Hire another employee",
+    "recovery": {
+      "reenter": "An earlier hire is unconfirmed. Re-enter the exact original name, date and contact details to recover it.",
+      "foreign": "Another account has an unconfirmed hire in this tab. Sign in as that account before starting a new hire.",
+      "blocked": "The earlier hire could not be verified safely. Do not create a new hire in this tab.",
+      "secure": "Secure browser cryptography is required for safe hire recovery. Use a current browser that supports secure random values. Nothing was submitted.",
+      "mismatch": "These details do not match the unconfirmed hire. Re-enter the original values exactly. Nothing was submitted.",
+      "save": "Recover hire"
+    }
   },
   "separation": {
     "title": "Leaving the company",
