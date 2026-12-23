@@ -15,12 +15,14 @@ const choices = (rows: readonly { id: number; label: string; code: string }[]) =
 export function AssignmentForm({
   employee,
   options,
+  optionsSettled,
   onSaved,
   startsOn,
   onDateChange,
 }: {
   employee: AssignmentOptions['employees'][number];
   options: AssignmentOptions;
+  optionsSettled: boolean;
   onSaved: (saved: Saved) => void;
   startsOn: string;
   onDateChange: (date: string) => void;
@@ -56,9 +58,10 @@ export function AssignmentForm({
     });
   }
   const canSave =
+    optionsSettled &&
     validDate &&
     dated.isSuccess &&
-    !dated.isFetching &&
+    dated.fetchStatus === 'idle' &&
     validSupervisor &&
     options.departments.some((row) => String(row.id) === selectedDepartment) &&
     options.positions.some((row) => String(row.id) === selectedPosition);

@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
@@ -211,4 +212,41 @@ it('does not restore a previous employee history when their read finishes after 
   await act(async () => release(json(200, [open])));
   expect(within(table).queryByText('19')).not.toBeInTheDocument();
   expect(mock.writes()).toHaveLength(0);
+});
+
+it('keeps the employee and status draft on a failed focus read and disables fresh save until Retry succeeds', async () => {
+  let fail = false;
+  const mock = fakeApi({
+    ...generic,
+    'GET /api/hr/assignments/options': () =>
+      fail ? problem(503, 'server_error', 'Options temporarily unavailable') : json(200, options),
+  });
+  show();
+  const user = await select();
+  const employee = screen.getByLabelText('Employee');
+  const action = await screen.findByLabelText('New status');
+  await user.selectOptions(action, 'SUSPENDED');
+  expect(saveButton()).toBeEnabled();
+  try {
+    fail = true;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(await screen.findByText('Options temporarily unavailable')).toBeInTheDocument();
+    expect(screen.getByLabelText('Employee')).toBe(employee);
+    expect(employee).toHaveValue('9');
+    expect(action).toHaveValue('SUSPENDED');
+    expect(saveButton()).toBeDisabled();
+    await user.click(saveButton());
+    expect(mock.writes()).toHaveLength(0);
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    expect(employee).toHaveValue('9');
+    expect(action).toHaveValue('SUSPENDED');
+    expect(mock.writes()).toHaveLength(0);
+  } finally {
+    focusManager.setFocused(undefined);
+  }
 });

@@ -161,7 +161,7 @@ function StatusForm() {
             );
           }}
         >
-          <QueryView query={employees}>
+          <QueryView query={employees} keepDataOnTransientError>
             {(options) => (
               <SelectField
                 label={t('employmentStatus.employee')}
