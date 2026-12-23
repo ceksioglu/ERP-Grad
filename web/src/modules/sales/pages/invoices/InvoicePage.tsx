@@ -1,10 +1,21 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useFormat } from '@/shared/format';
+import { saveRequest, useSave } from '@/shared/api/saves';
 import { useCan } from '@/shared/api/session';
-import { DataTable, LinkButton, PageHeader, QueryView, Section, StatusBadge, type Column } from '@/shared/ui';
+import {
+  ConfirmButton,
+  DataTable,
+  LinkButton,
+  PageHeader,
+  QueryView,
+  SaveBar,
+  Section,
+  StatusBadge,
+  type Column,
+} from '@/shared/ui';
 import { CustomerName, ItemName, ItemQuantity } from '../orders/names';
-import { useOrder } from '../orders/queries';
+import { orderKeys, useOrder } from '../orders/queries';
 import { CreditNotes } from '../returns/CreditNotes';
 import { canReturn } from '../returns/values';
 import { InvoicePayments } from './InvoicePayments';
@@ -30,6 +41,17 @@ function InvoiceDetails({ invoice, reloading }: { invoice: Invoice; reloading: b
   const format = useFormat();
   const canWrite = useCan('Write.Sales');
   const order = useOrder(invoice.orderId).data;
+  const path = { orderId: invoice.orderId, invoiceId: invoice.invoiceId };
+  const cancellation = useSave({
+    id: `sales.invoice.${invoice.invoiceId}.cancel`,
+    refresh: [orderKeys.one(invoice.orderId), orderKeys.lists(), ['sales', 'weekly-report']],
+  });
+  const cancellable =
+    invoice.status === 'ISSUED' &&
+    invoice.creditedAmount === invoice.totalAmount &&
+    invoice.paidAmount === 0 &&
+    invoice.refundedAmount === 0 &&
+    invoice.lines.every((row) => row.returnedQuantity === 0);
   const money = (value: number) => format.money(value, invoice.currencyCode);
 
   const columns: Column<Line>[] = [
@@ -73,7 +95,25 @@ function InvoiceDetails({ invoice, reloading }: { invoice: Invoice; reloading: b
         title={invoice.invoiceNo}
         description={<StatusBadge label={invoice.statusLabel} tone={invoiceTone(invoice)} />}
         back=".."
+        actions={
+          canWrite &&
+          cancellable && (
+            <ConfirmButton
+              title={t('sales:invoices.cancelTitle', { number: invoice.invoiceNo })}
+              message={t('sales:invoices.cancelDescription')}
+              disabled={reloading || cancellation.locked}
+              onConfirm={() =>
+                void cancellation.save(
+                  saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/cancel', { params: { path } }),
+                )
+              }
+            >
+              {t('sales:invoices.cancel')}
+            </ConfirmButton>
+          )
+        }
       />
+      {canWrite && cancellation.status !== 'idle' && <SaveBar save={cancellation} />}
       <dl className="ui-card ui-details">
         <dt>{t('sales:invoices.order')}</dt>
         <dd>
@@ -123,7 +163,7 @@ function InvoiceDetails({ invoice, reloading }: { invoice: Invoice; reloading: b
           </dd>
         </dl>
       </Section>
-      <CreditNotes invoice={invoice} order={order} />
+      <CreditNotes invoice={invoice} order={order} reloading={reloading} />
       <InvoicePayments invoice={invoice} order={order} reloading={reloading} />
     </div>
   );

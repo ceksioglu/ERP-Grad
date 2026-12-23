@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { saveRequest } from '@/shared/api/saves';
 import { useCan, useSession } from '@/shared/api/session';
 import { useFormat } from '@/shared/format';
@@ -21,6 +22,7 @@ import {
   isOpen,
   shippableLines,
   shipsFrom,
+  shipmentLabelPath,
   type ShipmentDocument,
 } from './values';
 
@@ -130,7 +132,23 @@ function Shipments({
   }, [over, dismiss]);
 
   const columns: Column<ShipmentDocument>[] = [
-    { key: 'number', header: t('sales:shipments.number'), nowrap: true, cell: (row) => row.shipmentNumber },
+    {
+      key: 'number',
+      header: t('sales:shipments.number'),
+      nowrap: true,
+      cell: (row) =>
+        canWrite && !blocked && order.status === 'CONFIRMED' && isOpen(row) && row.orderId === order.orderId ? (
+          <Link
+            to={shipmentLabelPath(order.orderId, row.documentId)}
+            aria-label={`${row.shipmentNumber}: ${t('sales:shipmentLabel.open')}`}
+            title={t('sales:shipmentLabel.open')}
+          >
+            {row.shipmentNumber}
+          </Link>
+        ) : (
+          row.shipmentNumber
+        ),
+    },
     // The lines above have the full names.
     { key: 'line', header: t('sales:shipments.line'), nowrap: true, cell: (row) => lineLabel(lineOf(row)) },
     { key: 'from', header: t('sales:shipments.from'), nowrap: true, cell: (row) => codeOf(row.locationId) },

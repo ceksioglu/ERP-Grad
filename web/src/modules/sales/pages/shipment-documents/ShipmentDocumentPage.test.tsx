@@ -33,6 +33,7 @@ describe('numbered shipment lookup', () => {
     await screen.findByRole('heading', { name: doc.shipmentNumber });
     expect(screen.getByText('17')).toBeInTheDocument();
     expect(screen.getByText('39')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Print shipment label' })).not.toBeInTheDocument();
     expect(api.to('GET', request)).toHaveLength(1);
     expect(api.writes()).toEqual([]);
   });
@@ -44,6 +45,10 @@ describe('numbered shipment lookup', () => {
     renderApp(route + '?orderId=2&documentId=17', [Roles.Sales]);
     expect(await screen.findByText('Prepared')).toBeInTheDocument();
     expect(screen.getByText('Not yet posted')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Print shipment label' })).toHaveAttribute(
+      'href',
+      '/sales/orders/2/shipment-documents/17/label',
+    );
     expect(screen.queryByText('Actual quantity')).not.toBeInTheDocument();
     expect(screen.queryByText('Completion date')).not.toBeInTheDocument();
     expect(api.writes()).toEqual([]);

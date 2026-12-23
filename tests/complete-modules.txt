@@ -6,4 +6,5 @@
 Foundation
 Manufacturing
 Purchasing
+Sales
 HR

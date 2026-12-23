@@ -108,10 +108,21 @@ describe("an order's shipments", () => {
     const second = screen.getByText('SHP-00000006').closest('tr')!;
     expect(within(second).getByText('Prepared')).toBeInTheDocument();
     expect(within(second).getByText('Old Hand')).toBeInTheDocument(); // left the company, still named
+    expect(within(second).queryByRole('link', { name: /Print shipment label/ })).not.toBeInTheDocument();
     // Production only reads.
     expect(within(await section()).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('makes the prepared shipment number itself the label link, leaving both row actions available', async () => {
+    shippingApi(() => json(200, [prepared]));
+    open([Roles.Sales]);
+    const link = await screen.findByRole('link', { name: 'SHP-00000005: Print shipment label' });
+    expect(link).toHaveTextContent(/^SHP-00000005$/);
+    expect(link).toHaveAttribute('href', '/sales/orders/12/shipment-documents/5/label');
+    const row = link.closest('tr')!;
+    expect(within(row).getByRole('button', { name: 'Hand over' })).toBeEnabled();
+    expect(within(row).getByRole('button', { name: 'Ship' })).toBeEnabled();
+  });
   it.each([
     ['Reversed', { isReversed: true }],
     ['Shipped Dec 22, 2026', { isReversed: false }],
@@ -127,6 +138,7 @@ describe("an order's shipments", () => {
     expect(await within(row).findByText('8 pcs')).toBeInTheDocument();
     expect(row).toHaveTextContent('Shipped Dec 22, 2026');
     expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(row).queryByRole('link', { name: /Print shipment label/ })).not.toBeInTheDocument();
   });
 
   it('is not there for a draft', async () => {

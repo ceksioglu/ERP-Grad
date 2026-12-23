@@ -50,14 +50,14 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
     /// A line matches when the receipt line isn't billed for more than was kept (returns settled by a credit note
     /// don't count as billed), the order line isn't billed for more
     /// than was received and kept on all its receipt lines (returns settled by a credit note don't count), and the
-    /// price is the order price. With <paramref name="approvedOnly"/>, only invoices someone approved count as billed
+    /// price is the order price, or within the tolerance of it (P-10). With <paramref name="approvedOnly"/>, only invoices someone approved count as billed
     /// on the order line: the payment hold uses that, so an invoice nobody approved yet doesn't hold up one that was.
     /// </summary>
     public async Task<ThreeWayMatch> MatchAsync(int id, CancellationToken cancellationToken, bool approvedOnly = false)
     {
         var invoice = await db.SupplierInvoices.AsNoTracking()
             .Where(i => i.InvoiceId == id)
-            .Select(i => new { i.InvoiceNo, i.PurchaseOrder.OrderNo })
+            .Select(i => new { i.InvoiceNo, i.PurchaseOrder.OrderNo, i.CurrencyCode })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new ErpException(PurchasingErrors.InvoiceNotFound, id);
         var rows = await db.SupplierInvoiceLines.AsNoTracking()
@@ -119,12 +119,13 @@ public sealed class InvoiceQueries(PurchasingDbContext db)
             var quantityVariance = billed - (r.AcceptedQuantity - r.ReturnedQuantity);
             var priceVariance = r.UnitPrice - r.OrderPrice;
             var amountVariance = Money.Net(r.Quantity, r.UnitPrice) - Money.Net(r.Quantity, r.OrderPrice);
+            var priceMatched = Money.PriceWithinTolerance(r.Quantity, r.OrderPrice, r.UnitPrice, invoice.CurrencyCode);
             // A free line (0 on the order and the invoice) costs nothing however much of it is billed or returned, so
             // only its price is checked: a returned free item never holds up paying the rest of the invoice.
             var free = r.OrderPrice == 0 && r.UnitPrice == 0;
             return new MatchLine(r.InvoiceLineId, r.LineNo, r.ReceiptLineId, r.ItemCode, r.OrderedQuantity, r.OrderPrice, r.AcceptedQuantity,
                 r.ReturnedQuantity, billed, r.Quantity, r.UnitPrice, quantityVariance, priceVariance, amountVariance,
-                orderLineBilled, orderLineKept, free || (quantityVariance <= 0 && priceVariance == 0 && orderLineBilled <= orderLineKept));
+                orderLineBilled, orderLineKept, priceMatched, free || (quantityVariance <= 0 && priceMatched && orderLineBilled <= orderLineKept));
         }).ToList();
         return new ThreeWayMatch(id, invoice.InvoiceNo, invoice.OrderNo, lines.Count > 0 && lines.All(l => l.Matched), lines);
     }

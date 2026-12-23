@@ -620,3 +620,142 @@ describe('a refund', () => {
     expect(screen.queryByRole('button', { name: 'Record refund' })).not.toBeInTheDocument();
   });
 });
+
+describe('Sales invoice corrections (SAL-15)', () => {
+  const open = (role: Role = Roles.Sales) => renderApp('/sales/orders/12/invoices/5', [role]);
+  const cancelRoute = 'POST /api/sales-orders/{orderId}/invoices/{invoiceId}/cancel';
+  const reversalRoute = 'POST /api/sales-orders/{orderId}/invoices/{invoiceId}/credit-notes/{creditNoteId}/reversal';
+  const fullyCredited = { ...invoice, creditedAmount: 1200, balanceDue: 0 };
+  const original = {
+    creditNoteId: 22,
+    creditNoteNo: 'CN-22',
+    invoiceId: 5,
+    issuedOn: '2026-12-22',
+    reason: 'Price correction',
+    subtotalAmount: 1000,
+    taxAmount: 200,
+    currencyCode: 'TRY',
+    returns: [],
+    reversesCreditNoteId: null,
+  };
+
+  it('credits the exact remaining net and VAT through the form before cancellation', async () => {
+    const issueRoute = 'POST /api/sales-orders/{orderId}/invoices/{invoiceId}/credit-notes';
+    const previous = { ...original, subtotalAmount: 350, taxAmount: 70 };
+    const added = { ...original, creditNoteId: 23, creditNoteNo: 'CN-BALANCE', subtotalAmount: 650, taxAmount: 130 };
+    let current = { ...invoice, creditedAmount: 420, balanceDue: 780 };
+    let notes = [previous];
+    const server = salesApi({
+      [invoiceRoute]: () => json(200, current),
+      [creditNotesRoute]: () => json(200, page(notes)),
+      [issueRoute]: () => {
+        current = fullyCredited;
+        notes = [added, previous];
+        return json(201, { creditNote: added, creditedAmount: 1200, balanceDue: 0 });
+      },
+      [cancelRoute]: () => {
+        current = { ...fullyCredited, status: 'CANCELLED', statusLabel: 'Cancelled' };
+        return json(200, current);
+      },
+    });
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Credit remaining amount' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('₺650.00')).toBeInTheDocument();
+    expect(within(dialog).getByText('₺130.00')).toBeInTheDocument();
+    expect(server.writes()).toHaveLength(0);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Credit note number' }), 'CN-BALANCE');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Invoice correction');
+    await user.click(within(dialog).getByRole('button', { name: 'Credit remaining amount' }));
+    expect(await screen.findByText('CN-BALANCE')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Cancel invoice' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel invoice' }));
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    expect(server.writes().map((x) => x.path)).toEqual([invoicesPath + '/5/credit-notes', invoicesPath + '/5/cancel']);
+    expect(server.writes()[0]?.body).toEqual({
+      creditNoteNo: 'CN-BALANCE',
+      reason: 'Invoice correction',
+      issuedOn: '2026-12-22',
+      subtotalAmount: 650,
+      taxAmount: 130,
+    });
+    expect(server.writes().every((x) => x.headers.get('Idempotency-Key'))).toBe(true);
+  });
+
+  it('confirms cancellation, sends an idempotency key and refreshes the old invoice status', async () => {
+    let cancelled = false;
+    const server = salesApi({
+      [invoiceRoute]: () =>
+        json(200, cancelled ? { ...fullyCredited, status: 'CANCELLED', statusLabel: 'Cancelled' } : fullyCredited),
+      [cancelRoute]: () => {
+        cancelled = true;
+        return json(200, { ...fullyCredited, status: 'CANCELLED', statusLabel: 'Cancelled' });
+      },
+    });
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Cancel invoice' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(server.writes()).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }));
+    expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+    const writes = server.writes();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.path).toBe(invoicesPath + '/5/cancel');
+    expect(writes[0]?.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Cancel invoice' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the user only reads', Roles.Production, fullyCredited],
+    ['money was already paid', Roles.Sales, { ...fullyCredited, paidAmount: 10 }],
+    ['the full amount was not credited', Roles.Sales, { ...fullyCredited, creditedAmount: 1199 }],
+    [
+      'a physical return is linked',
+      Roles.Sales,
+      { ...fullyCredited, lines: [{ ...fullyCredited.lines[0]!, returnedQuantity: 1 }] },
+    ],
+  ] as const)('does not offer cancellation when %s', async (_, role, detail) => {
+    salesApi({ [invoiceRoute]: () => json(200, detail) });
+    open(role);
+    await screen.findByRole('heading', { name: detail.invoiceNo });
+    expect(screen.queryByRole('button', { name: 'Cancel invoice' })).not.toBeInTheDocument();
+  });
+
+  it('reverses the original credit once, displays its history, and refreshes the amount due', async () => {
+    let reversed = false;
+    const reverse = {
+      ...original,
+      creditNoteId: 23,
+      creditNoteNo: 'CN-23',
+      reason: 'Wrong credit',
+      reversesCreditNoteId: 22,
+    };
+    const server = salesApi({
+      [invoiceRoute]: () => json(200, reversed ? invoice : fullyCredited),
+      [creditNotesRoute]: () => json(200, page(reversed ? [reverse, original] : [original])),
+      [reversalRoute]: () => {
+        reversed = true;
+        return json(201, { creditNote: reverse, creditedAmount: 0, balanceDue: 1200 });
+      },
+    });
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Reverse credit note' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Reverse credit note' })).toBeDisabled();
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reversal number' }), 'CN-23');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Wrong credit');
+    await user.click(within(dialog).getByRole('button', { name: 'Reverse credit note' }));
+    expect(await screen.findByText('Reverses CN-22')).toBeInTheDocument();
+    expect(screen.getByText('Reversed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reverse credit note' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeInTheDocument();
+    const writes = server.writes();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.path).toBe(invoicesPath + '/5/credit-notes/22/reversal');
+    expect(writes[0]?.body).toEqual({ creditNoteNo: 'CN-23', reason: 'Wrong credit' });
+    expect(writes[0]?.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+});
