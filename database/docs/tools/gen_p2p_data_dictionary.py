@@ -103,7 +103,8 @@ STATES = {
         ("[*]", "DRAFT", "create"), ("[*]", "SUBMITTED", "IRequisitionService"),
         ("DRAFT", "SUBMITTED", "submit"), ("SUBMITTED", "APPROVED", "approve"),
         ("SUBMITTED", "REJECTED", "reject"), ("DRAFT", "CANCELLED", "cancel"),
-        ("SUBMITTED", "CANCELLED", "cancel"), ("APPROVED", "CLOSED", "order created"),
+        ("SUBMITTED", "CANCELLED", "cancel"), ("APPROVED", "CLOSED", "every line ordered"),
+        ("CLOSED", "APPROVED", "a line comes off its last order"),
     ],
     "purchasing.purchase_order": [
         ("[*]", "DRAFT", "create"), ("DRAFT", "APPROVED", "approve"), ("APPROVED", "SENT", "send"),
@@ -135,7 +136,8 @@ RULES = {
     "PUR-7": (["received_within_ordered"], ["Receipts/ReceiptHandlers.cs"]),
     "PUR-8": (["accepted_goods_have_movement", "receipt_line_matches_movement", "goods_receipt_line_movement_id_key"],
               ["Receipts/ReceiptHandlers.cs (IStockPosting)"]),
-    "PUR-9": (["invoice_matches_order", "supplier_invoice_number_used_once"], ["Invoices/InvoiceHandlers.cs"]),
+    "PUR-9": (["invoice_matches_order", "supplier_invoice_number_used_once", "supplier_credit_note_supplier_id_credit_note_no_key"],
+              ["Invoices/InvoiceHandlers.cs", "Invoices/CreditNoteHandlers.cs"]),
     "PUR-10": ([], ["Invoices/InvoiceHandlers.cs"]),
     "PUR-11": (["invoice_line_matches_receipt", "billed_within_accepted"], ["Invoices/InvoiceHandlers.cs"]),
     "PUR-12": ([], ["Invoices/InvoiceQueries.cs (MatchAsync)", "Invoices/InvoiceHandlers.cs"]),
@@ -168,8 +170,8 @@ def rule_rows():
     rows = {}
     for line in RULES_DOC.read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) == 4 and re.fullmatch(r"PUR-\d+", cells[0]):
-            rows[cells[0]] = (cells[1], cells[3])
+        if len(cells) == 3 and re.fullmatch(r"PUR-\d+", cells[0]):
+            rows[cells[0]] = (cells[1], cells[2])
     return rows
 
 

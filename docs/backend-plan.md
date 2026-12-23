@@ -1,26 +1,17 @@
 # ERP-Grad backend plan
 
-The database is finished and merged (PR #6). The backend is built on top of it in .NET 10, and is due around **Mon 21 Dec 2026**.
+How the backend is designed, the conventions every module follows, and why. It was written on 7 December 2026, before the first module, and is kept up to date. Everything it describes is built and on `main`, except salaries, which aren't in this release.
 
-## Who builds what
+## Who owns what
 
-| Owner | Builds | Project |
+| Owner | Part | Project |
 |---|---|---|
 | ceksioglu | Shared foundation (host, data layer, login, inventory, master data) | `Erp.Api`, `Erp.Shared`, `Erp.Core`, `Erp.Inventory`, `Erp.Migrator` |
 | ceksioglu | Plan to Manufacture | `Erp.Manufacturing` |
 | gmgunel | Order to Cash, Hire to Retire | `Erp.Sales`, `Erp.HR` |
 | ziyad-21 | Purchase to Pay | `Erp.Purchasing` |
 
-**You change only your own module:** its project folder, its folder under `tests/Erp.IntegrationTests/`, and new migrations for its own schemas. The foundation, the other modules, the database files, the shared tests and the build settings aren't yours to change. If you need something there, ask ceksioglu, and it comes as a small foundation pull request. [backend-guide.md, section 0](backend-guide.md#0-your-module-and-the-foundation) lists exactly which files are yours, which branch to start from, and what to do for each kind of need.
-
-## Schedule
-
-| When | What |
-|---|---|
-| Mon 7 – Tue 8 Dec | Foundation: skeleton and Swagger, migrator, data layer and test setup, login, contracts, stock posting, inventory and master-data endpoints (pull requests #15 to #23, merged 8 Dec) |
-| **Tue 8 Dec** | **Kick-off: you start your module on your cycle branch** ([backend-guide.md](backend-guide.md), section 0) |
-| Tue 8 – Fri 18 Dec | Each owner builds their cycle(s); ceksioglu builds P2M |
-| Sat 19 – Mon 21 Dec | Integration: replace fakes, full-cycle test (buy wood → build table → sell → get paid), fixes |
+**You change only your own module:** its project folder, its folder under `tests/Erp.IntegrationTests/`, and new migrations for its own schemas. The foundation, the other modules, the database files, the shared tests and the build settings aren't yours to change. If you need something there, ask ceksioglu, and it comes as a small foundation pull request. [backend-guide.md, section 0](backend-guide.md#0-your-module-and-the-foundation) lists exactly which files are yours, how to start a branch, and what to do for each kind of need.
 
 ## Architecture
 
@@ -36,7 +27,7 @@ The database is finished and merged (PR #6). The backend is built on top of it i
 | `Erp.Inventory` | `inventory` |
 
 - **One database, one transaction per request,** shared across modules.
-- **The frontend is one React app** for all cycles, in `web/`; [frontend-guide.md](frontend-guide.md) says who builds what. Try endpoints in **Swagger UI** at `/swagger`.
+- **The frontend is one React app** for all cycles, in `web/`; [frontend-guide.md](frontend-guide.md) lists the screens and their owners. Try endpoints in **Swagger UI** at `/swagger`.
 
 Module layout (P2M shown; yours looks the same):
 
@@ -59,7 +50,7 @@ Contracts that other modules call live in `src/Erp.Shared/Contracts/<Module>/`, 
 - **Register your context in your module's `AddServices`:** `services.AddModuleDbContext<SalesDbContext>(new ModuleTables(OwnedSchemas: ["sales"], InsertOnly: [...]))`. It then shares the request's connection and transaction.
 - **Your context writes only your own schemas.** It may read shared tables such as `core.item` and `inventory.stock_balance`. Saving changes anywhere else, or changing a row of an `InsertOnly` table, throws before any SQL runs. (`ExecuteUpdateAsync` isn't checked; the database still blocks changes to posted records.)
 - **Stock changes only through `IStockPosting`** (`Erp.Shared/Contracts/Inventory`). Never insert `stock_movement` yourself. It checks dates (CORE-7, INV-5), whole quantities (CORE-6) and active locations, and before the command commits, that every movement has its document (INV-2).
-- **Read `database/docs/backend-rules.md` before coding.** Your cycle's rules marked "Backend" are your to-do list.
+- **Read `database/docs/backend-rules.md` before coding.** Its rules marked "Backend" are the ones your code has to enforce.
 - **Every write runs through `ICommandRunner`,** which handles the transaction, retries and idempotency.
 - **In a handler: lock first, then check, then write.** Lock the parent document with raw SQL (`SELECT … FOR NO KEY UPDATE`), then its lines in id order.
 - **Running totals change in SQL** with `ExecuteUpdateAsync(s => s.SetProperty(x => x.Total, x => x.Total + n))`. Never compute the new value in C# and save it.
@@ -69,23 +60,13 @@ Contracts that other modules call live in `src/Erp.Shared/Contracts/<Module>/`, 
   - `NUMERIC` → `decimal`. Round with `MidpointRounding.AwayFromZero`, as PostgreSQL does.
   - `DATE` → `DateOnly`, and "today" comes from the injected `TimeProvider`.
   - `TIMESTAMPTZ` → `DateTime` in UTC (the generator's choice).
-  - Status codes → enums stored as strings, matching the database codes exactly.
+  - Status codes → strings, matching the database codes exactly. Keep them as constants in one place (`OrderStatus.Released`).
 
 ## Cross-cycle contracts
 
-When your cycle must change another cycle's data, call that module's contract. Until its owner registers the real one, a stand-in takes its place: it changes nothing, records the call and logs a warning (see [backend-guide.md](backend-guide.md#7-contracts-with-other-cycles)).
+When your cycle must read or change another cycle's data, call that module's contract. [backend-guide.md, section 7](backend-guide.md#7-contracts-with-other-cycles) lists them all, with their owners, callers and rules.
 
 Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, and the owning module implements and registers it. Modules never reference each other: P2M calls Sales (`ISalesPlanning`) and Sales calls P2M (`IItemUnits`), and two projects can't reference each other. An architecture test fails if one module uses another directly.
-
-| Contract | Owner | Used by | Rule |
-|---|---|---|---|
-| `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | foundation | everyone | INV-1 … INV-8 |
-| `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | foundation | HR | CORE-9 |
-| `IEmployees.CreateAsync / UpdateAsync / DeactivateAsync / ReactivateAsync` | foundation | HR | CORE-2, CORE-9, CORE-10 |
-| `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel | P2M | MFG-8 |
-| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)` | ziyad-21 | P2M | MFG-23 |
-| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)` | ceksioglu | Sales | SAL-16 |
-| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu | HR | HR-7 |
 
 ## API conventions
 
@@ -122,7 +103,7 @@ Every contract interface lives in `src/Erp.Shared/Contracts/<OwningModule>/`, an
   - Writing needs your cycle's role or `Admin`: put `[Authorize(Policy = ErpPolicies.WriteSales)]` (or `WritePurchasing`, `WriteManufacturing`, `WriteHR`) on every writing action. An architecture test fails if a POST, PUT, PATCH or DELETE action doesn't say who may call it.
   - Stock counts, transfers between locations and their reversals: `Admin`, `Production` and `Purchasing` (`ErpPolicies.WriteInventory`), the people who run the warehouse.
   - Master data: `Sales` and `Admin` manage customers, `Purchasing` and `Admin` suppliers; items, departments and stock locations are `Admin`'s. Customers, suppliers and employees get the next number (M-0001, T-0001, E-0001); item, department and location codes are typed. Nothing is deleted: `POST …/{id}/deactivate` and `/activate`.
-  - Salaries can be read by `HR` and `Admin` only: `ErpPolicies.ReadSalaries`.
+  - Salaries aren't in this release. `ErpPolicies.ReadSalaries` (`HR` and `Admin`) is ready for them (CORE-8).
 - **Who did it:** take the employee from `ICurrentUser.EmployeeId`, never from the request body.
 - **Inactive employees** (inactive, on leave, suspended, gone, or not started yet) can't sign in, and the command runner refuses their writes with 403 `employee_not_active` (CORE-2, HR-9). You don't check this yourself.
 - **Changes take effect at once:** locking an account, resetting its password or changing its roles ends the tokens it already has.
@@ -157,7 +138,7 @@ To start over: `docker compose down -v`, then run the same commands again.
   ```
 
   Where `backend-rules.md` has a "Must be rejected" name, use it as the test name.
-- **Every write test ends with `AssertConsistent()`,** which runs `database/tests/consistency-checks.sql`.
+- **Every write test ends with `AssertConsistentAsync()`,** which runs `database/tests/consistency-checks.sql`.
 - **Every endpoint that consumes a limited quantity** (stock, ordered quantity, invoice balance) gets a 20-request concurrency test with `ParallelAsync`.
 - **Fixture helpers:**
 
@@ -175,18 +156,18 @@ To start over: `docker compose down -v`, then run the same commands again.
 | `api.ExecuteAsync(sql, …)` | Changes your class's database behind the API's back |
 | `api.AssertConsistentAsync()` | Runs the database consistency checks |
 
-- **Coverage:** every CI run's summary shows, per module, which "Backend" rules have no tagged test yet. When your module is finished, add it to `tests/complete-modules.txt`. From then on, CI fails if one of your rules has no tagged test, or a constraint in your schemas has no error in your catalogue.
+- **Coverage:** every CI run's summary shows, per module, which "Backend" rules have no tagged test. Every module is in `tests/complete-modules.txt`, so CI fails if one of your rules has no tagged test, or a constraint in your schemas has no error in your catalogue.
 
 ## Pull requests
 
-- **Small pull requests,** one feature or a few related rules each, changing only your module's files, into your cycle branch (`cycle/o2c`, `cycle/h2r`, `cycle/p2p`, `cycle/p2m`). Each cycle branch goes into `main` through one pull request per finished slice, at the latest before integration.
-- **CI must pass:** build, unit, architecture, integration and database tests.
+- **Small pull requests,** one feature or a few related rules each, changing only your module's files, from a branch off `main` and back into it.
+- **CI must pass:** build, unit, architecture, integration, database and web tests.
 - **One other teammate must approve.** CODEOWNERS requests the module owner automatically. No direct pushes to `main`.
 - **No AI attribution lines** in commits or pull request descriptions.
 
 ## Further reading
 
-- `database/docs/backend-rules.md`: every rule the backend must enforce.
+- `database/docs/backend-rules.md`: every rule, and what enforces it.
 - `database/docs/data-dictionary.md`: every table, column and constraint.
 - [docs/backend-guide.md](backend-guide.md): what's yours to change, then step by step how to add a command, an endpoint, a query, a contract, a migration and a rule test, with a P2M example.
 - `src/Erp.<Module>/README.md`: your module's contracts and rules.

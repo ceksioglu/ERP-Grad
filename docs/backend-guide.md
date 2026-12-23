@@ -1,6 +1,6 @@
 # Backend guide
 
-How to build your cycle's module, step by step. [backend-plan.md](backend-plan.md) has the conventions and the reasons behind them; this guide shows the code. The example is P2M's material issue (MFG-14, MFG-15), because it uses most of the foundation: a lock, a running total, a stock movement through a contract, idempotency and a rule test.
+How to build or change a module, step by step. Every module is built and on `main`; this guide is for fixes and for whatever comes next. [backend-plan.md](backend-plan.md) has the conventions and the reasons behind them; this guide shows the code. The example is P2M's material issue (MFG-14, MFG-15), because it uses most of the foundation: a lock, a running total, a stock movement through a contract, idempotency and a rule test.
 
 Before you start, read your cycle's section of [database/docs/backend-rules.md](../database/docs/backend-rules.md). Every rule marked "Backend" there needs a tagged test.
 
@@ -18,7 +18,6 @@ Three people build on one foundation at the same time. To keep it working for ev
 | `database/docs/data-dictionary.md` | The entries for the tables your migration changes |
 | `database/reports/<cycle>/` | Your reports: the SQL files that psql and your API run |
 | `database/docs/<cycle>-*` | Your cycle's models and data dictionary, and the scripts that draw them (`database/docs/tools/gen_<cycle>_*`) |
-| `tests/complete-modules.txt` | Your module's line, in your final pull request |
 | `web/src/modules/<yourmodule>/` | Your screens ([frontend-guide.md](frontend-guide.md)) |
 
 **Not yours: don't change**
@@ -38,37 +37,28 @@ Three people build on one foundation at the same time. To keep it working for ev
 | To read a shared table (`core.item`, `core.customer`, `inventory.stock_balance`, …) | Add `table core.customer` to your `Data/tables.txt` and run `scripts/scaffold.sh <Module>`. Your context can read it; the write guard stops it writing. |
 | To change stock | `IStockPosting` (section 4) |
 | To check a posting date or a whole quantity | `IPostingRules` (section 4) |
-| To change another cycle's data | That cycle's contract (section 7). Until its owner builds it, the stand-in records your call. |
+| To read or change another cycle's data | That cycle's contract (section 7) |
 | To create or retire an employee (HR) | `IEmployees` (section 7) |
 | A new table or column in your own schemas | A migration in your pull request (section 8) |
-| A new contract or a change to one, a new policy or role, a change to a core or inventory table, a NuGet package, a test helper everyone could use, or a fix to a foundation bug | Ask ceksioglu: a message, or a GitHub issue that says what you need and why. It comes as a small foundation pull request. Meanwhile keep building against what exists, such as the stand-in. |
+| A new contract or a change to one, a new policy or role, a change to a core or inventory table, a NuGet package, a test helper everyone could use, or a fix to a foundation bug | Ask ceksioglu: a message, or a GitHub issue that says what you need and why. It comes as a small foundation pull request. Meanwhile keep building against what exists. |
 
 Don't change a foundation file in your branch "for now". The change hides inside your module's pull request, and the next foundation update conflicts with it. If a test fails because of the foundation, report it with the request that fails.
 
-**Your branch.** Each cycle has its own branch, made from `main`:
-
-| Branch | Cycle | Owner |
-|---|---|---|
-| `cycle/o2c` | Order to Cash (`Erp.Sales`) | gmgunel |
-| `cycle/h2r` | Hire to Retire (`Erp.HR`) | gmgunel |
-| `cycle/p2p` | Purchase to Pay (`Erp.Purchasing`) | ziyad-21 |
-| `cycle/p2m` | Plan to Manufacture (`Erp.Manufacturing`) | ceksioglu |
-
-Branch each feature from your cycle branch and open a small pull request into it. CI runs, and your module's second reviewer approves:
+**Your branch.** Start each change from `main`, and name the branch after your cycle and what it does:
 
 ```
 git fetch origin
-git switch -c o2c/shipments origin/cycle/o2c   # <cycle>/<feature>
+git switch -c o2c/shipment-filters origin/main   # <cycle>/<what>
 # ... commit your work ...
-git push -u origin o2c/shipments
-gh pr create --base cycle/o2c
+git push -u origin o2c/shipment-filters
+gh pr create --base main
 ```
 
-When a slice of your cycle is finished, and at the latest before integration on 19 December, open one pull request from your cycle branch into `main`.
+Keep the pull request small. CI runs, and your module's second reviewer approves. The branches `cycle/o2c`, `cycle/h2r`, `cycle/p2p` and `cycle/p2m`, where the modules were first built, are fully merged and no longer used.
 
-**Foundation updates arrive on `main`.** To pick them up, merge `main` into your cycle branch: `git switch cycle/o2c && git merge origin/main && git push`. `main` holds only reviewed work, so this needs no pull request of its own. Merge, don't rebase: others branch from your cycle branch. If your work started from an old foundation branch (`backend/f4a-auth`, `backend/f4b-contracts`, `backend/f5b-core`), merge `origin/cycle/<yours>` into it and point its pull request at your cycle branch. One change affects callers of `IStockPosting`: reversals go through `ReverseAsync`, and `StockMovementRequest` no longer has `ReversesMovementId`.
+**When `main` moves on,** pick it up with `git fetch origin && git merge origin/main`. `main` holds only reviewed work, so this needs no pull request of its own. Merge, don't rebase, once anyone else has your branch.
 
-**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. `.github/CODEOWNERS` asks the reviewers automatically: your module's second reviewer for your module's files, your cycle's reports and docs in `database/` included, and for any shared file ceksioglu, with gmgunel as the foundation's second reviewer. Shared files include a new migration, the data dictionary and `tests/complete-modules.txt`. It only asks: nothing on GitHub enforces the approval, so wait for it before you merge.
+**Your pull requests** change only the paths under "Yours" above. A pull request that changes a foundation file goes back for that part to be split out, even if CI passes. `.github/CODEOWNERS` asks the reviewers automatically: your module's second reviewer for your module's files, your cycle's reports and docs in `database/` included, and for any shared file ceksioglu, with gmgunel as the foundation's second reviewer. Shared files include a new migration and the data dictionary. It only asks: nothing on GitHub enforces the approval, so wait for it before you merge.
 
 ## 1. Generate your entities
 
@@ -93,7 +83,7 @@ public void AddServices(IServiceCollection services, IConfiguration configuratio
     services.AddConstraintErrors(ManufacturingErrors.Constraints);
     services.AddCommandHandlers(typeof(ManufacturingModule).Assembly);
     services.AddQueries(typeof(ManufacturingModule).Assembly);
-    services.AddScoped<IItemUnits, ItemUnits>(); // a contract you own: the real one replaces the stand-in
+    services.AddScoped<IItemUnits, ItemUnits>(); // a contract this module owns
 }
 ```
 
@@ -260,21 +250,23 @@ Return response records, never entities. Reference codes go out with a label in 
 
 Modules never reference each other. Where one cycle needs another's data changed, it calls a contract in `src/Erp.Shared/Contracts/<OwningModule>/`. Inject it into your handler like any service; it runs in your command's transaction, and its errors roll your command back.
 
-| Contract | Owner | Used by | Rule | Today |
-|---|---|---|---|---|
-| `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | ceksioglu (Inventory) | everyone | INV-1 … INV-8 | real |
-| `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | ceksioglu (Core) | HR | CORE-9 | real |
-| `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9, CORE-10 | real |
-| `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 | stand-in |
-| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)`, `WithdrawForPlanAsync(planId, planNo)` | ceksioglu (Purchasing) | P2M | MFG-23 | real |
-| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)`, `UndoShipmentAsync(shipmentId)` | ceksioglu (Manufacturing) | Sales | SAL-16, INV-9 | real |
-| `IItemUnits.MarkReturnedAsync(returnId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16, SAL-17, INV-9 | real |
-| `IItemUnits.MoveAsync(transferId, serialNumbers)`, `UndoMoveAsync(transferId)` | ceksioglu (Manufacturing) | Inventory | INV-9 | real |
-| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 | real |
+| Contract | Owner | Used by | Rule |
+|---|---|---|---|
+| `IStockPosting.PostAsync(movements)`, `ReverseAsync(movementId, reason)` | ceksioglu (Inventory) | everyone | INV-1 … INV-8 |
+| `IAdminAccounts.EnsureEmployeeCanLeaveAsync(employeeId)` | ceksioglu (Core) | HR | CORE-9 |
+| `IEmployees.CreateAsync`, `UpdateAsync`, `DeactivateAsync`, `ReactivateAsync` | ceksioglu (Core) | HR | CORE-2, CORE-9, CORE-10 |
+| `IShipmentCompletionEligibility.CanCompleteAsync(employeeId)` | ceksioglu (Core) | Sales | CORE-2: who may be given a shipment to complete |
+| `ISalesPlanning.AddPlannedQuantityAsync(orderLineId, quantity)` | gmgunel (Sales) | P2M | MFG-8 |
+| `IRequisitionService.CreateForShortagesAsync(planId, lines, requiredBy)`, `WithdrawForPlanAsync(planId, planNo)` | ceksioglu (Purchasing) | P2M | MFG-23 |
+| `IItemUnits.MarkShippedAsync(shipmentId, itemId, serialNumbers)`, `UndoShipmentAsync(shipmentId)` | ceksioglu (Manufacturing) | Sales | SAL-16, INV-9 |
+| `IItemUnits.MarkReturnedAsync(returnId, serialNumbers)` | ceksioglu (Manufacturing) | Sales | SAL-16, SAL-17, INV-9 |
+| `IItemUnits.MoveAsync(transferId, serialNumbers)`, `UndoMoveAsync(transferId)` | ceksioglu (Manufacturing) | Inventory | INV-9 |
+| `IProductionOrderQueries.OpenOrdersForAsync(employeeId)` | ceksioglu (Manufacturing) | HR | HR-7 |
+| `IProductionOrderQueries.FindSalesCancellationBlockAsync(salesOrderId)` | ceksioglu (Manufacturing) | Sales | SAL-2 |
 
 Each interface's comments say what it does, what it locks and which errors it gives.
 
-**Stand-ins.** Until its owner registers the real one, a contract has a stand-in (`Erp.Shared/Contracts/Fakes`). It changes nothing, returns an empty answer (`0`, an empty list), logs a warning naming the owner, and records the call. Your tests can check what your code asked for:
+**Stand-ins.** Every contract above is real. A new one can start with a stand-in (`Erp.Shared/Contracts/Fakes`), which the host uses only while no module has registered the real one. It changes nothing, returns an empty answer (`0`, an empty list), logs a warning naming the owner, and records the call. A test against a stand-in can check what your code asked for:
 
 ```csharp
 var calls = api.Services.GetRequiredService<ContractCallLog>().CallsTo<IItemUnits>(nameof(IItemUnits.MarkShippedAsync));
@@ -283,7 +275,7 @@ Assert.Contains(calls, call => call.Arguments[0] is int id && id == shipmentId);
 
 The log is shared by your test class, so look for your own arguments rather than counting calls.
 
-**Owning a contract.** Implement it in your module (`internal sealed class SalesPlanning : ISalesPlanning`) and register it in `AddServices`: `services.AddScoped<ISalesPlanning, SalesPlanning>()`. The host adds stand-ins only for contracts no module registered. Test it through your callers' endpoints, or through a test endpoint as `tests/Erp.IntegrationTests/Foundation/TestApi` does. Changing a contract's signature is a foundation pull request, agreed with its callers.
+**Owning a contract.** Implement it in your module (`internal sealed class SalesPlanning : ISalesPlanning`) and register it in `AddServices`: `services.AddScoped<ISalesPlanning, SalesPlanning>()`. Test it through your callers' endpoints, or through a test endpoint as `tests/Erp.IntegrationTests/Foundation/TestApi` does. Changing a contract's signature is a foundation pull request, agreed with its callers.
 
 **HR:** `core.employee` belongs to Core, so HR changes it through `IEmployees`, inside its own hire and leave commands: `CreateAsync` gives the next E- number, and `DeactivateAsync` refuses to remove the last Admin who can sign in (409 `last_admin`). When a command changes only an `hr.employment` status (on leave, suspended), call `IAdminAccounts.EnsureEmployeeCanLeaveAsync` first, for the same check.
 
@@ -331,7 +323,7 @@ public sealed class MaterialIssueTests(ErpApi api) : IClassFixture<ErpApi>
 - **Two requests that must take turns:** `LastAdminTests.AtOnceAsync` shows how to hold a lock from the test, so that both requests are waiting before either goes on.
 - The fixture helpers are listed in [backend-plan.md](backend-plan.md#testing-xunit).
 
-**Rule coverage.** `RuleCoverageTests` reads `backend-rules.md` and lists, per module, the "Backend" rules without a test tagged `[Trait("Rule", "<ID>")]`. The table is in each CI run's summary (the `integration` job). It fails only for modules in `tests/complete-modules.txt`, and for tags that name no rule. Add your module there in your final pull request: from then on CI fails if one of your rules loses its test, or a constraint in your schemas has no error.
+**Rule coverage.** `RuleCoverageTests` reads `backend-rules.md` and lists, per module, the "Backend" rules without a test tagged `[Trait("Rule", "<ID>")]`. The table is in each CI run's summary (the `integration` job). Every module is in `tests/complete-modules.txt`, so CI fails if one of your rules loses its test, or if a constraint in your schemas has no error. It also fails for a tag that names no rule.
 
 Run the tests with `dotnet test` (Docker must be running). One class: `dotnet test --project tests/Erp.IntegrationTests --filter-class "*MaterialIssueTests"`.
 

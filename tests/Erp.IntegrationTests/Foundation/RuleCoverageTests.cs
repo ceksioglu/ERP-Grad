@@ -33,21 +33,21 @@ public sealed partial class RuleCoverageTests
         ["CORE-8"] = ["HR"],
     };
 
-    /// <summary>A rule from a table row, once per module that must test it; Backend if its "After rebuild" column names the backend.</summary>
+    /// <summary>A rule from a table row, once per module that must test it; Backend if its "Enforced by" column names the backend.</summary>
     private sealed record Rule(string Id, string Module, bool Backend);
 
     [GeneratedRegex(@"^(?<prefix>[A-Z]+)-\d+$")]
     private static partial Regex RuleId();
 
-    // Rows look like: | ID | Rule | Today | After rebuild | Must be rejected |
+    // Rows look like: | ID | Rule | Enforced by | Must be rejected |; Purchasing's have no last column.
     private static IReadOnlyList<Rule> Rules() =>
     [
         .. File.ReadLines(Repository.PathTo("database", "docs", "backend-rules.md"))
             .Where(line => line.StartsWith('|'))
             .Select(line => line.Split('|').Select(cell => cell.Trim()).ToArray())
-            .Where(cells => cells.Length >= 6 && RuleId().Match(cells[1]) is { Success: true } id && ModuleByPrefix.ContainsKey(id.Groups["prefix"].Value))
+            .Where(cells => cells.Length >= 5 && RuleId().Match(cells[1]) is { Success: true } id && ModuleByPrefix.ContainsKey(id.Groups["prefix"].Value))
             .SelectMany(cells => CheckedByCycles.GetValueOrDefault(cells[1], [ModuleByPrefix[RuleId().Match(cells[1]).Groups["prefix"].Value]])
-                .Select(module => new Rule(cells[1], module, cells[4].Contains("backend", StringComparison.OrdinalIgnoreCase)))),
+                .Select(module => new Rule(cells[1], module, cells[3].Contains("backend", StringComparison.OrdinalIgnoreCase)))),
     ];
 
     /// <summary>

@@ -2,34 +2,27 @@
 
 Owner: **ziyad-21**. Schema: `purchasing`. Writes need `ErpPolicies.WritePurchasing` (Purchasing or Admin).
 
-This folder is yours, with `tests/Erp.IntegrationTests/Purchasing/`. Don't change files outside them: [backend-guide.md, section 0](../../docs/backend-guide.md#0-your-module-and-the-foundation) says what's yours and what to do when you need something else.
-
-## Start
-
-1. Work from `cycle/p2p`: branch each feature from it and open a pull request into it (guide, section 0).
-2. Read [docs/backend-guide.md](../../docs/backend-guide.md) and the Purchase to Pay section of [backend-rules.md](../../database/docs/backend-rules.md).
-3. In `Data/tables.txt`, list `schema purchasing` and the shared tables you read (`table core.supplier`, `table core.item`, `table core.department`, …), then run `scripts/scaffold.sh Purchasing`.
-4. Register your context, errors, handlers, queries and `IRequisitionService` in `PurchasingModule.AddServices` (guide, section 2).
+This folder and `tests/Erp.IntegrationTests/Purchasing/` hold the whole module. [backend-guide.md, section 0](../../docs/backend-guide.md#0-your-module-and-the-foundation) says which other files a change here may touch, and how to start a branch. The rules are in the Purchase to Pay section of [backend-rules.md](../../database/docs/backend-rules.md#purchase-to-pay-purchasing).
 
 ## Contracts
 
 | | Contract | What for |
 |---|---|---|
-| You build | `IRequisitionService` | MFG-23: P2M turns a production plan's material shortages into one purchase requisition, linked by `production_plan_id`. You choose its number, department, priority and status. Register `services.AddScoped<IRequisitionService, RequisitionService>()`; until then P2M uses the stand-in. |
-| You call | `IStockPosting` | Goods receipts (`Receipt`) and returns to suppliers (`PurchaseReturn`). The receipt line or return row goes in the same command (INV-2), with the movement's date (INV-3). |
-| You call | `IPostingRules` | CORE-7 (no posting dates in the future) and CORE-6 (whole quantities) on order lines, invoices and payments that post no stock |
+| Built here | `IRequisitionService` | MFG-23: P2M turns a production plan's material shortages into one purchase requisition, linked by `production_plan_id`, and withdraws it when the plan closes. This module chooses its number, department, priority and status. |
+| Called | `IStockPosting` | Goods receipts (`Receipt`) and returns to suppliers (`PurchaseReturn`). The receipt line or return row goes in the same command (INV-2), with the movement's date (INV-3). |
+| Called | `IPostingRules` | CORE-7 (no posting dates in the future or in a closed period) and CORE-6 (whole quantities) on order lines, invoices and payments that post no stock |
 
-Suppliers are master data: Purchasing and Admin manage them through `/api/suppliers`, so you don't write `core.supplier` yourself.
+Suppliers are master data: Purchasing and Admin manage them through `/api/suppliers`, so this module doesn't write `core.supplier`.
 
 Supplier invoices, their approval, payments and the three-way match are built in this module, not in the database. The SQL functions in the closed pull requests #12 and #14 (branches `feat/p2p-supplier-invoice-match` and `feat/p2p-supplier-settlement`) show the rules, for reference only.
 
 ## Rules you test
 
-Every "Backend" rule starting with PUR, plus CORE-3: a new order refuses an inactive supplier. The rule-coverage table in each CI run's summary lists the ones still without a test. When none are left, add `Purchasing` to `tests/complete-modules.txt` in your final pull request.
+Every "Backend" rule starting with PUR, plus CORE-3: a new order refuses an inactive supplier. `Purchasing` is in `tests/complete-modules.txt`, so CI fails if one of them loses its test.
 
 ## Status
 
-Every Purchase to Pay step is built, and `Purchasing` is in `tests/complete-modules.txt`: each "Backend" PUR rule and CORE-3 has a tagged test, and every constraint in the `purchasing` schema has an error. No foundation file or schema file was changed. Purchasing has two migrations: `0006-purchasing-credit-note-numbers-per-supplier.sql` makes credit note numbers unique per supplier, and `0012-purchasing-cancelled-invoice-numbers.sql` frees a cancelled invoice's number.
+Every Purchase to Pay step is built, with its screens, and on `main`: each "Backend" PUR rule and CORE-3 has a tagged test, and every constraint in the `purchasing` schema has an error. No foundation file or schema file was changed. Purchasing has two migrations: `0006-purchasing-credit-note-numbers-per-supplier.sql` makes credit note numbers unique per supplier, and `0012-purchasing-cancelled-invoice-numbers.sql` frees a cancelled invoice's number.
 
 | Step | Endpoints | Rules |
 |---|---|---|
@@ -118,9 +111,7 @@ Don't give a controller an address outside `/api`: it would win over the screen 
 - [p2p-data-dictionary.md](../../database/docs/p2p-data-dictionary.md): every P2P table and column, the shared tables it uses, the status flows, which endpoint writes each table, and where each PUR rule is enforced (constraint, trigger, backend file and test). Generated from the database by `database/docs/tools/gen_p2p_data_dictionary.py`, which stops with an error when the text and the database disagree.
 - [Weekly purchasing report](../../database/reports/p2p/README.md): a read-only query showing, per order, what was ordered, received, rejected, invoiced, matched, paid that week and still owed. `WeeklyReportTests` checks it against the API.
 
-## Next steps
+## Not built
 
-- **Integration (by 19 December):** open a pull request from `cycle/p2p` into `main`. Manufacturing's MFG-23 command now reaches the real `IRequisitionService` instead of the stand-in; its owner may want an end-to-end test from a production plan.
 - **Supplier price lists:** `purchasing.item_supplier` is read only for now (sample data). An endpoint to maintain it would let orders default prices for new items.
-- **Reports:** the goods receipt report (`database/reports/p2p/goods-receipts.sql`) is also served by `GET /api/goods-receipts/report`; the weekly report above is SQL only. Supplier balances, or the weekly report itself, can become query endpoints; backend-rules.md warns not to copy the old `v_po_fulfillment_status` query.
-- **backend-rules.md:** the "Where enforced" column of the PUR rows predates the module and still says "Missing" for rules enforced now. The current state is in the P2P data dictionary. The file is shared, so the update is proposed to ceksioglu rather than made here.
+- **Reports:** the goods receipt report (`database/reports/p2p/goods-receipts.sql`) is also served by `GET /api/goods-receipts/report`; the weekly report above is SQL only. Supplier balances, or the weekly report itself, could become query endpoints. Don't copy the first version's `v_po_fulfillment_status` query: it double-counted lines with several receipts or invoices.
