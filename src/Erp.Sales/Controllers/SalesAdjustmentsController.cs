@@ -73,7 +73,18 @@ public sealed class SalesAdjustmentsController(ICommandRunner commands, Adjustme
         return CreatedAtAction(nameof(GetRefund), new { orderId, invoiceId, refundId = receipt.PaymentId }, receipt);
     }
 
-    /// <summary>Reads a recorded refund with the invoice's current refund total and balance.</summary>
+    /// <summary>Corrects a refund entry with a same-value ledger reversal; no money is transferred.</summary>
+    [Authorize(Policy = ErpPolicies.WriteSales)]
+    [HttpPost("refunds/{refundId:int}/reverse")]
+    [RequiresIdempotencyKey]
+    public async Task<ActionResult<RefundReceipt>> ReverseRefund(int orderId, int invoiceId, int refundId,
+        RefundReversalInput input, CancellationToken ct)
+    {
+        var receipt = await commands.ExecuteAsync(new ReverseCustomerRefund(orderId, invoiceId, refundId, input), ct);
+        return CreatedAtAction(nameof(GetRefund), new { orderId, invoiceId, refundId = receipt.PaymentId }, receipt);
+    }
+
+    /// <summary>Reads a recorded refund or refund reversal with the invoice's current refund total and balance.</summary>
     [HttpGet("refunds/{refundId:int}")]
     public Task<RefundReceipt> GetRefund(int orderId, int invoiceId, int refundId, CancellationToken ct)
         => queries.GetRefundAsync(orderId, invoiceId, refundId, ct);

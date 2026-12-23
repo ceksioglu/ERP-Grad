@@ -177,6 +177,10 @@
     "takesBack": "Takes back {{number}}",
     "owed": "The customer paid more than is due. Give it back, then record the refund here.",
     "refund": "Record refund",
+    "reverseRefund": "Reverse refund",
+    "reverseRefundTitle": "Reverse refund {{number}}",
+    "reverseRefundMessage": "Correct the {{amount}} refund entry. This records a reversal and does not transfer money.",
+    "reversesRefund": "Reverses refund {{number}}",
     "refundTitle": "Refund for {{number}}",
     "refundMessage": "For money you have already given back. Nothing is transferred from here, and a refund can't be changed.",
     "refundHint": "{{amount}} is owed to the customer.",
@@ -187,6 +191,7 @@
       "ambiguous": "Several payments are unconfirmed. Verify the exact invoice and payment numbers against fresh authorized history. Do not clear saved recovery keys or submit another payment.",
       "mismatch": "These details do not match the original payment. Re-enter the original values exactly.",
       "recover": "Recover payment",
+      "reenterReversal": "An earlier reversal is unconfirmed. Re-enter its original number and date; the same idempotency key will be used.",
       "reenter": "An earlier payment is unconfirmed. Re-enter the exact original number, date and amount; the same idempotency key will be used.",
       "verify": "The earlier write is still unconfirmed. Verify the exact invoice and payment numbers against fresh authorized history (and the database if needed). Do not start another payment or clear the saved recovery key."
     }
