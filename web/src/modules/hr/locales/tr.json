@@ -115,6 +115,7 @@
     "status": "Durum",
     "hiredOn": "İşe giriş tarihi",
     "leftOn": "Bitiş tarihi",
+    "leavingReason": "Ayrılış nedeni",
     "openPeriod": "Açık",
     "noPeriods": "Kaydedilmiş istihdam dönemi yok.",
     "history": "Durum geçmişi",
