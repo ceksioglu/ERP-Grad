@@ -7,7 +7,7 @@ import type { components } from '@/shared/api/generated/schema';
 import { fieldErrors, toProblem, type Problem } from '@/shared/api/problems';
 import { useCan } from '@/shared/api/session';
 import { sessionStore } from '@/shared/api/session-store';
-import { Button, Message, PageHeader, ProblemMessage, QueryView, Section, TextField } from '@/shared/ui';
+import { Button, ConfirmButton, Message, PageHeader, ProblemMessage, QueryView, Section, TextField } from '@/shared/ui';
 
 type Employee = components['schemas']['EmployeeView'];
 const people = ['core', 'employees'] as const;
@@ -115,6 +115,8 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
   const errors = fieldErrors(problem);
   const fields = ['firstName', 'lastName', 'email', 'phone'] as const;
 
+  const dirty = state !== 'saved' && fields.some((field) => values[field] !== (snapshot[field] ?? ''));
+
   async function save() {
     if (sending.current || state !== 'idle' || !values.firstName.trim() || !values.lastName.trim()) return;
     const token = loadedToken;
@@ -139,7 +141,10 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
       });
       if (!isCurrent()) return;
       if (!response.ok) {
-        if (![400, 404, 409, 422].includes(response.status)) {
+        if (response.status === 403) {
+          setProblem({ ...toProblem(response.status, error), title: t('employeeDetails.forbidden') });
+          setState('idle');
+        } else if (![400, 404, 409, 422].includes(response.status)) {
           setState('verify');
         } else {
           const next = toProblem(response.status, error);
@@ -192,9 +197,21 @@ function EditForm({ employee, onReload }: { employee: Employee; onReload: () => 
         <Button type="submit" busy={state === 'saving'} disabled={state !== 'idle'}>
           {t('employeeDetails.save')}
         </Button>
-        <Button onClick={onReload} disabled={state === 'saving'}>
-          {t('employeeDetails.reload')}
-        </Button>
+        {dirty ? (
+          <ConfirmButton
+            title={t('employeeDetails.reloadTitle')}
+            message={t('employeeDetails.reloadMessage')}
+            confirmLabel={t('employeeDetails.reloadConfirm')}
+            disabled={state === 'saving'}
+            onConfirm={onReload}
+          >
+            {t('employeeDetails.reload')}
+          </ConfirmButton>
+        ) : (
+          <Button onClick={onReload} disabled={state === 'saving'}>
+            {t('employeeDetails.reload')}
+          </Button>
+        )}
       </div>
     </form>
   );
