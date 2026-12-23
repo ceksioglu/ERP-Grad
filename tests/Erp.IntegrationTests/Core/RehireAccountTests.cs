@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Erp.Core.Features.Users;
+using Erp.HR.Features;
 using Erp.IntegrationTests.Infrastructure;
 using Erp.Shared.Users;
 
@@ -54,7 +55,32 @@ public sealed class RehireAccountTests(ErpApi api) : IClassFixture<ErpApi>
         await SetStatusAsync(user.EmployeeId, "ACTIVE");
 
         Assert.Equal(HttpStatusCode.OK, (await LoginAsync(user)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me", Cancel)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me", Cancel)).StatusCode); // from before: they sign in again
+    }
+
+    [Theory]
+    [InlineData("left")]
+    [InlineData("ON_LEAVE")]
+    [InlineData("SUSPENDED")]
+    [Trait("Rule", "CORE-2")]
+    public async Task An_open_session_ends_when_HR_makes_the_employee_inactive(string how)
+    {
+        var (user, client) = await SignedInAsync(ErpRoles.Sales);
+        var (_, colleague) = await SignedInAsync(ErpRoles.Sales);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/customers", Cancel)).StatusCode);
+        var employment = $"/api/hr/employments/{user.EmployeeId}";
+        var period = (await hr.GetFromJsonAsync<EmploymentPeriod[]>($"{employment}/history", Cancel))!.Single();
+
+        var changed = how == "left"
+            ? await hr.PostWithKeyAsync($"{employment}/separation",
+                new SeparationRequest(DateOnly.FromDateTime(DateTime.Today), "RESIGNED", period.EmploymentId, period.Status, period.StatusEventId))
+            : await hr.PostWithKeyAsync($"{employment}/status",
+                new EmploymentStatusRequest(how, period.EmploymentId, period.Status, period.StatusEventId));
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/customers", Cancel)).StatusCode);
+        await (await LoginAsync(user)).AssertProblemAsync(HttpStatusCode.Forbidden, "employee_not_active");
+        Assert.Equal(HttpStatusCode.OK, (await colleague.GetAsync("/api/customers", Cancel)).StatusCode);
     }
 
     [Fact]

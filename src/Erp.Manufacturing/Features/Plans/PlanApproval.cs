@@ -70,6 +70,7 @@ internal sealed class PlanApprovalHandlers(
     public async Task<PlanDetails> HandleAsync(ApprovePlan command, CancellationToken cancellationToken)
     {
         var plan = await db.LockDraftPlanAsync(command.PlanId, cancellationToken); // its lines can't change meanwhile
+        await CheckLeftToShipAsync(plan.ProductionPlanId, cancellationToken); // MFG-8: goods may have shipped since the lines were added
         // Approvals take turns, so each one sees what the one before it claimed of the stock (P-4).
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext('planning.plan approval'))", cancellationToken);
         // The approved BOMs and routings the explosion reads stay as they are until this commits: ending, retiring or
@@ -113,6 +114,25 @@ internal sealed class PlanApprovalHandlers(
                 cancellationToken);
         }
         return await queries.GetAsync(plan.ProductionPlanId, cancellationToken);
+    }
+
+    private async Task CheckLeftToShipAsync(int planId, CancellationToken cancellationToken)
+    {
+        // Shipping waits for the same lock, so what's shipped can't change until this commits.
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            SELECT 1 FROM sales.sales_order
+            WHERE order_id IN (SELECT sale.order_id FROM sales.sales_order_line sale
+                               JOIN planning.production_plan_line line ON line.sales_order_line_id = sale.order_line_id
+                               WHERE line.production_plan_id = {planId})
+            ORDER BY order_id FOR SHARE
+            """, cancellationToken);
+        var sales = await db.ProductionPlanLines
+            .Where(line => line.ProductionPlanId == planId && line.SalesOrderLineId != null)
+            .Select(line => line.SalesOrderLineId!.Value)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        await db.EnsureLeftToShipAsync(sales, cancellationToken);
     }
 
     public async Task<PlanDetails> HandleAsync(ClosePlan command, CancellationToken cancellationToken)
