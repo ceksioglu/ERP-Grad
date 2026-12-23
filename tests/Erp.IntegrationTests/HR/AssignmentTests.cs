@@ -72,6 +72,36 @@ public sealed class AssignmentTests(ErpApi api) : IClassFixture<ErpApi>
     }
 
     [Fact]
+    public async Task History_reports_exact_codes_for_a_duplicate_title_and_a_renamed_department()
+    {
+        var request = await RequestAsync();
+        var options = await OptionsAsync();
+        var seed = options.Positions.Single(p => p.Code == "POS-09");
+        var customCode = $"HR-{Guid.NewGuid():N}"[..10];
+        var customPosition = await api.QueryAsync<int>(
+            "INSERT INTO hr.position (position_code, position_title) VALUES ($1, $2) RETURNING position_id",
+            customCode, seed.Label);
+        var departmentCode = $"HR-{Guid.NewGuid():N}"[..10];
+        var department = await api.QueryAsync<int>(
+            "INSERT INTO core.department (department_code, department_name) VALUES ($1, $2) RETURNING department_id",
+            departmentCode, $"Original department {Guid.NewGuid():N}");
+        var response = await hr.PostWithKeyAsync(Path, request with
+        {
+            DepartmentId = department, PositionId = customPosition
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var saved = await response.ReadAsync<AssignmentSaved>();
+        var renamed = $"Renamed department {Guid.NewGuid():N}";
+        await api.ExecuteAsync("UPDATE core.department SET department_name = $1 WHERE department_id = $2",
+            renamed, department);
+        var current = Assert.Single(await HistoryAsync(request.EmployeeId), r => r.AssignmentId == saved.AssignmentId);
+        Assert.Equal((departmentCode, renamed), (current.DepartmentCode, current.Department));
+        Assert.Equal((customCode, seed.Label), (current.PositionCode, current.Position));
+        Assert.NotEqual(seed.Code, current.PositionCode);
+        await api.AssertConsistentAsync();
+    }
+
+    [Fact]
     [Trait("Rule", "HR-2")]
     public async Task Rejects_future_dates_and_inactive_departments_without_changing_history()
     {
