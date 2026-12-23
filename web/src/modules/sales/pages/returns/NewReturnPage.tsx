@@ -119,7 +119,7 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
   );
   const [errors, setErrors] = useState<Errors>({ line: {} });
   // The return the open question is about. Only that one is sent.
-  const [asking, setAsking] = useState<{ request: ReturnRequest; credits: CreditEvidence }>();
+  const [asking, setAsking] = useState<{ request: ReturnRequest; credits: CreditEvidence; unknown: boolean }>();
   const [changed, setChanged] = useState(false);
   const [creditChanged, setCreditChanged] = useState(false);
   const [checkingCredit, setCheckingCredit] = useState(false);
@@ -213,7 +213,7 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
       creditNotes.isSuccess && creditNotes.fetchStatus === 'idle' && creditNotes.data
         ? activeFinancialCreditIds(creditNotes.data)
         : null;
-    if (request) setAsking({ request, credits });
+    if (request) setAsking({ request, credits, unknown: credits === null });
   }
 
   /** The customer must see the notice for the credit history actually checked before this write. */
@@ -243,15 +243,27 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
         }),
       ]);
       if (!current.active) return;
-      setAsking(undefined);
       if (current.revision !== revision) {
+        setAsking(undefined);
         setChanged(true);
         return;
       }
-      if (JSON.stringify(evidence) !== JSON.stringify(asking.credits)) {
-        setCreditChanged(true);
+      // Keep the warnings already shown for this exact return. A slow check does not erase a known
+      // list, and a completed empty read does not invalidate an acknowledged unknown-history warning.
+      if (evidence === null && !asking.unknown) {
+        setAsking({ ...asking, unknown: true });
         return;
       }
+      if (
+        evidence !== null &&
+        JSON.stringify(evidence) !== JSON.stringify(asking.credits) &&
+        (evidence.length > 0 || (!asking.unknown && asking.credits !== null))
+      ) {
+        setCreditChanged(asking.credits !== null);
+        setAsking({ ...asking, credits: evidence });
+        return;
+      }
+      setAsking(undefined);
       const params = { path: { orderId: order.orderId, invoiceId: invoice.invoiceId } };
       void save.save(saveRequest('post', '/api/sales-orders/{orderId}/invoices/{invoiceId}/returns', { params, body }));
     } finally {
@@ -370,7 +382,6 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
         </p>
       )}
       {changed && <Message tone="warning">{t('sales:returns.changed')}</Message>}
-      {creditChanged && <Message tone="warning">{t('sales:returns.creditHistoryChanged')}</Message>}
       <SaveBar save={save}>
         <Button type="submit" variant="primary" disabled={save.locked || blocked || checkingCredit}>
           {t('sales:returns.record')}
@@ -392,11 +403,9 @@ function ReturnForm({ order, invoice, reloading }: { order: Order; invoice: Invo
           }
         >
           <p>{t('sales:returns.confirmMessage')}</p>
-          {asking.credits === null ? (
-            <Message tone="warning">{t('sales:returns.creditHistoryUnavailable')}</Message>
-          ) : asking.credits.length > 0 ? (
-            <Message tone="warning">{t('sales:returns.creditCapWarning')}</Message>
-          ) : null}
+          {creditChanged && <Message tone="warning">{t('sales:returns.creditHistoryChanged')}</Message>}
+          {asking.unknown && <Message tone="warning">{t('sales:returns.creditHistoryUnavailable')}</Message>}
+          {!!asking.credits?.length && <Message tone="warning">{t('sales:returns.creditCapWarning')}</Message>}
         </Dialog>
       )}
     </form>

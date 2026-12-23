@@ -200,8 +200,69 @@ describe('checking financial credits before a physical return', () => {
     await answer(user);
     expect(await screen.findByText(/earlier financial credits changed/i)).toBeInTheDocument();
     expect(server.writes()).toEqual([]);
-    await user.click(submit());
     expect(within(screen.getByRole('dialog')).getByText(capMessage)).toBeInTheDocument();
+    await answer(user);
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+  });
+
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    'does not repeat warnings for 3-second successful history (wait=%s, credits=%s)',
+    async (waitForRead, positive) => {
+      const user = userEvent.setup();
+      let reads = 0;
+      const server = returnsApi({
+        [creditNotesRoute]: async () => {
+          if (++reads > 1) await new Promise((resolve) => setTimeout(resolve, 3000));
+          return json(200, page(positive ? [priceCredit] : []));
+        },
+        [returnRoute]: () => json(201, {}),
+      });
+      openForm();
+      await fill(user);
+      await user.type(screen.getByLabelText('1. MM-0002 – Chair'), '1');
+      await waitFor(() => expect(submit()).toBeEnabled());
+      await user.click(submit());
+      await answer(user);
+      expect(
+        await screen.findByText(/credit history could not be checked/i, {}, { timeout: 3500 }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/earlier financial credits changed/i)).not.toBeInTheDocument();
+      expect(server.writes()).toEqual([]);
+      if (waitForRead) await new Promise((resolve) => setTimeout(resolve, 1300));
+      await answer(user);
+      await waitFor(() => expect(server.writes()).toHaveLength(1), { timeout: 3500 });
+    },
+    15000,
+  );
+
+  it('shows newly checked positive IDs after an unknown warning, then requires a new confirmation for different IDs', async () => {
+    const user = userEvent.setup();
+    let notes: unknown[] | null = null;
+    const server = returnsApi({
+      [creditNotesRoute]: () => (notes === null ? problem(503, 'unavailable', 'Not now') : json(200, page(notes))),
+      [returnRoute]: () => json(201, {}),
+    });
+    openForm();
+    await fill(user);
+    await user.type(screen.getByLabelText('1. MM-0002 – Chair'), '1');
+    await waitFor(() => expect(submit()).toBeEnabled());
+    await user.click(submit());
+    expect(within(screen.getByRole('dialog')).getByText(/credit history could not be checked/i)).toBeInTheDocument();
+    notes = [priceCredit];
+    await answer(user);
+    expect(await screen.findByText(capMessage)).toBeInTheDocument();
+    expect(screen.queryByText(/earlier financial credits changed/i)).not.toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+
+    notes = [{ ...priceCredit, creditNoteId: 32 }];
+    await answer(user);
+    expect(await screen.findByText(/earlier financial credits changed/i)).toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
     await answer(user);
     await waitFor(() => expect(server.writes()).toHaveLength(1));
   });
@@ -220,9 +281,9 @@ describe('checking financial credits before a physical return', () => {
     await user.click(submit());
     available = false;
     await answer(user);
-    expect(await screen.findByText(/earlier financial credits changed/i)).toBeInTheDocument();
+    expect(await screen.findByText(/credit history could not be checked/i)).toBeInTheDocument();
+    expect(screen.queryByText(/earlier financial credits changed/i)).not.toBeInTheDocument();
     expect(server.writes()).toEqual([]);
-    await user.click(submit());
     expect(within(screen.getByRole('dialog')).getByText(/credit history could not be checked/i)).toBeInTheDocument();
     expect(server.writes()).toEqual([]);
     await answer(user);
