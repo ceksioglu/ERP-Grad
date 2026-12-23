@@ -25,4 +25,8 @@
   <data name="hr_employment_separation_reason" xml:space="preserve"><value>Choose a valid reason for leaving.</value></data>
   <data name="hr_employment_separation_state" xml:space="preserve"><value>This employment or one of its assignments cannot be closed on this date.</value></data>
   <data name="hr_employment_open_production" xml:space="preserve"><value>Reassign the unfinished production orders before recording the departure: {0}.</value></data>
+  <data name="hr_assignment_invalid_dates" xml:space="preserve"><value>An assignment cannot end before it starts.</value></data>
+  <data name="hr_employment_invalid_status" xml:space="preserve"><value>Choose a valid employment status.</value></data>
+  <data name="hr_employment_invalid_dates" xml:space="preserve"><value>A last working day cannot precede the hire date.</value></data>
+  <data name="hr_employment_invalid_closure" xml:space="preserve"><value>The last working day, departure reason and employment status must agree. A retired employment must have retirement as its reason.</value></data>
 </root>

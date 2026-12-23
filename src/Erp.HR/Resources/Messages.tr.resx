@@ -25,4 +25,8 @@
   <data name="hr_employment_separation_reason" xml:space="preserve"><value>Geçerli bir ayrılış nedeni seçin.</value></data>
   <data name="hr_employment_separation_state" xml:space="preserve"><value>Bu istihdam kaydı veya atamalarından biri bu tarihte kapatılamaz.</value></data>
   <data name="hr_employment_open_production" xml:space="preserve"><value>Ayrılışı kaydetmeden önce tamamlanmamış üretim emirlerini devredin: {0}.</value></data>
+  <data name="hr_assignment_invalid_dates" xml:space="preserve"><value>Bir atama başlangıç tarihinden önce sona eremez.</value></data>
+  <data name="hr_employment_invalid_status" xml:space="preserve"><value>Geçerli bir istihdam durumu seçin.</value></data>
+  <data name="hr_employment_invalid_dates" xml:space="preserve"><value>Son çalışma günü işe giriş tarihinden önce olamaz.</value></data>
+  <data name="hr_employment_invalid_closure" xml:space="preserve"><value>Son çalışma günü, ayrılış nedeni ve istihdam durumu birbiriyle uyumlu olmalıdır. Emeklilik durumunda ayrılış nedeni emeklilik olmalıdır.</value></data>
 </root>
