@@ -257,6 +257,35 @@ it('migrates an old raw pending request, blocks a foreign account, then recovers
   expect(sessionStorage.getItem(opaqueKey)).toBeNull();
 });
 
+it('unlocks a first hire refused with 403 without leaving the next account blocked', async () => {
+  const api = fakeApi({
+    'GET /api/hr/assignments/options': () => json(200, seed),
+    'POST /api/hr/employments': [problem(403, 'employee_not_active', 'Not active')],
+  });
+  const original = renderApp(path, [Roles.HR]);
+  const user = await enterPrivateDetails();
+  await user.click(screen.getByRole('button', { name: 'Save employee' }));
+  await screen.findByText('Not active');
+  expect(api.writes()).toHaveLength(1);
+  expect(screen.getByLabelText(/Email/)).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  expect(sessionStorage.getItem(opaqueKey)).toBeNull();
+  expect(sessionStore.token()).toBeTruthy();
+  original.unmount();
+  const Other = providers(signedIn(testUser([Roles.HR], 8)));
+  render(
+    <Other>
+      <MemoryRouter>
+        <HirePage />
+      </MemoryRouter>
+    </Other>,
+  );
+  await enterPrivateDetails();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save employee' })).toBeEnabled());
+  expect(screen.queryByText(/Another account has an unconfirmed hire/)).not.toBeInTheDocument();
+  expect(api.writes()).toHaveLength(1);
+});
+
 it.each([400, 404, 409, 422])(
   'unlocks and clears an unconfirmed receipt after a definitive %s retry',
   async (status) => {
