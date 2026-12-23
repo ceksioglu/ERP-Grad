@@ -5,6 +5,7 @@ import { EmploymentStatusPage } from './pages/status/EmploymentStatusPage';
 import { HirePage } from './pages/hiring/HirePage';
 import { SeparationPage } from './pages/separation/SeparationPage';
 import { AssignmentHistoryPage } from './pages/assignment-history/AssignmentHistoryPage';
+import { EmployeeDetailsPage } from './pages/employee-details/EmployeeDetailsPage';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 
@@ -20,6 +21,7 @@ const hr: ModuleManifest = {
   title: 'title',
   menuRoles: [Roles.HR, Roles.Admin],
   menu: [
+    { path: 'employee-details', label: 'employeeDetails.title' },
     { path: 'hire', label: 'hire.title' },
     { path: 'rehire', label: 'rehire.title' },
     { path: 'employments/status', label: 'employmentStatus.title' },
@@ -27,6 +29,7 @@ const hr: ModuleManifest = {
     { path: 'separation', label: 'separation.title' },
   ],
   routes: [
+    { path: 'employee-details', element: <EmployeeDetailsPage /> },
     { path: 'hire', element: <HirePage /> },
     { path: 'rehire', element: <RehirePage /> },
     { path: 'employments/status', element: <EmploymentStatusPage /> },
