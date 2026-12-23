@@ -234,6 +234,16 @@
     "completedOn": "Completion date",
     "pending": "Not yet posted"
   },
+  "shipmentLabel": {
+    "title": "Shipment label",
+    "description": "Print the physical label for an existing prepared shipment. No inventory is posted.",
+    "preview": "Shipment label preview",
+    "heading": "SHIPMENT",
+    "note": "Only the stable shipment number is printed. Printing does not authorize dispatch or change inventory.",
+    "open": "Print shipment label",
+    "print": "Print label",
+    "unavailable": "No printable label: this is not an exact prepared shipment on a confirmed order."
+  },
   "weeklyReport": {
     "title": "Weekly sales report",
     "description": "See confirmed order value before VAT. These are order values, not invoice revenue or payments received.",
